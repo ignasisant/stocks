@@ -40,7 +40,7 @@ function NothingTracked() {
           so for a guest the one place to fix an empty watchlist is an account,
           and saying that is more use than sending them to a locked door. */}
       <SignedInOnly fallback={<SignIn />}>
-        <Link className="ag-btn" page="profile">
+        <Link className="ag-btn" page="profile" params={{ tab: "watch" }}>
           {t("common.cta_add_tickers")}
         </Link>
       </SignedInOnly>

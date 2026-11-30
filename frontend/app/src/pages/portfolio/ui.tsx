@@ -7,8 +7,9 @@
  * figure somebody files.
  */
 
-import { Fragment, useId, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useId, useMemo, type ReactNode } from "react";
 import { Link } from "../../shell/router";
+import { useKept } from "../../shell/viewMemory";
 import { useT } from "../../shell/i18n";
 import { tone } from "./format";
 import { Chip as Pill, Help, Kpi, KpiGrid, toneOf } from "../../ui/Kpi";
@@ -352,6 +353,18 @@ function SortBar({
   );
 }
 
+type SortState = { key: string; desc?: boolean };
+
+function isSortState(value: unknown): value is SortState | null {
+  if (value === null) return true;
+  const sort = value as Partial<SortState> | undefined;
+  return (
+    typeof sort === "object" &&
+    typeof sort.key === "string" &&
+    (sort.desc === undefined || typeof sort.desc === "boolean")
+  );
+}
+
 /**
  * One sortable table for all five tabs.
  *
@@ -367,11 +380,18 @@ export function Table<T>({
   dense,
   sorts,
   picker,
+  id,
 }: {
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T, index: number) => string;
   initial?: { key: string; desc?: boolean };
+  /**
+   * The name the reader's sort is kept under (`shell/viewMemory`), so the
+   * table opens on it again after a visit elsewhere. Without one the sort is
+   * the table's own and starts from `initial` every time it mounts.
+   */
+  id?: string;
   /** Orders beyond the columns', offered only in the sort control. */
   sorts?: SortOption<T>[];
   /**
@@ -385,7 +405,11 @@ export function Table<T>({
    */
   dense?: DenseSpec<T>;
 }) {
-  const [sort, setSort] = useState(initial ?? null);
+  const [picked, setSort] = useKept<SortState | null>(
+    id ? `table.${id}` : null,
+    initial ?? null,
+    isSortState,
+  );
 
   const options = useMemo(
     () => [
@@ -398,6 +422,11 @@ export function Table<T>({
     ],
     [columns, sorts],
   );
+  // A kept sort on a column this table no longer offers is its default.
+  const sort =
+    picked && !options.some((option) => option.key === picked.key)
+      ? (initial ?? null)
+      : picked;
   // The header that wears the arrow: an extra order marks the column it reads.
   const marked = sorts?.find((option) => option.key === sort?.key)?.column ?? sort?.key;
 

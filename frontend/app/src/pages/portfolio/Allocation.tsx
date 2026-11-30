@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { isString, useKept } from "../../shell/viewMemory";
 import type { Slice } from "./charts";
 import { Segmented } from "./ui";
 
@@ -16,7 +16,7 @@ export function AllocationBars({
   money: (value: number) => string;
   colors: (names: string[]) => Record<string, string>;
 }) {
-  const [key, setKey] = useState(splits[0]?.key ?? "");
+  const [key, setKey] = useKept("portfolio.risk.split", splits[0]?.key ?? "", isString);
   const split = splits.find((s) => s.key === key) ?? splits[0];
   if (!split) return null;
   const paint = colors(split.slices.map((s) => s.label));

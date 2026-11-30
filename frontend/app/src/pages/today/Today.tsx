@@ -32,6 +32,7 @@
  */
 
 import { Children, useEffect, useRef, useState, type ReactNode } from "react";
+import { isBoolean, useKept } from "../../shell/viewMemory";
 import { openAssistant, openThread } from "../../shell/assistant";
 import { SignInWall } from "../../shell/guest";
 import { useLang, useT } from "../../shell/i18n";
@@ -181,6 +182,9 @@ function NewsChip({
 /** How many rows a computed section shows under All; its own tab has them all. */
 const FRONT_ROWS = 4;
 
+const isTickerOrNone = (value: unknown): value is string | null =>
+  value === null || typeof value === "string";
+
 /** A computed section of the card (news, insiders), or nothing to draw. */
 function Computed({
   section,
@@ -195,7 +199,11 @@ function Computed({
   onMore?: () => void;
 }) {
   const t = useT();
-  const [only, setOnly] = useState<string | null>(null);
+  const [only, setOnly] = useKept(
+    section ? `today.${section.id}.only` : null,
+    null,
+    isTickerOrNone,
+  );
   if (!section || (!section.rows.length && !section.missing.length)) return null;
   // The news can be narrowed to one holding; a filter chosen is the whole
   // list of that name, so the front page's cut does not apply to it.
@@ -251,7 +259,7 @@ export default function Today() {
   const { state, stalled, regenerate, restart } = useToday(lang, guest);
   const [editing, setEditing] = useState(false);
   // Under All only the first routines are open; the rest are one press away.
-  const [folded, setFolded] = useState(true);
+  const [folded, setFolded] = useKept("today.brief.folded", true, isBoolean);
 
   // The card on screen: none while today's is being written for the first
   // time (an older one is not what the reader came for), none for a guest.

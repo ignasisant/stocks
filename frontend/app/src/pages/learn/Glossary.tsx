@@ -7,7 +7,7 @@
  * and marks it, and the search is left empty so the rest stays in reach.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { get } from "../../shell/api";
 import { askAssistant } from "../../shell/assistant";
@@ -16,6 +16,7 @@ import { Loaded, Skeleton } from "../../shell/Layout";
 import { useT } from "../../shell/i18n";
 import { Link } from "../../shell/router";
 import { useApi } from "../../shell/useApi";
+import { isString, useKept } from "../../shell/viewMemory";
 import { Segmented } from "../../ui/Segmented";
 import { highlight, inPath, matching, pathKey, shownAliases } from "./logic";
 import type { Glossary as GlossaryData, Term } from "./types";
@@ -47,8 +48,15 @@ export function TermList({
   paths?: Readonly<Record<string, string>>;
 }) {
   const t = useT();
-  const [query, setQuery] = useState("");
-  const [path, setPath] = useState<string | null>(null);
+  const [query, setQuery] = useKept("learn.glossary.query", "", isString);
+  // Checked at render, not on the way in: the curriculum that names the paths
+  // lands after the glossary, and a kept path rejected before it would be lost.
+  const [kept, setPath] = useKept<string | null>(
+    "learn.glossary.path",
+    null,
+    (value): value is string | null => value === null || typeof value === "string",
+  );
+  const path = kept !== null && pathIds.includes(kept) ? kept : null;
   const shown = useMemo(
     () => matching(inPath(terms, path, paths), query),
     [terms, query, path, paths],

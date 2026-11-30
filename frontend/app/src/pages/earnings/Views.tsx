@@ -20,6 +20,7 @@
 
 import { useState } from "react";
 import { useRoute } from "../../shell/router";
+import { useKept } from "../../shell/viewMemory";
 import { useT } from "../../shell/i18n";
 import {
   addMonths,
@@ -69,6 +70,23 @@ const GROUP_KEYS: Record<string, string> = {
  * the same breakpoint the shell's stylesheet uses to turn the nav rail into a
  * tab bar.
  */
+const KINDS: readonly Kind[] = [
+  "tax",
+  "banks",
+  "earnings",
+  "trades",
+  "dividends",
+  "markets",
+];
+
+function isStrings(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isKinds(value: unknown): value is Kind[] {
+  return Array.isArray(value) && value.every((item) => KINDS.includes(item as Kind));
+}
+
 function initialView(): View {
   return window.matchMedia("(max-width: 640px)").matches ? "list" : "calendar";
 }
@@ -78,8 +96,15 @@ export default function Views({ data }: { data: EarningsCalendar }) {
   const { params, setParams } = useRoute();
   const asked = params.get("view");
   const view: View = asked === "list" || asked === "calendar" ? asked : initialView();
-  const [picked, setPicked] = useState<string[]>([]);
-  const [kinds, setKinds] = useState<Kind[]>([]);
+  const [keptPicked, setPicked] = useKept<string[]>(
+    "earnings.views.groups",
+    [],
+    isStrings,
+  );
+  const [keptKinds, setKinds] = useKept<Kind[]>("earnings.views.kinds", [], isKinds);
+  // A group or kind kept from an earlier visit that has nothing now has no
+  // pill to switch it off with, so it does not filter.
+  const picked = keptPicked.filter((key) => key in data.groups);
   const [detail, setDetail] = useState<EventPick | null>(null);
 
   // A payload cached before the book's own days shipped has none of them.
@@ -101,6 +126,7 @@ export default function Views({ data }: { data: EarningsCalendar }) {
         (kind === "markets" ? allHolidays.length : 0) >
       0,
   );
+  const kinds = keptKinds.filter((kind) => present.includes(kind));
   const shows = (kind: Kind) => kinds.length === 0 || kinds.includes(kind);
 
   const names = allowed(data.groups, picked);

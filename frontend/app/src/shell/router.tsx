@@ -13,7 +13,8 @@
 
 import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
 
-import { canonical, preload } from "./pages";
+import { canonical, pageFor, preload } from "./pages";
+import { readView, writeView } from "./viewMemory";
 
 /**
  * Where the app is mounted: the root. Kept here so nothing else hardcodes it.
@@ -135,6 +136,7 @@ function place(): string {
 
 function leave(address: string): void {
   scrolls.set(address, { y: window.scrollY ?? 0, at: Date.now() });
+  keepQuery(address);
 }
 
 if (typeof window !== "undefined") {
@@ -148,6 +150,52 @@ if (typeof window !== "undefined") {
     here = next;
     restore = scrolls.get(next)?.y ?? null;
   });
+}
+
+/**
+ * The part of a page's query that is its view (`Page.remember`), as a search
+ * string without the "?" — "" when it has none, or keeps none.
+ */
+export function viewQuery(page: string, params: URLSearchParams): string {
+  const keep = pageFor(page).remember ?? [];
+  const kept = new URLSearchParams();
+  for (const [key, value] of params) if (keep.includes(key)) kept.append(key, value);
+  return kept.toString();
+}
+
+/** Save the view of an address (`place()`) the reader is leaving. */
+function keepQuery(address: string): void {
+  const at = address.indexOf("?");
+  const page = address.slice(0, at);
+  if (!pageFor(page).remember) return;
+  writeView(
+    `query:${page}`,
+    viewQuery(page, new URLSearchParams(address.slice(at + 1))),
+  );
+}
+
+/**
+ * Where a link should land: on the view the reader left its page on.
+ *
+ * A bare link to another page — the rail, the tab bar — is pointed at the
+ * query that page last had (`keepQuery`). A link that says what to open
+ * (`?tab=fees` from Home) wins, as does a link to the page already on screen:
+ * tapping its menu entry is how a reader goes back to its default view. A view
+ * left with nothing in it stays empty. Pure but for `saved`, for the tests.
+ */
+export function recalled(
+  href: string,
+  from: string,
+  saved: (page: string) => string | null,
+): string {
+  const [rest = "", hash = ""] = href.split("#");
+  const [path = "", search = ""] = rest.split("?");
+  if (search) return href;
+  const page = routeFor(pagePath(path), "").page;
+  if (page === from) return href;
+  const query = saved(page);
+  if (!query) return href;
+  return `${path}?${query}${hash ? `#${hash}` : ""}`;
 }
 
 /**
@@ -183,7 +231,8 @@ export function push(href: string): void {
  */
 export function navigate(href: string): void {
   const from = place();
-  push(href);
+  const page = from.slice(0, from.indexOf("?"));
+  push(recalled(href, page, (to) => readView(`query:${to}`)));
   announce();
   if (here === from) {
     restore = null;

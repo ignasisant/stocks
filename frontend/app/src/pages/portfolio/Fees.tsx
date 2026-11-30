@@ -248,6 +248,7 @@ export default function Fees() {
                 rows={fees.brokers}
                 rowKey={(row) => row.broker}
                 initial={{ key: "volume", desc: true }}
+                id="portfolio.fees"
               />
               {measured && skipped ? (
                 <Caption>

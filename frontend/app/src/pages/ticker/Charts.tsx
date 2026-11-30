@@ -14,6 +14,7 @@ import { useT } from "../../shell/i18n";
 import { maybe, sectorKey } from "../sentiment/format";
 import { chart as palette, series as seriesHues } from "../../shell/theme";
 import { useWidth } from "../../shell/useWidth";
+import { among, isString, useKept } from "../../shell/viewMemory";
 import { barGrowth, compact, growthLabel, orElse, legend as legendOf } from "./format";
 import {
   Chart,
@@ -625,8 +626,10 @@ export function FinancialsChart({ data }: { data: Financials }) {
     (row) => row.revenue !== null || row.net_income !== null || row.eps !== null,
   );
   const hasQuarterly = data.quarterly_eps.length > 0;
-  const [view, setView] = useState<"annual" | "quarterly">(
+  const [view, setView] = useKept<"annual" | "quarterly">(
+    "ticker.financials.view",
     hasAnnual ? "annual" : "quarterly",
+    among(["annual", "quarterly"] as const),
   );
   const showing = view === "annual" && hasAnnual ? "annual" : "quarterly";
   if (!hasAnnual && !hasQuarterly) return null;
@@ -680,7 +683,7 @@ export function ValuationChart({
   const t = useT();
   const mobile = useMobile();
   const colors = palette();
-  const [range, setRange] = useState("5y");
+  const [range, setRange] = useKept("ticker.valuation.range", "5y", isString);
   const [hover, setHover] = useState<number | null>(null);
   // On a wrapper that is always there: the chart itself comes and goes with
   // the range, and the width is measured once, on mount.

@@ -35,6 +35,8 @@
  * could fetch it again.
  */
 
+import { forgetViews } from "./viewMemory";
+
 const NAME = "topstocks-kept";
 const ANSWERS = "answers";
 const META = "meta";
@@ -222,6 +224,9 @@ export function onSignOut(task: () => Promise<unknown>): () => void {
 export async function signOut(to = "/auth/logout"): Promise<void> {
   const s = shelf;
   ready = null;
+  // The views this tab kept (`shell/viewMemory`) are the last account's
+  // filters and tabs: the next one opens every screen on its defaults.
+  forgetViews();
   await Promise.race([
     Promise.all([
       s?.reset({ owner: "", build: "" }).catch(() => undefined),

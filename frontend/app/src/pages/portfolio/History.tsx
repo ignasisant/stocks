@@ -9,7 +9,7 @@
  * return.
  */
 
-import { useState } from "react";
+import { among, useKept } from "../../shell/viewMemory";
 
 import { get } from "../../shell/api";
 import { useApi } from "../../shell/useApi";
@@ -32,7 +32,11 @@ export default function History() {
   const base = useCurrency();
   const money = moneyIn(lang, base);
   const axisMoney = compactMoneyIn(lang, base);
-  const [window, setWindow] = useState<Window>("all");
+  const [window, setWindow] = useKept<Window>(
+    "portfolio.history.window",
+    "all",
+    among(WINDOWS),
+  );
 
   const query = useApi(
     () => get<HistoryData>("/portfolio/history", { base, window }),

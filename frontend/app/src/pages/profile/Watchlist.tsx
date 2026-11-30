@@ -20,6 +20,7 @@ import { NotSignedIn, get, send } from "../../shell/api";
 import { useT } from "../../shell/i18n";
 import { Loaded } from "../../shell/Layout";
 import { useApi } from "../../shell/useApi";
+import { among, isString, useKept } from "../../shell/viewMemory";
 import { describe } from "./errors";
 import { Card, Failure, Prose } from "./ui";
 import { WatchlistAdd } from "./WatchlistAdd";
@@ -368,9 +369,17 @@ function Editor({ entries, reload }: { entries: Entry[]; reload: () => void }) {
     where: "add" | "list";
     message: string;
   } | null>(null);
-  const [needle, setNeedle] = useState("");
-  const [keep, setKeep] = useState<string[]>([]);
-  const [mode, setMode] = useState<Mode>("tags");
+  const [needle, setNeedle] = useKept("profile.watchlist.needle", "", isString);
+  const [keep, setKeep] = useKept<string[]>(
+    "profile.watchlist.tags",
+    [],
+    (value): value is string[] => Array.isArray(value) && value.every(isString),
+  );
+  const [mode, setMode] = useKept<Mode>(
+    "profile.watchlist.mode",
+    "tags",
+    among<Mode>(["tags", "favorites", "flat"]),
+  );
   // The last name taken off, held for a few seconds so it can be put back.
   const [removed, setRemoved] = useState<Entry | null>(null);
   useEffect(() => {
@@ -440,7 +449,12 @@ function Editor({ entries, reload }: { entries: Entry[]; reload: () => void }) {
     a.toLowerCase().localeCompare(b.toLowerCase()),
   );
   const listed = new Set(held.map((entry) => entry.ticker.toUpperCase()));
-  const keeping = new Set(keep.map((tag) => tag.toLowerCase()));
+  // Only tags still on the list filter it: a kept one since renamed or taken
+  // off would hide every row behind a chip that is no longer there to undo.
+  const lower = new Set(tags.map((tag) => tag.toLowerCase()));
+  const keeping = new Set(
+    keep.map((tag) => tag.toLowerCase()).filter((tag) => lower.has(tag)),
+  );
   const shown = held.filter(
     (entry) =>
       matches(entry, needle) &&

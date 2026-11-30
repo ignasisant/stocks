@@ -115,7 +115,7 @@ export function Macro({
       {tiles.length ? <KpiGrid>{tiles}</KpiGrid> : null}
       {written ? <Written lines={macro} /> : null}
       {tiles.length ? <p className="hm-note">{t("today.rates_note")}</p> : null}
-      <Link page="sentiment" className="td-more">
+      <Link page="sentiment" params={{ tab: "rates" }} className="td-more">
         {t("today.open_pulse_rates")}
       </Link>
     </>

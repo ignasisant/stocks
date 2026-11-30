@@ -53,9 +53,11 @@ import {
   useState,
 } from "react";
 import { useLang, useT } from "../../shell/i18n";
+import { useRoute } from "../../shell/router";
 import { useCurrency } from "../../shell/session";
 import { TickerMark, useTickerProfile } from "../../shell/tickers";
 import { useWidth } from "../../shell/useWidth";
+import { among, isString, useKept } from "../../shell/viewMemory";
 import { Chip } from "../../ui/Kpi";
 import { Segmented } from "../../ui/Segmented";
 import { pnl, score, tipFigures, verdictTone } from "./format";
@@ -132,6 +134,9 @@ export function gainOf(now: number | null, then: ScorePoint | null): Gain | null
 
 type DriftPick = "all" | "dear" | "cheap";
 type GainPick = "all" | "better" | "worse";
+const DRIFTS: readonly DriftPick[] = ["all", "dear", "cheap"];
+const GAINS: readonly GainPick[] = ["all", "better", "worse"];
+const SINCE: readonly (ReturnWindow | null)[] = [null, ...WINDOWS];
 
 /** How long the pointer rests on a dot before its tooltip opens, in ms. */
 const TIP_DELAY = 300;
@@ -277,18 +282,28 @@ export function QualityMap({
   const [tip, setTip] = useState<Spot | null>(null);
   // The name whose details dialog is open.
   const [detail, setDetail] = useState<ReviewRow | null>(null);
-  const [needle, setNeedle] = useState("");
+  // The map sits on Review and on Sector: each keeps its own.
+  const { page } = useRoute();
+  const [needle, setNeedle] = useKept(`${page}.map.needle`, "", isString);
   // The suggestion picked, until the field is typed in again.
   const [picked, setPicked] = useState<string | null>(null);
   // Only the names the window made dearer, or cheaper; "all" draws every one.
-  const [drift, setDrift] = useState<DriftPick>("all");
+  const [drift, setDrift] = useKept<DriftPick>(
+    `${page}.map.drift`,
+    "all",
+    among(DRIFTS),
+  );
   // …and only the businesses that got better, or worse.
-  const [gain, setGain] = useState<GainPick>("all");
+  const [gain, setGain] = useKept<GainPick>(`${page}.map.gain`, "all", among(GAINS));
   const words = useRowWords();
   const { focus, point } = useFocus();
   const returns = useReturns();
   // The window the trails start from; none until one is picked.
-  const [since, setSince] = useState<ReturnWindow | null>(null);
+  const [since, setSince] = useKept<ReturnWindow | null>(
+    `${page}.map.since`,
+    null,
+    among(SINCE),
+  );
   const thenOf = (row: ReviewRow): ScorePoint | null =>
     returns && since ? returns.thenAt(row.symbol, since) : null;
   const timer = useRef<number | undefined>(undefined);

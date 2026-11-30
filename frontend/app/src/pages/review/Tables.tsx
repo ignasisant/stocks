@@ -22,9 +22,10 @@
  * pointed at there lights its row here while the rest fade.
  */
 
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useLang, useT } from "../../shell/i18n";
 import { useCurrency } from "../../shell/session";
+import { isString, useKept } from "../../shell/viewMemory";
 import { TickerCell, cachedName } from "../../shell/tickers";
 import { DenseRow, Responsive } from "../../ui/Rows";
 import { Reasons } from "./Actions";
@@ -89,13 +90,16 @@ export function useRowWords(): (row: ReviewRow) => (string | null | undefined)[]
  * A table's search box and the rows it leaves. The box is the shell's search
  * field; the count and "nothing matches" line only show while it holds text.
  */
-function useFind(rows: ReviewRow[]): {
+function useFind(
+  rows: ReviewRow[],
+  table: string,
+): {
   rows: ReviewRow[];
   box: ReactNode;
   query: string;
 } {
   const t = useT();
-  const [needle, setNeedle] = useState("");
+  const [needle, setNeedle] = useKept(`review.${table}.needle`, "", isString);
   const words = useRowWords();
   const found = findRows(rows, needle, words);
   if (rows.length < FIND_MIN) return { rows, box: null, query: "" };
@@ -133,6 +137,15 @@ const head = (label: string, help: string) => <Head label={label} help={help} />
  * search that has something else to read first. Never while the reader is
  * searching, or has picked verdicts out: those rows were asked for.
  */
+function isFolds(value: unknown): value is Partial<Record<Verdict, boolean>> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((open) => typeof open === "boolean")
+  );
+}
+
 export function foldedAtFirst(rows: ReviewRow[], picked: boolean): Set<Verdict> {
   const groups = groupByVerdict(rows);
   return !picked && rows.length >= FIND_MIN && groups.length > 1
@@ -189,10 +202,14 @@ export function HeldTable({
   const returned = useReturnLine();
   const reason = (row: ReviewRow) =>
     row.reasons[0] ? t(`review.reason_${row.reasons[0]}`) : null;
-  const find = useFind(all);
+  const find = useFind(all, "held");
   const groups = groupByVerdict(find.rows);
   // The reader's own folds, over the default; a search opens everything.
-  const [folds, setFolds] = useState<Partial<Record<Verdict, boolean>>>({});
+  const [folds, setFolds] = useKept<Partial<Record<Verdict, boolean>>>(
+    "review.held.folds",
+    {},
+    isFolds,
+  );
   const first = foldedAtFirst(all, picked);
   const isOpen = (verdict: Verdict) =>
     !!find.query || !(folds[verdict] ?? first.has(verdict));
@@ -393,7 +410,7 @@ export function CandidateTable({ rows: all }: { rows: ReviewRow[] }) {
   const base = useCurrency();
   const na = t("review.na");
   const returned = useReturnLine();
-  const find = useFind(all);
+  const find = useFind(all, "candidates");
   const rows = find.rows;
   const focus = useListFocus(
     "outside",

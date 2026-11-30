@@ -257,6 +257,7 @@ export default function Dividends() {
                 rows={booked}
                 rowKey={(row) => String(row.year)}
                 initial={{ key: "year" }}
+                id="portfolio.dividends.ledger"
               />
               <Caption>{t("portfolio.dividends_caption")}</Caption>
             </Card>
@@ -288,6 +289,7 @@ export default function Dividends() {
                     rows={dividends.forward}
                     rowKey={(row) => row.ticker}
                     initial={{ key: "annual", desc: true }}
+                    id="portfolio.dividends.forward"
                     dense={{
                       ticker: (row) => row.ticker,
                       value: (row) => <Figure value={money(row.gross_base)} />,

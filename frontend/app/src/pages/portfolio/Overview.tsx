@@ -17,6 +17,7 @@
  */
 
 import { useState } from "react";
+import { isBoolean, useKept } from "../../shell/viewMemory";
 
 import { get } from "../../shell/api";
 import { useApi, type Query } from "../../shell/useApi";
@@ -298,9 +299,12 @@ function MonthlyCard() {
   const base = useCurrency();
   const money = moneyIn(lang, base);
   const axisMoney = compactMoneyIn(lang, base);
+  // Not kept between visits: a comparison against an index opens on the
+  // book's first day (CLAUDE.md, "Index comparisons start where the book
+  // starts"); a shorter window chosen earlier would forgive what came before.
   const [span, setSpan] = useState<MonthlyWindow>("inception");
   // The index with the book's own money, on until the reader takes it off.
-  const [indexOn, setIndexOn] = useState(true);
+  const [indexOn, setIndexOn] = useKept("portfolio.monthly.index", true, isBoolean);
   // From the book's first day whatever the window: a window that opens later
   // would forgive what the picks lost before it. Best-effort, and one call
   // for every window, so choosing one never re-fetches it.
