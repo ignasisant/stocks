@@ -43,6 +43,13 @@ export type Page = {
    * which the rail draws with no header at all.
    */
   section?: string;
+  /**
+   * The query params that are this page's view — its tab, its filters — and
+   * come back when the reader returns to it from the menu (`shell/viewMemory`).
+   * Only these: a param that opens something over the page (`tour`, `chat`, a
+   * bank's `code`) or names what to show (`ticker`) is never brought back.
+   */
+  remember?: readonly string[];
 };
 
 /** `component` and `load` from one import, so the two cannot name different chunks. */
@@ -65,12 +72,14 @@ export const PAGES: Page[] = [
     // Top group, beside Home: the day's read is the other place a reader
     // starts from, not a portfolio or market tool.
     slug: "today",
+    remember: ["tab"],
     label: "nav.today",
     icon: "wb_sunny",
     ...chunk(() => import("../pages/today/Today")),
   },
   {
     slug: "portfolio",
+    remember: ["tab"],
     label: "nav.portfolio",
     section: "nav.section_portfolio",
     icon: "pie_chart",
@@ -78,6 +87,7 @@ export const PAGES: Page[] = [
   },
   {
     slug: "review",
+    remember: ["add", "sector", "w", "in", "v", "ret"],
     label: "nav.review",
     section: "nav.section_portfolio",
     icon: "swap_vert",
@@ -103,6 +113,7 @@ export const PAGES: Page[] = [
   },
   {
     slug: "sentiment",
+    remember: ["tab"],
     label: "nav.sentiment",
     section: "nav.section_market",
     icon: "speed",
@@ -110,6 +121,7 @@ export const PAGES: Page[] = [
   },
   {
     slug: "sector",
+    remember: ["sector", "lens"],
     label: "nav.sector",
     section: "nav.section_market",
     icon: "donut_small",
@@ -117,6 +129,7 @@ export const PAGES: Page[] = [
   },
   {
     slug: "earnings",
+    remember: ["view", "m"],
     label: "nav.earnings",
     section: "nav.section_market",
     icon: "calendar_month",
@@ -126,6 +139,7 @@ export const PAGES: Page[] = [
     // Its own group: a course in investing, not a tool over the reader's
     // book or the market, so it sits apart from both.
     slug: "learn",
+    remember: ["tab", "lesson"],
     label: "nav.learn",
     section: "nav.section_learn",
     icon: "school",
@@ -133,6 +147,7 @@ export const PAGES: Page[] = [
   },
   {
     slug: "profile",
+    remember: ["tab"],
     label: "nav.profile",
     section: "nav.section_account",
     icon: "account_circle",

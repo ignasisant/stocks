@@ -12,6 +12,7 @@
  */
 
 import { useState, type ReactNode } from "react";
+import { among, useKept } from "../../shell/viewMemory";
 import { get, send } from "../../shell/api";
 import { useApi } from "../../shell/useApi";
 import { Loaded, Skeleton } from "../../shell/Layout";
@@ -40,6 +41,9 @@ type Years = (typeof PROJECTION_YEARS)[number];
 /** The crypto-share option that is the plan's mix, not a number. */
 const PLAN_SHARE = "plan";
 
+const isAmount = (value: unknown): value is number | null =>
+  value === null || (typeof value === "number" && Number.isFinite(value));
+
 export default function Projection() {
   const t = useT();
   const lang = useLang();
@@ -48,15 +52,38 @@ export default function Projection() {
   const compact = compactMoneyIn(lang, base);
   // Null until the reader picks: the server answers with the profile's
   // horizon, or five years without one.
-  const [years, setYears] = useState<Years | null>(null);
-  const [stocks, setStocks] = useState<StockPreset>("world");
-  const [crypto, setCrypto] = useState<CryptoGrowth>("0");
-  const [share, setShare] = useState<CryptoShare>("today");
-  const [real, setReal] = useState<"nominal" | "real">("nominal");
-  const [target, setTarget] = useState<number | null>(null);
+  const [years, setYears] = useKept<Years | null>(
+    "portfolio.projection.years",
+    null,
+    among([null, ...PROJECTION_YEARS]),
+  );
+  const [stocks, setStocks] = useKept<StockPreset>(
+    "portfolio.projection.stocks",
+    "world",
+    among([
+      ...(Object.keys(STOCK_PRESETS) as (keyof typeof STOCK_PRESETS)[]),
+      OWN_GROWTH,
+    ]),
+  );
+  const [crypto, setCrypto] = useKept<CryptoGrowth>(
+    "portfolio.projection.crypto",
+    "0",
+    among([...CRYPTO_GROWTH, OWN_GROWTH]),
+  );
+  const [share, setShare] = useKept<CryptoShare>(
+    "portfolio.projection.share",
+    "today",
+    among([...CRYPTO_SHARES, PLAN_SHARE]),
+  );
+  const [real, setReal] = useKept<"nominal" | "real">(
+    "portfolio.projection.real",
+    "nominal",
+    among(["nominal", "real"] as const),
+  );
+  const [target, setTarget] = useKept("portfolio.projection.target", null, isAmount);
   // Null until the reader types one: the fan opens on the plan's
   // contribution, or on what is already in without one (`from_plan`).
-  const [monthly, setMonthly] = useState<number | null>(null);
+  const [monthly, setMonthly] = useKept("portfolio.projection.monthly", null, isAmount);
   // Bumped by "use in my plan", so the answer reads the plan just stored.
   const [stored, setStored] = useState(0);
   const [save, setSave] = useState<"idle" | "saving" | "saved" | "failed">("idle");

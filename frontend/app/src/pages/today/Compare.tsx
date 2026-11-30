@@ -24,6 +24,7 @@
  */
 
 import { useState } from "react";
+import { isBoolean, useKept } from "../../shell/viewMemory";
 import { calendarDay } from "../../shell/dates";
 import { useLang, useT } from "../../shell/i18n";
 import { Link } from "../../shell/router";
@@ -183,9 +184,18 @@ export function Compare({ section }: { section: TodaySection }) {
   const t = useT();
   const lang = useLang();
   const f = useFigures();
+  // Not kept between visits: a comparison against an index opens on the
+  // book's first day (CLAUDE.md, "Index comparisons start where the book
+  // starts"); a shorter window chosen earlier would forgive what came before.
   const [span, setSpan] = useState<Span>(() => openingSpan(section));
-  const [picked, setPicked] = useState<string | null>(null);
-  const [allRows, setAllRows] = useState(false);
+  const [picked, setPicked] = useKept(
+    `today.${section.id}.bench`,
+    null,
+    (value): value is string | null =>
+      value === null ||
+      (section.benchmarks ?? []).some((mark) => mark.symbol === value),
+  );
+  const [allRows, setAllRows] = useKept(`today.${section.id}.all`, false, isBoolean);
   const marks = section.benchmarks ?? [];
   const bench = pickBench(marks, picked);
   const benchName = !bench

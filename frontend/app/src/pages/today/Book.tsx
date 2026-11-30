@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { among, useKept } from "../../shell/viewMemory";
 import { type Line, LineChart } from "../../chat/chart";
 import { Cancelled, get, withMemo } from "../../shell/api";
 import { useLang, useT } from "../../shell/i18n";
@@ -161,8 +162,15 @@ function monthYear(iso: string, lang: string): string {
 export function BookChart({ book }: { book: DailyBook }) {
   const t = useT();
   const lang = useLang();
+  // Not kept between visits: a comparison against an index opens on the
+  // book's first day (CLAUDE.md, "Index comparisons start where the book
+  // starts"); a shorter window chosen earlier would forgive what came before.
   const [range, setRange] = useState<Range>(OPENS.range);
-  const [index, setIndex] = useState<string>(OPENS.index);
+  const [index, setIndex] = useKept<string>(
+    "today.book.index",
+    OPENS.index,
+    among(INDEXES.map((one) => one.id)),
+  );
   // Nothing drawn until the whole book lands: the card's month on screen
   // under "All" would be read as the book's whole life.
   const [drawn, setDrawn] = useState<Drawn>({ state: "loading", lines: [] });

@@ -21,6 +21,7 @@
  */
 
 import { useState } from "react";
+import { among, isBoolean, useKept } from "../../shell/viewMemory";
 import { get } from "../../shell/api";
 import { chart, seriesColors } from "../../shell/theme";
 import { useApi } from "../../shell/useApi";
@@ -66,8 +67,12 @@ export default function Risk() {
   // Today's holdings replayed over the past answer a second question — "is
   // what I hold now any good" — so their line waits to be asked for: shown
   // by default it was the one most often read as the account's own.
-  const [basket, setBasket] = useState(false);
-  const [view, setView] = useState<"bars" | "donuts">("bars");
+  const [basket, setBasket] = useKept("portfolio.risk.basket", false, isBoolean);
+  const [view, setView] = useKept<"bars" | "donuts">(
+    "portfolio.risk.view",
+    "bars",
+    among(["bars", "donuts"] as const),
+  );
   const [mapOpen, setMapOpen] = useState(false);
   // Same axis labels as the history chart next door, for the same reason: two
   // charts of the same book should not date themselves differently.

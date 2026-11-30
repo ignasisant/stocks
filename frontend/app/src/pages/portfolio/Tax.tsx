@@ -14,7 +14,7 @@
  * some copy, never an edit to this file.
  */
 
-import { useState } from "react";
+import { among, useKept } from "../../shell/viewMemory";
 import { get } from "../../shell/api";
 import { useApi } from "../../shell/useApi";
 import { Loaded, Skeleton } from "../../shell/Layout";
@@ -190,20 +190,33 @@ function Report({ report }: { report: TaxReport }) {
     option === ALL_YEARS ? t("portfolio.all_years") : labelOf(option);
   const periods = report.years.map((year) => year.period);
   const latest = periods[periods.length - 1] ?? "";
-  const [year, setYear] = useState(latest);
   // The aggregate sits after the years. It only exists for a book with more
   // than one — a single year is already all of them, and an option that
   // repeats the view below it does nothing.
   const options = report.all_years ? [...periods, ALL_YEARS] : periods;
-  const [grain, setGrain] = useState<"year" | "month">(
+  const [year, setYear] = useKept("portfolio.tax.year", latest, among(options));
+  const [grain, setGrain] = useKept<"year" | "month">(
+    "portfolio.tax.grain",
     report.years.length > 1 ? "year" : "month",
+    among(["year", "month"] as const),
   );
   // A month bar clicked in the monthly view narrows the sales below to it.
   // Any other way of choosing what the card shows lets it go again.
-  const [month, setMonth] = useState<string | null>(null);
+  const [month, setMonth] = useKept<string | null>(
+    "portfolio.tax.month",
+    null,
+    (value): value is string | null =>
+      value === null ||
+      (typeof value === "string" &&
+        report.sales.some((sale) => sale.sell_date.startsWith(value))),
+  );
   // Every parcel as its own row, or one row per name — a name sold in five
   // lots reads as five lines otherwise.
-  const [group, setGroup] = useState<"sale" | "position">("sale");
+  const [group, setGroup] = useKept<"sale" | "position">(
+    "portfolio.tax.group",
+    "sale",
+    among(["sale", "position"] as const),
+  );
   const pickYear = (next: string) => {
     setYear(next);
     setMonth(null);
@@ -644,6 +657,7 @@ function SalesTable({ report, sales }: { report: TaxReport; sales: TaxSale[] }) 
       rows={sales}
       rowKey={(row, index) => `${row.ticker}-${row.sell_date}-${index}`}
       initial={{ key: "sell", desc: true }}
+      id="portfolio.tax.sales"
       dense={{
         ticker: (row) => row.ticker,
         badge: (row) =>
@@ -769,6 +783,7 @@ function PositionsTable({ report, sales }: { report: TaxReport; sales: TaxSale[]
       rows={rows}
       rowKey={(row) => row.ticker}
       initial={{ key: "gain", desc: true }}
+      id="portfolio.tax.positions"
       dense={{
         ticker: (row) => row.ticker,
         badge: (row) => {

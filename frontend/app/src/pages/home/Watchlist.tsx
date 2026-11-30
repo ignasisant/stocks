@@ -22,6 +22,7 @@ import { get } from "../../shell/api";
 import { useApi } from "../../shell/useApi";
 import { Loaded, Pending, Skeleton } from "../../shell/Layout";
 import { useT, useLang, type Translate } from "../../shell/i18n";
+import { among, useKept } from "../../shell/viewMemory";
 import { Link } from "../../shell/router";
 import { Chip, chipFor } from "../../ui/Kpi";
 import { Segmented } from "../../ui/Segmented";
@@ -102,7 +103,7 @@ function EmptyWatchlist() {
     <Card>
       <h3 className="hm-card-title">{t("home.empty_watchlist_title")}</h3>
       <Note>{t("home.empty_watchlist_body")}</Note>
-      <Link page="profile" className="hm-link">
+      <Link page="profile" params={{ tab: "watch" }} className="hm-link">
         {t("common.cta_add_tickers")}
       </Link>
     </Card>
@@ -123,7 +124,7 @@ function Watch({
   const t = useT();
   const lang = useLang();
   const [picked, setPicked] = useState<GroupId | null>(null);
-  const [sort, setSort] = useState<SortId>("day");
+  const [sort, setSort] = useKept<SortId>("home.watchlist.sort", "day", among(SORTS));
   // Keyed on the list itself: an edit elsewhere re-reads, a re-render does not.
   const key = entries.map((entry) => entry.ticker).join(",");
   const closes = useApi(async () => {
@@ -166,7 +167,7 @@ function Watch({
         <h2 id="hm-wl-h" className="hm-card-title">
           {t("home.wl_title")} <span className="hm-wl-count">{entries.length}</span>
         </h2>
-        <Link page="profile" className="hm-link">
+        <Link page="profile" params={{ tab: "watch" }} className="hm-link">
           {t("home.wl_edit")}
         </Link>
       </header>

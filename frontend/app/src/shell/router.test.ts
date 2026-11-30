@@ -8,7 +8,16 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { KEEP_MS, depth, navigate, push, routeFor, takeRestore } from "./router";
+import {
+  KEEP_MS,
+  depth,
+  navigate,
+  push,
+  recalled,
+  routeFor,
+  takeRestore,
+  viewQuery,
+} from "./router";
 
 /** A window with just enough history and location for `push` and `navigate`. */
 function browser(pathname: string, scrollY = 120) {
@@ -171,6 +180,91 @@ describe("navigate", () => {
       expect(takeRestore()).toBe(0);
     } finally {
       vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("recalled", () => {
+  const saved = (views: Record<string, string>) => (page: string) =>
+    views[page] ?? null;
+
+  it("points a bare link at the view its page was left on", () => {
+    expect(recalled("/portfolio", "today", saved({ portfolio: "tab=risk" }))).toBe(
+      "/portfolio?tab=risk",
+    );
+    expect(recalled("/", "today", saved({ home: "tab=x" }))).toBe("/?tab=x");
+  });
+
+  it("lets a link that says what to open win", () => {
+    expect(
+      recalled("/portfolio?tab=fees", "today", saved({ portfolio: "tab=risk" })),
+    ).toBe("/portfolio?tab=fees");
+  });
+
+  it("resets a page whose own menu entry is tapped", () => {
+    expect(recalled("/portfolio", "portfolio", saved({ portfolio: "tab=risk" }))).toBe(
+      "/portfolio",
+    );
+  });
+
+  it("leaves a link alone when its page kept nothing", () => {
+    expect(recalled("/portfolio", "today", saved({ portfolio: "" }))).toBe(
+      "/portfolio",
+    );
+    expect(recalled("/portfolio", "today", saved({}))).toBe("/portfolio");
+  });
+
+  it("keeps the hash after the restored query", () => {
+    expect(recalled("/portfolio#top", "today", saved({ portfolio: "tab=tax" }))).toBe(
+      "/portfolio?tab=tax#top",
+    );
+  });
+});
+
+describe("viewQuery", () => {
+  it("keeps only the params a page remembers", () => {
+    const params = new URLSearchParams("tab=risk&tour=1&chat=open");
+    expect(viewQuery("portfolio", params)).toBe("tab=risk");
+  });
+
+  it("keeps nothing for a page that remembers nothing", () => {
+    expect(viewQuery("ticker", new URLSearchParams("ticker=AAPL"))).toBe("");
+  });
+});
+
+describe("navigate with kept views", () => {
+  function session() {
+    const items = new Map<string, string>();
+    return {
+      get length() {
+        return items.size;
+      },
+      key: (i: number) => [...items.keys()][i] ?? null,
+      getItem: (k: string) => items.get(k) ?? null,
+      setItem: (k: string, v: string) => void items.set(k, v),
+      removeItem: (k: string) => void items.delete(k),
+    };
+  }
+
+  it("brings a page back on the tab it was left on, by a bare link", () => {
+    browser("/today");
+    const w = window as unknown as {
+      location: { search: string };
+      sessionStorage: unknown;
+    };
+    w.sessionStorage = session();
+    try {
+      w.location.search = "?tab=personal";
+      navigate("/portfolio?tab=risk");
+      navigate("/today");
+      expect(window.location.search).toBe("?tab=personal");
+      navigate("/portfolio");
+      expect(window.location.search).toBe("?tab=risk");
+      // Its own menu entry, tapped on it, is the way back to the default.
+      navigate("/portfolio");
+      expect(window.location.search).toBe("");
+    } finally {
       vi.unstubAllGlobals();
     }
   });

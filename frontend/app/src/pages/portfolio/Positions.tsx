@@ -21,7 +21,7 @@ import type {
   Position as ApiPosition,
   Summary,
 } from "./api";
-import { useState } from "react";
+import { among, isString, useKept } from "../../shell/viewMemory";
 import { priceDigits } from "../home/format";
 import { brokerName } from "./format";
 import {
@@ -133,8 +133,12 @@ function closedDay(rows: Position[], value: number) {
 }
 
 function Positions() {
-  const [span, setSpan] = useState<Span>("day");
-  const [broker, setBroker] = useState("");
+  const [span, setSpan] = useKept<Span>(
+    "portfolio.positions.span",
+    "day",
+    among(WINDOWS.map(([, w]) => w)),
+  );
+  const [kept, setBroker] = useKept("portfolio.positions.broker", "", isString);
   const t = useT();
   const lang = useLang();
   const base = useCurrency();
@@ -287,6 +291,7 @@ function Positions() {
       rows={positions}
       rowKey={(row) => row.ticker}
       initial={{ key: pending ? "cost" : "weight", desc: true }}
+      id="portfolio.positions"
       // Above the table on every width: "biggest move today" is the question
       // this list gets most, and it is asked in percent as often as in money.
       picker
@@ -373,6 +378,9 @@ function Positions() {
         // absent market value to a confident zero and chip it at -100% — a
         // throttled quote burst reading as a wiped-out book.
         const nonePriced = positions.positions.every((row) => row.value === null);
+        const brokers = brokersOf(positions.positions as Position[]);
+        // A kept broker the book no longer holds anything at is every broker.
+        const broker = brokers.includes(kept) ? kept : "";
         return (
           <Card title={t("portfolio.open_positions_pl", { ccy: base })}>
             {nonePriced ? (
@@ -486,13 +494,13 @@ function Positions() {
                 {t("portfolio.unlisted_note", { tickers: summary.unlisted.join(", ") })}
               </Caption>
             ) : null}
-            {brokersOf(positions.positions as Position[]).length > 1 ? (
+            {brokers.length > 1 ? (
               <div
                 className="pf-chips"
                 role="group"
                 aria-label={t("portfolio.col_broker")}
               >
-                {["", ...brokersOf(positions.positions as Position[])].map((b) => (
+                {["", ...brokers].map((b) => (
                   <button
                     key={b || "all"}
                     type="button"

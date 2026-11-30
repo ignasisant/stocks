@@ -19,6 +19,7 @@ import { useApi, type Query } from "../../shell/useApi";
 import { Skeleton } from "../../shell/Layout";
 import { useT, useLang } from "../../shell/i18n";
 import { useCurrency } from "../../shell/session";
+import { among, useKept } from "../../shell/viewMemory";
 import { Chip, Kpi, KpiGrid, chipFor } from "../../ui/Kpi";
 import { DenseRows, Responsive } from "../../ui/Rows";
 import { Card, CardQuery, CardTitle, Note } from "./ui";
@@ -404,6 +405,7 @@ type Side = (typeof SIDES)[number]["key"];
 
 /** What the rows are ranked on: the money a name moved, or its percentage. */
 export type SortBy = "money" | "pct";
+const SORT_BY: readonly SortBy[] = ["money", "pct"];
 
 /**
  * What a premarket row's figure covers: the last session with the premarket
@@ -452,9 +454,17 @@ function MoversCard({
   const t = useT();
   const lang = useLang();
   const currency = useCurrency();
-  const [range, setRange] = useState<WindowKey>("day");
-  const [side, setSide] = useState<Side>("all");
-  const [sort, setSort] = useState<SortBy>("money");
+  const [range, setRange] = useKept<WindowKey>(
+    "home.glance.range",
+    "day",
+    among(WINDOWS.map(({ key }) => key)),
+  );
+  const [side, setSide] = useKept<Side>(
+    "home.glance.side",
+    "all",
+    among(SIDES.map(({ key }) => key)),
+  );
+  const [sort, setSort] = useKept<SortBy>("home.glance.sort", "money", among(SORT_BY));
   const [basis, setBasis] = useState<Basis>(rememberedBasis);
   const moved = WINDOWS.some(
     ({ key }) => movers[key].gainers.length > 0 || movers[key].losers.length > 0,

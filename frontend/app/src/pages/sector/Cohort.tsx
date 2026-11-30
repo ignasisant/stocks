@@ -17,6 +17,7 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import { useT } from "../../shell/i18n";
 import { Link } from "../../shell/router";
 import { useDebounced } from "../../shell/useDebounced";
+import { isBoolean, useKept } from "../../shell/viewMemory";
 import { TickerCell, useTickerProfile } from "../../shell/tickers";
 import { DenseRow, type DenseSpec, Responsive } from "../../ui/Rows";
 import { ToggleChip, ToggleRow } from "../../ui/Toggle";
@@ -111,10 +112,31 @@ export function Cohort({
   const na = t("sector.na");
 
   const [narrow] = useState(narrowAtOpen);
-  const [sort, setSort] = useState(data.sort);
-  const [ascending, setAscending] = useState(data.ascending);
-  const [columns, setColumns] = useState<string[]>(() =>
-    narrow ? data.default_columns.slice(0, NARROW_COLUMNS) : data.default_columns,
+  const isMetric = (value: unknown): value is string =>
+    typeof value === "string" && data.metric_keys.includes(value);
+  // One kept value, not two: a kept direction is only right for the metric it
+  // was picked with, and a metric this sector lacks takes the default with it.
+  const [order, setOrder] = useKept<{ sort: string; ascending: boolean }>(
+    "sector.cohort.order",
+    { sort: data.sort, ascending: data.ascending },
+    (value): value is { sort: string; ascending: boolean } =>
+      typeof value === "object" &&
+      value !== null &&
+      isMetric((value as { sort?: unknown }).sort) &&
+      isBoolean((value as { ascending?: unknown }).ascending),
+  );
+  const { sort, ascending } = order;
+  const setSort = (next: string) => setOrder((current) => ({ ...current, sort: next }));
+  const setAscending = (next: boolean | ((current: boolean) => boolean)) =>
+    setOrder((current) => ({
+      ...current,
+      ascending: typeof next === "function" ? next(current.ascending) : next,
+    }));
+  const [columns, setColumns] = useKept<string[]>(
+    "sector.cohort.columns",
+    () =>
+      narrow ? data.default_columns.slice(0, NARROW_COLUMNS) : data.default_columns,
+    (value): value is string[] => Array.isArray(value) && value.every(isMetric),
   );
   // Folded on every width: the screens are one tap away as chips above the
   // table, and the rest (order, columns, thresholds) is a settings menu, not
@@ -124,15 +146,36 @@ export function Cohort({
   const [open, setOpen] = useState(false);
   // Rows picked to carry to Sell or add, in the order they were picked.
   const [picked, setPicked] = useState<string[]>([]);
-  const [on, setOn] = useState<Record<string, boolean>>({});
+  const [on, setOn] = useKept<Record<string, boolean>>(
+    "sector.cohort.screens",
+    {},
+    (value): value is Record<string, boolean> =>
+      typeof value === "object" &&
+      value !== null &&
+      !Array.isArray(value) &&
+      Object.values(value).every(isBoolean),
+  );
   // Sizes picked (none = every size) and whether only the growth names show.
-  const [sizes, setSizes] = useState<Size[]>([]);
-  const [growthOnly, setGrowthOnly] = useState(false);
+  const [sizes, setSizes] = useKept<Size[]>(
+    "sector.cohort.sizes",
+    [],
+    (value): value is Size[] =>
+      Array.isArray(value) && value.every((size) => SIZES.includes(size as Size)),
+  );
+  const [growthOnly, setGrowthOnly] = useKept("sector.cohort.growth", false, isBoolean);
   // The column last toggled: its definition reads under the chips, because a
   // chip's `title` is a hover hint and a phone has no hover.
   const [lastMetric, setLastMetric] = useState<string | null>(null);
-  const [thresholds, setThresholds] = useState<Record<string, string>>(() =>
-    Object.fromEntries(SCREENS.map((screen) => [screen.metric, screen.value])),
+  const [thresholds, setThresholds] = useKept<Record<string, string>>(
+    "sector.cohort.thresholds",
+    () => Object.fromEntries(SCREENS.map((screen) => [screen.metric, screen.value])),
+    (value): value is Record<string, string> =>
+      typeof value === "object" &&
+      value !== null &&
+      SCREENS.every(
+        (screen) =>
+          typeof (value as Record<string, unknown>)[screen.metric] === "string",
+      ),
   );
   // The table follows a threshold once the typing stops: "0." or "-" on the
   // way to "0.2" or "-5" is not a filter, and rows blinking out and back on

@@ -10,12 +10,13 @@
  * shown — so a reader sees "Abierta · 3" before pressing it and gets three.
  */
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useT } from "../../shell/i18n";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { Link } from "../../shell/router";
 import { useAssistantChanges } from "../../shell/assistant";
 import { useApi } from "../../shell/useApi";
+import { among, isBoolean, isString, useKept } from "../../shell/viewMemory";
 import {
   type JournalEntry,
   type JournalRecord,
@@ -126,12 +127,20 @@ function Record({ record }: { record: JournalRecord }) {
 
 function Filtered({ entries }: { entries: JournalEntry[] }) {
   const t = useT();
-  const [state, setState] = useState<StateFilter>("all");
-  const [source, setSource] = useState<SourceFilter>("all");
-  const [ticker, setTicker] = useState("");
+  const [state, setState] = useKept<StateFilter>(
+    "profile.journal.state",
+    "all",
+    among<StateFilter>(["all", ...STATES]),
+  );
+  const [source, setSource] = useKept<SourceFilter>(
+    "profile.journal.source",
+    "all",
+    among<SourceFilter>(["all", ...SOURCES]),
+  );
+  const [ticker, setTicker] = useKept("profile.journal.ticker", "", isString);
   // "Keep the book as it is" asks for nothing, so it is out of the list until
   // asked for; its count stays on the toggle.
-  const [quiet, setQuiet] = useState(false);
+  const [quiet, setQuiet] = useKept("profile.journal.quiet", false, isBoolean);
 
   const filtered = useMemo(() => {
     const wanted = bare(ticker.trim());
@@ -146,7 +155,11 @@ function Filtered({ entries }: { entries: JournalEntry[] }) {
   // The reader's own rules sit apart from the proposals the app made, and
   // each list counts its own states.
   const ruleCount = listed.filter((entry) => entry.type === "criterion").length;
-  const [kind, setKind] = useState<KindFilter>("proposals");
+  const [kind, setKind] = useKept<KindFilter>(
+    "profile.journal.kind",
+    "proposals",
+    among<KindFilter>(["proposals", "rules"]),
+  );
   const scope = listed.filter(
     (entry) => (entry.type === "criterion") === (kind === "rules"),
   );
