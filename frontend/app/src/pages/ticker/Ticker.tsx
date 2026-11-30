@@ -105,7 +105,12 @@ import { Badge } from "../../ui/Badge";
 import { ASSETS, assetKind } from "../../shell/assets";
 import { layout, resolveKind } from "./layout";
 
-const RANGE_KEY = "ag-range";
+/**
+ * The range every company opens on, whatever was picked on the last one: a
+ * year reads the trend without a decade of history flattening it. A listing
+ * younger than that is not offered "1Y" (`bars.ranges`) and shows "max".
+ */
+const OPENS: Range = "1y";
 const noop = () => undefined;
 const CANDLES_KEY = "ag-candles";
 
@@ -146,10 +151,6 @@ export default function Page() {
     .trim()
     .toUpperCase();
 
-  const [range, setRange] = useState<Range>(() => {
-    const stored = remembered(RANGE_KEY, "1y");
-    return isRange(stored) ? stored : "1y";
-  });
   // Candles on a 390px screen are three pixels wide, so a phone defaults to the
   // line chart and a desktop to candles. `null` is "never chosen" — a reader who
   // picked once keeps their pick on both.
@@ -293,33 +294,20 @@ export default function Page() {
   });
   const shape = layout(kind);
 
-  // A fund or an index opens on its long line (`layout.ts` `opens`), not on
-  // the range a share's page last showed. A pick on the page holds while the
-  // reader stays on it, and only a share's or a coin's pick is remembered for
-  // the next company: a week chosen on a stock must not open every ETF on a
-  // week, nor its whole history chosen on an ETF every stock on its whole history. An index
-  // is named by its caret before the profile answers.
+  // A pick holds while the reader stays on the company; the next one opens on
+  // `OPENS` again.
   const [picked, setPicked] = useState<{ ticker: string; range: Range } | null>(null);
-  const opens = shape.opens ?? (ticker?.startsWith("^") ? "max" : null);
-  const own = picked && picked.ticker === ticker ? picked.range : null;
-  const chartRange: Range = own ?? opens ?? range;
+  const chartRange: Range = picked && picked.ticker === ticker ? picked.range : OPENS;
   const onRange = useCallback(
     (next: Range) => {
       if (ticker) setPicked({ ticker, range: next });
-      if (opens) return;
-      setRange(next);
-      remember(RANGE_KEY, next);
     },
-    [ticker, opens],
+    [ticker],
   );
   const bars = useApi(
     () => (ticker ? getBars(ticker, chartRange) : Promise.resolve(null)),
     [ticker, chartRange],
   );
-  // Until the profile names the kind, bars asked on the reader's last range
-  // may be a share's week on what turns out to be an ETF: the chart waits
-  // rather than draw a week and then swap it for five years.
-  const chartReady = own !== null || opens !== null || profile.state !== "loading";
   // The ranges this company's history fills, as its last bars answered. Held
   // in state so the pills do not all come back while the next range loads,
   // and tagged with the company so the previous one's never apply here.
@@ -329,10 +317,9 @@ export default function Page() {
     setFills({ ticker: bars.data.ticker, ranges: bars.data.ranges.filter(isRange) });
   }, [bars]);
   const offered = fills && fills.ticker === ticker ? fills.ranges : null;
-  // A remembered "5Y" on a stock two years old is not re-fetched as "max":
-  // five years trimmed from a two-year history already IS the whole of it.
-  // Only the pill and the period line change, and the reader's pick stays
-  // stored for the next company that has five years to show.
+  // "1Y" on a listing half a year old is not re-fetched as "max": a year
+  // trimmed from six months of history already IS the whole of it. Only the
+  // pill and the period line change.
   const shown: Range = offered && !offered.includes(chartRange) ? "max" : chartRange;
   const crypto = shape.sections.stats;
   const company = profile.state !== "loading" && shape.sections.company && !absent;
@@ -720,7 +707,7 @@ export default function Page() {
               chart's slot. */}
           <Section at="price" label={t("ticker.tab_price")}>
             <PriceSection
-              query={chartReady ? bars : { state: "loading" }}
+              query={bars}
               quote={live}
               events={events.state === "loaded" ? (events.data?.earnings ?? []) : []}
               position={held}

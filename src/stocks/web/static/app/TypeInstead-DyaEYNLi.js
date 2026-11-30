@@ -1,0 +1,1 @@
+import{dn as e}from"./app-BIOEPGEY.js";import{et as t,lt as n}from"./api-F2h8XfU0.js";var r=n();function i({className:n=`ag-btn`}){let i=t();return(0,r.jsx)(`button`,{className:n,onClick:()=>e(i(`import.type_prompt`)),type:`button`,children:i(`import.type_button`)})}export{i as t};
