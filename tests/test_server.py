@@ -86,7 +86,8 @@ def test_a_crawler_gets_the_landing(client):
 def test_the_guest_button_is_gone_and_no_door_opens_the_app_without_an_account(client):
     """Login is required: `?guest=1`, a shared link and a stale guest cookie all
     get the landing, and nothing is remembered."""
-    for query in ("?guest=1", "?share=abc", "?guest=1&share=abc", "?ticker=AAPL&src=share"):
+    doors = ("?guest=1", "?share=abc", "?guest=1&share=abc", "?ticker=AAPL&src=share")
+    for query in doors:
         r = client.get("/" + query)
         assert 'property="og:title"' in r.text and STUB not in r.text, query
         assert "set-cookie" not in r.headers, query
@@ -1299,7 +1300,9 @@ def test_a_shared_answer_opens_the_app_with_its_own_link_preview(client, monkeyp
 
     monkeypatch.setattr(session, "signed_in_email", lambda cookies: None)
     events.clear()
-    anonymous = client.get(f"/?share={stored['id']}", headers={"User-Agent": "WhatsApp/2.23"})
+    anonymous = client.get(
+        f"/?share={stored['id']}", headers={"User-Agent": "WhatsApp/2.23"}
+    )
     assert STUB not in anonymous.text and "¿Vendo NVDA?" not in anonymous.text
     assert not any(n == "share.opened" for n, _ in events)
 

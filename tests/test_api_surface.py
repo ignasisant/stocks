@@ -176,5 +176,7 @@ def test_a_guest_may_not_ask_any_route_about_an_account():
         asked += 1
         url = re.sub(r"\{[^}]*\}", "AAPL", path)
         response = client.request(method, url, params={"account": "mine@example.com"})
-        assert response.status_code in (401, 403), f"{method} {path} answered about an account"
+        assert response.status_code in (401, 403), (
+            f"{method} {path} answered about an account"
+        )
     assert asked > 15, f"only {asked} routes take an account — has deps changed?"
