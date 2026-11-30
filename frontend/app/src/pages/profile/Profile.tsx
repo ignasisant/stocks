@@ -11,7 +11,8 @@
  * watchlist editor stays a link into the watchlist editor.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useStuck } from "../../shell/useStuck";
 import { get } from "../../shell/api";
 import { useT } from "../../shell/i18n";
 import { Icon } from "../../shell/Icon";
@@ -124,28 +125,8 @@ function Settings() {
     onboarding.state === "loaded" ? withSessionKey(onboarding.data.setup, held) : null;
   const counted = setup ? progress(setup) : null;
   const pending = setup ? nextSetup(setup) : null;
-  const bar = useRef<HTMLDivElement>(null);
-  const [stuck, setStuck] = useState(false);
-  // Transparent at rest, frosted once pinned under the top edge (the ticker's
-  // section strip does the same).
-  useEffect(() => {
-    let frame = 0;
-    const read = () => {
-      frame = 0;
-      const box = bar.current?.getBoundingClientRect();
-      const pin = bar.current ? parseFloat(getComputedStyle(bar.current).top) || 0 : 0;
-      setStuck(!!box && box.top <= pin + 1 && scrollY > 0);
-    };
-    const queue = () => {
-      if (!frame) frame = requestAnimationFrame(read);
-    };
-    read();
-    addEventListener("scroll", queue, { passive: true });
-    return () => {
-      cancelAnimationFrame(frame);
-      removeEventListener("scroll", queue);
-    };
-  }, []);
+  // Transparent at rest, frosted once pinned under the top edge.
+  const [bar, stuck] = useStuck<HTMLDivElement>();
 
   return (
     <>
