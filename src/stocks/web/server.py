@@ -327,10 +327,6 @@ def _wants_landing(request: Request) -> bool:
     params = request.query_params
     if path == PATH_EN and PARAM_LANDING in params:
         return True
-    if landing.PARAM_GUEST in params or _shared(params):
-        return False
-    if request.cookies.get(session.GUEST_COOKIE) == "1":
-        return False
     return not session.signed_in_email(request.cookies)
 
 
@@ -621,34 +617,6 @@ def _attribution(request: Request) -> dict:
     )
 
 
-def _mark_entry(request: Request, response: Response) -> None:
-    """Log the step from the pitch into the app; remember a guest's choice.
-
-    Two doors open the app without an account: the landing's sample-data
-    button, which this browser is remembered by from then on, and a shared
-    link, which opens as sent and nothing more. An account is neither — its
-    step is `auth.signup`.
-    """
-    params = request.query_params
-    if landing.PARAM_GUEST in params:
-        kind = "guest"
-        response.set_cookie(
-            session.GUEST_COOKIE,
-            "1",
-            max_age=session.GUEST_MAX_AGE,
-            path="/",
-            httponly=True,
-            samesite="lax",
-        )
-    elif _shared(params) and not session.signed_in_email(request.cookies):
-        kind = "share"
-    else:
-        return
-    obs.event(
-        "landing.cta", kind=kind, path=request.url.path, **_attribution(request)
-    )
-
-
 class LandingGate(BaseHTTPMiddleware):
     """Serves the landing at `/`, and keeps the app out of search indexes.
 
@@ -712,8 +680,8 @@ class LandingGate(BaseHTTPMiddleware):
             if _is_app_document(path):
                 if _RETIRED_APP_COOKIE in request.cookies:
                     response.delete_cookie(_RETIRED_APP_COOKIE, path="/")
-                if request.cookies.get(session.GUEST_COOKIE) != "1":
-                    _mark_entry(request, response)
+                if session.GUEST_COOKIE in request.cookies:
+                    response.delete_cookie(session.GUEST_COOKIE, path="/")
         return response
 
 

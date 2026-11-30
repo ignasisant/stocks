@@ -43,7 +43,6 @@ from stocks.web.markup import esc
 # Query parameters the in-page anchors set. Read by `server.LandingGate` and
 # `server._entry_kind`.
 PARAM_SIGNIN = "signin"
-PARAM_GUEST = "guest"
 
 # Browser paths this module hard-codes: the language pair the sections link
 # between, and the asset mount server.py serves the brand mark from. Absolute,
@@ -496,11 +495,6 @@ def _signin_link(cls: str, label: str, *, with_mark: bool = True) -> str:
     return f'<a class="{cls}" href="{href}">{mark}{esc(label)}</a>'
 
 
-def _guest_link(label: str) -> str:
-    href = esc(_app_href(PARAM_GUEST))
-    return f'<a class="ag-l-cta-text" href="{href}">{esc(label)} →</a>'
-
-
 def _video_asset(pattern: str) -> str | None:
     """The file `pattern` names in the page's language, else in English."""
     for lang in dict.fromkeys((active_language(), "en")):
@@ -616,7 +610,6 @@ def _hero() -> str:
     <p class="ag-l-lede">{esc(tr("landing.hero_sub"))}</p>
     <div class="ag-l-ctarow">
       {_signin_link("ag-l-cta", tr("landing.cta_google"))}
-      {_guest_link(tr("landing.cta_guest"))}
     </div>
     <div class="ag-l-trust">{esc(tr("landing.trust_strip"))}</div>
   </div>
@@ -1248,7 +1241,6 @@ def _final() -> str:
   <p>{esc(tr("landing.final_sub"))}</p>
   <div class="ag-l-ctarow">
     {_signin_link("ag-l-cta", tr("landing.cta_google"))}
-    {_guest_link(tr("landing.cta_guest_short"))}
   </div>
 </div></section>"""
 

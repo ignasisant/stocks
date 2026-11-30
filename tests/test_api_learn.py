@@ -98,15 +98,9 @@ def test_the_glossary_links_a_term_to_its_lesson(client, account, signed_in):
     assert taught and all(learn.lesson(t["lesson"]["id"], "es") for t in taught)
 
 
-def test_a_guest_reads_the_curriculum_and_gets_no_ticks(client, guest):
-    """The demo's prefs file is shared: one visitor's ticks are not another's."""
-    guest_paths = accounts.guest_paths()
-    guest_paths.prefs.write_text(json.dumps({PREF_DONE: [FIRST]}))
-    body = client.get("/v1/learn").json()
-    assert body["paths"] and body["done"] == []
-    lesson = client.get(f"/v1/learn/lessons/{FIRST}").json()
-    assert lesson["done"] is False
-    assert client.get("/v1/learn/glossary").status_code == 200
+def test_a_guest_does_not_read_the_curriculum(client, guest):
+    assert client.get("/v1/learn").status_code in (401, 403)
+    assert client.get("/v1/learn/glossary").status_code in (401, 403)
 
 
 # ------------------------------------------------------------------- writing

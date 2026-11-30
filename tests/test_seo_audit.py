@@ -283,8 +283,8 @@ def test_served_landing_is_200_html_and_not_noindexed(client, path):
     assert 'name="robots" content="index' in r.text
 
 
-def test_served_app_shell_is_noindex(client):
-    client.cookies.set(session.GUEST_COOKIE, "1")
+def test_served_app_shell_is_noindex(client, monkeypatch):
+    monkeypatch.setattr(session, "signed_in_email", lambda cookies: "a@example.com")
     for path in ("/portfolio", "/home", "/review", "/ticker?ticker=AAPL"):
         r = client.get(path, follow_redirects=False)
         assert "noindex" in r.headers.get("x-robots-tag", ""), path
