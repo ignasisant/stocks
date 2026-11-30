@@ -7,7 +7,7 @@
  * Spanish reader gets "1.234 €" and an English one "€1,234".
  */
 
-import type { Custodian } from "../../api.gen";
+import type { Custodian } from "./api";
 import { isNum, percent } from "../../shell/format";
 
 type Maybe = number | null | undefined;
