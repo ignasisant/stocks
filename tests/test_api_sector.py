@@ -143,10 +143,20 @@ def test_an_unscanned_sector_still_answers_with_the_table_it_would_draw(
     assert payload["default_columns"]
 
 
-def test_the_cohort_is_closed_to_a_guest(client, monkeypatch):
+def test_the_cohort_is_open_to_a_guest(client, monkeypatch):
+    """Inverted when guest mode landed, and the inversion is the point: a cohort
+    is an answer about a sector, not about anybody's book, and Sector is one of
+    the screens the landing drops a visitor into with no account at all.
+
+    The sector routes take no `?account=` at all — nothing here is derived from
+    a book — so there is no "but not about somebody" half to pin, and adding
+    one would pin a parameter that does not exist. That half lives in
+    `test_api_surface.test_a_guest_may_not_ask_a_guest_route_about_an_account`,
+    which asks the schema which routes have the parameter rather than guessing.
+    """
     monkeypatch.delenv("API_TOKEN", raising=False)
     monkeypatch.setattr("stocks.api.security.configured_token", lambda: "")
-    assert client.get("/v1/sectors").status_code in (401, 403)
+    assert client.get("/v1/sectors").status_code == 200
 
 
 # --------------------------------------------------------- what a table needs

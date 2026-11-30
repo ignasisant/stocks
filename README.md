@@ -55,9 +55,11 @@ uv sync            # create .venv and install everything
 
 ### Login (web app)
 
-The app needs a Google account: anyone signed out gets the landing, whatever
-page they asked for (no guest mode, no demo book to browse). Google sign-in (the
-app's own OIDC flow — see `web/oidc.py`) opens every page. Each
+Browsing the market pages (Home, Ticker, Screener, Earnings, Valuation) is
+public — anonymous visitors get a shared read-only starter watchlist under
+`data/users/_guest/`. Google sign-in (the app's own OIDC flow — see
+`web/oidc.py`) is required only for everything personal: the Portfolio, Import
+and Profile pages, plus the favorite/tag/watchlist-editing actions. Each
 Google account gets its own private data under `data/users/<slug>/` —
 watchlist, portfolio ledger, last-import record and preferences — keyed by
 the verified account email. The optional `[app].owner_email` account maps to

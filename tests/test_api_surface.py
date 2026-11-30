@@ -129,12 +129,68 @@ def test_the_public_list_is_not_silently_growing():
 
 
 def test_the_guest_list_is_not_silently_growing():
-    """An anonymous caller reaches none of the product — the app needs an
-    account. What stays open is `/me` (it answers "guest" and names nobody) and
-    the report-only writes in `guest.OPEN_WRITES`; widening it is a decision
-    made here and in `api/guest.py`, not a line that rode in on a feature."""
-    assert guest.OPEN == {("/v1/me", "GET")} | guest.OPEN_WRITES
-    assert len(guest.OPEN) == 7
+    """Pinned like PUBLIC, and for the same reason: widening what an anonymous
+    visitor may read should be a decision somebody made in `api/guest.py`, not
+    a line that rode in on a feature branch."""
+    # 43: `GET /sectors/{sector}/verdict` — the computed stand-in, which is
+    # what the card shows a visitor with no account.
+    # 45: `GET /movers` and `GET /extremes` — cards the guest's Home and
+    # Portfolio already drew, over the shared demo book and watchlist.
+    # 46: `GET /earnings/{symbol}/result` — the dialog a past calendar chip
+    # opens, which the guest calendar already offers.
+    # 47: `GET /home/closes` — the guest Home's watchlist rows, last close and
+    # day %, drawn over the shared list.
+    # 49: `GET /portfolio/monthly` and `GET /portfolio/projection` — the
+    # Overview and Projection tabs, which shipped without them and painted an
+    # error for every guest (caught by tests/e2e/test_portfolio.py).
+    # 50: `GET /home/market` — the Home market strip, the Pulse's composite and
+    # series compressed to one card; no account goes into it.
+    # 53: `GET /ticker/{symbol}/crypto/cycle`, `/positioning` and `/holding` —
+    # a coin page's cards; the holding one reads the shared demo book as
+    # `/position` already does.
+    # 54: `GET /ticker/{symbol}/analysts` — a share's sell-side card: market
+    # data like `/moat` and `/insiders`, no account goes into it.
+    # 55: `GET /review` — the demo book's sell / add verdicts; computed from
+    # the book and cached fundamentals, `?add=` is a query param, no write.
+    # 56: `GET /today` — the Today page's shared market read; a guest gets no
+    # personal card (the route drops it), and the read never writes or spends.
+    # 57: `POST /client-error` — a guest's page breaks like anyone's; one log
+    # line, nothing on disk, metered per address (`guest.OPEN_WRITES`).
+    # 58: `GET /ticker/{symbol}/compare` — the price card's comparison: market
+    # data like `/bars`, read off the same memo; the account only names the
+    # currency.
+    # 59: `GET /review/returns` — the review tables' return columns, closes
+    # off Yahoo for the rows the guest's review already drew.
+    # 60: `GET /progress` — the corner banner's view of a slow load: the demo
+    # book's own download step and count, nothing else; no write, no spend.
+    # 61: `GET /ticker/{symbol}/dcf` — the valuation card's DCF: computed off
+    # cached fundamentals like `/valuation`, no account goes into it.
+    # 62: `GET /portfolio/attribution` — the Risk tab's waterfall over the
+    # demo book, computed from the same history as `/risk`; no write, no spend.
+    # 63: `GET /ticker/{symbol}/options` — the analysts card's implied
+    # volatility and put/call line: market data, no account goes into it.
+    # 64: `GET /ticker/{symbol}/shorts` — the short-selling card: public
+    # registers and Yahoo's short interest, no account goes into it.
+    # 65: `POST /vitals` — a page's timings, a guest's as much as anyone's:
+    # one log line, nothing on disk, metered per address like `/client-error`.
+    # 68: `GET /learn`, `/learn/lessons/{lesson_id}` and `/learn/glossary` —
+    # the Learn page's curriculum, shipped files the same for everyone; a
+    # guest's progress stays in their browser.
+    # 69: `GET /ticker/{symbol}/trend` — the price card's trend figure: read
+    # off the chart's own daily bars and the home index, market data like
+    # `/bars`; no account goes into it.
+    # 70: `POST /launch` — the app opened from a guest's Home Screen: one log
+    # line, nothing on disk, metered per address like `/vitals`.
+    # 71: `GET /shares/{share_id}` — a chat answer somebody shared by link: a
+    # copy cut before it was published, read by people with no account.
+    # 72: `POST /missing-strings` — catalog keys a guest's screen drew as their
+    # own dotted name: one log line per key, metered with `/client-error`.
+    # 73: `POST /viewport-stuck` — a guest's Home Screen app left short by an
+    # iOS keyboard: one log line of window sizes, metered like `/launch`.
+    # 74–75: `GET /sectors/{sector}/funds` and `/funds/returns` — the sector
+    # card's ETFs and funds: stored profiles and market closes like the
+    # cohort; a guest's returns skip the book (no first day, no residence).
+    assert len(guest.OPEN) == 75
 
 
 def test_every_route_a_guest_may_read_is_a_read():
@@ -164,17 +220,26 @@ def _takes_an_account(path: str, method: str) -> bool:
     )
 
 
-def test_a_guest_may_not_ask_any_route_about_an_account():
+def test_a_guest_may_not_ask_a_guest_route_about_an_account():
     """Every account-scoped route inherits `?account=` from one Query in
-    `deps`; an anonymous caller that could name an account would read somebody's
-    real book. Every route that takes it turns the caller away."""
+    `deps`, so there is exactly one place this can go wrong — and a guest that
+    could name an account would read somebody's real book from the demo pages.
+
+    Only the routes that declare the parameter: a reference table takes no
+    account and is right to ignore an unknown query string, so demanding a
+    refusal from it would pin behaviour nobody wants.
+    """
     client = TestClient(fastapi_app)
     asked = 0
-    for path, method in sorted(_paths()):
-        if (path, method.upper()) in guest.OPEN or not _takes_an_account(path, method):
+    for path, method in sorted(guest.OPEN):
+        if not _takes_an_account(path, method):
             continue
         asked += 1
         url = re.sub(r"\{[^}]*\}", "AAPL", path)
         response = client.request(method, url, params={"account": "mine@example.com"})
-        assert response.status_code in (401, 403), f"{method} {path} answered about an account"
-    assert asked > 15, f"only {asked} routes take an account — has deps changed?"
+        assert response.status_code == 403, f"{method} {path} answered about an account"
+    # The guard on the guard: a rename that emptied this loop would otherwise
+    # leave a green test asserting nothing at all. A floor rather than a pinned
+    # count, because the exact number moves whenever a route gains or loses the
+    # parameter for its own reasons, and it is the sweep that matters.
+    assert asked > 15, f"only {asked} guest routes take an account — has deps changed?"

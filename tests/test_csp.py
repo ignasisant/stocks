@@ -72,8 +72,8 @@ def test_the_404_is_enforced(client):
     assert_enforced(client.get("/legal/nonsense"))
 
 
-def test_the_app_shell_is_enforced(client, monkeypatch):
-    monkeypatch.setattr(session, "signed_in_email", lambda cookies: "a@example.com")
+def test_the_app_shell_is_enforced(client):
+    client.cookies.set(session.GUEST_COOKIE, "1")
     r = client.get("/portfolio")
     assert r.status_code == 200
     assert "APP-SHELL" in r.text
@@ -130,12 +130,15 @@ def test_the_boot_block_is_data_and_changes_nothing_in_the_policy(
     patch_loaders(monkeypatch, "db_mtime", lambda db: 1.0)
     monkeypatch.setattr("stocks.storage.persist", lambda path: None)
 
+    client.cookies.set(session.GUEST_COOKIE, "1")
+    guest = client.get("/portfolio")
+    assert 'id="ag-boot"' in guest.text
+    assert_enforced(guest)
     sign_in(client, email)
     signed = client.get("/portfolio")
     assert f'"email":"{email}"' in signed.text
     assert_enforced(signed)
-    other = client.get("/ticker?ticker=AAPL")
     assert (
         signed.headers["content-security-policy"]
-        == other.headers["content-security-policy"]
+        == guest.headers["content-security-policy"]
     )

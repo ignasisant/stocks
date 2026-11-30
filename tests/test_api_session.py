@@ -292,22 +292,26 @@ def test_the_address_is_compared_case_insensitively(client, books):
     assert response.status_code == 200
 
 
-def test_an_unverified_session_is_refused(client, books, monkeypatch):
+def test_an_unverified_session_is_read_as_a_guest(client, books, monkeypatch):
     """Google will hand over an address it has not verified, and an address
-    nobody proved is not an identity: it buys exactly what no cookie buys,
-    which is nothing of the product."""
+    nobody proved is not an identity. It used to buy a 401; now it buys what
+    presenting no cookie at all buys — the shared demo book, never MINE's."""
     monkeypatch.setenv("API_TOKEN", TOKEN)
     response = as_(client, MINE, verified=False).get("/v1/watchlist")
-    assert response.status_code in (401, 403)
+    assert response.status_code == 200
     assert "MAA" not in response.text
+    assert [e["ticker"] for e in response.json()["entries"]] == ["GAA"]
 
 
 def test_an_unverified_session_may_not_name_the_account_it_claims_to_be(
     client, books, monkeypatch
 ):
+    """The half that would hurt: being demoted to a guest must not leave the
+    `?account=` door open, or an unverified cookie would be a *better*
+    credential than a verified one."""
     monkeypatch.setenv("API_TOKEN", TOKEN)
     signed = as_(client, MINE, verified=False)
-    assert signed.get("/v1/watchlist", params={"account": MINE}).status_code in (401, 403)
+    assert signed.get("/v1/watchlist", params={"account": MINE}).status_code == 403
 
 
 # ------------------------------------------------------------ the token caller

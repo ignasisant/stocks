@@ -289,13 +289,14 @@ probe() {
     esac
 }
 
-# One anonymous read through the whole stack — gate, caller resolution, JSON.
-# /livez proves the process is up; this proves the API answers. A 500 here
-# blocks the promotion. A 503 is the
+# One guest read through the whole stack — gate, the demo book, prices, JSON.
+# /livez proves the process is up; this proves a page can paint. A 500 here is
+# the bug class that once took the portfolio down for everyone (a code path
+# raising on data it did not expect), so it blocks the promotion. A 503 is the
 # app saying "upstream is down" on purpose — Yahoo throttling a fresh IP — and
 # says nothing about the revision, so it only warns; so does no answer at all,
 # since a cold demo book on a throttled IP can be slow without being broken.
-API_SMOKE_PATH="/api/v1/me"
+API_SMOKE_PATH="/api/v1/portfolio/summary"
 api_smoke() {
     local target="$1$API_SMOKE_PATH" code
     code="$(curl -sS -o /dev/null --max-time 60 -w '%{http_code}' "$target" 2>/dev/null || true)"

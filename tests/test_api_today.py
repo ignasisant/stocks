@@ -183,10 +183,12 @@ def test_the_lazy_build_runs_the_market_read(monkeypatch, current):
     assert not briefing._market_lock.locked()
 
 
-def test_a_guest_does_not_read_today(client, current, monkeypatch):
+def test_a_guest_reads_the_market_only(client, current, monkeypatch):
     monkeypatch.setattr(accounts, "restore_account", lambda *a, **k: False)
     _store("2026-10-12")
-    assert client.get("/v1/today").status_code in (401, 403)
+    body = client.get("/v1/today").json()
+    assert body["market"]["headline"] == "Headline en"
+    assert body["personal"] is None
 
 
 def test_the_book_is_redrawn_over_a_window_against_an_index(client, account, monkeypatch):

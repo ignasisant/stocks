@@ -204,12 +204,14 @@ def test_preview_publishes_nothing(account, signed_in, store):
     assert not store.exists() or not list(store.iterdir())
 
 
-def test_a_guest_neither_reads_nor_makes_a_link(account, signed_in):
+def test_a_guest_reads_a_link_and_cannot_make_one(account, signed_in):
     _book(account.chat)
     made = signed_in.post("/v1/chat/turns/a1/share", json={"masked": True}).json()
     assert made["mine"] is True
     guest = TestClient(fastapi_app)
-    assert guest.get(f"/v1/shares/{made['id']}").status_code in (401, 403)
+    r = guest.get(f"/v1/shares/{made['id']}")
+    assert r.status_code == 200
+    assert r.json()["question"] == made["question"] and r.json()["mine"] is False
     assert guest.post("/v1/chat/turns/a1/share", json={}).status_code in (401, 403)
     assert guest.delete(f"/v1/chat/shares/{made['id']}").status_code in (401, 403)
 
@@ -441,7 +443,7 @@ def test_a_list_is_made_previewed_and_followed_over_the_api(account, signed_in, 
     made = signed_in.post("/v1/shares", json={"tickers": ["NVDA", "MSFT"],
                                                "title": "Semis"}).json()
     assert made["kind"] == "watchlist" and made["mine"] is True
-    read = signed_in.get(f"/v1/shares/{made['id']}").json()
+    read = TestClient(fastapi_app).get(f"/v1/shares/{made['id']}").json()
     assert read["kind"] == "watchlist" and read["title"] == "Semis"
     assert read["question"] == "" and read["content"] == ""
     r = signed_in.post(f"/v1/shares/{made['id']}/follow")

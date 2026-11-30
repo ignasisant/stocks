@@ -159,9 +159,12 @@ def test_a_wrong_token_is_refused(client, token):
 
 
 def test_a_guest_naming_an_account_is_refused_too(client, token):
-    """Anonymous callers reach no data route at all, named account or not."""
+    """The same refusal on the other side of the line: a route a guest *may*
+    read still may not be asked about somebody. 403 rather than 401 because the
+    caller is not missing a credential — it is asking a question no credential
+    it could present would let it ask."""
     response = client.get("/v1/watchlist", params={"account": EMAIL})
-    assert response.status_code in (401, 403)
+    assert response.status_code == 403
 
 
 def test_the_scheme_is_matched_case_insensitively(client, token, account):

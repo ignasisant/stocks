@@ -155,7 +155,7 @@ def test_a_guest_may_not_name_an_account(client, book):
     404 would answer whether that address has a book here, which is a question
     an anonymous caller does not get to ask."""
     response = client.get("/v1/watchlist", params={"account": "someone@example.com"})
-    assert response.status_code in (401, 403)
+    assert response.status_code == 403
 
 
 def test_a_guest_cookie_nobody_verified_is_still_a_guest(client, book, cookie_secret):
@@ -173,6 +173,17 @@ def test_a_guest_cookie_nobody_verified_is_still_a_guest(client, book, cookie_se
 # ------------------------------------------------ the shared file stays shared
 
 
+def test_prefs_answers_the_defaults_and_does_not_read_the_shared_file(client, book):
+    """One prefs.json serves every visitor, so nothing in it is this reader's
+    preference. A settings screen nobody can change must not differ between two
+    people looking at it."""
+    accounts.guest_paths().prefs.write_text(
+        json.dumps({"currency": "USD", "language": "es", "notify_alerts": True})
+    )
+    body = client.get("/v1/prefs").json()
+    assert body["currency"] == "EUR"
+    assert body["language"] is None
+    assert body["notify_alerts"] is False
 
 
 def test_money_is_reckoned_in_euros_whatever_the_shared_file_says(book):
@@ -197,6 +208,12 @@ def test_a_guest_can_still_change_the_currency_for_one_request(book):
 # ------------------------------------------------------------ the demo book
 
 
+def test_the_demo_book_is_what_a_guest_reads(client, book, offline):
+    """Not an empty state: the landing promises a portfolio to look at, and the
+    positions route is what has to deliver it."""
+    response = client.get("/v1/portfolio/transactions")
+    assert response.status_code == 200
+    assert response.json()["transactions"]
 
 
 def test_a_second_boot_does_not_stack_a_second_demo_book(monkeypatch, book):

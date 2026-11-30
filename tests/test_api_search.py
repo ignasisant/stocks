@@ -104,10 +104,19 @@ def find(client, q, **params):
 # ------------------------------------------------------------------ the gate
 
 
-def test_search_is_closed_to_a_guest(client, account):
-    assert client.get("/v1/search", params={"q": "AAPL"}).status_code in (401, 403)
+def test_search_answers_a_guest_from_the_demo_book_and_not_from_an_account(
+    client, account
+):
+    """It reads *a* watchlist and *a* ledger, and which one is the whole claim.
+
+    Guest mode inverted the status code but not the invariant: with no
+    credential the subject is the shared demo directory, and asking it to be
+    somebody else's is refused. The box has to work on the demo pages — it is
+    how a visitor reaches a ticker at all — so leaving it behind the gate would
+    have cost the funnel its only navigation."""
+    assert client.get("/v1/search", params={"q": "AAPL"}).status_code == 200
     refused = client.get("/v1/search", params={"q": "AAPL", "account": EMAIL})
-    assert refused.status_code in (401, 403)
+    assert refused.status_code == 403
 
 
 def test_a_token_has_to_name_the_account_it_is_searching(client, account, token):
