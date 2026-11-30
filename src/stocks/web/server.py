@@ -112,10 +112,6 @@ _RETIRED_APP_COOKIE = "ts_app"
 # Forces the landing at `/` even for an account: `/?landing=1`.
 PARAM_LANDING = "landing"
 
-# The source token the app's own share links carry (`share/link.ts`), next to
-# `?share=` on a shared answer and alone on a shared ticker.
-_SHARE_SOURCE = "share"
-
 # The app: the React shell (frontend/app), served as one document for every
 # page its client router answers (`navigation.SHELL_PATHS`), with its bundle
 # under `/next-assets/`. Not under `/app/`: the logo mirror answers
@@ -302,20 +298,13 @@ def _is_app_document(path: str) -> bool:
     return path == PATH_EN or path in seo.app_page_paths()
 
 
-def _shared(params) -> bool:
-    """A link somebody made to show this reader something: it opens as sent."""
-    return seo.SHARE_PARAM in params or attribution.source(params) == _SHARE_SOURCE
-
-
 def _wants_landing(request: Request) -> bool:
     """True when this request for a page of the app should get the pitch instead.
 
-    The app is for an account, or for a visitor who pressed the landing's
-    sample-data button (`?guest=1`, remembered by `session.GUEST_COOKIE`).
-    Everyone else — a first visit, a signed-out account, a crawler — gets the
-    landing, whichever page of the app they asked for. A shared answer or
-    ticker is the exception: it is somebody's reason to come at all, so it
-    opens as sent.
+    The app is for an account only. Everyone else — a first visit, a
+    signed-out account, a crawler, a browser still holding the old demo's
+    `session.GUEST_COOKIE` — gets the landing, whichever page of the app they
+    asked for.
 
     `?landing=1` asks for it explicitly, at `/`, from anyone.
     """
