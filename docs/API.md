@@ -16,8 +16,8 @@ enforces the parts marked (T).
   replaces; `PATCH` edits; `DELETE` removes. Success is `200`, `201` for a
   create, `202` for accepted work, `204` for an empty answer.
 - **Auth**: bearer token or session cookie; anything unauthenticated is `401`
-  with `WWW-Authenticate: Bearer`. A guest reaches only the routes named in
-  `api/guest.py`.
+  with `WWW-Authenticate: Bearer`. An anonymous caller reaches only `/me` and the
+  report-only writes named in `api/guest.py`.
 - **Errors** (T): every 4xx/5xx, including unknown paths, wrong methods, bad
   input and unhandled bugs, has this body (`api/errors.py`):
 

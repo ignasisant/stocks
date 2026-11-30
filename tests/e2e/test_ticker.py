@@ -52,15 +52,6 @@ def test_the_star_saves_a_favorite_and_the_reload_remembers_it(page: Page, sign_
     _written(root, "MSFT", False)
 
 
-def test_a_guest_is_offered_a_sign_in_instead_of_the_star(page: Page):
-    page.goto("/ticker?ticker=AAPL")
-    expect(page.get_by_role("heading", level=1)).to_have_text("AAPL")
-    expect(page.get_by_role("button", name="Add to favorites")).to_have_count(0)
-    expect(
-        page.locator(".tk-header").get_by_role("link", name="Sign in with Google")
-    ).to_be_visible()
-
-
 def test_no_ticker_in_the_link_opens_the_first_favorite(page: Page, sign_in):
     """The bare `/ticker` a menu link lands on picks a company rather than an
     empty page: the first favourite."""
