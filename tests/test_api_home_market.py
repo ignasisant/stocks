@@ -180,8 +180,7 @@ def test_a_throttled_price_burst_empties_the_card_and_says_why(client, monkeypat
     assert response.json()["tiles"] == []
 
 
-def test_a_guest_reads_the_strip(client, market, monkeypatch):
-    """The same answer for everybody: no account goes into it."""
+def test_a_guest_does_not_read_the_strip(client, market, monkeypatch):
     monkeypatch.delenv("API_TOKEN", raising=False)
     monkeypatch.setattr("stocks.api.security.configured_token", lambda: "")
-    assert client.get("/v1/home/market").status_code == 200
+    assert client.get("/v1/home/market").status_code in (401, 403)
