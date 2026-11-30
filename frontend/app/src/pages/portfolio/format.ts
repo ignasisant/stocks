@@ -7,7 +7,8 @@
  * Spanish reader gets "1.234 €" and an English one "€1,234".
  */
 
-import { isNum } from "../../shell/format";
+import type { Custodian } from "../../api.gen";
+import { isNum, percent } from "../../shell/format";
 
 type Maybe = number | null | undefined;
 
@@ -64,4 +65,24 @@ export function brokerName(key: string, t: (k: string) => string): string {
   return (
     BROKER_NAMES[key] ?? key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
   );
+}
+
+/**
+ * One position's custody: "Revolut", or "Revolut 60% · ClickTrade 40%" when
+ * the shares sit at more than one broker.
+ * `withShares: false` is the phone's shorter line under the ticker, where the
+ * split would not fit and the name is the point.
+ */
+export function custodyText(
+  custody: Custodian[],
+  t: (key: string) => string,
+  lang: string,
+  withShares = true,
+): string {
+  if (!custody.length) return t("portfolio.na");
+  const name = (c: Custodian) => c.name || brokerName(c.broker, t);
+  if (custody.length === 1 || !withShares) return custody.map(name).join(" · ");
+  return custody
+    .map((c) => `${name(c)} ${percent(c.share, { lang, digits: 0 }) ?? ""}`.trim())
+    .join(" · ");
 }
