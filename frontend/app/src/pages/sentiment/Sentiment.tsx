@@ -35,6 +35,7 @@ import { get } from "../../shell/api";
 import { useApi, type Query } from "../../shell/useApi";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useT } from "../../shell/i18n";
+import { useStuck } from "../../shell/useStuck";
 import { useCurrency } from "../../shell/session";
 import { Composite, Side } from "./Hero";
 import { Why } from "./Why";
@@ -160,8 +161,9 @@ function Jump() {
     ["ag-book", "sentiment.jump_book"],
     ["ag-detail", "sentiment.jump_detail"],
   ];
+  const [bar, stuck] = useStuck<HTMLDivElement>();
   return (
-    <div className="sn-jump">
+    <div ref={bar} className="sn-jump" data-stuck={stuck ? "" : undefined}>
       {links.map(([anchor, key]) => (
         <a href={`#${anchor}`} key={anchor}>
           {t(key)}

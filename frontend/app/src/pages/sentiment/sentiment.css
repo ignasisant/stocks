@@ -1217,9 +1217,19 @@
     overflow-x: auto;
     margin-inline: -1rem;
     padding: 0.4rem 1rem;
-    background: color-mix(in oklab, var(--ag-surface-page) 80%, transparent);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    /* Clear at rest, frosted once the page scrolls under it. */
+    background: transparent;
+  }
+  .sn-jump[data-stuck] {
+    background: var(--ag-surface-page-veil);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+    box-shadow: 0 1px 0 var(--ag-border);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .sn-jump[data-stuck] {
+      background: var(--ag-surface-page);
+    }
   }
   #ag-pulse,
   #ag-why,
