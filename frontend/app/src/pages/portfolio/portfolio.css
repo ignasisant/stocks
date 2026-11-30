@@ -10,11 +10,6 @@
  * phone without anybody writing three rules for it.
  */
 
-/* The strip itself is `ui/Tabs.tsx`; this is only its place on the page. */
-.pf-tabs {
-  margin: 0 0 1.25rem;
-}
-
 .pf-card {
   border: 1px solid var(--ag-border);
   border-radius: var(--ag-radius-lg, 16px);
@@ -1956,17 +1951,41 @@
   margin-bottom: 0.75rem;
 }
 
-/* Sticky tab strip with a figure per tab, and the unpriced notice under it. */
+/* Sticky tab strip with a figure per tab, and the unpriced notice under it.
+   Clear at rest so the page's backdrop runs behind it, frosted once the page
+   scrolls under it (`data-stuck`), as on Today, Profile and the ticker. It
+   runs over `.ag-main`'s gutter so the glass has no edges; the gutter is put
+   back as padding. */
 .pf-tabbar {
   position: sticky;
   top: env(safe-area-inset-top, 0px);
   /* Under the phone's tab bar and its More sheet (`.ag-nav`, 20) and under a
      popover hung from the page (20): pinned page bars sit on their own layer. */
   z-index: 10;
-  background: color-mix(in oklab, var(--ag-surface-page) 80%, transparent);
+  margin: 0 -1.5rem 1.25rem;
+  padding-inline: 1.5rem;
+  background: transparent;
+}
+.pf-tabbar[data-stuck] {
+  background: var(--ag-surface-page-veil);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
   backdrop-filter: blur(18px) saturate(1.4);
-  overflow-x: auto;
+  box-shadow: 0 1px 0 var(--ag-border);
+}
+.pf-tabbar[data-stuck] .pf-tabs {
+  border-bottom-color: transparent;
+}
+/* No blur to lean on: an opaque band rather than text over text. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .pf-tabbar[data-stuck] {
+    background: var(--ag-surface-page);
+  }
+}
+@media (max-width: 640px) {
+  .pf-tabbar {
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+  }
 }
 .pf-tab-badge {
   margin-inline-start: 6px;

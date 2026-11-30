@@ -22,6 +22,7 @@ import { useApi } from "../../shell/useApi";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useLang, useT } from "../../shell/i18n";
 import { useRoute } from "../../shell/router";
+import { useStuck } from "../../shell/useStuck";
 import { GuestBanner } from "../../shell/guest";
 import { useCurrency, useGuest } from "../../shell/session";
 import { compactMoneyIn } from "../../shell/format";
@@ -114,6 +115,7 @@ export default function Page() {
   const t = useT();
   const { params, setParams } = useRoute();
   const guest = useGuest();
+  const [bar, stuck] = useStuck<HTMLDivElement>();
 
   // One cheap call decides whether there is a book at all: the ledger is the
   // source of every tab, and an account with no transactions should see the
@@ -199,7 +201,11 @@ export default function Page() {
                 <Warn>{t("portfolio.ledger_no_positions")}</Warn>
               ) : (
                 <>
-                  <div className="pf-tabbar">
+                  <div
+                    ref={bar}
+                    className="pf-tabbar"
+                    data-stuck={stuck ? "" : undefined}
+                  >
                     <Tabs
                       className="pf-tabs"
                       label={t("nav.portfolio")}

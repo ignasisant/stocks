@@ -31,8 +31,9 @@
  * filing.
  */
 
-import { Children, useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, useState, type ReactNode } from "react";
 import { isBoolean, useKept } from "../../shell/viewMemory";
+import { useStuck } from "../../shell/useStuck";
 import { openAssistant, openThread } from "../../shell/assistant";
 import { SignInWall } from "../../shell/guest";
 import { useLang, useT } from "../../shell/i18n";
@@ -125,29 +126,7 @@ function Pair({ children }: { children: ReactNode }) {
 /** The tab strip, kept in view while the page scrolls under it: clear at
  * rest, frosted once it is pinned so the text going under it stays legible. */
 function StickyTabs({ children }: { children: ReactNode }) {
-  const bar = useRef<HTMLDivElement>(null);
-  const [stuck, setStuck] = useState(false);
-  useEffect(() => {
-    let frame = 0;
-    const read = () => {
-      frame = 0;
-      const el = bar.current;
-      if (!el) return;
-      const pin = parseFloat(getComputedStyle(el).top) || 0;
-      setStuck(scrollY > 0 && el.getBoundingClientRect().top <= pin + 1);
-    };
-    const queue = () => {
-      if (!frame) frame = requestAnimationFrame(read);
-    };
-    read();
-    addEventListener("scroll", queue, { passive: true });
-    addEventListener("resize", queue);
-    return () => {
-      cancelAnimationFrame(frame);
-      removeEventListener("scroll", queue);
-      removeEventListener("resize", queue);
-    };
-  }, []);
+  const [bar, stuck] = useStuck<HTMLDivElement>();
   return (
     <div ref={bar} className="td-tabs-bar" data-stuck={stuck ? "" : undefined}>
       {children}
