@@ -683,6 +683,36 @@ def _shell(asked) -> bool:
     return meta.get("currency") is None and meta.get("regularMarketTime") is None
 
 
+# Yahoo's chart error when a window has no bars at all, as yfinance keeps it
+# in `_last_error`: "Data doesn't exist for startDate = …, endDate = …".
+_NO_BARS_IN_WINDOW = "Data doesn't exist for startDate"
+# A window closer to today than this may still get its bar (a late print, a
+# session not settled), so its blank stays a non-answer.
+_SETTLED_DAYS = 7
+
+
+def _no_bars_in_window(asked, day: str) -> bool:
+    """Whether the `yf.Ticker` that just came back blank was told, in Yahoo's
+    own words, that the past window holds no bars (before the listing, inside
+    a long halt).
+
+    MIMI's split-check close got that reply on every warm tick and, read as a
+    refusal, was never kept: two `yahoo.close_on_blank` per tick, 58 in a week
+    (prod 2026-11-22 → 11-29). A throttle raises, a crumb refusal has its own
+    words, and a settled window does not grow bars later, so this is an
+    answer. Reads what the request stored; never a request of its own.
+    """
+    try:
+        reason = asked._price_history._last_error  # noqa: SLF001
+    except AttributeError:
+        return False
+    if not isinstance(reason, str) or not reason.startswith(_NO_BARS_IN_WINDOW):
+        return False
+    return pd.Timestamp(day) < pd.Timestamp.today().normalize() - pd.Timedelta(
+        days=_SETTLED_DAYS
+    )
+
+
 def _disown(ticker: str, symbol: str) -> None:
     """Record that Yahoo answered `symbol` with an empty shell (`_shell`)."""
     with _unlisted_lock:
@@ -830,6 +860,11 @@ def close_on(ticker: str, day: str) -> float | None:
         obs.warn("yahoo.close_on_failed", ticker=key[0], error=str(exc))
         return _close_fallback(ticker, key[0], day)
     if df is None or df.empty:
+        if _no_bars_in_window(asked, day):
+            with _close_lock:
+                _close_memo[key] = None
+                _range_memo[key] = None
+            return None  # an answer, so no probe spent on it either
         if _disowned(ticker, key[0], _shell(asked)):
             return None  # Yahoo has no such symbol; not a refusal
         obs.warn("yahoo.close_on_blank", ticker=key[0])

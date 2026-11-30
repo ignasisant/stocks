@@ -11,6 +11,7 @@ import functools
 import logging
 import threading
 import time
+from datetime import date
 from types import SimpleNamespace
 
 import pandas as pd
@@ -803,3 +804,52 @@ def test_range_on_is_the_bar_close_on_read_and_never_a_request(monkeypatch):
     assert fetch.close_on("XYZ", "2025-10-22") == 100.0
     assert fetch.range_on("XYZ", "2025-10-22") == (70.0, 220.0)
     assert asked == ["XYZ"]
+
+
+def _no_bars_between(reason: str):
+    """A blank `yf.Ticker` that kept Yahoo's own reason for it, the way
+    yfinance keeps the chart error's description in `_last_error`."""
+
+    class _Yahoo(_BlankYahoo):
+        def history(self, **kwargs):
+            self._price_history = SimpleNamespace(
+                _history_metadata={"YF repair?": False}, _last_error=reason
+            )
+            return super().history(**kwargs)
+
+    return _Yahoo
+
+
+MIMI_NO_BARS = "Data doesn't exist for startDate = 1761451200, endDate = 1762405200"
+
+
+def test_a_past_window_yahoo_says_is_empty_is_an_answer(blank_yahoo, monkeypatch):
+    """ERR-01 (triage 2026-11-29): Yahoo answered MIMI's split-check close
+    with "Data doesn't exist for startDate = …, endDate = …" — its own words
+    that the window has no bars — yet the blank was treated as a refusal: not
+    memoised, so every warm tick asked again and logged two
+    `yahoo.close_on_blank` (58 in 7 days, prod 2026-11-22 → 11-29)."""
+    monkeypatch.setattr(fetch.yf, "Ticker", _no_bars_between(MIMI_NO_BARS))
+    monkeypatch.setattr(fetch.twelvedata, "covers", lambda s: False)
+    before = fetch.unanswered()
+    assert fetch.close_on("MIMI", "2025-11-05") is None
+    assert fetch.close_on("MIMI", "2025-11-05") is None
+    assert blank_yahoo == ["MIMI"]  # answered once, not asked again
+    assert fetch.unanswered() == before
+    assert fetch.unlisted(["MIMI"]) == set()  # a window, not a delisting
+
+
+@pytest.mark.parametrize(
+    "reason, day",
+    [
+        ('{"code":"Unauthorized","description":"Invalid Crumb"}', "2025-11-05"),
+        (MIMI_NO_BARS, date.today().isoformat()),  # today's bar may still come
+    ],
+    ids=["crumb", "recent"],
+)
+def test_only_a_past_window_without_bars_is_kept(blank_yahoo, monkeypatch, reason, day):
+    monkeypatch.setattr(fetch.yf, "Ticker", _no_bars_between(reason))
+    monkeypatch.setattr(fetch.twelvedata, "covers", lambda s: False)
+    assert fetch.close_on("MIMI", day) is None
+    assert fetch.close_on("MIMI", day) is None
+    assert blank_yahoo == ["MIMI", "MIMI"]
