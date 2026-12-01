@@ -313,6 +313,8 @@ def test_a_name_with_no_price_series_is_logged_for_us_too(
         Transaction(START, "ORGN", "buy", 10, 50.0, "EUR", 0.0, note="revolut"),
         Transaction(START, "WOLF", "buy", 5, 20.0, "EUR", 0.0, note="revolut"),
         Transaction(START, "WOLF", "sell", 5, 21.0, "EUR", 0.0, note="revolut"),
+        # Arrived from a broker the book never saw: held all the same.
+        Transaction(START, "TWTR", "transfer_in", 3, 0.0, "USD", 0.0, note="ibkr"),
     ])
     priced({})
 
@@ -323,7 +325,7 @@ def test_a_name_with_no_price_series_is_logged_for_us_too(
     ]
     # `open` splits what a reader sees at cost today from a name long sold.
     assert sorted((f["ticker"], f["open"]) for f in events) == [
-        ("ORGN", True), ("WOLF", False)]
+        ("ORGN", True), ("TWTR", True), ("WOLF", False)]
 
 
 def test_a_day_the_return_priced_below_minus_one_is_null_and_named(

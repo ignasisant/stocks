@@ -182,7 +182,9 @@ def find(
     which rows: the sale on `day` (else the latest one not already marked),
     and the first unmarked buy after it, inside `WINDOW_DAYS`, that took what
     the sale paid out. Legs in two currencies take the first buy in the
-    window; the plan's check is what holds them to the money.
+    window: the edit has no rates to compare them, so only Spain's tax
+    replay holds them to the money, and a pair off by more than
+    `TOLERANCE` there realizes the sale as written.
     """
     open_sales = [t for t in sales if t.action == "sell" and not key(t)
                   and (day is None or t.date == day)]

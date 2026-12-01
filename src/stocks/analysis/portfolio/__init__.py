@@ -326,10 +326,11 @@ def book_history(
         # import failure, there is no user file to redact here, just our own
         # catalog symbols. Once per window, since every request replays it.
         # `open` tells a name still held (the reader sees it at cost) from one
-        # sold long ago that only the replay walks through.
+        # sold long ago that only the replay walks through. Normalized as the
+        # value path is, so shares that arrived from another broker count.
         from stocks.portfolio.dividends import share_timeline
 
-        timeline = share_timeline(ledger)
+        timeline = share_timeline(transfers.normalize(ledger))
         for ticker in unpriced:
             path = timeline.get(ticker)
             consistency.report("unpriced_held", source="replay", ticker=ticker,
