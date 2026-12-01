@@ -242,6 +242,24 @@ def test_a_search_crawler_is_still_welcome():
     assert _robots_group("Googlebot") == []  # falls through to the "*" group
 
 
+def test_ai_search_and_user_fetches_read_what_search_engines_read():
+    """An answer engine that cites the landing sends readers to it; only the
+    crawlers that take the copy to train on are turned away."""
+    from urllib.robotparser import RobotFileParser
+
+    rules = RobotFileParser()
+    rules.parse(seo.robots_txt(BASE).splitlines())
+    for agent in seo.AI_SEARCH_BOTS:
+        assert agent not in seo.AI_CRAWLERS
+        assert _robots_group(agent) == [], agent
+        assert rules.can_fetch(agent, f"{BASE}/"), agent
+        assert rules.can_fetch(agent, f"{BASE}/guides/spain-fifo-shares"), agent
+        assert not rules.can_fetch(agent, f"{BASE}/portfolio"), agent
+    for agent in ("GPTBot", "ClaudeBot", "CCBot"):
+        assert not rules.can_fetch(agent, f"{BASE}/"), agent
+
+
+
 # ------------------------------------------------------------------- sitemap
 
 

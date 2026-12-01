@@ -492,21 +492,15 @@ def share_head(share: dict, base_url: str, lang: str) -> tuple[str, str]:
     return title, tags
 
 
-# Crawlers that collect text to train or ground models rather than to send
-# readers back. Blocking them is a request, not a control — robots.txt is
-# voluntary and only the well-behaved ones honour it — but the well-behaved
-# ones are most of the volume, and the landing copy is the only thing here
-# they could take (the app is disallowed below and noindex besides).
+# Crawlers that collect text to train models rather than to send readers
+# back. Blocking them is a request, not a control — robots.txt is voluntary
+# and only the well-behaved ones honour it — but the well-behaved ones are
+# most of the volume, and the landing copy is the only thing here they could
+# take (the app is disallowed below and noindex besides).
 AI_CRAWLERS = (
     "GPTBot",             # OpenAI, training
-    "OAI-SearchBot",      # OpenAI, search index
-    "ChatGPT-User",       # OpenAI, user-initiated fetch
     "ClaudeBot",          # Anthropic, training
-    "Claude-User",        # Anthropic, user-initiated fetch
-    "Claude-SearchBot",   # Anthropic, search index
     "anthropic-ai",       # Anthropic, legacy token
-    "PerplexityBot",
-    "Perplexity-User",
     "Google-Extended",    # Gemini training; does NOT affect Google Search
     "Applebot-Extended",  # Apple Intelligence training; Applebot still indexes
     "Bytespider",
@@ -516,6 +510,19 @@ AI_CRAWLERS = (
     "cohere-ai",
     "Diffbot",
     "Omgilibot",
+)
+
+# AI search engines and the fetch a person's own question makes. They cite
+# and link the page they read, which is how an answer engine sends a reader
+# here, so they get no group of their own and read the `*` one like any
+# search crawler: the landing and the guides, never the app.
+AI_SEARCH_BOTS = (
+    "OAI-SearchBot",      # OpenAI, ChatGPT search index
+    "ChatGPT-User",       # OpenAI, a user's own fetch
+    "Claude-SearchBot",   # Anthropic, search index
+    "Claude-User",        # Anthropic, a user's own fetch
+    "PerplexityBot",      # Perplexity, search index
+    "Perplexity-User",    # Perplexity, a user's own fetch
 )
 
 
@@ -543,7 +550,7 @@ def robots_txt(base_url: str) -> str:
     "Disallow: /" is not available. The app's machinery gets the same
     treatment — those URLs are transport, never content.
 
-    AI crawlers get their own blanket block first. Order matters: a robots.txt
+    AI training crawlers get their own blanket block first. Order matters: a robots.txt
     parser applies the *most specific* matching group, so a named agent reads
     its own group and never the `*` one — which is why the disallow list below
     has to be repeated there rather than inherited.
