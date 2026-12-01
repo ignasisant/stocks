@@ -281,8 +281,15 @@ async def _timed(request: Request, call_next):
         # Caught here, inside `_bind_user`, so the line carries the account;
         # left to `errors._crashed` it would only reach uvicorn's bare
         # "Exception in ASGI application", with no route and no user.
-        obs.error("http.crashed", exc, route=_route(request), method=request.method)
-        response = errors.respond(500, "internal error")
+        route = _route(request)
+        obs.error("http.crashed", exc, route=route, method=request.method)
+        obs.access(
+            route=route,
+            method=request.method,
+            status=500,
+            duration_ms=round((time.perf_counter() - start) * 1000),
+        )
+        return errors.respond(500, "internal error")
     route, method = _route(request), request.method
 
     def report() -> None:
