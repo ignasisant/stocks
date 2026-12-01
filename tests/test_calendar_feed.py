@@ -184,10 +184,17 @@ def test_the_text_is_valid_icalendar_with_stable_ids(client):
         assert len(raw.encode()) <= 75
 
 
+# Fields a machine writes (the stamp's clock time, the dates, the hashed id):
+# "200" turns up in them by chance, e.g. a DTSTAMP at 22:00:09 is T220009Z.
+_MACHINE = ("UID:", "DTSTAMP:", "DTSTART", "DTEND")
+
+
 def test_no_amount_or_size_leaks(client):
-    body = anonymous(mint(client)).text
+    lines = unfold(anonymous(mint(client)).text)
+    text = [line for line in lines if not line.startswith(_MACHINE)]
+    assert any(line.startswith("SUMMARY:") for line in text)
     for secret in ("0.83", "200", "EUR", "quantity", "shares"):
-        assert secret not in body
+        assert not any(secret in line for line in text), secret
 
 
 def test_long_lines_fold_on_character_boundaries():
