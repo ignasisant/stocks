@@ -51,7 +51,7 @@ class ReuploadHint(BaseModel):
     split_date: str = Field(description="The split written after that import.")
 
 
-HealKind = Literal["fee_in_coins", "net_dividends", "bare_coins"]
+HealKind = Literal["fee_in_coins", "net_dividends", "bare_coins", "degiro_actions"]
 
 
 class Healed(BaseModel):

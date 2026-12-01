@@ -36,6 +36,24 @@ savings base at the same rates. The UK deducts a small distribution from the
 pool the same way (TCGA s.122) and treats a large one as a part disposal,
 which this does not model.
 
+Free shares — a scrip dividend taken in shares, a bonus issue, Spain's
+acciones liberadas — are a buy at price 0 of a name already held (`free`).
+They are no new parcel: the holding's cost is spread over more shares and
+every share keeps the date of the one it came from (art. 37.1.a LIRPF; TCGA
+s.126-128 puts them in the pool, not the same-day or 30-day steps). So the
+lot engines scale the open lots the way a split does, and an averaged pool
+needs nothing: a zero-cost credit is already that. It is not a split row,
+because the market's closes are not adjusted for a scrip: every other reader
+(value path, returns) is right to see a zero-cost buy. A buy at price 0 of a
+name not held is just that, a parcel that cost nothing (a gift, an airdrop,
+rights later sold).
+
+A fund switch (Spain's traspaso, art. 94 LIRPF) is no disposal either, but
+only under Spain's rules: `build(switches=True)` carries the lots a marked
+sale gives up into the fund its money went into, cost and dates kept, and
+books no gain. Every other replay reads the same rows as the sale and the
+buy they are (see stocks.portfolio.traspasos).
+
 Money fields hold the *reporting* currency picked by `build(base=...)`: the
 account's own currency for the app's analytics, the tax jurisdiction's for a
 tax replay (see stocks.portfolio.tax). `*_native` stays in the trade currency.
@@ -49,8 +67,10 @@ from datetime import date as _date
 from datetime import timedelta as _timedelta
 
 from stocks.data.fx import ToBase, converter, prefetch
-from stocks.portfolio import consistency, transfers
-from stocks.portfolio.ledger import RETURN_OF_CAPITAL, Transaction
+from stocks.portfolio import consistency, mergers, transfers, traspasos
+from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT, RETURN_OF_CAPITAL, Transaction
+
+MERGERS = (MERGER_OUT, MERGER_IN)
 
 
 @dataclass
@@ -136,9 +156,10 @@ def replay_order(tx: Transaction) -> tuple:
     after them whenever it was written later — always, for one the sweep or
     the Ticker page adds — and a buy of 20 post-split shares on the split
     day came out as 400 (tests/test_split_scenarios.py).
+
+    A merger lands at the open too, after the split (`mergers.order`).
     """
-    rank = 0 if tx.action == RETURN_OF_CAPITAL else 1 if tx.action == "split" else 2
-    return (tx.date, rank, tx.id or 0)
+    return (tx.date, mergers.order(tx), tx.id or 0)
 
 
 def build(
@@ -146,6 +167,7 @@ def build(
     to_base: ToBase | None = None,
     base: str = "EUR",
     matching: str = "fifo",
+    switches: bool = False,
 ) -> tuple[list[Position], list[RealizedSale]]:
     """Replay the ledger in date order into open positions and realized sales.
 
@@ -157,7 +179,9 @@ def build(
     picks the share-identification rule (see the module docstring). It decides
     the realized parcels *and* what basis stays behind: after selling half of
     100 @ 1 plus 100 @ 3, FIFO leaves 100 shares carrying 300 and an averaged
-    holding leaves them carrying 200.
+    holding leaves them carrying 200. `switches` carries marked fund switches
+    over instead of realizing them — Spain's rule, so only its tax replay
+    (`Jurisdiction.defers_fund_switches`) asks, and only under FIFO/LIFO.
     """
     # Shares moving between brokers are not a disposal: matched legs net out
     # here and never reach an engine, so no rule below has to know they exist.
@@ -169,14 +193,18 @@ def build(
         return _build_s104(transactions, to_base)
     if matching == "average":
         return _build_average(transactions, to_base, base)
-    lots, realized = _matched(transactions, to_base, newest_first=matching == "lifo")
+    lots, realized = _matched(transactions, to_base,
+                              newest_first=matching == "lifo", switches=switches)
     positions = [_aggregate(t, q) for t, q in lots.items() if _total_qty(q) > 1e-9]
     positions.sort(key=lambda p: p.ticker)
     return positions, realized
 
 
 def open_lots(
-    transactions: list[Transaction], to_base: ToBase, matching: str = "fifo"
+    transactions: list[Transaction],
+    to_base: ToBase,
+    matching: str = "fifo",
+    switches: bool = False,
 ) -> list[Lot]:
     """The parcels still held, in the order the next sale would take them.
 
@@ -186,21 +214,40 @@ def open_lots(
     if matching not in (MATCH_FIFO, MATCH_LIFO):
         raise ValueError(f"{matching} holdings have no parcels")
     lots, _ = _matched(transfers.normalize(transactions), to_base,
-                       newest_first=matching == MATCH_LIFO)
+                       newest_first=matching == MATCH_LIFO, switches=switches)
     held = [lot for queue in lots.values() for lot in queue if lot.quantity > 1e-9]
     held.sort(key=lambda lot: lot.date, reverse=matching == MATCH_LIFO)
     return held
 
 
 def _matched(
-    transactions: list[Transaction], to_base: ToBase, *, newest_first: bool
+    transactions: list[Transaction],
+    to_base: ToBase,
+    *,
+    newest_first: bool,
+    switches: bool = False,
 ) -> tuple[dict[str, deque[Lot]], list[RealizedSale]]:
     """The FIFO/LIFO replay: each ticker's open lots, and the sales matched."""
     lots: dict[str, deque[Lot]] = defaultdict(deque)
     realized: list[RealizedSale] = []
+    merged = mergers.targets(transactions)
+    sale_of, buy_of = _switches(transactions, to_base) if switches else ({}, {})
+    parked: dict[str, list[Lot]] = {}
+    waiting: dict[str, list[Transaction]] = defaultdict(list)
 
     for tx in sorted(transactions, key=replay_order):
-        if tx.action == "buy":
+        if tx.action == "sell" and (sw := sale_of.get(id(tx))):
+            parked[sw.key] = _carve(lots[tx.ticker], tx, newest_first)
+            for buy in waiting.pop(sw.key, []):
+                _land(lots, buy, sw, parked[sw.key], to_base)
+        elif tx.action == "buy" and (sw := buy_of.get(id(tx))):
+            if sw.key in parked:
+                _land(lots, tx, sw, parked[sw.key], to_base)
+            else:  # bought the same day, ledger order before the sale
+                waiting[sw.key].append(tx)
+        elif tx.action == "buy" and free(tx, _total_qty(lots[tx.ticker])):
+            _bonus(lots[tx.ticker], tx, to_base)
+        elif tx.action == "buy":
             cost_native = tx.quantity * tx.price + tx.fee
             lots[tx.ticker].append(
                 Lot(
@@ -216,6 +263,8 @@ def _matched(
             realized += _sell(lots[tx.ticker], tx, to_base, newest_first)
         elif tx.action == "split":
             _split(lots[tx.ticker], tx.quantity)
+        elif tx.action == MERGER_OUT and (m := merged.get((tx.date, tx.ticker.upper()))):
+            _merge(lots, m)
         elif tx.action == RETURN_OF_CAPITAL:
             held = lots[tx.ticker]
             own = held[0].currency if held else tx.currency
@@ -224,6 +273,83 @@ def _matched(
             realized += _capital_excess(tx, over, first)
         # dividend / fee: not position-affecting (handled in dividends/cash)
     return lots, realized
+
+
+def _switches(
+    transactions: list[Transaction], to_base: ToBase
+) -> tuple[dict[int, traspasos.Switch], dict[int, traspasos.Switch]]:
+    """The marked switches that hold, by their sale's and their buys' row."""
+    good, bad = traspasos.pairs(transactions, to_base)
+    for k, why in bad.items():
+        consistency.report("traspaso_unpaired", source="replay", key=k, why=why)
+    sale_of = {id(sw.sale): sw for sw in good.values()}
+    buy_of = {id(b): sw for sw in good.values() for b in sw.buys}
+    return sale_of, buy_of
+
+
+def _carve(queue: deque[Lot], tx: Transaction, newest_first: bool) -> list[Lot]:
+    """The parcels a switched sale gives up, taken off `queue` in the order a
+    sale takes them, each with its own cost and date."""
+    held = _total_qty(queue)
+    if tx.quantity - held > 1e-9:
+        _note_oversold(tx.ticker, tx, held)
+        raise ValueError(
+            f"{tx.ticker}: sell of {tx.quantity} on {tx.date} exceeds held {held:.4f}"
+        )
+    remaining = tx.quantity
+    out: list[Lot] = []
+    while remaining > 1e-9:
+        lot = queue[-1] if newest_first else queue[0]
+        take = min(lot.quantity, remaining)
+        frac = take / lot.quantity
+        part = Lot(lot.ticker, lot.date, take, lot.cost * frac,
+                   lot.cost_native * frac, lot.currency)
+        out.append(part)
+        lot.quantity -= take
+        lot.cost -= part.cost
+        lot.cost_native -= part.cost_native
+        remaining -= take
+        if lot.quantity <= 1e-9:
+            queue.pop() if newest_first else queue.popleft()
+    return out
+
+
+def _land(
+    lots: dict[str, deque[Lot]],
+    buy: Transaction,
+    sw: traspasos.Switch,
+    parcels: list[Lot],
+    to_base: ToBase,
+) -> None:
+    """A switch's buy, opened as the parcels its sale gave up: each keeps its
+    date and its share of their cost (art. 94.1.a LIRPF), in this buy's share
+    of the money, its shares the buy's own spread over them as the sale's
+    were. Nothing the switch charged joins the cost: the fund received keeps
+    the cost of the one given up. The queue is re-sorted by date, as after a
+    merger, since a later sale takes it in order."""
+    def amount(t: Transaction) -> float:
+        return to_base(t.quantity * t.price + t.fee, t.currency, t.date)
+
+    total = sum(amount(b) for b in sw.buys)
+    share = amount(buy) / total if total > 0 else 1 / len(sw.buys)
+    sold = sw.sale.quantity
+    paid_native = buy.quantity * buy.price + buy.fee
+    landed = [
+        Lot(
+            ticker=buy.ticker,
+            date=p.date,
+            quantity=buy.quantity * p.quantity / sold,
+            cost=p.cost * share,
+            # Native cost carries over only within one currency; a switch into
+            # another class's currency starts its native cost at what it paid.
+            cost_native=(p.cost_native * share if p.currency == buy.currency
+                         else paid_native * p.quantity / sold),
+            currency=buy.currency,
+        )
+        for p in parcels
+    ]
+    joined = [*lots[buy.ticker], *landed]
+    lots[buy.ticker] = deque(sorted(joined, key=lambda lot: lot.date))
 
 
 def _sell(
@@ -282,6 +408,44 @@ def _split(queue: deque[Lot], ratio: float) -> None:
         return
     for lot in queue:
         lot.quantity *= ratio
+
+
+def free(tx: Transaction, held: float) -> bool:
+    """A buy at no price of a name already held: free shares (scrip, bonus
+    issue, acciones liberadas). See the module docstring. Not an opening
+    balance whose basis no broker reported (transfers.Opening)."""
+    return (
+        tx.action == "buy" and tx.price == 0 and tx.quantity > 0 and held > 1e-9
+        and not isinstance(tx, transfers.Opening)
+    )
+
+
+def _bonus(queue: deque[Lot], tx: Transaction, to_base: ToBase) -> None:
+    """Free shares join the open lots pro rata: share counts scale, each lot
+    keeps its date and cost, plus its share of any fee charged on them."""
+    held = _total_qty(queue)
+    fee = to_base(tx.fee, tx.currency, tx.date) if tx.fee else 0.0
+    for lot in queue if fee else ():
+        part = lot.quantity / held
+        if tx.currency == lot.currency:
+            lot.cost_native += tx.fee * part
+        elif lot.cost:
+            lot.cost_native += lot.cost_native * fee * part / lot.cost
+        lot.cost += fee * part
+    _split(queue, (held + tx.quantity) / held)
+
+
+def _merge(lots: dict[str, deque[Lot]], m: mergers.Merger) -> None:
+    """The source's open lots become the target's: shares scaled by the
+    ratio, cost and acquisition date kept (no disposal, see mergers). The
+    target's queue is re-sorted by date, since a sale takes it in order."""
+    moved = lots.pop(m.source, deque())
+    for lot in moved:
+        lot.quantity *= m.ratio
+        lot.ticker = m.target
+    if moved:
+        joined = [*lots[m.target], *moved]
+        lots[m.target] = deque(sorted(joined, key=lambda lot: lot.date))
 
 
 def _return_capital(holdings, tx: Transaction, to_base: ToBase, currency: str) -> float:
@@ -408,6 +572,7 @@ def _build_average(
     pools: dict[str, _Pool] = defaultdict(_Pool)
     currency: dict[str, str] = {}
     realized: list[RealizedSale] = []
+    merged = mergers.targets(transactions)
 
     for tx in sorted(transactions, key=replay_order):
         if tx.action == "buy":
@@ -427,6 +592,13 @@ def _build_average(
         elif tx.action == "split" and tx.quantity > 0:
             # Total cost unchanged, more shares behind it (same as FIFO).
             pools[tx.ticker].quantity *= tx.quantity
+        elif tx.action == MERGER_OUT and (m := merged.get((tx.date, tx.ticker.upper()))):
+            moved = pools.pop(m.source, _Pool())
+            pools[m.target].credit(
+                moved.quantity * m.ratio, moved.cost, moved.cost_native,
+                moved.first_date or tx.date,
+            )
+            currency.setdefault(m.target, currency.get(m.source, tx.currency))
         elif tx.action == RETURN_OF_CAPITAL:
             pool = pools[tx.ticker]
             first = pool.first_date or tx.date
@@ -532,13 +704,18 @@ def _build_s104(
     """`build` for the UK rules. Same signature and outputs, other matching."""
     by_ticker: dict[str, list[Transaction]] = defaultdict(list)
     for tx in sorted(transactions, key=replay_order):
-        if tx.action in ("buy", "sell", "split", RETURN_OF_CAPITAL):
+        if tx.action in ("buy", "sell", "split", RETURN_OF_CAPITAL, *MERGERS):
             by_ticker[tx.ticker].append(tx)
 
+    # A merger carries the source's pool into the target's (TCGA s.127: the
+    # new holding stands in the old one's shoes), so a source replays first.
+    found = mergers.pairs(transactions)
+    merged = {(m.date, m.source): m for m in found}
+    carried: dict[tuple[str, str], tuple[_Pool, str]] = {}
     positions: list[Position] = []
     realized: list[RealizedSale] = []
-    for ticker, txs in by_ticker.items():
-        pos, sales = _replay_s104(ticker, txs, to_base)
+    for ticker in _sources_first(list(by_ticker), found):
+        pos, sales = _replay_s104(ticker, by_ticker[ticker], to_base, merged, carried)
         realized += sales
         if pos is not None:
             positions.append(pos)
@@ -546,8 +723,34 @@ def _build_s104(
     return positions, realized
 
 
+def _sources_first(tickers: list[str], found: list[mergers.Merger]) -> list[str]:
+    """`tickers` with every merger source ahead of its target."""
+    after: dict[str, set[str]] = defaultdict(set)
+    for m in found:
+        after[m.target].add(m.source)
+    done: list[str] = []
+    seen: set[str] = set()
+
+    def visit(name: str, path: frozenset[str]) -> None:
+        if name in seen or name in path:
+            return
+        for src in sorted(after.get(name.upper(), ())):
+            visit(src, path | {name})
+        if name not in seen:
+            seen.add(name)
+            done.append(name)
+
+    for name in tickers:
+        visit(name, frozenset())
+    return [t for t in done if t in tickers]
+
+
 def _replay_s104(
-    ticker: str, txs: list[Transaction], to_base: ToBase
+    ticker: str,
+    txs: list[Transaction],
+    to_base: ToBase,
+    merged: dict[tuple[str, str], mergers.Merger] | None = None,
+    carried: dict[tuple[str, str], tuple[_Pool, str]] | None = None,
 ) -> tuple[Position | None, list[RealizedSale]]:
     """One ticker's timeline under the UK rules.
 
@@ -559,8 +762,9 @@ def _replay_s104(
     the timeline has not even got to yet.
     """
     acquisitions: list[_Acquisition] = []
+    bonus = _free_rows(txs)
     for tx in txs:
-        if tx.action != "buy":
+        if tx.action != "buy" or id(tx) in bonus:
             continue
         cost_native = tx.quantity * tx.price + tx.fee
         acquisitions.append(
@@ -592,15 +796,38 @@ def _replay_s104(
 
     sales: list[RealizedSale] = []
     currency = acquisitions[0].currency if acquisitions else "GBP"
+    merged = merged or {}
+    carried = carried if carried is not None else {}
     for tx in txs:
         flush(tx.date)
+        if tx.action == MERGER_OUT:
+            m = merged.get((tx.date, tx.ticker.upper()))
+            if m is not None:
+                # Everything held going in leaves, the same-day buys too:
+                # none is left behind to match a later disposal.
+                flush()
+                carried[(m.date, m.target)] = (pool, currency)
+                pool = _Pool()
+            continue
+        if tx.action == MERGER_IN:
+            got = carried.pop((tx.date, tx.ticker.upper()), None)
+            if got is not None:
+                old, currency = got
+                pool.credit(
+                    old.quantity * tx.price, old.cost, old.cost_native,
+                    old.first_date or tx.date,
+                )
+            continue
         if tx.action == "split":
+            # Lands at the open (replay_order): flush has pooled every earlier
+            # buy, and the day's own buys are in post-split shares already.
             if tx.quantity > 0:
                 pool.quantity *= tx.quantity
-                for acq in acquisitions:
-                    if not acq.pooled:
-                        acq.quantity *= tx.quantity
-                        acq.remaining *= tx.quantity
+        elif id(tx) in bonus:
+            # Free shares join the pool, never a same-day or 30-day match.
+            flush()
+            fee = to_base(tx.fee, tx.currency, tx.date) if tx.fee else 0.0
+            pool.credit(tx.quantity, fee, tx.fee, pool.first_date or tx.date)
         elif tx.action == RETURN_OF_CAPITAL:
             # Only the pool held the shares on the day: flush has folded in
             # every earlier buy, and a same-day one bought after the record.
@@ -622,6 +849,26 @@ def _replay_s104(
             currency=currency,
         )
     return position, sales
+
+
+def _free_rows(txs: list[Transaction]) -> set[int]:
+    """The `free` buys in one ticker's timeline, found before the replay: a
+    30-day match looks ahead, so it must already know which buys are none."""
+    held, found = 0.0, set()
+    for tx in txs:
+        if tx.action == "buy":
+            if free(tx, held):
+                found.add(id(tx))
+            held += tx.quantity
+        elif tx.action == "sell":
+            held = max(0.0, held - tx.quantity)
+        elif tx.action == "split" and tx.quantity > 0:
+            held *= tx.quantity
+        elif tx.action == MERGER_IN and tx.price > 0:
+            held += tx.quantity
+        elif tx.action == MERGER_OUT:
+            held = 0.0
+    return found
 
 
 def _dispose_s104(

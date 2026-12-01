@@ -214,3 +214,54 @@ def test_the_bars_always_sum_to_end_minus_start(prices, rates, qtys, fee, pay, c
     assert a.residual == pytest.approx(0.0, abs=1e-6)
     # Priced throughout: nothing is left unexplained.
     assert a.other == 0.0
+
+
+def test_a_merger_moves_value_between_names_not_out_of_the_book():
+    """CTRA (no price, carried at cost) turns into DVN at 0.70: CTRA owns only
+    the gap between its cost and what the DVN that arrived is worth, DVN only
+    its own move after, and nothing is counted as money put in."""
+    from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT
+
+    txs = [
+        Transaction("2024-01-02", "CTRA", "buy", 100, 10.0, "EUR"),
+        Transaction("2024-01-04", "CTRA", MERGER_OUT, 0.7, 0.0, "EUR"),
+        Transaction("2024-01-04", "DVN", MERGER_IN, 0.7, 0.0, "EUR"),
+    ]
+    idx = D(["2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05"])
+    closes = {"DVN": pd.Series([14.0, 14.0, 14.0, 15.0], index=idx)}
+    hist, conv = _hist(txs, closes)
+    a = attribution(hist, txs, to_base=conv)
+    assert a is not None
+    assert a.contributions == pytest.approx(1000.0)
+    assert a.end_value == pytest.approx(70 * 15.0)
+    assert a.residual == pytest.approx(0.0, abs=1e-9)
+    # 70 DVN at 14 = 980 against 1000 paid: CTRA -20; then DVN 14 -> 15: +70.
+    assert a.movers == {"CTRA": pytest.approx(-20.0), "DVN": pytest.approx(70.0)}
+    assert a.price == pytest.approx(70.0)
+    assert a.other == pytest.approx(-20.0)  # CTRA had no price: its gap is "other"
+
+
+def test_a_merger_between_two_priced_names_leaves_nothing_in_other():
+    """Both names marked: each keeps its own price move, the exchange itself
+    is no move at all, and the bars still add up."""
+    from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT
+
+    txs = [
+        Transaction("2024-01-02", "CTRA", "buy", 100, 10.0, "EUR"),
+        Transaction("2024-01-04", "CTRA", MERGER_OUT, 0.5, 0.0, "EUR"),
+        Transaction("2024-01-04", "DVN", MERGER_IN, 0.5, 0.0, "EUR"),
+    ]
+    idx = D(["2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05"])
+    closes = {
+        "CTRA": pd.Series([10.0, 11.0, 11.0, 11.0], index=idx[:4]),
+        "DVN": pd.Series([22.0, 22.0, 22.0, 24.0], index=idx),
+    }
+    hist, conv = _hist(txs, closes)
+    a = attribution(hist, txs, to_base=conv)
+    assert a is not None
+    assert a.other == pytest.approx(0.0)
+    assert a.residual == pytest.approx(0.0, abs=1e-9)
+    assert a.end_value == pytest.approx(50 * 24.0)
+    # CTRA 10 -> 11 on 100 shares: +100; the exchange at 50 x 22 = 1100 is flat;
+    # DVN 22 -> 24 on 50 shares: +100.
+    assert a.movers == {"CTRA": pytest.approx(100.0), "DVN": pytest.approx(100.0)}

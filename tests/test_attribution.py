@@ -142,6 +142,16 @@ def test_the_landing_script_forwards_exactly_what_the_server_reads():
     assert f"slice(0, {attribution.MAX_LEN})" in js
 
 
+def test_the_landing_script_forwards_a_share_id_the_server_accepts():
+    """A shared answer survives the sign-in only if both sides agree on its id."""
+    from stocks.web import seo, shares
+
+    js = landing.source_script()
+    assert f'q.get("{seo.SHARE_PARAM}")' in js
+    assert f"/{shares.ID_RE.pattern}/.test(share)" in js
+    assert f'"&{seo.SHARE_PARAM}="' in js
+
+
 # ------------------------------------------------------------------ the chain
 
 
@@ -198,11 +208,12 @@ def test_a_campaign_link_still_gets_the_pitch(client, events):
     assert [name for name, _ in events] == ["landing.view"]
 
 
-def test_a_real_request_alongside_a_campaign_tag_still_opens_the_app(client, events):
+def test_a_guest_link_alongside_a_campaign_tag_is_still_the_pitch(client, events):
     r = client.get(
         "/?guest=1&ticker=AAPL&utm_source=rankia", headers={"User-Agent": CHROME}
     )
-    assert "APP-SHELL" in r.text
+    assert "APP-SHELL" not in r.text
+    assert "set-cookie" not in r.headers
 
 
 def test_the_token_does_not_follow_the_reader_home_from_google():
@@ -228,24 +239,15 @@ def test_the_spanish_landing_logs_its_own_variant(client, events):
     assert (fields["lang"], fields["path"], fields["src"]) == ("es", "/es/", "hn")
 
 
-def test_the_guest_cta_is_the_step_between_pitch_and_app(client, events):
+def test_the_old_guest_link_is_no_crossing(client, events):
     client.get("/?guest=1&src=rankia", headers={"User-Agent": CHROME})
-    name, fields = next(e for e in events if e[0] == "landing.cta")
-    assert fields["kind"] == "guest"
-    assert fields["src"] == "rankia"
+    assert not [e for e in events if e[0] == "landing.cta"]
 
 
 def test_a_bookmark_without_the_button_is_the_pitch_not_a_crossing(client, events):
     client.get("/portfolio?utm_source=rankia", headers={"User-Agent": CHROME})
     assert [name for name, _ in events] == ["landing.view"]
     assert dict(events)["landing.view"]["src"] == "rankia"
-
-
-def test_the_crossing_is_counted_once_per_browser(client, events):
-    client.get("/?guest=1", headers={"User-Agent": CHROME})
-    client.get("/portfolio", headers={"User-Agent": CHROME})
-    assert [e for e in events if e[0] == "landing.cta"] != []
-    assert len([e for e in events if e[0] == "landing.cta"]) == 1
 
 
 def test_the_source_rides_the_sign_in_round_trip(client, events):

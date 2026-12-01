@@ -19,6 +19,11 @@ Revolut's stock dividends (`net_dividends`) are booked net with nothing
 withheld, and a statement keeps bringing new ones, so that repair is marked
 per row rather than per book: a row written, or undone, is never touched
 again, and next month's dividend still is.
+
+A DEGIRO split, reverse split or ISIN change imported before the importer
+paired its two untraded rows (`degiro_actions`) is still a transfer out and
+a transfer in: the in leg reads as a buy at the market and the old holding
+never closes. The pair is rewritten as what it was, marked per out row.
 """
 
 from __future__ import annotations
@@ -30,12 +35,22 @@ from pathlib import Path
 
 from stocks import obs, storage
 from stocks.data.dividends import DividendHistory
-from stocks.portfolio import demo, dividends, doctor, edits, revolut, transfers, venue
+from stocks.portfolio import (
+    degiro,
+    demo,
+    dividends,
+    doctor,
+    edits,
+    revolut,
+    transfers,
+    venue,
+)
 from stocks.portfolio.ledger import all_transactions, connect
 
 FEE_IN_COINS = "fee_in_coins"
 NET_DIVIDENDS = "net_dividends"
 BARE_COINS = "bare_coins"
+DEGIRO_ACTIONS = "degiro_actions"
 
 
 def _done(db: Path, name: str) -> bool:
@@ -195,6 +210,70 @@ def bare_coins(
     _mark_all(db, [_coin_mark(k) for k in moved], done.id)
     obs.event("ledger.healed", kind=BARE_COINS, rows=len(ops), pairs=names)
     return done
+
+
+def degiro_actions(db: Path | str) -> edits.Changeset | None:
+    """Rewrite the DEGIRO corporate actions an older import left as transfers.
+
+    The rows lost the minute they were printed at, so a day stands in for
+    it: a day with exactly one DEGIRO transfer out and one in, in one
+    currency and worth the same, is the pair `degiro.corporate_action`
+    pairs at import. Any other day stays as booked. Marked per out row: a
+    rewrite written, or undone, is never written again.
+    """
+    db = Path(db)
+    if not db.exists():
+        return None
+    rows = [t for t in demo.without(all_transactions(db)) if t.id is not None]
+    seen = _marked(db, DEGIRO_ACTIONS)
+    days: dict[str, list] = {}
+    for t in rows:
+        if t.action in (transfers.TRANSFER_IN, transfers.TRANSFER_OUT) and (
+            t.note.startswith("degiro")
+        ):
+            days.setdefault(t.date, []).append(t)
+    ops: list[dict] = []
+    marks: list[str] = []
+    for legs in days.values():
+        outs = [t for t in legs if t.action == transfers.TRANSFER_OUT]
+        ins = [t for t in legs if t.action == transfers.TRANSFER_IN]
+        if len(outs) != 1 or len(ins) != 1:
+            continue
+        out, into = outs[0], ins[0]
+        if f"{DEGIRO_ACTIONS}:{out.id}" in seen or out.currency != into.currency:
+            continue
+        became = degiro.corporate_action(
+            out, into, out.quantity * out.price, into.quantity * into.price
+        )
+        if became is None:
+            continue
+        ops.append({"op": "delete", "ids": [out.id, into.id]})
+        ops += [{"op": "add", "row": _row(t)} for t in became]
+        marks.append(f"{DEGIRO_ACTIONS}:{out.id}")
+    if not ops:
+        return None
+    if len(ops) > edits.MAX_OPS:
+        return None  # a whole history of them is an import to redo, not a heal
+    names = sorted({o["row"]["ticker"] for o in ops if o["op"] == "add"})
+    summary = f"DEGIRO split or exchange booked as such: {', '.join(names)}"
+    planned = edits.plan(ops, db)
+    done = edits.commit(ops, planned.token, source="doctor", summary=summary, path=db)
+    _mark_all(db, marks, done.id)
+    obs.event("ledger.healed", kind=DEGIRO_ACTIONS, rows=len(marks) * 2)
+    return done
+
+
+def _row(t) -> dict:
+    return {
+        "date": t.date,
+        "ticker": t.ticker,
+        "action": t.action,
+        "quantity": t.quantity,
+        "price": t.price,
+        "currency": t.currency,
+        "fee": t.fee,
+        "note": t.note,
+    }
 
 
 def _coin_mark(key: tuple[str, str]) -> str:

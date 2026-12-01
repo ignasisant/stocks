@@ -340,6 +340,16 @@ def test_legs_already_booked_as_one_move_are_not_offered_again():
     assert transfers.propose(_ledger(GRF_BUY, left, arrived)) == []
 
 
+def test_two_labels_one_isin_already_booked_as_transfers_are_not_offered():
+    """DEGIRO's transfer_out under the ISIN, IBKR's transfer_in under the
+    symbol with the ISIN in its note: `relabel` already reads one position
+    and no gain, so an offer would announce a phantom gain the book lacks."""
+    left = replace(GRF_SOLD, action="transfer_out")
+    arrived = Transaction("2026-08-20", "GRF.MC", "transfer_in", 100, 8.02, "EUR", 0,
+                          "ibkr ES0171996087")
+    assert transfers.propose(_ledger(GRF_BUY, left, arrived)) == []
+
+
 def test_a_day_of_departures_one_per_lot_pairs_with_the_single_arrival():
     first = replace(GRF_BUY, quantity=60)
     second = replace(GRF_BUY, date="2024-06-01", quantity=40)

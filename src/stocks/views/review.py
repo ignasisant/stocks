@@ -216,7 +216,8 @@ def _windows(account, code: str, today: date) -> dict[str, str]:
     db = str(account.db)
     with obs.swallow("api.review_windows"):
         txs, _, realized = loaders.ledger_state(
-            db, loaders.db_mtime(db), jurisdiction.currency, jurisdiction.matching
+            db, loaders.db_mtime(db), jurisdiction.currency, jurisdiction.matching,
+            jurisdiction.defers_fund_switches,
         )
         out: dict[str, str] = {}
         for w in jurisdiction.open_windows(realized, tax.buy_dates(txs), today):

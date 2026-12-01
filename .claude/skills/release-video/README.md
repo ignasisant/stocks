@@ -1,6 +1,6 @@
 # release-video — explainer/social video of a MyBrainStock release
 
-Turns a PR or a feature description into a ≤60 s 16:9 video (real app footage in guest mode + Spanish neural voice +
+Turns a PR or a feature description into a ≤60 s 16:9 video (real app footage of a throwaway demo account + Spanish neural voice +
 subtitles + soft music), an `.srt`, a script (`guion.md`) and post copy per network (`notas_release.md`).
 Claude drives it through `SKILL.md`. Adapted from Amphora's hermes-release-video.
 
@@ -15,7 +15,8 @@ Needs `python3` ≥ 3.11, `gh` logged in. FFmpeg comes from `imageio-ffmpeg`. Ov
 | `ELEVENLABS_API_KEY` | `voice.provider: elevenlabs` (paid); default edge-tts is free |
 | `RELEASE_VIDEO_CACHE` | Move the build cache |
 
-No login anywhere: environments are `guest: true` and the app shows its sample book. Never point it at a real account.
+No login by hand: the app is account-only, so `record` mints a session for the local demo account
+(`video-demo@example.com`, `env local-demo`) against `uv run stocks dashboard`. Never point it at a real account or prod.
 
 ## Example
 ```bash
@@ -25,7 +26,7 @@ W=~/Movies/mybrainstock-videos/release_2026-11-mi-release
 $PY $R gather --work $W --pr 269
 # write $W/escenas.yaml + guion.md (references/)
 $PY $R check --work $W && $PY $R tts --work $W
-$PY $R record --work $W --env prod-guest
+$PY $R record --work $W --env local-demo   # server: uv run stocks dashboard
 $PY $R build --work $W && $PY $R qa --work $W
 ```
 

@@ -16,7 +16,7 @@ from common import load_config  # noqa: E402
 
 async def main(a: argparse.Namespace) -> None:
     """
-    Open a URL headless (guest mode, or the login browser's session) and report what is on screen.
+    Open a URL headless (the demo account, or the login browser's session) and report what is on screen.
 
     :param a: argparse.Namespace, CLI args (env, url, shot, code, text)
     :return: None
@@ -28,7 +28,9 @@ async def main(a: argparse.Namespace) -> None:
     vw, vh = cfg['video']['viewport']
     async with async_playwright() as pw:
         state = None
-        if not env.get('guest') and not env.get('demo_email'):
+        if env.get('guest'):
+            raise SystemExit('guest mode is gone (the app is account-only): use a `demo_email` environment')
+        if not env.get('demo_email'):
             login = await pw.chromium.connect_over_cdp(f'http://127.0.0.1:{PORT}')
             state = await session_state(login.contexts[0])
         try:
@@ -47,11 +49,6 @@ async def main(a: argparse.Namespace) -> None:
         if env.get('demo_email'):
             from recorder import demo_cookies
             await ctx.add_cookies(demo_cookies(env))
-        elif env.get('guest'):
-            boot = await ctx.new_page()  # `?guest=1` sets the ts_guest cookie
-            await boot.goto(env['base_url'] + env.get('guest_path', '/?guest=1'))
-            await boot.wait_for_load_state('networkidle')
-            await boot.close()
         page = await ctx.new_page()
         if a.work:
             from recorder import install_mocks

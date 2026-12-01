@@ -80,6 +80,7 @@ from stocks.config import Holding, load_watchlist
 from stocks.data.listing import price_units, quote_unit
 from stocks.frames import midnights, naive_dates
 from stocks.portfolio import consistency, transfers
+from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT
 
 __all__ = [
     "BENCHMARK_CCY",
@@ -249,7 +250,7 @@ def load_closes(
 # another broker — is held all the same, and every price series below exists to
 # value what is held. Reading trades alone leaves those positions with no price
 # series, no FX rate and no dividend history.
-HELD_ACTIONS = ("buy", "sell", *transfers.TRANSFERS)
+HELD_ACTIONS = ("buy", "sell", *transfers.TRANSFERS, MERGER_IN, MERGER_OUT)
 
 
 def book_history(
@@ -294,7 +295,9 @@ def book_history(
     first = min(t.date for t in held)
     if closes is None:
         months = max(1, (pd.Timestamp.today() - pd.Timestamp(first)).days // 30 + 1)
-        traded_in = {t.ticker: t.currency for t in held if t.action in ("buy", "sell")}
+        traded_in = {
+            t.ticker: t.currency for t in held if t.action in ("buy", "sell", MERGER_IN)
+        }
         closes = load_closes(tickers, period=f"{months}mo", currencies=traded_in)
     closes = {t: s for t, s in closes.items() if t in set(tickers)}
     # The closes convert at their listing's rate, the cash at the trade's —
@@ -322,8 +325,16 @@ def book_history(
         # which keep turning up, without a second sink to maintain: unlike an
         # import failure, there is no user file to redact here, just our own
         # catalog symbols. Once per window, since every request replays it.
+        # `open` tells a name still held (the reader sees it at cost) from one
+        # sold long ago that only the replay walks through. Normalized as the
+        # value path is, so shares that arrived from another broker count.
+        from stocks.portfolio.dividends import share_timeline
+
+        timeline = share_timeline(transfers.normalize(ledger))
         for ticker in unpriced:
-            consistency.report("unpriced_held", source="replay", ticker=ticker)
+            path = timeline.get(ticker)
+            consistency.report("unpriced_held", source="replay", ticker=ticker,
+                               open=bool(path and path[-1][1] > 1e-9))
     missing = sorted(
         set(unpriced)
         | set(hist.attrs.get("carried_at_cost", []) if not hist.empty else [])

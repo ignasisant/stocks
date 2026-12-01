@@ -90,5 +90,9 @@ def test_a_skip_reads_in_the_reader_language_and_an_unnamed_one_as_written():
     assert tx_text.skip_reason(
         "dividend tax correction — arrives in +/- pairs, review manually"
     ) == ("import.skip_div_tax", True)
+    from stocks.portfolio.validate import SPLIT_BOOKED
+
+    assert tx_text.skip_reason(SPLIT_BOOKED) == ("import.skip_split_booked", False)
+    assert tx_text.skip_text(SPLIT_BOOKED, "es").startswith("Splits ya registrados — ")
     assert tx_text.skip_text("no symbol", "es") == "no symbol"
     assert tx_text.skip_reason("no symbol") == (None, False)

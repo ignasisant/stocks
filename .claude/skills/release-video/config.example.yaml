@@ -69,21 +69,18 @@ subtitles:
     max_chars: 30
     max_lines: 2
 
-# Where to record. `guest: true` = no login: a fresh headless context opens the app in
-# guest mode (sample book, never real data). Cards/diagrams need no environment at all.
+# Where to record. The app is account-only (no guest mode since #300), so every take runs
+# signed in as a throwaway `*@example.com` demo account on a local server: `record` mints its
+# session with the app's own secret and resets it first. Never the owner, never prod.
+# Cards/diagrams need no environment at all.
 environments:
-  prod-guest:
-    base_url: https://mybrainstock.com
-    guest: true
-    guest_path: /?guest=1            # entry that starts the guest session; check landing for the real one
-  local-guest:                       # PR branch not deployed yet: dev server from the worktree
+  local-demo:                        # default: the demo book (es-ES)
     base_url: http://127.0.0.1:8501
-    guest: true
-    guest_path: /?guest=1
-    serve: uv run stocks dashboard --reload   # prints the URL
-  local-demo:                        # AI chat footage: throwaway account seeded from the sample book
+    demo_email: video-demo@example.com   # only *@example.com on localhost; see SKILL.md 'Recording'
+    repo: ~/Documents/stocks         # where `uv run` mints the session; serve the app from here
+  local-demo-en:                     # release.language en-US: the English demo book
     base_url: http://127.0.0.1:8501
-    demo_email: video-demo@example.com   # only *@example.com on localhost; see SKILL.md 'AI footage'
+    demo_email: video-demo-en@example.com
     repo: ~/Documents/stocks
 
 pii:

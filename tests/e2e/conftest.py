@@ -110,37 +110,30 @@ def settled() -> dict:
     }
 
 
-def as_guest(context: BrowserContext, base_url: str) -> None:
-    """Mark `context` as a browser whose visitor pressed the landing's
-    "look around first": without it, or an account, every app page is the
-    landing (`web.server.LandingGate`)."""
-    from stocks import session
-
-    context.add_cookies([{"name": session.GUEST_COOKIE, "value": "1", "url": base_url}])
-
-
-@pytest.fixture(autouse=True)
-def guest(context: BrowserContext, base_url: str) -> None:
-    """Every test's browser starts as a guest; `sign_in` adds an account on
-    top, and a test about the landing clears the cookies first."""
-    as_guest(context, base_url)
-
-
 @pytest.fixture
 def sign_in(
     context: BrowserContext, base_url: str, server_root: Path, monkeypatch
 ) -> Callable[..., Path]:
     """Sign this test's browser in as a new account, and hand back its dir.
 
+    The app is for an account only: without one, every page of it is the
+    landing (`web.server.LandingGate`), so a test about the app signs in first.
+
     Caught up by default (`settled`); `fresh=True` for one that has never been
     here. `prefs` go over either, written before the first request — which is
     how a test starts from "was last here two releases ago" without clicking
-    its way there.
+    its way there. `into` signs a context of the test's own in (a phone)
+    instead of the test's `context`.
     """
     monkeypatch.setenv("AUTH_COOKIE_SECRET", SECRET)
     from stocks import accounts, session
 
-    def _sign_in(prefs: dict | None = None, *, fresh: bool = False) -> Path:
+    def _sign_in(
+        prefs: dict | None = None,
+        *,
+        fresh: bool = False,
+        into: BrowserContext | None = None,
+    ) -> Path:
         email = f"e2e-{os.getpid()}-{next(_accounts)}@example.com"
         root = server_root / "users" / accounts.slug(email)
         root.mkdir(parents=True)
@@ -151,7 +144,9 @@ def sign_in(
         (root / "watchlist.yaml").write_text(accounts.STARTER_WATCHLIST)
         token = session.mint({"email": email, "email_verified": True, "name": "E2E"})
         assert token, "session.mint refused the test secret"
-        context.add_cookies([{"name": session.COOKIE, "value": token, "url": base_url}])
+        (into or context).add_cookies(
+            [{"name": session.COOKIE, "value": token, "url": base_url}]
+        )
         return root
 
     return _sign_in
@@ -162,8 +157,8 @@ def no_uncaught_errors(page: Page) -> Iterator[list[str]]:
     """Fail any test whose page threw an exception nobody caught.
 
     Uncaught errors only, not every `console.error`: a refused API call logs
-    one of those, and refusing is what the API does for a guest on a private
-    endpoint and for everybody while Yahoo is down.
+    one of those, and refusing is what the API does for everybody while Yahoo
+    is down.
     """
     errors: list[str] = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -176,8 +171,7 @@ def no_server_errors(page: Page) -> Iterator[list[str]]:
     """Fail any test during which the server answered 500.
 
     A 503 is the API saying the upstream is throttling it — the state this
-    suite runs in — and a 401 is a guest asking for something private. A 500
-    is a crash, whoever asked.
+    suite runs in. A 500 is a crash, whoever asked.
     """
     crashes: list[str] = []
     page.on(

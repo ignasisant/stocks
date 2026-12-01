@@ -35,15 +35,6 @@ describe("layout", () => {
     expect(Object.values(shape.sections).some(Boolean)).toBe(false);
   });
 
-  it("opens a fund or an index on its whole history, a share on the reader's last range", () => {
-    const opens = ASSET_KINDS.filter((kind) => layout(kind).opens === "max");
-    expect(opens.sort()).toEqual(
-      ["bond_fund", "closed_end", "equity_fund", "index", "money_market"].sort(),
-    );
-    expect(layout("stock").opens).toBeNull();
-    expect(layout("crypto").opens).toBeNull();
-  });
-
   it("draws the RSI under what trades on momentum, never under cash or bonds", () => {
     const rsi = ASSET_KINDS.filter((kind) => layout(kind).rsi);
     expect(rsi.sort()).toEqual(

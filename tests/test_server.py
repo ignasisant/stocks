@@ -11,6 +11,7 @@ which requests reach it at all, and what the response carries when they do.
 """
 
 import asyncio
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import pytest
 from starlette.applications import Starlette
@@ -64,9 +65,9 @@ def client(monkeypatch):
 
 
 @pytest.fixture
-def guest(client):
-    """A browser whose visitor pressed the landing's "look around first"."""
-    client.cookies.set(session.GUEST_COOKIE, "1")
+def member(client, monkeypatch):
+    """A browser the gate reads as signed in: the app answers, not the landing."""
+    monkeypatch.setattr(session, "signed_in_email", lambda cookies: "a@example.com")
     return client
 
 
@@ -83,12 +84,19 @@ def test_a_crawler_gets_the_landing(client):
     assert 'rel="canonical"' in r.text
 
 
-def test_the_guest_button_opens_the_app_and_the_browser_remembers_it(client):
-    r = client.get("/?guest=1")
-    assert STUB in r.text
-    assert client.cookies.get(session.GUEST_COOKIE) == "1"
-    assert STUB in client.get("/").text
-    assert STUB in client.get("/portfolio").text
+def test_the_guest_button_is_gone_and_no_door_opens_the_app_without_an_account(client):
+    """Login is required: `?guest=1`, a shared link and a stale guest cookie all
+    get the landing, and nothing is remembered."""
+    doors = ("?guest=1", "?share=abc", "?guest=1&share=abc", "?ticker=AAPL&src=share")
+    for query in doors:
+        r = client.get("/" + query)
+        assert 'property="og:title"' in r.text and STUB not in r.text, query
+        assert "set-cookie" not in r.headers, query
+        assert session.GUEST_COOKIE not in client.cookies
+    client.cookies.set(session.GUEST_COOKIE, "1")
+    assert STUB not in client.get("/").text
+    r = client.get("/portfolio", follow_redirects=False)
+    assert r.status_code == 302 and r.headers["location"] == "/?to=%2Fportfolio"
 
 
 def test_without_an_account_or_the_button_every_app_page_is_the_landing(client):
@@ -97,9 +105,12 @@ def test_without_an_account_or_the_button_every_app_page_is_the_landing(client):
         "/portfolio?utm_source=rankia&tab=fees&lang=es", follow_redirects=False
     )
     assert r.status_code == 302
-    assert r.headers["location"] == "/es/?utm_source=rankia"
+    # The page rides along (`to`) so the sign-in ends on it; the language and
+    # the campaign stay outside it, where the landing reads them.
+    assert r.headers["location"] == (
+        "/es/?utm_source=rankia&to=%2Fportfolio%3Ftab%3Dfees"
+    )
     assert r.headers["cache-control"] == "no-store"
-    assert client.get("/portfolio", follow_redirects=False).headers["location"] == "/"
 
 
 def test_an_account_skips_the_landing(client, monkeypatch):
@@ -109,24 +120,23 @@ def test_an_account_skips_the_landing(client, monkeypatch):
     assert session.GUEST_COOKIE not in client.cookies
 
 
-@pytest.mark.parametrize("query", ["?share=abc123", "?ticker=AAPL&src=share"])
-def test_a_shared_link_opens_as_sent_without_making_a_guest(client, query):
-    assert STUB in client.get("/" + query).text
-    assert session.GUEST_COOKIE not in client.cookies
-    assert 'property="og:title"' in client.get("/").text
+def test_the_landing_can_still_be_asked_for(member):
+    assert 'property="og:title"' in member.get("/?landing=1").text
 
 
-def test_the_landing_can_still_be_asked_for(guest):
-    assert 'property="og:title"' in guest.get("/?landing=1").text
+def test_the_retired_cookies_no_longer_open_the_app_and_are_cleared(member):
+    member.cookies.set("ts_app", "1")
+    member.cookies.set(session.GUEST_COOKIE, "1")
+    cleared = member.get("/").headers.get_list("set-cookie")
+    assert any(c.startswith('ts_app=""') for c in cleared)
+    assert any(c.startswith(f'{session.GUEST_COOKIE}=""') for c in cleared)
 
 
-def test_the_retired_app_cookie_no_longer_opens_the_app_and_is_cleared(client):
+def test_a_stale_guest_cookie_alone_gets_the_landing(client):
     client.cookies.set("ts_app", "1")
     assert 'property="og:title"' in client.get("/").text
     client.cookies.set(session.GUEST_COOKIE, "1")
-    r = client.get("/")
-    assert STUB in r.text
-    assert 'ts_app=""' in r.headers.get("set-cookie", "")
+    assert 'property="og:title"' in client.get("/").text
 
 
 def test_a_post_to_the_root_is_never_the_landing(client):
@@ -136,10 +146,10 @@ def test_a_post_to_the_root_is_never_the_landing(client):
 # --------------------------------------------------------------- index policy
 
 
-def test_the_app_is_marked_noindex(guest):
+def test_the_app_is_marked_noindex(member):
     """A JavaScript shell over somebody's positions has no business ranking."""
-    for path in ("/portfolio", "/?guest=1"):
-        assert guest.get(path).headers["x-robots-tag"] == "noindex, nofollow"
+    for path in ("/portfolio", "/"):
+        assert member.get(path).headers["x-robots-tag"] == "noindex, nofollow"
 
 
 @pytest.mark.parametrize(
@@ -283,11 +293,9 @@ def test_the_app_installs_to_a_home_screen(client):
     for icon in manifest["icons"]:
         assert client.get(icon["src"]).status_code == 200, icon["src"]
     assert any(i.get("purpose") == "maskable" for i in manifest["icons"])
-    # An installed app has its own cookie jar: without an account or the guest
-    # button it opens on the landing like any other first visit.
+    # An installed app has its own cookie jar: without an account it opens on
+    # the landing like any other first visit.
     assert 'property="og:title"' in client.get(manifest["start_url"]).text
-    client.cookies.set(session.GUEST_COOKIE, "1")
-    assert STUB in client.get(manifest["start_url"]).text
     for page in ("/portfolio", "/"):
         client.cookies.clear()
         body = client.get(page if page != "/" else "/?landing=1").text
@@ -478,6 +486,110 @@ def test_the_signin_parameter_is_ignored_once_signed_in(client, monkeypatch):
 def test_the_signin_parameter_keeps_the_language_it_was_pressed_in(client):
     r = client.get("/?signin=1&lang=es", follow_redirects=False)
     assert "lang%3Des" in r.headers["location"]
+
+
+def test_a_shared_answer_survives_the_sign_in_it_asked_for(client):
+    """Sent a shared answer while signed out: the landing's CTA carries its id
+    (`landing.source_script`), and `next` brings the reader back to it."""
+    r = client.get("/?signin=1&share=AbCdEfGh123&src=share", follow_redirects=False)
+    nxt = parse_qs(urlparse(r.headers["location"]).query)["next"][0]
+    assert parse_qs(urlparse(nxt).query) == {"share": ["AbCdEfGh123"], "src": ["share"]}
+
+    r = client.get("/?signin=1&share=../etc", follow_redirects=False)
+    assert "share" not in parse_qs(urlparse(r.headers["location"]).query)["next"][0]
+
+
+def _next_of(response) -> str:
+    """Where the sign-in that `response` starts sends the browser back to,
+    as the callback will read it (`oidc._safe_next`, `clean_target`)."""
+    from stocks.web import attribution, oidc
+
+    assert response.status_code == 302
+    nxt = parse_qs(urlparse(response.headers["location"]).query)["next"][0]
+    return attribution.clean_target(oidc._safe_next(nxt))
+
+
+@pytest.mark.parametrize("symbol", ["NVDA", "^GSPC", "EURUSD=X", "BRK-B", "SAN.MC"])
+def test_a_page_asked_for_signed_out_is_where_the_sign_in_ends(client, symbol):
+    """A shared `/ticker?ticker=…` link, opened signed out: the landing, then
+    Google, then that ticker — not Home. The page rides the landing's URL as
+    `to`, the CTA script forwards it, and `next` is built on it."""
+    page = f"/ticker?{urlencode({'ticker': symbol})}"
+    r = client.get(f"{page}&src=share&lang=es", follow_redirects=False)
+    assert r.status_code == 302
+    landed = parse_qs(urlparse(r.headers["location"]).query)
+    assert landed == {"src": ["share"], "to": [page]}
+    assert urlparse(r.headers["location"]).path == "/es/"
+
+    r = client.get(
+        f"/?signin=1&lang=es&src=share&{urlencode({'to': page})}",
+        follow_redirects=False,
+    )
+    assert _next_of(r) == f"{page}&lang=es"
+    nxt = parse_qs(urlparse(r.headers["location"]).query)["next"][0]
+    assert parse_qs(urlparse(nxt).query)["src"] == ["share"], "still attributed"
+
+
+@pytest.mark.parametrize(
+    "to",
+    [
+        "//evil.example/ticker",
+        "/\\evil.example",
+        "https://evil.example/ticker",
+        "/api/v1/me",
+        "/oauth2callback",
+        "/",
+        "/" + "x" * 600,
+    ],
+)
+def test_no_page_outside_the_app_survives_as_a_sign_in_target(client, to):
+    r = client.get(f"/?signin=1&{urlencode({'to': to})}", follow_redirects=False)
+    assert _next_of(r) == "/"
+
+
+def test_a_page_in_the_landing_url_opens_for_an_account(member):
+    """The landing's address, `/?to=…`, is what a signed-out reader copies and
+    passes on: for whoever has an account it is the page, not Home."""
+    r = member.get("/?to=%2Fticker%3Fticker%3DNVDA", follow_redirects=False)
+    assert r.status_code == 302 and r.headers["location"] == "/ticker?ticker=NVDA"
+    # Never somewhere else, and nothing in the way of the shell otherwise.
+    assert STUB in member.get("/?to=%2F%2Fevil.example").text
+
+
+def test_a_ticker_link_opened_signed_out_still_unfurls_as_its_ticker(
+    client, monkeypatch
+):
+    """Preview bots are never signed in, so since the app went account-only a
+    pasted ticker link unfurled as the pitch. The landing it lands on now
+    carries the ticker's card in place of its own — one of each tag, since a
+    crawler reads the first."""
+    monkeypatch.setattr(
+        "stocks.data.profiles.known",
+        lambda symbol: {"name": "NVIDIA"} if symbol == "NVDA" else None,
+    )
+    r = client.get(
+        "/ticker?ticker=nvda&src=share",
+        headers={"User-Agent": "WhatsApp/2.23", "Accept-Encoding": "gzip"},
+    )
+    text = r.text
+    assert STUB not in text, "still the landing"
+    assert text.count('property="og:title"') == 1
+    assert 'property="og:title" content="NVDA · NVIDIA · MyBrainStock"' in text
+    assert text.count("<title>") == 1 and "<title>NVDA · NVIDIA · MyBrainStock" in text
+    assert text.count('name="twitter:title"') == 1
+    assert text.count('name="description"') == 1
+    # Built per request, so not from the variant caches, and so not gzipped.
+    assert "content-encoding" not in r.headers
+
+    plain = client.get("/").text
+    assert server._with_head(plain, "x", "") != plain
+    assert client.get("/").text == plain, "the shared document is untouched"
+    # A page that is not a ticker, or a symbol that is not one, keeps the
+    # landing's own card, and nothing of the query is written out.
+    for to in ("/portfolio", "/ticker?ticker=%3Cscript%3E"):
+        other = client.get(f"/?{urlencode({'to': to})}").text
+        assert 'property="og:title"' in other and "NVDA" not in other
+        assert "&lt;script" not in other and "<script>alert" not in other
 
 
 def test_the_oidc_callback_is_never_bounced_to_another_host(pinned_client):
@@ -760,11 +872,11 @@ def test_the_probes_an_uptime_monitor_hits_are_never_metered(metered):
 # and the gate's 404 for paths it does not recognise.
 
 
-def test_a_deep_link_gets_the_shell_rather_than_a_404(guest):
+def test_a_deep_link_gets_the_shell_rather_than_a_404(member):
     """/portfolio?tab=fees has to survive a reload, and the page it names is
     drawn in the browser — one document for every page is what does that."""
     for path in ("/", "/portfolio", "/portfolio?tab=fees", "/ticker?ticker=AAPL"):
-        response = guest.get(path)
+        response = member.get(path)
         assert response.status_code == 200, path
         assert STUB in response.text, path
 
@@ -809,18 +921,18 @@ def test_the_mirrored_logos_are_served_at_the_root(client, tmp_path, monkeypatch
     assert client.get("/app/static/../../etc/passwd").status_code == 404
 
 
-def test_the_shell_carries_the_design_tokens_inlined(guest):
+def test_the_shell_carries_the_design_tokens_inlined(member):
     """Inlined so the page paints in the right colours on its first frame, and
     so the charts read their palette from those custom properties rather than
     fetching a second copy."""
-    body = guest.get("/portfolio").text
+    body = member.get("/portfolio").text
     assert "<!--AG-TOKENS-->" not in body
     assert "--ag-" in body
 
 
-def test_the_shell_document_is_never_cached(guest):
+def test_the_shell_document_is_never_cached(member):
     """It is a shell over somebody's book with their tokens inlined into it."""
-    assert guest.get("/portfolio").headers["cache-control"] == "no-store"
+    assert member.get("/portfolio").headers["cache-control"] == "no-store"
 
 
 def test_the_bundle_is_served_and_cached_briefly(client):
@@ -880,9 +992,9 @@ def test_the_bundle_route_will_not_walk_out_of_its_directory(client):
     assert client.get("/next-assets/../../../etc/passwd").status_code == 404
 
 
-def test_the_shell_is_kept_out_of_the_index(guest):
+def test_the_shell_is_kept_out_of_the_index(member):
     """Somebody's book behind a login has no business in a search index."""
-    assert guest.get("/portfolio").headers["X-Robots-Tag"] == "noindex, nofollow"
+    assert member.get("/portfolio").headers["X-Robots-Tag"] == "noindex, nofollow"
 
 
 def test_the_bundle_is_not_metered(client):
@@ -893,24 +1005,24 @@ def test_the_bundle_is_not_metered(client):
     assert server.STATIC_PATH in server._UNMETERED
 
 
-def test_the_document_carries_the_typefaces_and_the_icon(guest):
+def test_the_document_carries_the_typefaces_and_the_icon(member):
     """Without them the CSS still names Instrument Sans and the browser paints
     system-ui — which looks like nothing being wrong. Same stylesheet the
     landing links, rather than a second list of faces."""
-    body = guest.get("/portfolio").text
+    body = member.get("/portfolio").text
     assert "<!--AG-FONTS-->" not in body, "the marker was replaced"
     assert "fonts.googleapis.com" in body and "Instrument+Sans" in body
     assert 'rel="icon"' in body
 
 
-def test_an_unbuilt_checkout_says_so(guest, shell):
+def test_an_unbuilt_checkout_says_so(member, shell):
     (shell / "index.html").unlink()
-    response = guest.get("/portfolio")
+    response = member.get("/portfolio")
     assert response.status_code == 503
     assert "npm run build" in response.text
 
 
-def test_a_dev_run_draws_the_source_from_vite(guest, shell, tmp_path, monkeypatch):
+def test_a_dev_run_draws_the_source_from_vite(member, shell, tmp_path, monkeypatch):
     """`dashboard --reload` names a Vite dev server: the document then loads the
     source from it, hot-reloaded, rather than the committed build that only
     `npm run build` changes — the build being stale is the whole point."""
@@ -921,7 +1033,7 @@ def test_a_dev_run_draws_the_source_from_vite(guest, shell, tmp_path, monkeypatc
     )
     monkeypatch.setattr(server, "_APP_SOURCE", source)
     monkeypatch.setattr(server, "_VITE", "http://localhost:5301")
-    response = guest.get("/portfolio")
+    response = member.get("/portfolio")
     assert response.status_code == 200
     body = response.text
     assert STUB not in body, "not the build"
@@ -936,13 +1048,13 @@ def test_a_dev_run_draws_the_source_from_vite(guest, shell, tmp_path, monkeypatc
     assert response.headers["cache-control"] == "no-store"
 
 
-def test_a_dev_run_needs_no_build(guest, shell, tmp_path, monkeypatch):
+def test_a_dev_run_needs_no_build(member, shell, tmp_path, monkeypatch):
     (shell / "index.html").unlink()
     source = tmp_path / "index.html"
     source.write_text('<html><head></head><body><script src="/src/main.tsx"></script>')
     monkeypatch.setattr(server, "_APP_SOURCE", source)
     monkeypatch.setattr(server, "_VITE", "http://localhost:5301")
-    assert guest.get("/portfolio").status_code == 200
+    assert member.get("/portfolio").status_code == 200
 
 
 def test_the_dev_document_reads_the_real_source_entry():
@@ -1053,7 +1165,7 @@ def test_the_connector_opens_with_the_server_and_again_on_reboot(monkeypatch):
 # ------------------------------------------------------------ ticker share card
 
 
-def test_the_ticker_page_carries_a_link_preview_for_its_symbol(guest, monkeypatch):
+def test_the_ticker_page_carries_a_link_preview_for_its_symbol(member, monkeypatch):
     """The one app page a reader pastes into a chat: its unfurl says which
     ticker, from the query string alone, with the name the profiles memo
     already holds — never a fetch on a document request."""
@@ -1061,7 +1173,7 @@ def test_the_ticker_page_carries_a_link_preview_for_its_symbol(guest, monkeypatc
         "stocks.data.profiles.known",
         lambda symbol: {"name": "NVIDIA"} if symbol == "NVDA" else None,
     )
-    text = guest.get("/ticker?ticker=nvda").text
+    text = member.get("/ticker?ticker=nvda").text
     assert 'property="og:title" content="NVDA · NVIDIA · MyBrainStock"' in text
     assert (
         'property="og:url" content="https://topstocks.example/ticker?ticker=NVDA"' in text
@@ -1070,10 +1182,10 @@ def test_the_ticker_page_carries_a_link_preview_for_its_symbol(guest, monkeypatc
     # A name the memo has never seen is still a card, of the symbol alone.
     assert (
         'property="og:title" content="AMD · MyBrainStock"'
-        in guest.get("/ticker?ticker=AMD").text
+        in member.get("/ticker?ticker=AMD").text
     )
     # In the language the browser asks for, as the client router will resolve.
-    spanish = guest.get(
+    spanish = member.get(
         "/ticker?ticker=NVDA", headers={"Accept-Language": "es-ES,es;q=0.9,en;q=0.5"}
     ).text
     assert 'property="og:locale" content="es_ES"' in spanish
@@ -1082,8 +1194,8 @@ def test_the_ticker_page_carries_a_link_preview_for_its_symbol(guest, monkeypatc
 @pytest.mark.parametrize(
     "path", ["/portfolio", "/ticker", "/ticker?ticker=", "/ticker?ticker=%3Cscript%3E"]
 )
-def test_no_other_page_and_no_nonsense_symbol_gets_a_card(guest, path):
-    text = guest.get(path).text
+def test_no_other_page_and_no_nonsense_symbol_gets_a_card(member, path):
+    text = member.get(path).text
     assert "og:title" not in text
     # One inline script, the fonts flip the document always carries — and so
     # nothing of the query string was written out as markup.
@@ -1129,8 +1241,8 @@ def boot_of(text: str) -> dict:
     return json.loads(found.group(1))
 
 
-def test_the_document_carries_a_guests_boot(guest):
-    r = guest.get("/portfolio")
+def test_the_document_carries_a_guests_boot(member):
+    r = member.get("/portfolio")
     boot = boot_of(r.text)
     assert boot["me"]["kind"] == "guest"
     assert boot["prefs"]["currency"]
@@ -1155,9 +1267,9 @@ def test_the_document_carries_the_sessions_own_boot(client, sign_in, account):
     assert "/api/v1/i18n/es?v=" in r.text
 
 
-def test_a_bearer_header_on_a_document_reads_as_a_guest(guest, monkeypatch):
+def test_a_bearer_header_on_a_document_reads_as_a_guest(member, monkeypatch):
     monkeypatch.setenv("API_TOKEN", "t0ken-t0ken-t0ken")
-    r = guest.get("/portfolio", headers={"Authorization": "Bearer t0ken-t0ken-t0ken"})
+    r = member.get("/portfolio", headers={"Authorization": "Bearer t0ken-t0ken-t0ken"})
     assert boot_of(r.text)["me"]["kind"] == "guest"
 
 
@@ -1173,8 +1285,8 @@ def test_a_bearer_header_on_a_document_reads_as_a_guest(guest, monkeypatch):
         ("en-GB", "?lang=xx", "en"),
     ],
 )
-def test_a_guests_catalog_follows_the_link_then_the_browser(guest, accept, query, lang):
-    r = guest.get(f"/portfolio{query}", headers={"Accept-Language": accept})
+def test_a_guests_catalog_follows_the_link_then_the_browser(member, accept, query, lang):
+    r = member.get(f"/portfolio{query}", headers={"Accept-Language": accept})
     assert f'href="/api/v1/i18n/{lang}?v=' in r.text
 
 
@@ -1185,14 +1297,14 @@ def test_the_boot_block_cannot_end_itself_early():
     assert "\\u0026" in tag and "<b>" not in tag
 
 
-def test_a_boot_that_fails_leaves_the_shell_to_fetch(guest, monkeypatch):
+def test_a_boot_that_fails_leaves_the_shell_to_fetch(member, monkeypatch):
     from stocks.api.routes import me as identity
 
     def broken(*a, **k):
         raise RuntimeError("no")
 
     monkeypatch.setattr(identity, "describe", broken)
-    r = guest.get("/portfolio")
+    r = member.get("/portfolio")
     assert r.status_code == 200
     assert STUB in r.text
     assert "ag-boot" not in r.text and "/api/v1/i18n/" not in r.text
@@ -1201,8 +1313,8 @@ def test_a_boot_that_fails_leaves_the_shell_to_fetch(guest, monkeypatch):
 # --------------------------------------------------------------- the fonts
 
 
-def test_the_fonts_do_not_block_the_first_paint(guest):
-    text = guest.get("/portfolio").text
+def test_the_fonts_do_not_block_the_first_paint(member):
+    text = member.get("/portfolio").text
     assert 'rel="preload" as="style"' in text
     assert 'media="print" id="ag-fonts"' in text
     assert '<noscript><link rel="stylesheet"' in text
@@ -1236,8 +1348,8 @@ def manifest(shell):
     return MANIFEST
 
 
-def test_the_pages_chunk_is_preloaded_with_what_it_imports(guest, manifest):
-    text = guest.get("/portfolio").text
+def test_the_pages_chunk_is_preloaded_with_what_it_imports(member, manifest):
+    text = member.get("/portfolio").text
     assert '<link rel="modulepreload" href="/next-assets/Portfolio-p1.js">' in text
     assert '<link rel="modulepreload" href="/next-assets/chart-c1.js">' in text
     assert '<link rel="preload" as="style" href="/next-assets/Portfolio-p1.css">' in text
@@ -1245,31 +1357,33 @@ def test_the_pages_chunk_is_preloaded_with_what_it_imports(guest, manifest):
     assert "app-abc.js" not in text
 
 
-def test_a_pages_alias_and_the_root_find_their_chunk(guest, manifest):
-    assert "Import-i1.js" in guest.get("/import_transactions").text
+def test_a_pages_alias_and_the_root_find_their_chunk(member, manifest):
+    assert "Import-i1.js" in member.get("/import_transactions").text
     assert (
-        "Home-h1.js" in guest.get("/").text
-        or "Home-h1.js" in guest.get("/", params={"app": "1"}).text
+        "Home-h1.js" in member.get("/").text
+        or "Home-h1.js" in member.get("/", params={"app": "1"}).text
     )
 
 
 def test_a_page_without_a_chunk_and_a_build_without_a_manifest_preload_nothing(
-    guest, manifest
+    member, manifest
 ):
-    assert "modulepreload" not in guest.get("/ticker").text
+    assert "modulepreload" not in member.get("/ticker").text
     server._manifest.cache_clear()
     (server._APP_BUILD / ".vite" / "manifest.json").unlink()
     server._manifest.cache_clear()
-    assert "modulepreload" not in guest.get("/portfolio").text
+    assert "modulepreload" not in member.get("/portfolio").text
 
 
 # ------------------------------------------------------------ shared answer card
 
 
 def test_a_shared_answer_opens_the_app_with_its_own_link_preview(client, monkeypatch):
-    """`/?share=` is pasted into chats more than any page: the unfurl is the
-    question and the first words of the stored (already cut) answer, and the
-    link opens the app even for a browser that has never been there."""
+    """`/?share=` is pasted into chats more than any page: for a signed-in
+    account the document carries the question and the first words of the stored
+    (already cut) answer. Anyone without an account gets the landing, carrying
+    the same card."""
+    monkeypatch.setattr(session, "signed_in_email", lambda cookies: "a@example.com")
     from stocks.web import shares
 
     stored = {"id": "AbCdEfGh123", "question": "¿Vendo NVDA?",
@@ -1289,15 +1403,26 @@ def test_a_shared_answer_opens_the_app_with_its_own_link_preview(client, monkeyp
             'Sí: con ••• € de ganancia') in text
     assert ("share.opened", {"share": stored["id"]}) == (
         events[0][0], {"share": events[0][1]["share"]})
-    assert any(n == "landing.cta" and f["kind"] == "share" for n, f in events)
-
-    events.clear()
-    bot = client.get(f"/?share={stored['id']}", headers={"User-Agent": "WhatsApp/2.23"})
-    assert "¿Vendo NVDA?" in bot.text
-    assert not any(n == "share.opened" for n, _ in events), "an unfurl is no reader"
 
     gone = client.get("/?share=missing1234").text
     assert "¿Vendo" not in gone and STUB in gone
+
+    # Signed out it is the landing — but the preview bots that unfurl the link
+    # are never signed in, so the landing carries the answer's card. Nothing
+    # new is public: the robots file lets those bots in, and the same words
+    # are drawn into `/og/share/<id>.png`, which needs no account either.
+    monkeypatch.setattr(session, "signed_in_email", lambda cookies: None)
+    events.clear()
+    anonymous = client.get(
+        f"/?share={stored['id']}", headers={"User-Agent": "WhatsApp/2.23"}
+    ).text
+    assert STUB not in anonymous
+    assert anonymous.count('property="og:title"') == 1
+    assert 'property="og:title" content="¿Vendo NVDA? · MyBrainStock"' in anonymous
+    assert "**Sí**" not in anonymous, "only the card, never the stored markdown"
+    # Not opened: the reader has not seen it yet, and does after signing in.
+    assert not any(n == "share.opened" for n, _ in events)
+    assert "¿Vendo" not in client.get("/?share=missing1234").text
 
 
 def test_preview_bots_may_fetch_a_shared_answer():

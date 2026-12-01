@@ -161,23 +161,12 @@ def test_a_composite_nobody_could_build_is_null_and_unknown(client, monkeypatch)
     assert payload["run"] == 0
 
 
-def test_the_regime_is_open_to_a_guest_and_still_shut_about_an_account(
-    client, monkeypatch
-):
-    """Inverted when guest mode landed. The regime is a reading of the market,
-    identical for everybody looking at it, and it is the half of Sentiment the
-    app has always shown an anonymous visitor.
-
-    `/v1/pulse/book` — the same numbers projected onto a holder's positions — is
-    open too, because a guest has a book: the shared demo one. That one does
-    take an `?account=`, which is where the second half of the claim lives:
-    being readable by a guest is not permission to name somebody. `/v1/pulse`
-    itself takes no account, so there is nothing to refuse it about."""
+def test_the_regime_is_closed_to_a_guest(client, monkeypatch):
     monkeypatch.delenv("API_TOKEN", raising=False)
     monkeypatch.setattr("stocks.api.security.configured_token", lambda: "")
-    assert client.get("/v1/pulse").status_code == 200
+    assert client.get("/v1/pulse").status_code in (401, 403)
     refused = client.get("/v1/pulse/book", params={"account": "someone@example.com"})
-    assert refused.status_code == 403
+    assert refused.status_code in (401, 403)
 
 
 # ------------------------------------------------------------------- the book

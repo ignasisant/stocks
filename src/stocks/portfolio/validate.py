@@ -37,7 +37,14 @@ from pathlib import Path
 from stocks.config import DATA_DIR, WATCHLIST_FILE, load_watchlist, ticker_aliases
 from stocks.data.crypto import crypto_name, is_crypto
 from stocks.data.symbols import resolved_codes
-from stocks.portfolio import consistency, lexicon, revolut_crypto, transfers
+from stocks.portfolio import (
+    consistency,
+    ledger,
+    lexicon,
+    mergers,
+    revolut_crypto,
+    transfers,
+)
 from stocks.portfolio.crypto_map import FIAT
 from stocks.portfolio.ledger import DB_PATH, Transaction
 from stocks.portfolio.statement import ParseResult
@@ -112,6 +119,10 @@ ISSUE_TEXT = {
     "validate.zero_price_sell": (
         "sold at 0 — right if the company went bust or was delisted; the "
         "whole position counts as a loss"
+    ),
+    "validate.zero_price_buy": (
+        "bought at 0 — right for free shares (scrip, bonus issue) or a gift; "
+        "otherwise the price is missing"
     ),
     "validate.duplicate": (
         "this exact trade is already in your portfolio or earlier in the "
@@ -271,6 +282,7 @@ def validate(
     seen = {_dupe_key(t) for t in prior}
     similar = {_loose_key(t) for t in prior if _quantified(t)}
     rebooked = Counter(_buy_key(t) for t in prior if revolut_crypto.statement_buy(t))
+    legs = {(t.date, t.ticker) for t in prior if _degiro_leg(t)}
     checked = [Checked(tx=t) for t in txs]
 
     for c in checked:
@@ -279,8 +291,13 @@ def validate(
         _check_signs(c)
         if c.tx.action == "sell" and c.tx.price == 0:
             c.issues.append(Issue("warning", "price", "validate.zero_price_sell"))
+        if c.tx.action == "buy" and c.tx.price == 0:
+            # A blank price column reads as 0, and a 0 on a name already held
+            # books free shares (positions.free): say so before it lands.
+            c.issues.append(Issue("warning", "price", "validate.zero_price_buy"))
         _check_duplicate(c, seen, similar)
         _check_rebooked(c, rebooked)
+        _check_booked_as_transfer(c, legs)
     _rescue_fills(checked, prior)
     _check_oversells(checked, prior, splits)
     return Validation(checked=checked)
@@ -311,12 +328,28 @@ def resolve_splits(result: ParseResult, prior: list[Transaction]) -> list[Transa
     for s in sorted(splits, key=lambda s: s.get("date", "")):
         day = _iso_date(s.get("date", ""))
         added = float(s.get("quantity") or 0)
+        booked = _split_near(base + resolved, s["ticker"], day)
+        if booked:
+            # The ledger already restated the shares (the Yahoo scan wrote it,
+            # or an earlier import of this row did). Derived again from a row
+            # dated a day apart, a second 0.1 would shrink the position twice.
+            s["reason"] = SPLIT_BOOKED
+            continue
         held = _held_at(base + resolved, s["ticker"], day)
-        ratio = _snap_ratio((held + added) / held) if held > 1e-9 and added > 0 else None
+        # A reverse split is the same row with the sign flipped: a 1:10
+        # arrives as -270 on 300 held, which is 0.1 exactly.
+        # Before, only a positive count was read, so the row was left for the
+        # reader and the Yahoo scan had to find the split again (prod 11-28).
+        after = held + added
+        ratio = (
+            _snap_ratio(after / held)
+            if held > 1e-9 and after > 1e-9 and abs(added) > 1e-9
+            else None
+        )
         if ratio is None:
             s["reason"] = (
                 "stock split — ratio underivable from held quantity "
-                f"({held:.4f} held, {added:.4f} added); add manually"
+                f"({held:.4f} held, {added:+.4f} added); add manually"
             )
             continue
         result.skipped.remove(s)
@@ -327,13 +360,49 @@ def resolve_splits(result: ParseResult, prior: list[Transaction]) -> list[Transa
                 action="split",
                 quantity=ratio,
                 currency=s.get("currency") or "USD",
-                note=f"revolut split {ratio:g}:1 (derived from +{added:g} shares)",
+                note=f"revolut split {ratio:g}:1 (derived from {added:+g} shares)",
             )
         )
     return resolved
 
 
+# A split row for a split the ledger already holds: nothing left to do, so a
+# routine skip (diagnostics.ROUTINE_SKIPS) with its own line for the reader
+# (web/tx_text.py SKIP_REASONS). Constant, so both can match it whole.
+SPLIT_BOOKED = "stock split — already in the book"
+
+# How far apart a broker's split row and the ledger's split for the same name
+# may sit and still be one event: a statement books it on the settlement or
+# the next business day, Yahoo on the ex-date — a weekend apart at most.
+_SPLIT_SAME_EVENT_DAYS = 7
+
+
+def _split_near(rows: list[Transaction], ticker: str, day: str) -> str:
+    """The date of a split the rows already hold for `ticker` within
+    `_SPLIT_SAME_EVENT_DAYS` of `day`, or "" when there is none."""
+    try:
+        when = date.fromisoformat(day)
+    except ValueError:
+        return ""
+    key = ticker.upper()
+    for t in rows:
+        if t.action != "split" or t.ticker.upper() != key:
+            continue
+        try:
+            gap = abs((date.fromisoformat(t.date) - when).days)
+        except ValueError:
+            continue
+        if gap <= _SPLIT_SAME_EVENT_DAYS:
+            return t.date
+    return ""
+
+
 def _snap_ratio(raw: float) -> float | None:
+    """The table ratio `raw` is within half a percent of; a reverse split
+    (`raw` < 1) snaps by its inverse, so 1:10 reads 0.1 and 2:3 reads 1/1.5."""
+    if raw < 1:
+        inverse = _snap_ratio(1 / raw)
+        return 1 / inverse if inverse else None
     for target in _SPLIT_RATIOS:
         if abs(raw - target) / target < 0.005:
             return target
@@ -344,16 +413,18 @@ def _held_at(txs: list[Transaction], ticker: str, day: str) -> float:
     """Share count held in `ticker` just before end of `day` (splits applied)."""
     qty = 0.0
     ordered = sorted(
-        (t for t in txs if t.ticker == ticker.upper() and t.date <= day),
+        (t for t in mergers.resolve(txs) if t.ticker == ticker.upper() and t.date <= day),
         key=lambda t: (t.date, t.id or 0),
     )
     for t in ordered:
-        if t.action == "buy":
+        if t.action in ("buy", ledger.MERGER_IN):
             qty += t.quantity
         elif t.action == "sell":
             qty -= t.quantity
         elif t.action == "split" and t.quantity > 0:
             qty *= t.quantity
+        elif t.action == ledger.MERGER_OUT:
+            qty = 0.0
     return qty
 
 
@@ -492,6 +563,24 @@ def _check_rebooked(c: Checked, booked: Counter) -> None:
     c.issues.append(Issue("warning", DUPLICATE, "validate.duplicate"))
 
 
+def _degiro_leg(t: Transaction) -> bool:
+    return t.action in ("transfer_in", "transfer_out") and t.note.startswith("degiro")
+
+
+def _check_booked_as_transfer(c: Checked, legs: set[tuple[str, str]]) -> None:
+    """A DEGIRO split or exchange the ledger still holds as its two transfers.
+
+    An import before the pairing booked them as transfers; letting the split
+    in on top would apply it to the phantom buy the in leg became.
+    `heal.degiro_actions` rewrites the old pair instead, so the row is the
+    duplicate it is.
+    """
+    if c.duplicate or c.tx.action not in ("split", "merger_out", "merger_in"):
+        return
+    if c.tx.note.startswith("degiro") and (c.tx.date, c.tx.ticker) in legs:
+        c.issues.append(Issue("warning", DUPLICATE, "validate.duplicate"))
+
+
 def _buy_key(t: Transaction) -> tuple:
     return (t.date, t.ticker, round(t.fee, 2))
 
@@ -596,8 +685,9 @@ def _replay(
     routinely history from before the statement's first row, and the pairing
     rule already leaves such a lot open, so it is no oversell to reject.
     """
+    # A merger's arrival counts in shares, not its ratio (mergers.resolve).
     events: list[tuple[str, int, Transaction, Checked | None]] = [
-        (t.date, t.id or 0, t, None) for t in prior
+        (t.date, t.id or 0, t, None) for t in mergers.resolve(list(prior))
     ]
     # Batch rows have no id yet; a large sort key keeps them after ledger rows
     # on the same date, matching how positions.py will replay them post-commit.
@@ -632,6 +722,10 @@ def _replay(
             held[tx.ticker] = q + opens
         elif tx.action == "split" and tx.quantity > 0:
             held[tx.ticker] = q * tx.quantity
+        elif tx.action == ledger.MERGER_IN:
+            held[tx.ticker] = q + tx.quantity
+        elif tx.action == ledger.MERGER_OUT:
+            held[tx.ticker] = 0.0
     return short
 
 

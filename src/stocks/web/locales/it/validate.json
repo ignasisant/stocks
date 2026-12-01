@@ -9,6 +9,7 @@
   "validate.negative_quantity": "il numero di azioni non può essere negativo ({value})",
   "validate.negative_price": "il prezzo non può essere negativo ({value})",
   "validate.zero_price_sell": "venduto a 0 — corretto se la società è fallita o è stata delistata; l'intera posizione conta come perdita",
+  "validate.zero_price_buy": "acquistata a 0 — corretto per azioni gratuite (scrip, aumento gratuito) o un regalo; altrimenti manca il prezzo",
   "validate.duplicate": "questa operazione identica è già nel tuo portafoglio o prima nel file — importarla di nuovo la conta due volte",
   "validate.near_duplicate": "il tuo portafoglio o questo file ha già un {action} di {quantity} {ticker} il {date} a un altro prezzo — probabilmente la stessa operazione letta due volte",
   "validate.oversell": "vende {quantity} ma ne risultavano solo {held} il {date} — manca un acquisto precedente o uno split?",

@@ -21,7 +21,8 @@ from math import prod
 
 from stocks.data.dividends import DividendHistory
 from stocks.data.fx import ToBase, converter, prefetch
-from stocks.portfolio.ledger import RETURN_OF_CAPITAL, Transaction
+from stocks.portfolio import mergers
+from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT, RETURN_OF_CAPITAL, Transaction
 from stocks.portfolio.tax.base import Payment
 
 # Spain double-taxation treaty cap on dividend withholding (creditable ceiling).
@@ -208,9 +209,13 @@ def share_timeline(transactions: list[Transaction]) -> dict[str, list[tuple[str,
 
     Quantities are in *today's* shares: every trade is scaled by the splits
     recorded after it, so the series lines up with split-adjusted per-share
-    history. Dates are the ledger's own; there is no daily fill.
+    history. Dates are the ledger's own; there is no daily fill. A merger's
+    target is held from the merger day, its source until then.
     """
-    txs = sorted(transactions, key=lambda t: (t.date, t.id or 0))
+    txs = sorted(
+        mergers.resolve(list(transactions)),
+        key=lambda t: (t.date, mergers.order(t), t.id or 0),
+    )
     splits: dict[str, list[tuple[str, float]]] = {}
     for t in txs:
         if t.action == "split" and t.quantity > 0:
@@ -224,10 +229,12 @@ def share_timeline(transactions: list[Transaction]) -> dict[str, list[tuple[str,
     held: dict[str, float] = {}
     timeline: dict[str, list[tuple[str, float]]] = {}
     for t in txs:
-        if t.action == "buy":
+        if t.action in ("buy", MERGER_IN):
             held[t.ticker] = held.get(t.ticker, 0.0) + adjusted(t)
         elif t.action == "sell":
             held[t.ticker] = max(0.0, held.get(t.ticker, 0.0) - adjusted(t))
+        elif t.action == MERGER_OUT:
+            held[t.ticker] = 0.0
         else:
             continue
         series = timeline.setdefault(t.ticker, [])

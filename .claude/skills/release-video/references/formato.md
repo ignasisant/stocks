@@ -39,8 +39,8 @@ One differentiator per scene. Basics (value, TWR, FIFO) never get a scene of the
 `cta` (outro button) · `tag` (top-right) · `shot` · `shot_focus` · `shot_zoom`.
 
 ## AI scene: the demo account
-Guest mode locks the chat, so AI footage runs on `video-demo@example.com` (`env local-demo`) on a
-local server. Never the owner, never a real user.
+Every take (AI or not) runs on `video-demo@example.com` (`env local-demo`) on a local server; the
+app has no guest mode. Never the owner, never a real user.
 
 1. Server with the demo book: `uv run stocks dashboard --port 8502` (any port; set `base_url`).
 2. Key once: `uv run python .claude/skills/release-video/scripts/demo_gemini.py video-demo@example.com`

@@ -57,6 +57,8 @@ const ACTIONS = new Set([
   "capital",
   "transfer_in",
   "transfer_out",
+  "merger_out",
+  "merger_in",
 ]);
 
 /**
