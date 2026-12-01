@@ -306,3 +306,47 @@ def test_expected_failures_are_warnings_without_a_stack(cloud_lines):
     assert line["ok"] is False
     assert line["error_type"] == "Throttled"
     assert "ReportedErrorEvent" not in line.get("@type", "")
+
+
+def test_a_background_thread_that_dies_leaves_an_error_line(monkeypatch):
+    """A daemon thread's exception used to reach stderr as bare text only:
+    no severity, no event, invisible to the error alert."""
+    import threading
+
+    monkeypatch.setattr(threading, "excepthook", threading.__excepthook__)
+    obs.setup(force=True)
+    assert threading.excepthook is obs._thread_crashed
+    seen: list[logging.LogRecord] = []
+
+    class Sink(logging.Handler):
+        def emit(self, record):
+            seen.append(record)
+
+    sink = Sink(level=logging.DEBUG)
+    logging.getLogger().addHandler(sink)
+    try:
+        def boom():
+            raise RuntimeError("the warm loop fell over")
+
+        worker = threading.Thread(target=boom, name="warm")
+        worker.start()
+        worker.join()
+    finally:
+        logging.getLogger().removeHandler(sink)
+    crashed = [r for r in seen if getattr(r, "event", None) == "thread.crashed"]
+    assert len(crashed) == 1
+    record = crashed[0]
+    assert record.levelno == logging.ERROR
+    assert record.thread_name == "warm"
+    assert record.exc_info and record.exc_info[0] is RuntimeError
+
+
+def test_a_hook_someone_else_installed_is_left_alone(monkeypatch):
+    import threading
+
+    def theirs(args):
+        return None
+
+    monkeypatch.setattr(threading, "excepthook", theirs)
+    obs.setup(force=True)
+    assert threading.excepthook is theirs

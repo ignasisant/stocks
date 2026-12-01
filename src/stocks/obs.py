@@ -266,6 +266,8 @@ def setup(level: str | int | None = None, *, force: bool = False) -> None:
     py_warnings = logging.getLogger("py.warnings")
     if not any(isinstance(f, _PandasNoticesFromYfinance) for f in py_warnings.filters):
         py_warnings.addFilter(_PandasNoticesFromYfinance())
+    if threading.excepthook is threading.__excepthook__:
+        threading.excepthook = _thread_crashed
     _configured = True
     if IN_CLOUD_RUN:
         # One line per cold start — how you tell "the app is slow" from "the app
@@ -278,6 +280,20 @@ def setup(level: str | int | None = None, *, force: bool = False) -> None:
             python=sys.version.split()[0],
             pid=os.getpid(),
         )
+
+
+def _thread_crashed(args: threading.ExceptHookArgs) -> None:
+    """A background thread that dies, as an ERROR line with its stack.
+
+    Python's own hook prints the trace to stderr as bare text: no severity,
+    no event, nothing an alert or `stocks logs errors` would find. The warm
+    loop, the quote board and a dozen other daemon threads would stop for
+    good with only that to show for it. Installed by `setup` unless
+    something else already replaced the default hook."""
+    if args.exc_type is SystemExit:
+        return
+    thread = args.thread.name if args.thread is not None else None
+    error("thread.crashed", args.exc_value, thread_name=thread)
 
 
 # --------------------------------------------------------------------- context
