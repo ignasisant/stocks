@@ -68,6 +68,6 @@
   "email.unsub_body": "Ya no recibirás el correo de los viernes sobre tu cartera.",
   "email.unsub_button": "Darse de baja",
   "email.unsub_done_title": "Te has dado de baja",
-  "email.unsub_done_body": "No más correos de los viernes. Puedes reactivarlo en Perfil, Notificaciones.",
-  "email.unsub_invalid": "Este enlace no es válido. Desactiva el correo en Perfil, Notificaciones."
+  "email.unsub_done_body": "No más correos de los viernes. Puedes reactivarlo en Ajustes, Notificaciones.",
+  "email.unsub_invalid": "Este enlace no es válido. Desactiva el correo en Ajustes, Notificaciones."
 }

@@ -31,6 +31,13 @@
 
 /* ------------------------------------------------------------------ paths */
 
+/* The tour card above the paths: capped, because it is a sentence and a
+   button, not a section. */
+.lr-tour {
+  max-width: 28rem;
+  margin-bottom: 1rem;
+}
+
 .lr-paths {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

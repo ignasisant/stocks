@@ -11,6 +11,7 @@ import { numberLang } from "./numbers";
 export function calendarDay(
   iso: string | null | undefined,
   lang: string = numberLang(),
+  withYear = true,
 ): string {
   if (!iso) return "";
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
@@ -22,6 +23,6 @@ export function calendarDay(
   return new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: "short",
-    year: "numeric",
+    ...(withYear ? { year: "numeric" as const } : {}),
   }).format(date);
 }

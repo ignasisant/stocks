@@ -69,21 +69,18 @@
   margin-bottom: 0.75rem;
 }
 
-/* Title and intro on the left, the ticker box on the right, once there is
-   room for both: stacked, the box left the right half of a desktop page empty
-   and the title sat on a row of its own above them. */
+/* The ticker box opens the read tab, right-aligned once there is room: it
+   weighs names into the read below it, so it sits over the read rather than
+   in the heading the history tab shares. */
 @container ag-main (min-width: 52rem) {
-  .ag-rev-lead {
-    display: grid;
-    grid-template-columns: minmax(0, 62ch) minmax(18rem, 28rem);
-    justify-content: space-between;
-    align-items: end;
-    gap: 0 2.5rem;
-    margin-bottom: 0.75rem;
+  .ag-rev-adder {
+    display: flex;
+    justify-content: flex-end;
   }
-  .ag-rev-lead .ag-rev-intro,
-  .ag-rev-lead .ag-rev-add {
-    margin-bottom: 0;
+  .ag-rev-adder .ag-rev-add {
+    /* As wide as the field itself (`.ag-search-field`), so its edge meets
+       the page's. */
+    width: min(420px, 100%);
   }
 }
 
@@ -587,6 +584,71 @@
 .ag-rev-kpis-box {
   container: ag-rev-kpis / inline-size;
   min-width: 0;
+}
+
+/* The sales' money on one bar: tax, adds it pays, what waits for new cash. */
+.ag-rev-flow {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+.ag-rev-flow-bar {
+  display: flex;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--ag-border);
+  overflow: hidden;
+}
+
+.ag-rev-flow-bar i {
+  display: block;
+  height: 100%;
+}
+
+.ag-rev-flow-bar .ag-rev-flow-tax {
+  background: var(--ag-down);
+}
+
+.ag-rev-flow-bar .ag-rev-flow-funded {
+  background: var(--ag-up);
+}
+
+.ag-rev-flow-bar .ag-rev-flow-waits {
+  background: var(--ag-text-muted);
+}
+
+.ag-rev-flow-leg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--ag-fs-xs);
+  color: var(--ag-text-muted);
+}
+
+.ag-rev-flow-leg li::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.ag-rev-flow-leg .ag-rev-flow-tax {
+  --c: var(--ag-down);
+}
+
+.ag-rev-flow-leg .ag-rev-flow-funded {
+  --c: var(--ag-up);
+}
+
+.ag-rev-flow-leg .ag-rev-flow-waits {
+  --c: var(--ag-text-muted);
 }
 
 @container ag-rev-kpis (max-width: 27rem) {

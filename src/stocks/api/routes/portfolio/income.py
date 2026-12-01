@@ -15,6 +15,8 @@ from stocks.jsonsafe import num as _num
 from stocks.portfolio import dividends, fees
 from stocks.schemas import (
     BrokerCost,
+    DividendMonth,
+    DividendPayer,
     Dividends,
     DividendYear,
     Fees,
@@ -139,6 +141,10 @@ def dividends_(account: Account, base: Base = None) -> Dividends:
     except (YFRateLimitError, URLError):
         pass
 
+    calendar, source = _calendar(
+        db, mtime, ccy, txs, forward, totals, ledger_only=not available
+    )
+
     this_year = date.today().year
     years = [
         DividendYear(
@@ -200,7 +206,57 @@ def dividends_(account: Account, base: Base = None) -> Dividends:
             for holding in forward
         ],
         estimates_available=available,
+        calendar=calendar,
+        calendar_source=source,
     )
+
+
+def _calendar(
+    db: str,
+    mtime: float,
+    ccy: str,
+    txs: list,
+    forward: list[dividends.ForwardIncome],
+    totals: dict[str, float],
+    *,
+    ledger_only: bool,
+) -> tuple[list[DividendMonth], str | None]:
+    """The next twelve months by month and payer, and where it came from.
+
+    From each holding's last twelve months of payments, with the ex-dates the
+    companies have already announced standing in for the nearest of them. When
+    the per-share histories could not be had it is built from the receipts the
+    ledger booked instead — real cash, but only what was recorded — and never
+    left to read as "nothing is coming".
+    """
+    months: list[dividends.CalendarMonth] = []
+    if ledger_only:
+        source = "ledger"
+        with obs.swallow("api.dividends_ledger_calendar"):
+            months = dividends.ledger_calendar(txs, base=ccy)
+    else:
+        declared: dict[str, str] = {}
+        # Announced ex-dates are a refinement: any failure leaves every month
+        # resting on last year's schedule.
+        with obs.swallow("api.dividends_declared"):
+            for event in loaders.ex_dividends(tuple(sorted(f.ticker for f in forward))):
+                declared.setdefault(event.ticker, event.ex_date.isoformat())
+        months = dividends.forward_calendar(forward, totals, declared)
+        source = "estimate"
+    if not months:
+        return [], None
+    return [
+        DividendMonth(
+            month=m.month,
+            total=m.total,
+            estimated=m.estimated,
+            payers=[
+                DividendPayer(ticker=p.ticker, amount=p.amount, declared=p.declared)
+                for p in m.payers
+            ],
+        )
+        for m in months
+    ], source
 
 
 @router.get(

@@ -556,3 +556,89 @@ def test_rolling_correlation_raises_no_pandas_warning():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         sm.rolling_correlation(a, b, window=60)
+
+
+# -------------------------------------------------- the long memory of an input
+def test_long_percentile_ranks_today_against_its_own_history():
+    index = pd.bdate_range("2019-01-01", periods=1700)
+    s = pd.Series(np.arange(1700, dtype=float), index=index)
+    pct, years = sm.long_percentile(s)
+    # A rising line ends at its own maximum: nearly every day is below it.
+    assert pct > 99.5
+    assert years == pytest.approx(5, abs=0.1)
+
+
+def test_long_percentile_known_value():
+    index = pd.bdate_range("2023-01-02", periods=400)
+    values = np.arange(400, dtype=float)
+    values[-1] = 100.0  # 100 values below it (0..99), one equal (itself)
+    pct, _ = sm.long_percentile(pd.Series(values, index=index))
+    assert pct == pytest.approx((100 + 0.5 * 2) / 400 * 100)
+
+
+def test_long_percentile_short_history_says_its_span():
+    index = pd.bdate_range("2024-01-01", periods=600)  # about 2.3 years
+    pct, years = sm.long_percentile(pd.Series(np.arange(600.0), index=index))
+    assert 2.2 < years < 2.5
+    assert pct > 99
+
+
+def test_long_percentile_under_a_year_is_none_not_a_guess():
+    index = pd.bdate_range("2025-01-01", periods=200)
+    assert sm.long_percentile(pd.Series(np.arange(200.0), index=index)) is None
+
+
+def test_long_percentile_window_is_five_years_not_the_whole_series():
+    index = pd.bdate_range("2010-01-01", periods=4000)
+    # Huge early values must not count once they are past the five-year window.
+    values = np.where(index < pd.Timestamp("2016-01-01"), 1e6, 1.0)
+    values[-1] = 2.0
+    pct, years = sm.long_percentile(pd.Series(values, index=index))
+    assert pct > 99
+    assert years <= 5.01
+
+
+def test_long_percentiles_reuse_the_composite_inputs():
+    index = pd.bdate_range("2019-01-01", periods=1800)
+    rng = np.random.default_rng(3)
+    closes = {
+        t: pd.Series(
+            np.cumprod(1 + rng.normal(0.0003, 0.01, len(index))) * 100, index=index
+        )
+        for t in sm.PULSE_TICKERS
+    }
+    got = sm.long_percentiles(closes, None)
+    assert set(got) == set(sm.COMPONENT_KEYS)
+    assert all(0 <= p <= 100 for p, _ in got.values())
+
+
+def test_beta_contributions_sum_to_the_book_beta():
+    from stocks.analysis.portfolio import beta, portfolio_returns
+
+    rng = np.random.default_rng(11)
+    index = pd.bdate_range("2024-01-01", periods=300)
+    bench = pd.Series(rng.normal(0, 0.01, 300), index=index)
+    frame = pd.DataFrame(
+        {
+            "A": 1.5 * bench + rng.normal(0, 0.01, 300),
+            "B": 0.2 * bench + rng.normal(0, 0.01, 300),
+            "C": -0.5 * bench + rng.normal(0, 0.01, 300),
+        },
+        index=index,
+    )
+    frame.loc[index[:120], "C"] = np.nan  # a name that listed later
+    weights = {"A": 0.5, "B": 0.3, "C": 0.2}
+    book = portfolio_returns(frame, weights)
+    parts = sm.beta_contributions(frame, weights, bench)
+    assert sum(share for _, share in parts.values()) == pytest.approx(
+        beta(book, bench), abs=1e-9
+    )
+    # A is the heavy, high-beta name and carries most of it.
+    assert max(parts, key=lambda k: parts[k][1]) == "A"
+    assert parts["A"][0] == pytest.approx(1.5, abs=0.3)
+
+
+def test_beta_contributions_empty_without_weights():
+    index = pd.bdate_range("2024-01-01", periods=10)
+    frame = pd.DataFrame({"A": range(10)}, index=index)
+    assert sm.beta_contributions(frame, {}, pd.Series(dtype=float)) == {}

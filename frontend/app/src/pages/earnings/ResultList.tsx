@@ -133,6 +133,32 @@ function Past({ all }: { all: CalendarResult[] }) {
   );
 }
 
+/**
+ * The folds that follow either view: the reader's own trades and payouts, the
+ * dividends that already went ex, what already printed. The list puts them under
+ * its agenda and the grid under its month — one set, so a view never has a
+ * section the other lacks.
+ */
+export function Folds({
+  results,
+  dividends,
+  trades,
+  payments,
+}: {
+  results: CalendarResult[];
+  dividends: CalendarDividend[];
+  trades: CalendarTrade[];
+  payments: CalendarPayment[];
+}) {
+  return (
+    <>
+      <BookList trades={trades} payments={payments} />
+      <DividendTable dividends={dividends.filter((d) => d.days_until < 0)} />
+      {results.length > 0 && <Past all={results} />}
+    </>
+  );
+}
+
 export default function ResultList({
   events,
   results,
@@ -167,9 +193,12 @@ export default function ResultList({
         holidays={holidays}
         weights={weights}
       />
-      <BookList trades={trades} payments={payments} />
-      <DividendTable dividends={dividends.filter((d) => d.days_until < 0)} />
-      {results.length > 0 && <Past all={results} />}
+      <Folds
+        results={results}
+        dividends={dividends}
+        trades={trades}
+        payments={payments}
+      />
     </>
   );
 }

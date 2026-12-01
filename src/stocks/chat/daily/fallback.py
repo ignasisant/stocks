@@ -244,7 +244,7 @@ def go_of(item: dict) -> str:
     kind = str(item.get("kind") or "")
     if kind in (signals.PLAN_DRIFT, signals.RESERVE, signals.PLAN_MISSING,
                 signals.CASH_STALE):
-        return "/profile?tab=plan"
+        return "/plan?tab=goals"
     if kind in (signals.PLAN_LIMIT, signals.CONTRIBUTION_DUE,
                 signals.CONCENTRATION, signals.DRAWDOWN):
         return "/review"
@@ -255,7 +255,7 @@ def go_of(item: dict) -> str:
         return "/earnings"
     if kind in (signals.CRITERION_HIT, signals.CRITERION_NEAR,
                 signals.NO_EXIT_RULE):
-        return "/profile?tab=journal"
+        return "/plan?tab=rules"
     if kind in (signals.ENTRY_HIT, signals.ENTRY_NEAR):
         return f"/ticker?ticker={item.get('ticker') or ''}"
     if kind == signals.SECTOR_TILT:

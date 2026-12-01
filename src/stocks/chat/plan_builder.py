@@ -1,7 +1,7 @@
 """Build me a plan: a short interview in the drawer, a draft, and a Save.
 
 "Móntame un plan de inversión" is a form the reader has not found yet
-(Profile, My plan), and a model asked it in prose either lectures for a page
+(My plan, Goals), and a model asked it in prose either lectures for a page
 or invents an allocation. Neither is the app's to say. What the app can do is
 ask the few questions a plan turns on, turn the answers into numbers by one
 fixed rule (`portfolio.plan.suggest`), and let the reader save the result
@@ -410,8 +410,8 @@ def prompt_line(k: Known) -> str:
            if k.investable is None else "")
         + "a draft "
         "plan the app computes from the answers by one fixed rule, redrawn on "
-        "every press, and a Save button that stores it as their plan (Profile, "
-        f"My plan). Already known, so not asked: {known_text}. With the picks "
+        "every press, and a Save button that stores it as their plan (the My "
+        f"plan page). Already known, so not asked: {known_text}. With the picks "
         f"shown first the draft reads: stocks {t['stocks']:g}%, equity funds "
         f"{t['equity_funds']:g}%, bonds {t['bonds']:g}%, cash {t['cash']:g}%, "
         f"crypto {t['crypto']:g}%. In two or three short sentences, speaking "

@@ -37,7 +37,8 @@ import { Strip } from "./Strip";
 import EventDetail from "./EventDetail";
 import { plain } from "./format";
 import MonthGrid from "./MonthGrid";
-import ResultList from "./ResultList";
+import ResultList, { Folds } from "./ResultList";
+import { Undated } from "./Agenda";
 import { BookLegend, HolidayLegend } from "./Book";
 import { CentralBankLegend } from "./CentralBanks";
 import { DividendLegend } from "./Dividends";
@@ -344,6 +345,13 @@ export default function Views({ data }: { data: EarningsCalendar }) {
             {(trades.length > 0 || payments.length > 0) && <BookLegend />}
             {holidays.length > 0 && <HolidayLegend />}
           </details>
+          <Undated events={events} weights={data.weights} />
+          <Folds
+            results={results}
+            dividends={dividends}
+            trades={trades}
+            payments={payments}
+          />
         </>
       )}
 

@@ -355,7 +355,7 @@ _NOBODY = frozenset({"", "-", "?", "anon", "guest", "session", "token"})
 # is the page loading cold.
 _SHELL_PAGES = frozenset({
     "home", "today", "portfolio", "review", "import", "ticker", "sentiment",
-    "sector", "earnings", "learn", "profile", "bank",
+    "sector", "earnings", "learn", "profile", "bank", "watchlist", "plan",
 })
 
 # What each page asks `/api/v1/` for, by prefix; the first match wins, so a
@@ -376,7 +376,7 @@ _PAGE_PREFIXES: tuple[tuple[str, str], ...] = (
     ("learn", "learn"),
     ("profile", "profile"),
     ("bank", "bank"), ("connections", "bank"),
-    ("journal", "profile"),  # the decision journal lives on the profile page
+    ("journal", "review"),  # the decision journal is Sell or add's History tab
     ("chat/", "chat"),
 )
 _API = "/api/v1/"

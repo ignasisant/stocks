@@ -68,6 +68,6 @@
   "email.unsub_body": "You will no longer get the Friday email about your portfolio.",
   "email.unsub_button": "Unsubscribe",
   "email.unsub_done_title": "You are unsubscribed",
-  "email.unsub_done_body": "No more Friday emails. Turn it back on in Profile, Notifications.",
-  "email.unsub_invalid": "This link is not valid. Turn the email off in Profile, Notifications."
+  "email.unsub_done_body": "No more Friday emails. Turn it back on in Settings, Notifications.",
+  "email.unsub_invalid": "This link is not valid. Turn the email off in Settings, Notifications."
 }

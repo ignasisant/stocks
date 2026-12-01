@@ -328,5 +328,11 @@
   "sentiment.fg_fear": "paura",
   "sentiment.fg_neutral": "neutrale",
   "sentiment.fg_greed": "avidità",
-  "sentiment.fg_extreme_greed": "avidità estrema"
+  "sentiment.fg_extreme_greed": "avidità estrema",
+  "sentiment.comp_pct": "percentile {value}",
+  "sentiment.comp_pct_span": "percentile {value} · {years} anni",
+  "sentiment.comp_pct_span_one": "percentile {value} · 1 anno",
+  "sentiment.comp_pct_help": "Dove si colloca la lettura di oggi nella sua storia, da 0 (la più bassa) a 100.",
+  "sentiment.drivers": "Soprattutto per",
+  "sentiment.drivers_rest": "resto"
 }

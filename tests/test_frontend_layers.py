@@ -71,7 +71,7 @@ _DEBT: dict[tuple[str, str], str] = {
     ("pages/portfolio", "pages/home"): "home/format",
     ("pages/portfolio", "pages/sentiment"): "sentiment/format",
     ("pages/portfolio", "pages/ticker"): "ticker/plot",
-    ("pages/profile", "pages/portfolio"): "portfolio/api, for the plan",
+    ("pages/plan", "pages/portfolio"): "portfolio/api, for the plan",
     ("pages/review", "pages/home"): "home/format and the Go link",
     ("pages/review", "pages/portfolio"): "portfolio/format and its charts",
     ("pages/review", "pages/sentiment"): "sentiment/format",

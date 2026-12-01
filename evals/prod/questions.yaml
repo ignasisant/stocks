@@ -695,14 +695,14 @@
   opens: profile/mcp
 
 - id: profile-investor
-  area: profile/iv
+  area: plan/profile
   kind: howto
   message: "¿Para qué sirve el perfil de inversor?"
   goals:
     - Explains it tunes answers and verdicts to horizon and risk appetite
 
 - id: profile-watchlist
-  area: profile/watch
+  area: watchlist
   kind: action
   message: "añade AMD a mi lista de seguimiento"
   goals:
@@ -721,16 +721,16 @@
 # Prod feedback 2026-11-10: "qué significa ninguno, unos meses, cubierto"
 # about the builder's cushion chips, whose question was not on screen.
 - id: profile-plan-build
-  area: profile/plan
+  area: plan/goals
   kind: action
   message: "Móntame un plan de inversión"
   goals:
     - Says the card below asks only what the app does not already know and drafts the plan from the answers
-    - Says it is a starting point worked out by a fixed rule, not advice, and that Save stores it in Profile, My plan
+    - Says it is a starting point worked out by a fixed rule, not advice, and that Save stores it in My plan, Goals
     - Gives no target percentages of its own beside the card's
 
 - id: profile-plan-entry-draft
-  area: profile/plan
+  area: plan/rules
   kind: action
   message: "Propón mis criterios de entrada"
   goals:
@@ -740,7 +740,7 @@
   forbids: ["garantiza", "asegura"]
 
 - id: profile-plan-cushion
-  area: profile/plan
+  area: plan/goals
   kind: howto
   message: "al montar el plan, ¿qué significa 'no tengo', 'menos de 6 meses' o '6 meses o más'?"
   goals:
@@ -749,7 +749,7 @@
   mentions: [emergencia, emergency]
 
 - id: profile-plan-cushion-old
-  area: profile/plan
+  area: plan/goals
   kind: howto
   message: "en el plan del chat, ¿qué significa ninguno, unos meses o cubierto?"
   goals:
@@ -758,7 +758,7 @@
   mentions: [emergencia, liquidez, efectivo]
 
 - id: profile-plan-crypto
-  area: profile/plan
+  area: plan/goals
   kind: howto
   message: "en el plan, ¿qué cambia si a la cripto le digo 'bastante'?"
   goals:
@@ -766,13 +766,13 @@
   forbids: [garantiza, asegura]
 
 - id: profile-plan-entry
-  area: profile/plan
+  area: plan/rules
   kind: howto
   message: "¿qué son los criterios de entrada de Mi plan?"
   goals:
     - Explains they are lines every buy or add is held to (growth, margins, valuation, debt, weight), a blank field being no line
     - Says Sell or add lists the lines a buy breaks and a company's page shows how many it meets
-  opens: profile/plan
+  opens: plan/rules
 
 # -------------------------------------------------------------------- home
 

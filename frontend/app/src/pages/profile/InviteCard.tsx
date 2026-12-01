@@ -15,7 +15,7 @@ import { send } from "../../shell/api";
 import { useT } from "../../shell/i18n";
 import { ShareDialog } from "../../share/ShareDialog";
 import { absolute, nativeFirst } from "../../share/link";
-import { Card } from "./ui";
+import { Card } from "../../ui/Settings";
 
 type Invite = { code: string; path: string };
 

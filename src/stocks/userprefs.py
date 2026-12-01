@@ -193,6 +193,10 @@ def load_profile(prefs: dict) -> dict:
     entry = prefs.get("entry_criteria")
     if isinstance(entry, dict) and entry:
         out["entry"] = entry
+    # And the goal (`plan.GOAL_KEY`), stored apart from the plan.
+    goal = prefs.get("investor_goal")
+    if isinstance(goal, dict) and goal:
+        out["goal"] = goal
     return out
 
 

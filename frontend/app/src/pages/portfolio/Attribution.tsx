@@ -7,7 +7,9 @@
  * does — so the two cannot describe different days.
  */
 
+import { useState } from "react";
 import { get } from "../../shell/api";
+import { SidePanel } from "../../ui/SidePanel";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useLang, useT } from "../../shell/i18n";
 import { useCurrency } from "../../shell/session";
@@ -16,7 +18,7 @@ import { useApi } from "../../shell/useApi";
 import type { Attribution, AttributionMover, RiskPeriod } from "./api";
 import { Waterfall, type WaterfallBar } from "./charts";
 import { Caption, Card, MissingPrices } from "./ui";
-import { compactMoneyIn, moneyIn } from "../../shell/format";
+import { compactMoneyIn, moneyIn, percent } from "../../shell/format";
 
 /** The bars in the order they add up; a step that is zero is not drawn. */
 export function waterfallBars(
@@ -54,29 +56,50 @@ export function waterfallBars(
   ];
 }
 
+function MoverList({
+  rows,
+  money,
+  share,
+}: {
+  rows: AttributionMover[];
+  money: (value: number) => string;
+  share: (value: number | null) => string | null;
+}) {
+  return (
+    <ul>
+      {rows.map((row) => (
+        <li key={row.ticker} className="ag-row-reach">
+          <TickerCell ticker={row.ticker} name={false} className="pf-ticker" />
+          <span className="pf-attr-figures">
+            {share(row.share) ? (
+              <small className="pf-attr-share">{share(row.share)}</small>
+            ) : null}
+            <strong className={row.amount >= 0 ? "pf-up" : "pf-down"}>
+              {money(row.amount)}
+            </strong>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Movers({
   title,
   rows,
   money,
+  share,
 }: {
   title: string;
   rows: AttributionMover[];
   money: (value: number) => string;
+  share: (value: number | null) => string | null;
 }) {
   if (!rows.length) return null;
   return (
     <div className="pf-attr-list">
       <h3>{title}</h3>
-      <ul>
-        {rows.map((row) => (
-          <li key={row.ticker} className="ag-row-reach">
-            <TickerCell ticker={row.ticker} name={false} className="pf-ticker" />
-            <strong className={row.amount >= 0 ? "pf-up" : "pf-down"}>
-              {money(row.amount)}
-            </strong>
-          </li>
-        ))}
-      </ul>
+      <MoverList rows={rows} money={money} share={share} />
     </div>
   );
 }
@@ -87,6 +110,9 @@ export default function AttributionCard({ period }: { period: RiskPeriod }) {
   const base = useCurrency();
   const money = moneyIn(lang, base);
   const axisMoney = compactMoneyIn(lang, base);
+  const [all, setAll] = useState(false);
+  const share = (value: number | null) =>
+    value === null ? null : percent(value, { lang, digits: 0 });
   const attribution = useApi(
     () => get<Attribution>("/portfolio/attribution", { base, window: period }),
     [base, period],
@@ -119,13 +145,40 @@ export default function AttributionCard({ period }: { period: RiskPeriod }) {
                   title={t("portfolio.attr_contributors")}
                   rows={data.contributors}
                   money={(v) => fmt(v, true)}
+                  share={share}
                 />
                 <Movers
                   title={t("portfolio.attr_detractors")}
                   rows={data.detractors}
                   money={(v) => fmt(v, true)}
+                  share={share}
                 />
               </div>
+              {data.movers.length >
+              data.contributors.length + data.detractors.length ? (
+                <button
+                  type="button"
+                  className="ag-btn pf-attr-all-btn"
+                  onClick={() => setAll(true)}
+                >
+                  {t("portfolio.attr_all")}
+                </button>
+              ) : null}
+              {all ? (
+                <SidePanel
+                  label={t("portfolio.attr_all_title")}
+                  onClose={() => setAll(false)}
+                >
+                  <div className="pf-attr-list pf-attr-all">
+                    <p className="pf-caption">{t("portfolio.attr_share_help")}</p>
+                    <MoverList
+                      rows={data.movers}
+                      money={(v) => fmt(v, true)}
+                      share={share}
+                    />
+                  </div>
+                </SidePanel>
+              ) : null}
               <Caption>{t("portfolio.attr_note")}</Caption>
               <MissingPrices tickers={data.missing} />
             </>

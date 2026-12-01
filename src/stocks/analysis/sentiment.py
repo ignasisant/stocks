@@ -596,6 +596,59 @@ def pulse(
     )
 
 
+# --------------------------------------------------- where a reading sits in years
+# The composite scores each input against the trailing year. The page also
+# quotes where today's raw value sits in a longer memory, which is a different
+# question: a volatility index can be high for the year and ordinary for the
+# decade.
+LONG_YEARS = 5
+# Under about a year of observations the rank is noise. Below this the answer is
+# None, not a percentile of eleven weeks.
+MIN_LONG_SESSIONS = TRADING_YEAR
+
+
+def long_percentile(
+    raw: pd.Series, *, years: int = LONG_YEARS, minimum: int = MIN_LONG_SESSIONS
+) -> tuple[float, float] | None:
+    """(percentile 0-100, span in years) of `raw`'s last value in its own history.
+
+    The window is the last `years` of the series; a shorter history is used as
+    it is and the span says so. The percentile is the mid-rank share (values
+    below, plus half of those equal), so a series that always reads the same
+    sits at 50 instead of 100. None when fewer than `minimum` observations.
+    """
+    s = naive_index(raw.dropna())
+    if len(s) < minimum:
+        return None
+    last = s.index[-1]
+    s = s[s.index > last - pd.DateOffset(years=years)]
+    if len(s) < minimum:
+        return None
+    now = float(s.iloc[-1])
+    below = float((s < now).sum())
+    equal = float((s == now).sum())
+    pct = (below + 0.5 * equal) / len(s) * 100.0
+    span = (s.index[-1] - s.index[0]).days / 365.25
+    return pct, span
+
+
+def long_percentiles(
+    closes: dict[str, pd.Series], hy_spread: pd.Series | None
+) -> dict[str, tuple[float, float]]:
+    """Each composite input's `long_percentile`, off long close series.
+
+    Built by the very same `_component_inputs` as the composite, so the raw
+    value ranked here is the one the row prints. Inputs whose history is too
+    short are left out rather than faked.
+    """
+    out: dict[str, tuple[float, float]] = {}
+    for key, raw, _high_is_fear, _fmt in _component_inputs(closes, hy_spread):
+        got = long_percentile(raw)
+        if got is not None:
+            out[key] = got
+    return out
+
+
 # -------------------------------------------------------------- personalisation
 def relative_strength(
     closes: dict[str, pd.Series], tickers: dict[str, str], bench: str, days: int
@@ -929,3 +982,51 @@ def drift(series: pd.Series, *, ago: int = 63) -> tuple[float, float]:
     now = float(s.iloc[-1])
     then = float(s.iloc[-ago - 1]) if len(s) > ago else float("nan")
     return now, then
+
+
+def beta_contributions(
+    returns: pd.DataFrame, weights: dict[str, float], bench: pd.Series
+) -> dict[str, tuple[float, float]]:
+    """Per holding: (own beta to `bench`, its share of the book's beta).
+
+    The book's return on a day is each held name's return times its weight
+    renormalised over the names that had a price that day (`portfolio_returns`).
+    Call that product x_i. The book's return is exactly the sum of the x_i, and
+    population covariance is linear, so the shares `cov(x_i, bench) / var(bench)`
+    sum to the book's beta (`portfolio.beta`, same common dates) with no
+    residual. Where the weights do not move, a share is weight times the
+    holding's own beta; `own beta` is that second factor on the holding's own
+    days.
+    """
+    cols = [c for c in returns.columns if c in weights and weights[c]]
+    if not cols:
+        return {}
+    r = naive_index(returns[cols].dropna(how="all"))
+    w = pd.Series({c: weights[c] for c in cols}, dtype=float)
+    present = r.notna().mul(w, axis=1).sum(axis=1)
+    r = r[present > 0]
+    present = present[present > 0]
+    x = r.fillna(0.0).mul(w, axis=1).div(present, axis=0)
+    b = naive_index(bench)
+    port = x.sum(axis=1)
+    frame = pd.concat([port.rename("_p"), b.rename("_b")], axis=1, sort=True).dropna()
+    if len(frame) < 2:
+        return {}
+    bb = frame["_b"]
+    var = float(((bb - bb.mean()) ** 2).mean())
+    if not var:
+        return {}
+    out: dict[str, tuple[float, float]] = {}
+    for c in cols:
+        share = x[c].reindex(frame.index)
+        share_beta = float(((share - share.mean()) * (bb - bb.mean())).mean() / var)
+        own = r[c].reindex(frame.index).dropna()
+        ob = bb.reindex(own.index)
+        ovar = float(((ob - ob.mean()) ** 2).mean()) if len(own) > 1 else 0.0
+        own_beta = (
+            float(((own - own.mean()) * (ob - ob.mean())).mean() / ovar)
+            if ovar
+            else float("nan")
+        )
+        out[c] = (own_beta, share_beta)
+    return out

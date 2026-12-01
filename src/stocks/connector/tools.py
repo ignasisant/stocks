@@ -784,7 +784,7 @@ async def decision_journal(
     limit: Annotated[int, Field(ge=1, le=100)] = 30,
 ) -> CallToolResult:
     """What the app proposed to this person and they saw, from
-    `chat/journal.py`: the same record the Perfil "Diario" tab lists."""
+    `chat/journal.py`: the same record Vender o reforzar's «Historial» tab lists."""
     def work(paths: UserPaths) -> dict:
         from stocks.chat import journal
 
@@ -1870,7 +1870,7 @@ async def send_test_push() -> CallToolResult:
         devices = webpush.devices(paths.push)
         if not devices:
             raise _Refused("No device has notifications switched on: the "
-                           "person turns them on in Profile > Notifications.")
+                           "person turns them on in Settings > Notifications.")
         lang = str(accounts.load_prefs(paths.prefs).get("language")
                    or webpush.lang_of(paths.push) or "en")
         took = webpush.send_all(paths.push, {

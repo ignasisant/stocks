@@ -797,6 +797,8 @@ describe("waterfallBars", () => {
     end_value: 1295,
     contributors: [],
     detractors: [],
+    movers: [],
+    result: 0,
     missing: [],
   };
 

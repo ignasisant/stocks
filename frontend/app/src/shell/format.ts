@@ -199,3 +199,16 @@ export function compactMoneyIn(lang: string, currency: string): Money {
   return (value, options) =>
     money(value, { lang, currency, compact: true, ...options });
 }
+
+/**
+ * A probability said without overclaiming: a simulation never says "100 %" or
+ * "0 %", so the ends read as "more than 99 %" and "less than 1 %".
+ */
+export function oddsLabel(
+  probability: number,
+  format: (fraction: number) => string,
+): string {
+  if (probability >= 0.995) return `>${format(0.99)}`;
+  if (probability < 0.005) return `<${format(0.01)}`;
+  return format(probability);
+}

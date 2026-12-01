@@ -23,7 +23,7 @@ class DailyItem(BaseModel):
     go: str = Field(
         default="",
         description="The page that resolves it, as a shell path with its "
-        "query (`/review`, `/profile?tab=plan`); empty for a context line.",
+        "query (`/review`, `/plan?tab=goals`); empty for a context line.",
     )
     section: Literal["alerts", "watch"] = Field(
         default="watch",

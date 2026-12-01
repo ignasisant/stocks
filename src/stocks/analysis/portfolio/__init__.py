@@ -809,10 +809,17 @@ def rebase_report(
         # this is the price-and-FX move of each name, not a flow-adjusted one.
         report.returns = values.pct_change().iloc[1:].dropna(how="all")
         rate = fx_frame([BENCHMARK_CCY], values.index, base).get(BENCHMARK_CCY)
-        report.bench_returns = {
-            name: rebase_returns(series, rate)
-            for name, series in report.bench_returns.items()
-        }
+        # A dollar index that cannot be put into `base` is left out, never
+        # passed through: its returns would be the index's, labelled as the
+        # reader's currency, and every gap to the book would be the exchange
+        # rate's. No line is the honest reading of a rate that did not arrive.
+        if rate is None and base.upper() != BENCHMARK_CCY:
+            report.bench_returns = {}
+        else:
+            report.bench_returns = {
+                name: rebase_returns(series, rate)
+                for name, series in report.bench_returns.items()
+            }
     report.weights = market_value_weights_base(
         positions, report.prices, report.meta, base
     )

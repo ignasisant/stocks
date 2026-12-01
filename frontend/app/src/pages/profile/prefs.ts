@@ -12,7 +12,7 @@
 import { useCallback, useRef, useState } from "react";
 import { NotSignedIn, send } from "../../shell/api";
 import { useSession, type Prefs } from "../../shell/session";
-import { describe } from "./errors";
+import { describe } from "../../ui/Settings";
 
 /** The writable subset, exactly as `api/routes/prefs.PrefsPatch` declares it. */
 type Writable = {

@@ -5,7 +5,7 @@
 /** The capabilities this page can point at, in the order they are offered. */
 const STEPS: Record<string, { page: string; params?: Record<string, string> }> = {
   import: { page: "import" },
-  plan: { page: "profile", params: { tab: "plan" } },
+  plan: { page: "plan", params: { tab: "goals" } },
   notify: { page: "profile", params: { tab: "notify" } },
   ai: { page: "profile", params: { tab: "prefs" } },
 };

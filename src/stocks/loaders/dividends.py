@@ -167,4 +167,9 @@ def _entitled(db: str, mtime: float, base: str) -> tuple:
         history = histories(tickers)
     if not history and (tickers and throttle_remaining()):
         raise YFRateLimitError
+    # A book that was paid dividends has payers, so no history at all is a
+    # download that failed (offline, a throttled minute), never "pays nothing":
+    # raising keeps it from being cached for six hours as that.
+    if not history and any(t.action == "dividend" for t in txs):
+        raise YFRateLimitError
     return txs, history, div.estimate_payments(txs, history)

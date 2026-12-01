@@ -31,6 +31,10 @@ export type Summary = {
   realized: number | null;
   /** Basis of those sales, so the tile can carry a percentage. */
   realized_cost: number | null;
+  /** The part of `realized` closed this calendar year; null if none was. */
+  realized_ytd?: number | null;
+  /** Commissions and fee rows over the book's life; null when none were paid. */
+  fees_total?: number | null;
 };
 
 /**
@@ -65,7 +69,12 @@ export type Transactions = {
   }[];
 };
 
-export type AttributionMover = { ticker: string; amount: number };
+export type AttributionMover = {
+  ticker: string;
+  amount: number;
+  /** Its share of the window's result (amount / result); null if there is none. */
+  share: number | null;
+};
 
 /** What moved the book over a window: bars that add up to `end_value`. */
 export type Attribution = {
@@ -82,8 +91,38 @@ export type Attribution = {
   /** Zero unless something could not be placed (a name carried at cost). */
   other: number;
   end_value: number | null;
+  /** What the window made: end - start - net deposits. */
+  result: number | null;
   contributors: AttributionMover[];
   detractors: AttributionMover[];
+  /** Every name that moved, best first. */
+  movers: AttributionMover[];
+  missing: string[];
+};
+
+/** One line of the indices table; every figure null when it cannot be read. */
+export type IndexResult = {
+  /** `book` for your own row, else the benchmark symbol. */
+  bench: string;
+  gain: number | null;
+  irr: number | null;
+  twr: number | null;
+};
+
+export type IndexWindow = {
+  window: "inception" | "1y" | "6mo";
+  start: string | null;
+  end: string | null;
+  /** True from a year long: IRR and TWR are per year, else what the window made. */
+  annual: boolean;
+  book: IndexResult | null;
+  indices: IndexResult[];
+};
+
+/** The book against each index on the same money, per window. */
+export type Indices = {
+  base: string;
+  windows: IndexWindow[];
   missing: string[];
 };
 
@@ -256,6 +295,21 @@ export type ForwardHolding = {
   last_ex: string | null;
 };
 
+type DividendPayer = {
+  ticker: string;
+  amount: number;
+  /** True when the company announced the ex-date; false rests on last year's. */
+  declared: boolean;
+};
+
+export type DividendMonth = {
+  /** YYYY-MM of the ex-dividend date, not the pay date. */
+  month: string;
+  total: number;
+  estimated: boolean;
+  payers: DividendPayer[];
+};
+
 export type Dividends = {
   base: string;
   years: DividendYear[];
@@ -267,6 +321,10 @@ export type Dividends = {
   forward: ForwardHolding[];
   /** False leaves every estimate null — the book may still pay, nobody checked. */
   estimates_available: boolean;
+  /** The next 12 months by month and payer; empty when nothing is expected. */
+  calendar: DividendMonth[];
+  /** `estimate` (last year's payments) or `ledger` (booked receipts only). */
+  calendar_source: string | null;
 };
 
 export type BrokerCost = {
@@ -424,6 +482,9 @@ export type ProjectionPlan = {
   crypto_share: number | null;
   /** The profile's horizon as a span; null when never saved. */
   years: number | null;
+  /** Mi plan's goal in `base`, and its year; null without one. */
+  goal_amount: number | null;
+  goal_year: number | null;
 };
 
 /**

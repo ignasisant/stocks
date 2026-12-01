@@ -7,6 +7,8 @@
  * disagreeing.
  */
 
+import type { CSSProperties } from "react";
+
 import { Link } from "../../shell/router";
 import { useT } from "../../shell/i18n";
 import { DownBody } from "./Down";
@@ -14,8 +16,10 @@ import { driftChip } from "./Hero";
 import { Kpi, KpiGrid, chipFor } from "../../ui/Kpi";
 import { fixed, maybe, signedPercent, sectorKey, share, signed } from "./format";
 import { splitTilt, topSectors } from "./logic";
-import type { PulseBook, TrendBlock, TrendRow } from "./types";
+import type { BetaDriver, PulseBook, TrendBlock, TrendRow } from "./types";
 import { Badge } from "../../ui/Badge";
+import { TickerText } from "./TickerText";
+import { TickerCell } from "../../shell/tickers";
 import { Fold } from "../../ui/Fold";
 
 /**
@@ -121,9 +125,11 @@ export function Book({
           <Kpi
             label={t("sentiment.beta_equity")}
             value={fixed(book.beta, 2)}
-            note={t("sentiment.beta_equity_help")}
+            note={<TickerText text={t("sentiment.beta_equity_help")} />}
             chip={driftChip(t, book.beta_rolling, book.beta_rolling_then)}
-          />
+          >
+            <Drivers drivers={book.beta_drivers} beta={book.beta} />
+          </Kpi>
           {/* Duration, credit and emerging markets: the same regression on the
             same EUR-rebased basket, one tile each. The pill is the drift of
             the rolling beta, as on the equity tile — the level alone cannot
@@ -133,9 +139,11 @@ export function Book({
               key={entry.key}
               label={t(`sentiment.beta_${entry.key}`)}
               value={fixed(entry.beta, 2)}
-              note={t(`sentiment.beta_${entry.key}_help`)}
+              note={<TickerText text={t(`sentiment.beta_${entry.key}_help`)} />}
               chip={driftChip(t, entry.rolling, entry.rolling_then)}
-            />
+            >
+              <Drivers drivers={entry.drivers} beta={entry.beta} />
+            </Kpi>
           ))}
           <Kpi
             label={t("sentiment.side_corr")}
@@ -161,7 +169,10 @@ export function Book({
         {tilts.length > 0 && (
           <div className="sn-tilt">
             <span className="sn-mono">{t("sentiment.col_tilt")}</span>
-            <div className="sn-tilt-rows">
+            <div
+              className="sn-tilt-rows"
+              style={{ "--sn-tilt-rows": Math.ceil(tilts.length / 2) } as CSSProperties}
+            >
               {tilts.map(([name, weight]) => (
                 <span className="sn-tilt-row" key={name}>
                   <span className="sn-tilt-name">
@@ -205,5 +216,43 @@ export function Book({
         <p className="sn-caption">{t("sentiment.book_help")}</p>
       </Fold>
     </>
+  );
+}
+
+/**
+ * The holdings that carry a beta: each as a ticker (logo and link) with its
+ * share of the figure above. The shares are exact parts of it, so whatever the
+ * listed few leave out is the difference, said as "rest" rather than dropped —
+ * three names adding to 0.9 under a 1.2 would otherwise read as a mistake.
+ */
+function Drivers({
+  drivers,
+  beta,
+}: {
+  drivers: BetaDriver[] | undefined;
+  beta: number | null;
+}) {
+  const t = useT();
+  if (!drivers || drivers.length === 0) return null;
+  const listed = drivers.reduce((sum, d) => sum + d.contribution, 0);
+  const rest = beta === null ? null : beta - listed;
+  return (
+    <div className="sn-drivers">
+      <span className="sn-drivers-l">{t("sentiment.drivers")}</span>
+      <ul className="sn-drivers-list">
+        {drivers.map((d) => (
+          <li key={d.ticker} className="sn-driver">
+            <TickerCell ticker={d.ticker} name={false} />
+            <b>{signed(d.contribution, 2)}</b>
+          </li>
+        ))}
+        {rest !== null && Math.abs(rest) >= 0.005 && (
+          <li className="sn-driver sn-driver-rest">
+            <span>{t("sentiment.drivers_rest")}</span>
+            <b>{signed(rest, 2)}</b>
+          </li>
+        )}
+      </ul>
+    </div>
   );
 }

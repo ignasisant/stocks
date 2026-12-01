@@ -119,6 +119,23 @@ class ForwardHolding(BaseModel):
     last_ex: str | None = None
 
 
+class DividendPayer(BaseModel):
+    ticker: str
+    amount: float = Field(description="Gross, in the reporting currency.")
+    declared: bool = Field(
+        default=False, description="The company has announced this ex-date."
+    )
+
+
+class DividendMonth(BaseModel):
+    month: str = Field(description="YYYY-MM, the ex-dividend month.")
+    total: float = Field(description="Sum of `payers`, in the reporting currency.")
+    estimated: bool = Field(
+        description="Some payment in it rests on last year's schedule, not a date."
+    )
+    payers: list[DividendPayer] = Field(default_factory=list)
+
+
 class Dividends(BaseModel):
     base: str
     years: list[DividendYear] = Field(default_factory=list)
@@ -136,6 +153,22 @@ class Dividends(BaseModel):
         description=(
             "Whether the entitlement pass ran. False leaves every estimate null "
             "— the book may still pay, nobody could check."
+        ),
+    )
+    calendar: list[DividendMonth] = Field(
+        default_factory=list,
+        description=(
+            "The next 12 months by ex-dividend month, empty months between the "
+            "first and last kept. Sums to `forward_annual` when `calendar_source` "
+            "is `estimate`."
+        ),
+    )
+    calendar_source: str | None = Field(
+        default=None,
+        description=(
+            "`estimate`: last year's per-share payments on today's shares. "
+            "`ledger`: only the receipts the ledger booked, when no history "
+            "could be had. Null when there is nothing to show."
         ),
     )
 

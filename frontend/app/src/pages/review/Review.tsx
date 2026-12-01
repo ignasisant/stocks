@@ -1,6 +1,9 @@
 /**
  * Review — what to sell, what to add to, and which outside names to buy.
  *
+ * Two tabs: the read below, and «Historial», the decision journal
+ * (`Journal.tsx`): what the app proposed before and what became of it.
+ *
  * One read over `/review`: the book judged name by name on quality and price
  * (`stocks.analysis.review`), each move sized in money, a sale's tax and a
  * buy's repurchase-window date already worked out by the server.
@@ -45,9 +48,11 @@ import { LockedPreview } from "../../shell/LockedPreview";
 import { Icon } from "../../shell/Icon";
 import { useLang, useT } from "../../shell/i18n";
 import { useRoute } from "../../shell/router";
+import { useStuck } from "../../shell/useStuck";
 import { useCurrency } from "../../shell/session";
 import { Help } from "../../ui/Kpi";
 import { MixBar } from "../../ui/MixBar";
+import { Tabs } from "../../ui/Tabs";
 import { formatter } from "../../shell/numbers";
 import { Go } from "../home/Go";
 import { maybe } from "../sentiment/format";
@@ -58,6 +63,7 @@ import { AddTickers } from "./AddTickers";
 import { Filters, useFilterWords } from "./Filters";
 import { QualityMap } from "./QualityMap";
 import { FocusProvider } from "./focus";
+import { Journal } from "./Journal";
 import { LinesProvider } from "./lines";
 import { ReturnsProvider } from "./returns";
 import { CandidateTable, HeldTable } from "./Tables";
@@ -81,8 +87,47 @@ import { money, percent } from "../../shell/format";
 
 const RETRY_MS = 3000;
 
+/**
+ * Two views of one question. «Lectura» is today's read; «Historial» is what
+ * the app proposed before and what became of it (the decision journal, once
+ * Perfil's «Diario» tab). The read is the default, so every `/review` link
+ * from before the tabs still lands on it.
+ */
+const TABS = [
+  { id: "read", label: "review.tab_read" },
+  { id: "journal", label: "review.tab_journal" },
+] as const;
+
 export default function Page() {
   const t = useT();
+  const { params, setParams } = useRoute();
+  const tab = params.get("tab") === "journal" ? "journal" : "read";
+  const [bar, stuck] = useStuck<HTMLDivElement>();
+
+  // The heading and the tabs stand outside the read: the journal never waits
+  // on `/review` (seconds on a cold cache), and the tab bar keeps its place
+  // whichever tab is on show.
+  return (
+    <>
+      <div className="ag-rev-head">
+        <h1 className="ag-rev-h1">{t("review.title")}</h1>
+        <p className="ag-rev-caption ag-rev-intro">{t("review.intro")}</p>
+      </div>
+      <div ref={bar} className="pr-tabsbar" data-stuck={stuck ? "" : undefined}>
+        <Tabs
+          className="pr-tabs"
+          label={t("review.title")}
+          items={TABS.map((entry) => ({ id: entry.id, label: t(entry.label) }))}
+          active={tab}
+          onPick={(id) => setParams({ tab: id === "read" ? undefined : id })}
+        />
+      </div>
+      {tab === "journal" ? <Journal /> : <Read />}
+    </>
+  );
+}
+
+function Read() {
   const base = useCurrency();
   const { params, setParams } = useRoute();
   const added = parseAdded(params.get("add"));
@@ -113,21 +158,9 @@ export default function Page() {
   const waiting =
     review.state === "loading" || (review.state === "loaded" && !!review.refreshing);
 
-  // Nothing of the reader's to judge: the page is the reason to import, so it
+  // Nothing of the reader's to judge: the read is the reason to import, so it
   // is drawn from the demo book behind the import wall, with nothing to type.
-  if (shown?.locked) {
-    return (
-      <>
-        <div className="ag-rev-lead">
-          <div className="ag-rev-head">
-            <h1 className="ag-rev-h1">{t("review.title")}</h1>
-            <p className="ag-rev-caption ag-rev-intro">{t("review.intro")}</p>
-          </div>
-        </div>
-        <ImportWall />
-      </>
-    );
-  }
+  if (shown?.locked) return <ImportWall />;
 
   const book = shown ? splitCoins(shown)[0] : null;
 
@@ -168,11 +201,9 @@ export default function Page() {
           <Ask data={applyFilter(book, filter)} filter={filter} busy={waiting} />
         </TopActions>
       ) : null}
-      <div className="ag-rev-lead">
-        <div className="ag-rev-head">
-          <h1 className="ag-rev-h1">{t("review.title")}</h1>
-          <p className="ag-rev-caption ag-rev-intro">{t("review.intro")}</p>
-        </div>
+      {/* The ticker box is the read's own tool, so it opens the tab rather
+          than sitting in the heading both tabs share. */}
+      <div className="ag-rev-adder">
         <AddTickers added={added} onChange={setAdded} />
       </div>
       <Loaded query={review} skeleton={<Skeleton rows={8} />}>
@@ -514,7 +545,7 @@ function MixTile({ note, taxCurrency }: { note: ReviewNote; taxCurrency: string 
       </span>
       <span className="ag-rev-tile-foot">
         {help ? <Help text={help} /> : <span />}
-        <Go go="profile?tab=plan" className="ag-rev-go" />
+        <Go go="plan?tab=goals" className="ag-rev-go" />
       </span>
     </li>
   );

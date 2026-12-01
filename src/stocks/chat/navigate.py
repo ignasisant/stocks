@@ -34,15 +34,30 @@ PAGES: dict[str, tuple[str, ...]] = {
               "macro", "trends"),
     "portfolio": ("overview", "positions", "risk", "projection", "tax",
                   "dividends", "fees"),
-    "review": (),
+    "review": ("read", "journal"),
+    "plan": ("profile", "goals", "rules"),
     "import": (),
     "ticker": (),
+    "watchlist": (),
     "sentiment": ("indices", "gauges", "rates", "inflation", "rotation",
                   "factors", "cross", "positioning", "crypto"),
     "sector": (),
     "earnings": (),
     "learn": ("paths", "glossary"),
-    "profile": ("prefs", "iv", "plan", "watch", "notify", "mcp"),
+    "profile": ("prefs", "notify", "mcp"),
+}
+
+# Tabs that moved to another page (and maybe one of its tabs), by page and
+# tab: a stored answer or a model still writing the old `profile/watch` or
+# `profile/plan` lands where it went, as the shell's `router.MOVED` does for
+# the old URL.
+MOVED: dict[str, dict[str, tuple[str, str]]] = {
+    "profile": {
+        "watch": ("watchlist", ""),
+        "iv": ("plan", "profile"),
+        "plan": ("plan", "goals"),
+        "journal": ("review", "journal"),
+    },
 }
 
 # Each tab's catalog key, by page slug and `?tab=` value: the label the shell
@@ -85,11 +100,17 @@ TAB_LABELS: dict[str, dict[str, str]] = {
         "paths": "learn.tab_paths",
         "glossary": "learn.tab_glossary",
     },
+    "review": {
+        "read": "review.tab_read",
+        "journal": "review.tab_journal",
+    },
+    "plan": {
+        "profile": "profile.plan_tab_profile",
+        "goals": "profile.plan_tab_goals",
+        "rules": "profile.plan_tab_rules",
+    },
     "profile": {
         "prefs": "profile.preferences",
-        "iv": "profile.iv_section",
-        "plan": "profile.plan_section",
-        "watch": "profile.watchlist",
         "notify": "profile.notifications",
         "mcp": "profile.connector_tab",
     },
@@ -123,10 +144,18 @@ _WHAT = {
                  "risk (allocation and risk), projection, tax (realized "
                  "gains and tax), dividends, fees",
     "review": "what to sell, trim or add to in the book, and which outside "
-              "tickers to buy (verdicts on quality and price, with tax)",
+              "tickers to buy (verdicts on quality and price, with tax). "
+              "Tabs: read (today's verdicts), journal (the decision journal: "
+              "every move the app proposed and what became of it)",
+    "plan": "the reader's own plan. Tabs: profile (investor profile: risk, "
+            "horizon, focus, notes for the assistant), goals (target mix, "
+            "caps per name and sector, contribution, cash reserve), rules "
+            "(the entry checklist for every buy, and each holding's exit "
+            "rules and buy zone)",
     "import": "upload a broker statement",
     "ticker": "one company: chart, fundamentals, news. Write the symbol "
               "after a slash: ticker/AAPL",
+    "watchlist": "the tickers the reader follows: add, group, star, remove",
     "sentiment": "market mood. Tabs: indices, gauges (fear and greed), "
                  "rates, inflation, rotation (sector rotation), factors "
                  "(style ratios), cross (other asset classes), positioning "
@@ -135,11 +164,10 @@ _WHAT = {
                  "supply)",
     "sector": "sector screen and peers",
     "earnings": "the earnings calendar",
-    "learn": "short lessons on investing and Spanish tax. Tabs: paths "
-             "(lessons), glossary (term definitions)",
-    "profile": "account settings. Tabs: prefs (preferences), iv (investor "
-               "profile), plan (target mix, risk caps, contribution and cash "
-               "reserve), watch (watchlist), notify (alerts and notifications), mcp "
+    "learn": "short lessons on investing and Spanish tax, and the guided tour. "
+             "Tabs: paths (lessons and tour), glossary (term definitions)",
+    "profile": "Settings (Ajustes), the account settings. Tabs: prefs (preferences), "
+               "notify (alerts and notifications), mcp "
                "(connect Claude, ChatGPT, Codex or another MCP app to the account)",
 }
 
@@ -160,6 +188,9 @@ def target(raw: str) -> dict[str, str] | None:
         return {"page": page, "ticker": symbol} if _SYMBOL_RE.match(symbol) \
             else {"page": page}
     tab = sub.strip().lower()
+    if tab in MOVED.get(page, {}):
+        moved, into = MOVED[page][tab]
+        return {"page": moved, "tab": into} if into else {"page": moved}
     return {"page": page, "tab": tab} if tab in PAGES[page] else {"page": page}
 
 

@@ -328,5 +328,11 @@
   "sentiment.fg_fear": "miedo",
   "sentiment.fg_neutral": "neutral",
   "sentiment.fg_greed": "codicia",
-  "sentiment.fg_extreme_greed": "codicia extrema"
+  "sentiment.fg_extreme_greed": "codicia extrema",
+  "sentiment.comp_pct": "percentil {value}",
+  "sentiment.comp_pct_span": "percentil {value} · {years} años",
+  "sentiment.comp_pct_span_one": "percentil {value} · 1 año",
+  "sentiment.comp_pct_help": "Dónde está la lectura de hoy en su propia historia, de 0 (la más baja) a 100.",
+  "sentiment.drivers": "Sobre todo por",
+  "sentiment.drivers_rest": "resto"
 }

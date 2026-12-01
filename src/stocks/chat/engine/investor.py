@@ -82,7 +82,8 @@ def _plan_said(prof: dict) -> str:
     from stocks.portfolio import plan as plans
 
     said = plans.describe(plans.parse(prof["plan"])) if prof.get("plan") else ""
-    return said + entry.describe(entry.parse(prof.get("entry")))
+    goal = plans.describe_goal(plans.parse_goal(prof.get("goal")))
+    return said + goal + entry.describe(entry.parse(prof.get("entry")))
 
 
 def _who(prof: dict) -> str:

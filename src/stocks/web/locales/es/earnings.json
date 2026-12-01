@@ -344,5 +344,22 @@
   "earnings.day_none": "Nada este día.",
   "earnings.ev_ask": "Pregunta al asistente",
   "earnings.ev_ask_prompt": "Explícame esta fecha de mi calendario y qué debo hacer: {what}",
-  "earnings.ev_lesson": "Leer la lección"
+  "earnings.ev_lesson": "Leer la lección",
+  "earnings.feed_name": "MyBrainStock",
+  "earnings.feed_print": "{ticker} · resultados",
+  "earnings.feed_exdiv": "{ticker} · ex-dividendo",
+  "earnings.feed_exdiv_est": "{ticker} · ex-dividendo (est.)",
+  "earnings.feed_rebuy": "{ticker} · fin de la ventana de recompra",
+  "earnings.add_cal": "Añadir a tu calendario",
+  "earnings.add_cal_title": "Añadir a tu calendario",
+  "earnings.add_cal_help": "Un enlace que Google o Apple Calendar leen y mantienen al día. Quien lo tenga ve estas fechas: no lo compartas.",
+  "earnings.add_cal_url": "Enlace del calendario",
+  "earnings.add_cal_copy": "Copiar enlace",
+  "earnings.add_cal_copied": "Copiado",
+  "earnings.add_cal_apple": "Abrir en Apple Calendar",
+  "earnings.add_cal_google": "Añadir a Google Calendar",
+  "earnings.add_cal_rotate": "Cambiar enlace",
+  "earnings.add_cal_rotate_help": "El enlace anterior deja de funcionar.",
+  "earnings.add_cal_error": "No se pudo obtener el enlace. Inténtalo de nuevo.",
+  "earnings.add_cal_close": "Cerrar"
 }

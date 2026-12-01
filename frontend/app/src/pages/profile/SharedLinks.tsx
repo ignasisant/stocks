@@ -19,7 +19,7 @@ import { useLang, useT } from "../../shell/i18n";
 import { signOut } from "../../shell/keep";
 import { useApi } from "../../shell/useApi";
 import { Badge } from "../../ui/Badge";
-import { Failure, Row } from "./ui";
+import { Failure, Row } from "../../ui/Settings";
 
 /** How long a link works after it is made — the server's `shares.TTL_S`. */
 const SHARE_TTL_MS = 48 * 3600 * 1000;

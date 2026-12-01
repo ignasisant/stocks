@@ -37,12 +37,12 @@ import {
   type Slice,
   type SliceDetail,
 } from "./charts";
-import { indexRows, largest } from "./riskLogic";
+import { largest } from "./riskLogic";
 import { SidePanel } from "../../ui/SidePanel";
 import AttributionCard from "./Attribution";
 import { CorrelationCard } from "./Correlation";
 import { AllocationBars } from "./Allocation";
-import { IndexTable } from "./IndexTable";
+import IndicesCard from "./IndexTable";
 import { Caption, Card, Chip, Empty, Hero, Lede, MissingPrices, Segmented } from "./ui";
 import { maybe, sectorKey } from "../sentiment/format";
 import { compactMoneyIn, decimal, moneyIn, percent } from "../../shell/format";
@@ -547,23 +547,14 @@ export default function Risk() {
                     />
                     <span>{t("portfolio.flow_show_basket")}</span>
                   </button>
-                  <IndexTable
-                    rows={indexRows(data.curves)}
-                    name={benchName}
-                    money={(value, signed) => money(value, { signed }) ?? ""}
-                    pct={(value) => percent(value, { lang, signed: true }) ?? ""}
-                    labels={{
-                      index: t("portfolio.idx_index"),
-                      gain: t("portfolio.idx_gain"),
-                      pct: t("portfolio.idx_pct"),
-                      versus: t("portfolio.idx_versus"),
-                      you: t("portfolio.idx_you"),
-                    }}
-                  />
                   <Caption>{t("portfolio.flow_matched_note")}</Caption>
                   <MissingPrices tickers={data.missing} />
                 </Card>
               ) : null}
+
+              {/* The same comparison as figures, on its own windows: since the
+                  book's first day by default, the shorter ones beside it. */}
+              {data.curves ? <IndicesCard /> : null}
 
               {/* A single name still gets the card, which says why there is
                   nothing to compare: it is where a reader looks for the answer. */}

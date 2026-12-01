@@ -237,7 +237,7 @@
   "home.daily_act_reserve_low": "La liquidez es el {cash} de la cartera, bajo tu reserva de {min} — repónla antes de comprar más.",
   "home.daily_act_reserve_high": "La liquidez es el {cash} de la cartera, sobre tu máximo de {max} — dinero parado que tu plan pondría a trabajar.",
   "home.daily_act_no_exit_rule": "{ticker} pesa {weight} de la cartera sin regla de salida ni alerta — apunta ahora qué te haría vender.",
-  "home.daily_act_plan_missing": "Aún sin plan: fija mezcla y topes en Perfil → Mi plan y esta tarjeta medirá tu cartera contra ellos.",
+  "home.daily_act_plan_missing": "Aún sin plan: fija mezcla y topes en Mi plan y esta tarjeta medirá tu cartera contra ellos.",
   "home.daily_act_cash_stale": "La liquidez que indicaste en tu plan tiene {days} días — actualízala para que la mezcla cuadre.",
   "home.daily_act_low_52w": "{ticker} (watchlist) está a {gap} de su mínimo de 52 semanas en {price} — revisa el caso de entrada.",
   "home.daily_trend_up": "en tendencia alcista",
@@ -440,6 +440,7 @@
   "home.daily_go_review": "Vender o reforzar",
   "home.daily_go_tax": "Realizado y fiscal",
   "home.daily_go_earnings": "el calendario",
+  "home.daily_go_rules": "tus reglas",
   "home.daily_go_journal": "el diario",
   "home.daily_go_sector": "Sectores",
   "home.daily_an_loading": "Reuniendo la comparativa y escribiendo el análisis…",
@@ -652,7 +653,7 @@
   "home.daily_gap_filings": "filings de la SEC de {tickers}",
   "home.daily_gap_filings_any": "los filings de la SEC",
   "home.wl_title": "Tu lista",
-  "home.wl_edit": "Editar en Perfil →",
+  "home.wl_edit": "Editar la lista →",
   "home.wl_now": "Ahora en tu lista",
   "home.wl_kind_met": "En zona",
   "home.wl_kind_odd": "Raro",
@@ -691,5 +692,5 @@
   "home.wl_gap_pts": "{n} pt",
   "home.wl_today": "hoy",
   "home.wl_tomorrow": "mañana",
-  "home.wl_caption": "Cierre diario frente al anterior; en gris, su mercado está cerrado. Marca con ★ o etiqueta un valor en Perfil para agruparlo aquí."
+  "home.wl_caption": "Cierre diario frente al anterior; en gris, su mercado está cerrado. Marca con ★ o etiqueta un valor en Seguimiento para agruparlo aquí."
 }

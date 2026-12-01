@@ -9,7 +9,7 @@
 
 import { useT } from "../../shell/i18n";
 import { install, useInstallWay } from "../../shell/install";
-import { Row } from "./ui";
+import { Row } from "../../ui/Settings";
 
 export function InstallRow() {
   const t = useT();

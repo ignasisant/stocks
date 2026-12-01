@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseAmount, planOffer, projectionSeries } from "./Projection";
+import { oddsLabel } from "../../shell/format";
+import { goalOffer, parseAmount, planOffer, projectionSeries } from "./Projection";
 import type { Projection, ProjectionPlan } from "./api";
 
 describe("parseAmount", () => {
@@ -91,6 +92,8 @@ describe("planOffer", () => {
     day: 5,
     crypto_share: null,
     years: null,
+    goal_amount: null,
+    goal_year: null,
   };
   const at = (monthly: number, extra: Partial<Projection> = {}) =>
     ({ base: "EUR", monthly, plan, ...extra }) as Projection;
@@ -108,5 +111,56 @@ describe("planOffer", () => {
     expect(planOffer(at(0))).toBeNull();
     expect(planOffer(at(250, { base: "USD" }))).toBeNull(); // not the plan's money
     expect(planOffer(at(250, { plan: null }))).toBeNull(); // a guest
+  });
+});
+
+describe("goalOffer", () => {
+  const plan: ProjectionPlan = {
+    currency: "EUR",
+    monthly: null,
+    amount: null,
+    every: null,
+    day: null,
+    crypto_share: null,
+    years: null,
+    goal_amount: 100000,
+    goal_year: 2034,
+  };
+  const at = (target: number | null, end: string, extra: Partial<Projection> = {}) =>
+    ({ base: "EUR", target, dates: ["2026-12-31", end], plan, ...extra }) as Projection;
+
+  it("offers the target on screen for the year the fan ends", () => {
+    expect(goalOffer(at(150000, "2034-12-31"))).toEqual({ amount: 150000, year: 2034 });
+    expect(goalOffer(at(100000, "2031-12-31"))).toEqual({ amount: 100000, year: 2031 });
+    expect(
+      goalOffer(
+        at(5000, "2030-12-31", {
+          plan: { ...plan, goal_amount: null, goal_year: null },
+        }),
+      ),
+    ).toEqual({ amount: 5000, year: 2030 });
+  });
+
+  it("stays quiet when the plan already says it, or cannot hold it", () => {
+    expect(goalOffer(at(100000, "2034-12-31"))).toBeNull();
+    expect(goalOffer(at(100000.4, "2034-12-31"))).toBeNull();
+    expect(goalOffer(at(null, "2034-12-31"))).toBeNull();
+    expect(goalOffer(at(150000, "2034-12-31", { base: "USD" }))).toBeNull();
+    expect(goalOffer(at(150000, "2034-12-31", { plan: null }))).toBeNull();
+  });
+});
+
+describe("oddsLabel", () => {
+  const fmt = (fraction: number) => `${Math.round(fraction * 100)} %`;
+
+  it("says the middle plainly", () => {
+    expect(oddsLabel(0.64, fmt)).toBe("64 %");
+  });
+
+  it("never claims certainty or impossibility from a simulation", () => {
+    expect(oddsLabel(1, fmt)).toBe(">99 %");
+    expect(oddsLabel(0.997, fmt)).toBe(">99 %");
+    expect(oddsLabel(0, fmt)).toBe("<1 %");
+    expect(oddsLabel(0.001, fmt)).toBe("<1 %");
   });
 });

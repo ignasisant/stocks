@@ -23,7 +23,7 @@ from stocks.api.paging import Page, page
 from stocks.cache import carried, ttl_cache
 from stocks.data import fetch
 from stocks.jsonsafe import num as _num
-from stocks.portfolio import demo, edits
+from stocks.portfolio import demo, edits, fees
 from stocks.portfolio.custody import UNKNOWN as BROKER_UNKNOWN
 from stocks.portfolio.custody import mix as custody_mix
 from stocks.portfolio.platforms import broker_label
@@ -216,6 +216,23 @@ def _stale_tickers(table: pd.DataFrame) -> list[str]:
     return sorted(str(t) for t in table.index[table["stale"].fillna(False).astype(bool)])
 
 
+def _realized_ytd(sales) -> float | None:
+    """This calendar year's share of the closed result, off the replay in hand."""
+    year = f"{date.today().year}-"
+    closed = [s for s in sales if s.sell_date.startswith(year)]
+    return _num(sum(s.proceeds - s.cost for s in closed)) if closed else None
+
+
+def _fees_total(txs, ccy: str) -> float | None:
+    """What the ledger says was paid in commissions and fee rows, in `ccy`.
+
+    The explicit costs only: the spread is an estimate off a price download
+    and stays on `/portfolio/fees`.
+    """
+    paid = sum(b.explicit for b in fees.by_broker(txs, base=ccy).values())
+    return _num(paid) if paid else None
+
+
 @router.get("/summary", response_model=Summary, summary="Book totals")
 def summary(account: Account, base: Base = None) -> Summary:
     """Cost, value and P/L over the rows that priced.
@@ -253,6 +270,8 @@ def summary(account: Account, base: Base = None) -> Summary:
         # even" are different facts and the tile has to be able to say so.
         realized=(_num(sum(s.proceeds - s.cost for s in sales)) if sales else None),
         realized_cost=_num(sum(s.cost for s in sales)) if sales else None,
+        realized_ytd=_realized_ytd(sales),
+        fees_total=_fees_total(_txs, ccy),
         demo=demo.active(account.db),
     )
 
