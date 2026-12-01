@@ -52,7 +52,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
@@ -281,6 +281,14 @@ def landing_response(
     else:
         headers["Cache-Control"] = "public, max-age=300"
 
+    if (card := _landing_card(request, lang)) is not None:
+        # One reader's link, so neither cached nor pre-compressed: the variant
+        # caches are keyed on what the site has, not on what a stranger types.
+        return Response(
+            _with_head(landing_static.document(lang, origin, jur), *card),
+            media_type=_HTML,
+            headers=headers,
+        )
     if accepts_gzip:
         headers["Content-Encoding"] = "gzip"
         return Response(
@@ -290,6 +298,57 @@ def landing_response(
         landing_static.document(lang, origin, jur),
         media_type=_HTML,
         headers=headers,
+    )
+
+
+# The landing's own link preview, everything `_with_head` replaces: a crawler
+# reads the first of each tag, so a card added after them would never show.
+_PREVIEW_TAG = re.compile(
+    r'<meta (?:property="og:[^"]*"|name="(?:description|twitter:[^"]*)") [^>]*>'
+)
+
+
+def _with_head(document: str, title: str, tags: str) -> str:
+    """`document` with `title` and `tags` for its link preview instead of its own."""
+    from stocks.web.markup import esc
+
+    head, sep, body = document.partition("</head>")
+    head = re.sub(r"<title>[^<]*</title>", f"<title>{esc(title)}</title>", head, count=1)
+    return _PREVIEW_TAG.sub("", head) + tags + sep + body
+
+
+def _landing_card(request: Request, lang: str) -> tuple[str, str] | None:
+    """(title, tags) of the link the landing stands in for, or None.
+
+    Signed out, a shared ticker page or answer is the landing (`_to_landing`),
+    and the preview bots that unfurl those links are never signed in: without
+    this every such link unfurls as the pitch. The ticker is its symbol and the
+    name the memo already holds; the answer is the stored copy, cut before it
+    was published and drawn into its own public image (`/og/share/<id>.png`)
+    already. Not a reader opening it (`share.opened`): they have not yet.
+    """
+    from stocks.web import shares
+
+    params = request.query_params
+    if seo.SHARE_PARAM in params:
+        share = shares.load(params.get(seo.SHARE_PARAM, ""))
+        if share is None:
+            return None
+        return seo.share_head(share, base_url(request), lang)
+    page = _deep_link(params.get(landing.PARAM_TO, ""))
+    if page is None:
+        return None
+    parts = urlsplit(page)
+    if parts.path != seo.TICKER_PATH:
+        return None
+    symbol = seo.ticker_symbol(dict(parse_qsl(parts.query)).get("ticker"))
+    if symbol is None:
+        return None
+    from stocks.data import profiles
+
+    known = profiles.known(symbol) or {}
+    return seo.ticker_head(
+        symbol, base_url(request), lang, name=known.get("name")
     )
 
 
@@ -319,6 +378,50 @@ def _wants_landing(request: Request) -> bool:
     return not session.signed_in_email(request.cookies)
 
 
+# Query parameters that are not the page's own: re-attached by whoever builds
+# the next URL (the language, a shared answer), or attribution.
+_NOT_THE_PAGE = ("lang", seo.SHARE_PARAM, landing.PARAM_TO)
+# Past this a "page" is not one somebody was sent, and it would not fit a URL
+# that carries it twice (in `to`, then inside `next`).
+_DEEP_LINK_MAX = 512
+
+
+def _page_of(request: Request) -> str:
+    """The app page `request` asks for, with its own query and nothing else."""
+    kept = urlencode(
+        [
+            (k, v)
+            for k, v in request.query_params.multi_items()
+            if k not in _NOT_THE_PAGE and not attribution.is_passive(k)
+        ]
+    )
+    path = request.url.path
+    return f"{path}?{kept}" if kept else path
+
+
+def _deep_link(raw: str) -> str | None:
+    """`raw` as a page of the app to send a browser to, or None.
+
+    It arrives in the query string, so it is anybody's to write: only a bare
+    path the shell serves passes (never `/` — that is where the reader already
+    is — never a host, scheme or backslash), and its query is rebuilt rather
+    than copied through.
+    """
+    if not raw or len(raw) > _DEEP_LINK_MAX or "\\" in raw:
+        return None
+    parts = urlsplit(raw)
+    if parts.scheme or parts.netloc or parts.path not in seo.app_page_paths():
+        return None
+    kept = urlencode(
+        [
+            (k, v)
+            for k, v in parse_qsl(parts.query)
+            if k not in _NOT_THE_PAGE and not attribution.is_passive(k)
+        ]
+    )
+    return f"{parts.path}?{kept}" if kept else parts.path
+
+
 def _to_landing(request: Request) -> Response:
     """A page of the app, asked for by somebody it is not open to: the pitch.
 
@@ -329,9 +432,12 @@ def _to_landing(request: Request) -> Response:
     params = request.query_params
     lang = params.get("lang", "")
     target = variant_path(lang) if lang in LANGUAGES else PATH_EN
-    kept = urlencode(
-        [(k, v) for k, v in params.multi_items() if attribution.is_passive(k)]
-    )
+    pairs = [(k, v) for k, v in params.multi_items() if attribution.is_passive(k)]
+    # The page itself rides along too, so the sign-in can end on it: a shared
+    # `/ticker?ticker=NVDA` otherwise signs its reader in to Home.
+    if (page := _deep_link(_page_of(request))) is not None:
+        pairs.append((landing.PARAM_TO, page))
+    kept = urlencode(pairs)
     response = RedirectResponse(
         f"{target}?{kept}" if kept else target, status_code=302
     )
@@ -651,10 +757,23 @@ class LandingGate(BaseHTTPMiddleware):
                 )
                 if part
             )
-            target = f"?{carried}" if carried else ""
+            page = _deep_link(request.query_params.get(landing.PARAM_TO, "")) or "/"
+            if carried:
+                page += ("&" if "?" in page else "?") + carried
             return RedirectResponse(
-                f"{session.LOGIN_PATH}?next={quote(f'/{target}')}", status_code=302
+                f"{session.LOGIN_PATH}?next={quote(page)}", status_code=302
             )
+        # The landing's address with a page in it is what a signed-out reader
+        # sees, so it is what they copy: for an account it opens that page.
+        if (
+            path == PATH_EN
+            and landing.PARAM_TO in request.query_params
+            and (page := _deep_link(request.query_params[landing.PARAM_TO]))
+            and session.signed_in_email(request.cookies)
+        ):
+            response = RedirectResponse(page, status_code=302)
+            response.headers["Cache-Control"] = "no-store"
+            return response
 
         if _wants_landing(request):
             if path == PATH_EN:

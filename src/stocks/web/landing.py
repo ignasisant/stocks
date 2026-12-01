@@ -43,6 +43,9 @@ from stocks.web.markup import esc
 # Query parameters the in-page anchors set. Read by `server.LandingGate` and
 # `server._entry_kind`.
 PARAM_SIGNIN = "signin"
+# The page of the app a signed-out reader asked for before the gate sent them
+# here (`server._to_landing`): the sign-in takes them on to it.
+PARAM_TO = "to"
 
 # Browser paths this module hard-codes: the language pair the sections link
 # between, and the asset mount server.py serves the brand mark from. Absolute,
@@ -1331,16 +1334,17 @@ _BAR_JS = """
 """
 
 
-# Carry the source token — and a shared answer's id — from the landing's own
-# URL onto the CTA links, so the click that leaves for the app says where the
-# reader came from and, after Google, opens what they were sent. It has to
-# happen in the browser: the document is one cached string per language and
-# host (`landing_static.document`), and a per-request token would give every
-# campaign its own copy of ~90KB.
+# Carry the source token — a shared answer's id, the app page asked for — from
+# the landing's own URL onto the CTA links, so the click that leaves for the app
+# says where the reader came from and, after Google, opens what they were sent.
+# It has to happen in the browser: the document is one cached string per
+# language and host (`landing_static.document`), and a per-request token would
+# give every campaign its own copy of ~90KB.
 #
 # `web.attribution` owns the source vocabulary and `web.shares.ID_RE` the id's
 # shape — both are asserted equal on both sides in `tests/test_attribution.py`,
 # so this cannot quietly drift into forwarding something the server then drops.
+# `to` is only screened here; `server._deep_link` is what decides on it.
 _SRC_JS = """
 <script>
 (function () {
@@ -1353,9 +1357,13 @@ _SRC_JS = """
       .replace(/^-+|-+$/g, "")
       .slice(0, 32);
     const share = q.get("share") || "";
+    const to = q.get("to") || "";
     let extra = "";
     if (src) extra += "&src=" + encodeURIComponent(src);
     if (/^[A-Za-z0-9_-]{8,24}$/.test(share)) extra += "&share=" + share;
+    if (to.startsWith("/") && !to.startsWith("//") && to.length <= 512) {
+      extra += "&to=" + encodeURIComponent(to);
+    }
     if (!extra) return;
     document.querySelectorAll('a[href^="/?"]').forEach((a) => {
       a.setAttribute("href", a.getAttribute("href") + extra);

@@ -79,6 +79,24 @@ def test_a_shared_answer_waits_out_the_sign_in_and_opens(
     expect(drawer).to_contain_text("Shared answer for the sign-in test.", timeout=15_000)
 
 
+def test_a_shared_ticker_link_waits_out_the_sign_in_and_opens(
+    page: Page, sign_in
+):
+    """A ticker link opened signed out is the landing, and the CTA there takes
+    the page along (`to`): after Google the reader is on that ticker, not Home."""
+    page.goto("/ticker?ticker=MSFT&src=share")
+    expect(page).to_have_url(re.compile(r"/\?src=share&to=%2Fticker%3Fticker%3DMSFT$"))
+    cta = page.get_by_role("link", name="Continue with Google").first
+    expect(cta).to_have_attribute("href", re.compile(r"[?&]to=%2Fticker%3Fticker%3DMSFT"))
+
+    nxt = page.request.get(cta.get_attribute("href"), max_redirects=0)
+    location = parse_qs(urlparse(nxt.headers["location"]).query)["next"][0]
+    assert urlparse(location).path == "/ticker"
+    sign_in(fresh=True)
+    page.goto(location)
+    expect(page.get_by_role("heading", level=1)).to_have_text("MSFT", timeout=15_000)
+
+
 @pytest.mark.parametrize("path", PAGES)
 def test_every_page_draws_for_a_signed_in_account(page: Page, sign_in, path: str):
     """A page that throws on a 503 instead of drawing its empty state throws
