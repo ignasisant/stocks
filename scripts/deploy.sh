@@ -223,6 +223,17 @@ ARGS=(
     --port 8080
     --min-instances "$MIN_INSTANCES"
     --max-instances "$MAX_INSTANCES"
+    # The instance's shape, said on every deploy so it lives here and not only
+    # in whatever revision came last. Sized for the free tier: CPU billed only
+    # while a request runs (throttled), and no startup boost, which bills a
+    # second vCPU through every cold start a scale-to-zero service makes.
+    --cpu 1
+    --memory 1Gi
+    --concurrency 80
+    --timeout 300
+    --session-affinity
+    --cpu-throttling
+    --no-cpu-boost
     # Update, never set: --labels/--set-env-vars would drop everything the
     # service already carries, including the secrets binding's siblings.
     --update-labels "commit=$STAMP"

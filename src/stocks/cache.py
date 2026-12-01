@@ -49,6 +49,8 @@ from __future__ import annotations
 
 import contextvars
 import hashlib
+import hmac
+import os
 import pickle
 import queue
 import sys
@@ -64,6 +66,7 @@ from typing import Any, NamedTuple, TypeVar, cast
 
 from stocks import atomic, obs
 from stocks.config import DATA_DIR
+from stocks.secrets_env import secret
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -95,8 +98,50 @@ DISK_MAX_FILES = 256
 # Every file is zlib'd at the fastest level: a book's closes shrink 5x, its
 # frames 2.5x, for a few milliseconds a write and two a read — memory on Cloud
 # Run, so the held_* memos keep more books for what four cost raw.
-# A file from before (a bare pickle) still reads.
 _ZLEVEL = 1
+
+# Every file is also signed, and nothing unsigned is unpickled. The files come
+# back from the bucket, the bucket's write key is held by every cron job too,
+# and unpickling runs whatever the file says to run: without the signature,
+# anyone who could write one object there ran code in production.
+#
+# The key derives from the app's cookie secret, which the crons do not have. A
+# process without it signs with a key of its own that dies with it, and keeps
+# its memo off the bucket entirely: a copy nobody else can verify would only
+# overwrite the app's good one at the same path. Rotating the secret, like the
+# deploy that introduced this, starts every memo cold (old files are misses).
+_SEAL = b"MS1"
+_SEAL_LEN = len(_SEAL) + hashlib.sha256().digest_size
+_PROCESS_KEY = os.urandom(32)
+_derived: dict[str, bytes] = {}
+
+
+def _memo_key() -> tuple[bytes, bool]:
+    """The signing key, and whether other processes share it (the bucket)."""
+    root = secret("AUTH_COOKIE_SECRET", "auth", "cookie_secret")
+    if not root:
+        return _PROCESS_KEY, False
+    key = _derived.get(root)
+    if key is None:
+        key = hmac.new(root.encode(), b"stocks.cache.memo/v1", hashlib.sha256).digest()
+        _derived.clear()
+        _derived[root] = key
+    return key, True
+
+
+def _seal(body: bytes, key: bytes) -> bytes:
+    return _SEAL + hmac.new(key, body, hashlib.sha256).digest() + body
+
+
+def _unseal(raw: bytes, key: bytes) -> bytes | None:
+    """The body a file was sealed with, or None: unsigned, or not by us."""
+    if len(raw) < _SEAL_LEN or not raw.startswith(_SEAL):
+        return None
+    tag, body = raw[len(_SEAL) : _SEAL_LEN], raw[_SEAL_LEN:]
+    good = hmac.new(key, body, hashlib.sha256).digest()
+    return body if hmac.compare_digest(tag, good) else None
+
+
 KEEP_DEFAULT_S = 3 * 86400.0
 
 # The marker. The API middleware sets a fresh holder per request; a memo that
@@ -520,9 +565,11 @@ def write_entry(path: Path, entry: Entry, disk_max: int = DISK_MAX_FILES) -> Non
         "since": entry[3] if len(entry) > 3 else None,
     }
     raw = pickle.dumps(blob, protocol=pickle.HIGHEST_PROTOCOL)
-    atomic.write_bytes(path, zlib.compress(raw, _ZLEVEL))
+    key, shared = _memo_key()
+    atomic.write_bytes(path, _seal(zlib.compress(raw, _ZLEVEL), key))
     _trim(path.parent, disk_max)
-    _enqueue_mirror(path)
+    if shared:
+        _enqueue_mirror(path)
 
 
 # One uploader for every memo, not a thread per write. A page refresh lands a
@@ -605,10 +652,11 @@ def read_entry(
 
     `not_before` is the memo's last `cache_clear`: a copy written before it
     was cleared on purpose and may only stand in for a failed fetch, never
-    answer one — the bucket must not undo a refresh. Anything unreadable is
-    dropped rather than retried.
+    answer one — the bucket must not undo a refresh. Anything unreadable or
+    unsigned is dropped rather than retried.
     """
-    if not path.exists():
+    key, shared = _memo_key()
+    if shared and not path.exists():
         with obs.swallow("cache.restore", path=path.name):
             from stocks import storage
 
@@ -620,9 +668,10 @@ def read_entry(
     if not path.exists():
         return None
     try:
-        raw = path.read_bytes()
-        # A pickle opens 0x80; zlib at any level opens 0x78.
-        blob = pickle.loads(zlib.decompress(raw) if raw[:1] == b"\x78" else raw)
+        body = _unseal(path.read_bytes(), key)
+        if body is None:
+            raise ValueError("unsigned memo file")  # never unpickled
+        blob = pickle.loads(zlib.decompress(body))
         wall = float(blob["wall"])
         value = blob["value"]
         since = blob.get("since")
