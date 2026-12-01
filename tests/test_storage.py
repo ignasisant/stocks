@@ -121,6 +121,38 @@ def test_persist_outside_repo_root_skips(bucket, tmp_path_factory):
     assert bucket.calls == []
 
 
+def test_a_failing_bucket_is_one_error_per_kind_and_still_raises(
+    bucket, tmp_path, monkeypatch, caplog
+):
+    """Callers that keep the local copy only warn; the bucket failing must
+    still page (ERROR) — once, not once per write — and /status must see it."""
+    monkeypatch.setattr(storage, "_saves", {})
+    f = tmp_path / "data" / "users" / "jane" / "prefs.json"
+    f.parent.mkdir(parents=True)
+    f.write_text("{}")
+    storage.persist(f)
+    ok_at = storage.saves()["ok_at"]
+    assert ok_at and storage.saves()["failed_at"] is None
+
+    def denied(**_):
+        raise PermissionError("expired key")
+
+    monkeypatch.setattr(bucket, "put_object", denied)
+    with caplog.at_level("ERROR", logger="stocks"):
+        for _ in range(3):
+            with pytest.raises(PermissionError):
+                storage.persist(f)
+    errors = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert [r.getMessage() for r in errors] == ["storage.bucket_failing"]
+    assert errors[0].file == "prefs.json"  # the file, never the account's key
+    assert storage.saves() == {
+        "ok_at": ok_at,
+        "failed_at": storage.saves()["failed_at"],
+        "error_type": "PermissionError",
+    }
+    assert storage.saves()["failed_at"] >= ok_at
+
+
 def test_restore_overwrites_local(bucket, tmp_path):
     bucket.objects["watchlist.yaml"] = b"watchlist: []\n"
     f = tmp_path / "watchlist.yaml"
