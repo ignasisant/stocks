@@ -34,13 +34,12 @@ import socket
 import threading
 import time
 import urllib.parse
-import urllib.request
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
-from functools import lru_cache
 from typing import TYPE_CHECKING
 
+import httpx
 from pydantic import field_validator
 
 from stocks import obs
@@ -517,23 +516,32 @@ def _extract(raw: bytes) -> str:
 
 
 
-def _public_host(host: str) -> bool:
-    """Whether every address `host` resolves to is on the public internet."""
+# Hops a page may take before it is "no text": a news link through a tracker
+# and a consent wall is three.
+_MAX_HOPS = 5
+
+
+def _vetted_address(host: str, port: int = 443) -> str | None:
+    """One address to connect to for `host`, or None unless every address it
+    resolves to is on the public internet.
+
+    All of them, not just the one used: a name that answers with a public and
+    a private address is a rebinding setup, not a misconfiguration.
+    """
     try:
-        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
     except OSError:
-        return False
-    addrs = {i[4][0] for i in infos}
-    if not addrs:
-        return False
-    for addr in addrs:
+        return None
+    addrs: list[str] = []
+    for info in infos:
         try:
-            ip = ipaddress.ip_address(addr)
+            ip = ipaddress.ip_address(info[4][0])
         except ValueError:
-            return False
+            return None
         if not ip.is_global or ip.is_multicast:
-            return False
-    return True
+            return None
+        addrs.append(str(ip))
+    return addrs[0] if addrs else None
 
 
 def fetchable(url: str) -> bool:
@@ -542,59 +550,90 @@ def fetchable(url: str) -> bool:
     The assistant picks the URLs it reads, and part of what it picks from is
     text it read on some other page — so a hostile page can propose one.
     Unchecked, "read this link" reaches the loopback interface, the private
-    network and the cloud metadata endpoint. Hence http(s) only (urllib will
-    happily open file://), and a host that resolves to public addresses only,
-    re-checked on every redirect (_GuardedRedirect) because a public host is
-    free to send us inward.
-
-    Not airtight: the name is resolved here and again by the socket, so a
-    rebinding attacker keeps a narrow window. Closing it means connecting to
-    the address this checked and carrying the hostname through TLS by hand —
-    a lot of machinery for a reader of news pages.
+    network and the cloud metadata endpoint. Hence http(s) only, and a host
+    that resolves to public addresses only. `_open` holds every hop, a
+    redirect's included, to the same test, and connects to the address it
+    vetted rather than resolving the name again.
     """
     try:
         parts = urllib.parse.urlsplit(url)
+        port = parts.port
     except ValueError:
         return False
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return False
-    return _public_host(parts.hostname)
+    return _vetted_address(parts.hostname, port or _PORTS[parts.scheme]) is not None
 
 
-class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
-    """Drops a redirect whose target fails `fetchable`. Returning None stops
-    urllib following it; the 3xx then surfaces as an HTTPError, which every
-    caller here already reads as "no text"."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not fetchable(newurl):
-            return None
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+_PORTS = {"http": 80, "https": 443}
 
 
-@lru_cache(maxsize=1)
-def _opener() -> urllib.request.OpenerDirector:
-    """The shared opener. build_opener swaps our handler in for the default
-    redirect handler, since it subclasses it."""
-    return urllib.request.build_opener(_GuardedRedirect)
+def _http(timeout: float) -> httpx.Client:
+    """The client a page is read with: no redirects of its own (`_open`
+    follows them, vetting each), no proxy or netrc from the environment."""
+    return httpx.Client(timeout=timeout, follow_redirects=False, trust_env=False)
+
+
+def _open(url: str, timeout: float) -> bytes | None:
+    """The HTML at `url`, or None.
+
+    Each hop is resolved once, here, and the socket goes to that address: a
+    name re-resolved by the socket a moment later (DNS rebinding) never gets
+    the chance to point inward. The certificate is still checked against the
+    name (SNI), and the Host header carries it.
+    """
+    with _http(timeout) as http:
+        for _ in range(_MAX_HOPS):
+            try:
+                parts = urllib.parse.urlsplit(url)
+                port = parts.port
+            except ValueError:
+                return None
+            host = parts.hostname or ""
+            if parts.scheme not in _PORTS or not host:
+                return None
+            ip = _vetted_address(host, port or _PORTS[parts.scheme])
+            if ip is None:
+                return None
+            netloc = f"[{ip}]" if ":" in ip else ip
+            name = f"[{host}]" if ":" in host else host
+            if port:
+                netloc, name = f"{netloc}:{port}", f"{name}:{port}"
+            req = http.build_request(
+                "GET",
+                parts._replace(netloc=netloc).geturl(),
+                headers={"Host": name, "User-Agent": _BROWSER_UA},
+                extensions={"sni_hostname": host} if parts.scheme == "https" else {},
+            )
+            resp = http.send(req, stream=True)
+            try:
+                if resp.is_redirect:
+                    url = urllib.parse.urljoin(url, resp.headers.get("location", ""))
+                    continue
+                ctype = resp.headers.get("content-type", "")
+                page = "html" in ctype or "xml" in ctype
+                if resp.status_code != 200 or not page:
+                    return None
+                raw = bytearray()
+                for chunk in resp.iter_bytes():
+                    raw += chunk
+                    if len(raw) >= _MAX_PAGE_BYTES:
+                        break
+                return bytes(raw[:_MAX_PAGE_BYTES])
+            finally:
+                resp.close()
+    return None
 
 
 def read_page(url: str, timeout: float = _PAGE_TIMEOUT) -> str:
     """The article text at `url`, or '' — a blocked host, a paywall, a 403, a
     PDF, a timeout and a parse failure are all just "no text", never an
     exception."""
-    if not fetchable(url):
-        return ""
     if (kept := _READ.get(url)) is not None:
         return kept
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": _BROWSER_UA})
-        with _opener().open(req, timeout=timeout) as resp:
-            ctype = resp.headers.get("Content-Type", "")
-            if "html" not in ctype and "xml" not in ctype:
-                return ""
-            raw = resp.read(_MAX_PAGE_BYTES)
-        text = _extract(raw)
+        raw = _open(url, timeout)
+        text = _extract(raw) if raw else ""
     except Exception:
         return ""
     if text:
