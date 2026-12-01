@@ -1073,6 +1073,57 @@ def test_each_api_call_logs_its_route_template_and_how_long_it_took(client):
     assert not any("secret-token" in str(r.__dict__) for r in seen)
 
 
+def test_a_crash_is_one_error_line_with_its_route_and_never_its_text_in_the_body(
+    client, monkeypatch
+):
+    """A handler that raises answers the 500 envelope, and says so in the log
+    as `http.crashed` at ERROR with the route's template, the account and the
+    stack, plus the `http.request` line every other call gets. Without it the
+    only trace was uvicorn's bare "Exception in ASGI application"."""
+    import logging
+
+    import stocks.i18n
+    from stocks import obs
+
+    def boom():
+        raise RuntimeError("/home/someone/secret.db is locked")
+
+    monkeypatch.setattr(stocks.i18n, "version", boom)
+    seen: list[logging.LogRecord] = []
+    bound: list[dict] = []
+
+    class Sink(logging.Handler):
+        def emit(self, record):
+            if getattr(record, "event", None) in ("http.crashed", "http.request"):
+                seen.append(record)
+                bound.append(obs.current())
+
+    sink = Sink(level=logging.DEBUG)
+    logger = logging.getLogger("stocks")
+    logger.addHandler(sink)
+    old = logger.level
+    logger.setLevel(logging.DEBUG)
+    try:
+        r = TestClient(fastapi_app, raise_server_exceptions=False).get("/v1/i18n/es")
+    finally:
+        logger.removeHandler(sink)
+        logger.setLevel(old)
+    assert r.status_code == 500
+    assert r.json()["error"]["message"] == "internal error"
+    assert "secret.db" not in r.text
+    crashed = [x for x in seen if x.event == "http.crashed"]
+    assert len(crashed) == 1, seen
+    line = crashed[0]
+    assert line.levelno == logging.ERROR
+    assert (line.route, line.method, line.error_type) == (
+        "/v1/i18n/{lang}", "GET", "RuntimeError",
+    )
+    assert line.exc_info and line.exc_info[0] is RuntimeError
+    assert bound[seen.index(line)].get("user")  # joined to the line when written
+    access = [(x.route, x.status) for x in seen if x.event == "http.request"]
+    assert access == [("/v1/i18n/{lang}", 500)]
+
+
 def test_a_private_answer_is_never_kept_by_a_cache(client, account, token):
     r = client.get("/v1/portfolio/transactions", params={"account": EMAIL},
                    headers=AUTH)

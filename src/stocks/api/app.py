@@ -275,7 +275,14 @@ def _route(request: Request) -> str:
 @app.middleware("http")
 async def _timed(request: Request, call_next):
     start = time.perf_counter()
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception as exc:  # noqa: BLE001 — answered and logged right here
+        # Caught here, inside `_bind_user`, so the line carries the account;
+        # left to `errors._crashed` it would only reach uvicorn's bare
+        # "Exception in ASGI application", with no route and no user.
+        obs.error("http.crashed", exc, route=_route(request), method=request.method)
+        response = errors.respond(500, "internal error")
     route, method = _route(request), request.method
 
     def report() -> None:
