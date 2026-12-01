@@ -8,8 +8,10 @@ app's own bucket-failure handling.
 Two rules hold across everything here:
 
 * **An edit preserves what it does not name.** Every mutator is a read-modify-
-  write of the whole YAML — other entries, alert rules and the top-level alias
-  map ride through untouched. Rewriting the file from a narrower model is how
+  write of the whole YAML, under `userstore.lock(path)` — other entries, alert
+  rules and the top-level alias map ride through untouched, and so does a
+  concurrent edit (two tabs, the chat and a page) instead of the later write
+  dropping the earlier one. Rewriting the file from a narrower model is how
   a rule nobody was editing disappears.
 * **Naming a ticker is enough to list it.** Favouriting or tagging a symbol
   that is not on the watchlist adds it, because that is what the reader meant.
@@ -26,7 +28,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from stocks import atomic, storage
+from stocks import atomic, storage, userstore
 from stocks.config import ALERT_TYPES, load_watchlist, yaml_dump, yaml_load
 
 # `persist` defaults to None and is resolved at call time rather than being
@@ -63,19 +65,20 @@ def update_entry(
     Everything else in the YAML — other entries, alerts, aliases — is preserved.
     Returns the entry as it was left.
     """
-    raw = yaml_load(path.read_text()) if path.exists() else {}
-    items: list[dict] = raw.get("watchlist") or []
-    symbol = ticker.strip().upper()
-    entry = next(
-        (i for i in items if str(i.get("ticker", "")).upper() == symbol), None
-    )
-    if entry is None:
-        entry = {"ticker": symbol}
-        items.append(entry)
-    mutate(entry)
-    raw["watchlist"] = items
-    atomic.write_text(path, yaml_dump(raw))
-    _persist(persist, path)
+    with userstore.lock(path):
+        raw = yaml_load(path.read_text()) if path.exists() else {}
+        items: list[dict] = raw.get("watchlist") or []
+        symbol = ticker.strip().upper()
+        entry = next(
+            (i for i in items if str(i.get("ticker", "")).upper() == symbol), None
+        )
+        if entry is None:
+            entry = {"ticker": symbol}
+            items.append(entry)
+        mutate(entry)
+        raw["watchlist"] = items
+        atomic.write_text(path, yaml_dump(raw))
+        _persist(persist, path)
     return entry
 
 
@@ -274,22 +277,23 @@ def add_entries(
     one request, and thirty rewrites of the file (each a bucket upload) would
     make it the slowest press in the app.
     """
-    raw = yaml_load(path.read_text()) if path.exists() else {}
-    items: list[dict] = raw.get("watchlist") or []
-    by_symbol = {str(i.get("ticker", "")).upper(): i for i in items}
-    added: list[str] = []
-    for ticker in tickers:
-        symbol = ticker.strip().upper()
-        entry: dict | None = by_symbol.get(symbol)
-        if entry is None:
-            entry = by_symbol[symbol] = {"ticker": symbol}
-            items.append(entry)
-            added.append(symbol)
-        if tag.strip():
-            entry["tags"] = clean_tags([*(entry.get("tags") or []), tag])
-    raw["watchlist"] = items
-    atomic.write_text(path, yaml_dump(raw))
-    _persist(persist, path)
+    with userstore.lock(path):
+        raw = yaml_load(path.read_text()) if path.exists() else {}
+        items: list[dict] = raw.get("watchlist") or []
+        by_symbol = {str(i.get("ticker", "")).upper(): i for i in items}
+        added: list[str] = []
+        for ticker in tickers:
+            symbol = ticker.strip().upper()
+            entry: dict | None = by_symbol.get(symbol)
+            if entry is None:
+                entry = by_symbol[symbol] = {"ticker": symbol}
+                items.append(entry)
+                added.append(symbol)
+            if tag.strip():
+                entry["tags"] = clean_tags([*(entry.get("tags") or []), tag])
+        raw["watchlist"] = items
+        atomic.write_text(path, yaml_dump(raw))
+        _persist(persist, path)
     return added
 
 
@@ -302,17 +306,18 @@ def remove_entry(
     that is not listed is a no-op. Returns whether anything was actually
     removed, which is what lets a caller answer 404 instead of pretending.
     """
-    if not path.exists():
-        return False
-    raw = yaml_load(path.read_text())
-    items = raw.get("watchlist") or []
-    symbol = ticker.strip().upper()
-    kept = [i for i in items if str(i.get("ticker", "")).upper() != symbol]
-    if len(kept) == len(items):
-        return False
-    raw["watchlist"] = kept
-    atomic.write_text(path, yaml_dump(raw))
-    _persist(persist, path)
+    with userstore.lock(path):
+        if not path.exists():
+            return False
+        raw = yaml_load(path.read_text())
+        items = raw.get("watchlist") or []
+        symbol = ticker.strip().upper()
+        kept = [i for i in items if str(i.get("ticker", "")).upper() != symbol]
+        if len(kept) == len(items):
+            return False
+        raw["watchlist"] = kept
+        atomic.write_text(path, yaml_dump(raw))
+        _persist(persist, path)
     return True
 
 
@@ -340,16 +345,17 @@ def rename_tag(
     if not new or new.lower() == old.strip().lower():
         return 0
     touched = 0
-    for holding in load_watchlist(path):
-        if not any(t.lower() == old.lower() for t in holding.tags):
-            continue
-        set_tags(
-            path,
-            holding.ticker,
-            [new if t.lower() == old.lower() else t for t in holding.tags],
-            persist=persist,
-        )
-        touched += 1
+    with userstore.lock(path):  # the read and every member's rewrite, as one
+        for holding in load_watchlist(path):
+            if not any(t.lower() == old.lower() for t in holding.tags):
+                continue
+            set_tags(
+                path,
+                holding.ticker,
+                [new if t.lower() == old.lower() else t for t in holding.tags],
+                persist=persist,
+            )
+            touched += 1
     return touched
 
 
@@ -360,14 +366,15 @@ def delete_tag(path: Path, tag: str, *, persist: Persist | None = None) -> int:
     being a group. Returns how many holdings lost the tag.
     """
     touched = 0
-    for holding in load_watchlist(path):
-        if not any(t.lower() == tag.lower() for t in holding.tags):
-            continue
-        set_tags(
-            path,
-            holding.ticker,
-            [t for t in holding.tags if t.lower() != tag.lower()],
-            persist=persist,
-        )
-        touched += 1
+    with userstore.lock(path):  # the read and every member's rewrite, as one
+        for holding in load_watchlist(path):
+            if not any(t.lower() == tag.lower() for t in holding.tags):
+                continue
+            set_tags(
+                path,
+                holding.ticker,
+                [t for t in holding.tags if t.lower() != tag.lower()],
+                persist=persist,
+            )
+            touched += 1
     return touched
