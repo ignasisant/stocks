@@ -1515,7 +1515,7 @@ export type HalvingPhase = {
 };
 
 export type Healed = {
-  "kind": "fee_in_coins" | "net_dividends" | "bare_coins";
+  "kind": "fee_in_coins" | "net_dividends" | "bare_coins" | "degiro_actions";
   "change_id": number;
   "rows": number;
   "at": string;
@@ -3920,6 +3920,9 @@ export type Transaction = {
   "fee": number;
   "note": string;
   "amount": number | null;
+  "moved": number | null;
+  "basis": number | null;
+  "basis_amount": number | null;
 };
 
 export type Transactions = {

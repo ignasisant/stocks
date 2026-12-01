@@ -309,7 +309,13 @@ def test_a_name_with_no_price_series_is_logged_for_us_too(
     only way to notice a ticker keeps showing up otherwise is someone asking."""
     seen = []
     monkeypatch.setattr(obs, "event", lambda name, **fields: seen.append((name, fields)))
-    book([Transaction(START, "ORGN", "buy", 10, 50.0, "EUR", 0.0, note="revolut")])
+    book([
+        Transaction(START, "ORGN", "buy", 10, 50.0, "EUR", 0.0, note="revolut"),
+        Transaction(START, "WOLF", "buy", 5, 20.0, "EUR", 0.0, note="revolut"),
+        Transaction(START, "WOLF", "sell", 5, 21.0, "EUR", 0.0, note="revolut"),
+        # Arrived from a broker the book never saw: held all the same.
+        Transaction(START, "TWTR", "transfer_in", 3, 0.0, "USD", 0.0, note="ibkr"),
+    ])
     priced({})
 
     get(client)
@@ -317,7 +323,9 @@ def test_a_name_with_no_price_series_is_logged_for_us_too(
     events = [
         f for n, f in seen if n == "data.inconsistency" and f["kind"] == "unpriced_held"
     ]
-    assert [f["ticker"] for f in events] == ["ORGN"]
+    # `open` splits what a reader sees at cost today from a name long sold.
+    assert sorted((f["ticker"], f["open"]) for f in events) == [
+        ("ORGN", True), ("TWTR", True), ("WOLF", False)]
 
 
 def test_a_day_the_return_priced_below_minus_one_is_null_and_named(

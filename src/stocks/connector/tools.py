@@ -1278,9 +1278,11 @@ def _rows(paths: UserPaths) -> list:
 
 
 def _with_broker(note: str, broker: str) -> str:
-    """`note` with its first word — the broker — replaced."""
-    rest = note.split(" ", 1)[1] if " " in note.strip() else ""
-    return f"{broker.strip().lower()} {rest}".strip()
+    """`note` with its first word — the broker — replaced. A note that starts
+    with a `#tag` (a `#traspaso:` mark) has no broker yet: it is put first."""
+    words = note.split()
+    rest = words if words and words[0].startswith("#") else words[1:]
+    return " ".join([broker.strip().lower(), *rest])
 
 
 class NewTransaction(BaseModel):
@@ -1408,6 +1410,31 @@ async def record_transfer(
                      plan_token, "Shares moved between brokers")
 
     return await _run("record_transfer", work, write=True)
+
+
+async def record_fund_switch(
+    sale_id: Annotated[int, Field(description="The redemption of the fund given up "
+                                              "(a sell row).")],
+    buy_ids: Annotated[list[int], Field(
+        min_length=1, max_length=10,
+        description="The subscription(s) the money went into (buy rows).")],
+    plan_token: PlanToken = None,
+) -> CallToolResult:
+    def work(paths: UserPaths) -> dict:
+        from stocks.portfolio import traspasos
+
+        rows = _rows(paths)
+        by_id = {t.id: t for t in rows}
+        sale = by_id.get(sale_id)
+        if sale is None or sale.action != "sell":
+            raise _Refused(f"Transaction {sale_id} is not a sale in this book.")
+        buys = [by_id.get(i) for i in dict.fromkeys(buy_ids)]
+        if any(b is None or b.action != "buy" for b in buys):
+            raise _Refused("Every buy_ids row must be a buy in this book.")
+        ops = traspasos.mark_ops(sale, [b for b in buys if b], rows)
+        return _edit(paths, ops, plan_token, "Fund switch (traspaso)")
+
+    return await _run("record_fund_switch", work, write=True)
 
 
 async def apply_fix(
@@ -2154,6 +2181,11 @@ TOOLS: tuple[Spec, ...] = (
          "Turn a sale at one broker and a buy at another into one move of "
          "shares, so no gain is realized and the cost basis carries over. "
          "Preview first.", write=True, destructive=True),
+    Spec(record_fund_switch, "Record a fund switch",
+         "Mark a fund redemption and the subscription its money went into as "
+         "one traspaso: under Spain's tax rules no gain is booked and the new "
+         "fund keeps the old one's cost and dates. Funds at NAV only, within "
+         "2% of the money. Preview first.", write=True, destructive=True),
     Spec(apply_fix, "Apply a fix",
          "Apply the edit check_book proposed for one finding, by its key. "
          "Preview first.", write=True, destructive=True),

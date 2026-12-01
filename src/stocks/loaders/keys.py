@@ -38,7 +38,11 @@ class LedgerState(NamedTuple):
 
 
 def ledger_state(
-    db: str, mtime: float, base: str = "EUR", matching: str = "fifo"
+    db: str,
+    mtime: float,
+    base: str = "EUR",
+    matching: str = "fifo",
+    switches: bool = False,
 ) -> LedgerState:
     """Ledger + share-matching replay: `.txs`, `.positions`, `.realized`.
 
@@ -50,14 +54,21 @@ def ledger_state(
     so `ledger_state(db, mtime)`, `(db, mtime, "EUR")` and `base="EUR"` were
     three entries and three replays of one book — seconds each on a long
     ledger, from routes that run side by side on the same page.
+
+    `switches` too: Spain's tax replay carries fund switches across where the
+    app's own replay realizes them (`Jurisdiction.defers_fund_switches`).
     """
-    return _ledger_state(db, mtime, base, matching)
+    return _ledger_state(db, mtime, base, matching, switches)
 
 
 @ttl_cache(_LEDGER_TTL, max_entries=32)
-def _ledger_state(db: str, mtime: float, base: str, matching: str) -> LedgerState:
+def _ledger_state(
+    db: str, mtime: float, base: str, matching: str, switches: bool
+) -> LedgerState:
     txs = all_transactions(Path(db))
-    positions, realized = build(txs, base=base, matching=matching) if txs else ([], [])
+    positions, realized = (
+        build(txs, base=base, matching=matching, switches=switches) if txs else ([], [])
+    )
     return LedgerState(txs, positions, realized)
 
 

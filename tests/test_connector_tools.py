@@ -610,6 +610,34 @@ def test_a_new_broker_replaces_only_the_notes_first_word(site, editor, book):
     assert change["after"]["price"] == 101.0
 
 
+def test_a_new_broker_keeps_a_fund_switch_mark():
+    from stocks.connector.tools import _with_broker
+
+    assert _with_broker("#traspaso:9", "IBKR") == "ibkr #traspaso:9"
+    assert _with_broker("degiro #traspaso:9", "IBKR") == "ibkr #traspaso:9"
+    assert _with_broker("", "IBKR") == "ibkr"
+
+
+def test_a_fund_switch_is_marked_on_both_rows_by_id(site, editor, book, monkeypatch):
+    from stocks.portfolio import traspasos
+
+    monkeypatch.setattr(traspasos, "kind", lambda t, fetch=False: t.startswith("0P"))
+    ledger.add_many([
+        Transaction("2024-01-02", "0PCOBAS.F", "buy", 100, 10.0, "EUR", note="myinv"),
+        Transaction("2024-06-03", "0PCOBAS.F", "sell", 100, 12.0, "EUR", note="myinv"),
+        Transaction("2024-06-06", "0PMAGAL.F", "buy", 40, 30.0, "EUR", note="myinv"),
+    ], path=book.db)
+    sale, buy = ids(book)[-2:]
+    plan = ok(call(site, editor, "record_fund_switch", sale_id=sale, buy_ids=[buy]))
+    assert plan["ok"], plan
+    ok(call(site, editor, "record_fund_switch", sale_id=sale, buy_ids=[buy],
+            plan_token=plan["plan_token"]))
+    notes = {t.id: t.note for t in ledger.all_transactions(book.db)}
+    assert notes[sale] == notes[buy] == "myinv #traspaso:1"
+    wrong = call(site, editor, "record_fund_switch", sale_id=buy, buy_ids=[sale])
+    assert wrong["isError"] and "not a sale" in wrong["content"][0]["text"]
+
+
 def test_rows_added_by_hand_carry_their_broker(site, editor, book):
     row = {"date": "2024-05-02", "ticker": "msft", "action": "buy", "quantity": 2,
            "price": 300.0, "currency": "EUR", "broker": "Revolut", "note": "app"}

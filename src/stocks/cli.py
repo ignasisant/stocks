@@ -861,7 +861,8 @@ def cmd_tax(args: argparse.Namespace) -> None:
         ),
     )
     # The jurisdiction's own share-identification rule, not the app default.
-    positions, realized = build(txs, base=ccy, matching=jur.matching)
+    positions, realized = build(txs, base=ccy, matching=jur.matching,
+                                switches=jur.defers_fund_switches)
     buy_dates = tax.buy_dates(txs)
 
     ty = jur.fiscal_year(realized, args.year, buy_dates, settings)

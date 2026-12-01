@@ -370,7 +370,8 @@ def _tax_year_net(paths, prefs: dict, ccy: str, day: date):
             return None
         db = str(paths.db)
         txs, _, sales = loaders.ledger_state(
-            db, loaders.db_mtime(db), jurisdiction.currency, jurisdiction.matching
+            db, loaders.db_mtime(db), jurisdiction.currency, jurisdiction.matching,
+            jurisdiction.defers_fund_switches,
         )
         if not sales:
             return 0.0

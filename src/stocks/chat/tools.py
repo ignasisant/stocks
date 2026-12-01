@@ -61,7 +61,7 @@ _GATE_RE = re.compile(
     r"\bedit|corrig|correct|cambia|fusion|\bmerge\b|traspas|transfer|"
     r"deshaz|deshacer|\bundo\b|revert|renombr|rename|duplicad|duplicate|"
     r"\blibro\b|ledger|arregl|\bfix\b|apunta|registra|\brecord\b|"
-    r"\bbroker\b|historial|"
+    r"\bbroker\b|historial|fund switch|\bswitched\b|"
     # Closing a position: "ya no tengo X, ciérrala", "I sold all my X".
     r"cierr|ci[eé]rr|\bclose (?:it|out|my|the|that|this)\b|"
     r"ya no (?:la |lo )?tengo|no longer (?:hold|own|have)|"
@@ -661,6 +661,14 @@ BOOK: dict[str, BookTool] = {
             "the user moved shares between brokers and the book shows a sale "
             'and a purchase instead: "ticker", optional "broker" (where they '
             'left) and "to_broker".',
+            needs_ticker=True,
+        ),
+        BookTool(
+            "mark_fund_switch",
+            "the user moved money from one investment fund to another "
+            "(a traspaso, tax-free in Spain) and the book shows a sale and a "
+            'purchase: "ticker" the fund sold, "to" the fund bought, optional '
+            '"date" of the sale or "ids" of the two rows.',
             needs_ticker=True,
         ),
         BookTool(

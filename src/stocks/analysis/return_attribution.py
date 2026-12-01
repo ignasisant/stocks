@@ -16,6 +16,14 @@ currency and in bars that add up exactly to `end - start`:
   (no usable price) moves only by its flows, and anything else lands here
   instead of being buried in the price bar. Zero on a clean book.
 
+A merger moves no money, but it does move value from one name to another: the
+source's holding leaves, the target's arrives. Left alone, the source would
+read as a total loss and the target as a gift. So the day carries an internal
+flow, out of the source and into the target, at what the arrived shares are
+worth (the target's close, or the source's last value when the target has no
+price yet). The two cancel in the contributions bar; each name keeps only its
+own move.
+
 The value path is built from adjusted closes (`load_closes` auto-adjusts), so
 a dividend is already inside it as price. The dividend bar shows it and takes
 the gross amount back out of the price bar, so nothing is counted twice and the
@@ -33,7 +41,7 @@ import numpy as np
 import pandas as pd
 
 from stocks.data.fx import ToBase, converter
-from stocks.portfolio import transfers
+from stocks.portfolio import mergers, transfers
 
 # Below this (in base currency) an "other" residual is rounding, not a bar.
 OTHER_FLOOR = 0.5
@@ -72,7 +80,8 @@ def _ledger_arrays(transactions, idx: pd.DatetimeIndex, base: str, to_base: ToBa
     """ticker -> dict of per-day arrays (flow, fee, dividend) in `base`."""
     out: dict[str, dict[str, np.ndarray]] = {}
     n = len(idx)
-    for t in transfers.normalize(transfers.relabel(list(transactions))):
+    rows = transfers.normalize(transfers.relabel(list(transactions)))
+    for t in rows:
         if t.action not in ("buy", "sell", "dividend"):
             continue
         pos = idx.get_indexer([pd.Timestamp(t.date)])[0]
@@ -89,7 +98,40 @@ def _ledger_arrays(transactions, idx: pd.DatetimeIndex, base: str, to_base: ToBa
             row["fee"][pos] += to_base(t.fee, t.currency, t.date)
         else:
             row["div"][pos] += to_base(t.price, t.currency, t.date)
-    return out
+    return out, rows
+
+
+def _merger_flows(rows, idx: pd.DatetimeIndex, legs, ledger) -> None:
+    """Book each merger as value leaving its source and reaching its target.
+
+    The amount is the arrived shares at the target's close that day, or the
+    source's value the day before when the target is not marked yet.
+    """
+    n = len(idx)
+    arrived = {
+        (t.date, t.ticker.upper()): t.quantity
+        for t in rows
+        if t.action == mergers.MERGER_IN
+    }
+    by_name = {name.upper(): name for name in legs}
+    for m in mergers.pairs(rows):
+        src, tgt = by_name.get(m.source), by_name.get(m.target)
+        # The first day on or after the merger: the value path steps there.
+        pos = int(np.searchsorted(idx.values, np.datetime64(m.date)))
+        if src is None or tgt is None or not 0 < pos < n:
+            continue
+        leg = legs[tgt]
+        amount = np.nan
+        if bool(leg.marked.iloc[pos]):
+            shares = arrived.get((m.date, m.target), 0.0)
+            amount = shares * float(leg.px.iloc[pos]) * float(leg.rate.iloc[pos])
+        if not np.isfinite(amount):
+            amount = float(legs[src].value.iloc[pos - 1])
+        for name, sign in ((src, -1.0), (tgt, 1.0)):
+            row = ledger.setdefault(
+                name, {k: np.zeros(n) for k in ("flow", "fee", "div")}
+            )
+            row["flow"][pos] += sign * amount
 
 
 def attribution(
@@ -122,7 +164,8 @@ def attribution(
     steps = np.arange(first, n)
     if not len(steps):
         return None
-    ledger = _ledger_arrays(transactions, idx, base, to_base)
+    ledger, rows = _ledger_arrays(transactions, idx, base, to_base)
+    _merger_flows(rows, idx, legs, ledger)
 
     total = hist["value"].to_numpy(dtype=float)
     result = Attribution(
