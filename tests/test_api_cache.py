@@ -13,6 +13,7 @@ import json
 import pickle
 import threading
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -706,9 +707,14 @@ def test_a_trim_skips_a_file_another_trim_removed(monkeypatch, tmp_path):
     assert len(list(real_glob(tmp_path, "*.pkl"))) == 2
 
 
+def _sealed(blob) -> bytes:
+    """A memo file as the app writes one: zlib'd pickle under its signature."""
+    key, _ = cache._memo_key()
+    return cache._seal(zlib.compress(pickle.dumps(blob)), key)
+
+
 def test_entries_land_compressed_and_read_back(tmp_path):
-    """Zlib'd on disk; a bare pickle from before still reads (the restore
-    test below writes one)."""
+    """Zlib'd on disk, signed, and read back."""
     days = pd.bdate_range("2020-01-01", periods=1500)
     prices = [round(100 + i * 0.01, 2) for i in range(1500)]
     value = {"AAPL": pd.Series(prices, index=days)}
@@ -719,7 +725,9 @@ def test_entries_land_compressed_and_read_back(tmp_path):
     assert entry is not None and entry[1]["AAPL"].equals(value["AAPL"])
 
 
-def test_a_restore_from_the_bucket_does_not_grow_the_directory_back(monkeypatch):
+def test_a_restore_from_the_bucket_does_not_grow_the_directory_back(
+    monkeypatch, cookie_secret
+):
     """The bucket keeps every copy ever written; restoring them one miss at a
     time must not refill a directory the cap emptied."""
     from stocks import storage
@@ -736,7 +744,7 @@ def test_a_restore_from_the_bucket_does_not_grow_the_directory_back(monkeypatch)
     def restore(path):
         blob = {"wall": clock[0], "value": "from-bucket", "since": None}
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(pickle.dumps(blob))
+        path.write_bytes(_sealed(blob))
         return True
 
     monkeypatch.setattr(storage, "restore", restore)
@@ -744,8 +752,80 @@ def test_a_restore_from_the_bucket_does_not_grow_the_directory_back(monkeypatch)
     assert len(list((cache.MEMO_DIR / "t_restore").glob("*.pkl"))) == 2
 
 
+# --------------------------------------------------- what the bucket may hand us
+class _Payload:
+    """Unpickling this runs code: what a hostile bucket object would carry."""
+
+    ran: list[str] = []
+
+    def __reduce__(self):
+        return (_Payload.ran.append, ("pwned",))
+
+
+def _plant(monkeypatch, raw: bytes) -> None:
+    from stocks import storage
+
+    def restore(path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+        return True
+
+    monkeypatch.setattr(storage, "restore", restore)
+
+
+def _hostile_blob():
+    return {"wall": time.time(), "value": _Payload(), "since": None}
+
+
+@pytest.mark.parametrize(
+    "shape",
+    ["bare pickle", "zlib pickle", "forged signature", "tampered body"],
+)
+def test_a_bucket_file_not_signed_by_the_app_is_never_unpickled(
+    tmp_path, monkeypatch, cookie_secret, shape
+):
+    """Anyone holding the bucket's write key (every cron job does) could leave
+    a pickle there; reading it back must not run it."""
+    _Payload.ran.clear()
+    genuine = {"wall": time.time(), "value": 1, "since": None}
+    body = zlib.compress(pickle.dumps(_hostile_blob()))
+    raw = {
+        "bare pickle": pickle.dumps(_hostile_blob()),
+        "zlib pickle": body,
+        "forged signature": cache._seal(body, b"not-the-app-key" * 2),
+        "tampered body": _sealed(genuine)[: cache._SEAL_LEN] + body,
+    }[shape]
+    _plant(monkeypatch, raw)
+    path = tmp_path / "m" / "e.pkl"
+
+    assert cache.read_entry(path, 0.0) is None
+    assert _Payload.ran == []
+    assert not path.exists()  # dropped, not retried
+
+
+def test_a_process_without_the_app_secret_keeps_its_memo_off_the_bucket(
+    tmp_path, monkeypatch
+):
+    """A cron job has the bucket's key but not the app's: what it writes could
+    not be verified by the app, and would overwrite the app's copy."""
+    from stocks import storage
+
+    monkeypatch.delenv("AUTH_COOKIE_SECRET", raising=False)
+    monkeypatch.setattr(cache, "secret", lambda *a, **k: "")
+    calls: list[str] = []
+    monkeypatch.setattr(storage, "persist", lambda p: calls.append(f"put {p.name}"))
+    monkeypatch.setattr(storage, "restore", lambda p: calls.append(f"get {p.name}"))
+
+    path = tmp_path / "m" / "e.pkl"
+    cache.write_entry(path, (0.0, 7, time.time()))
+    assert cache._mirror_flush()
+    assert cache.read_entry(path, 0.0)[1] == 7  # still its own memo
+    assert cache.read_entry(tmp_path / "m" / "other.pkl", 0.0) is None
+    assert calls == []
+
+
 # ------------------------------------------------------------- the mirror
-def test_mirrors_go_through_one_uploader(monkeypatch, tmp_path):
+def test_mirrors_go_through_one_uploader(monkeypatch, tmp_path, cookie_secret):
     """A refresh lands a dozen entries at once; a thread per upload overran
     the bucket client's connection pool. One worker, every path uploaded."""
     active, peak, seen = [0], [0], []
@@ -770,7 +850,9 @@ def test_mirrors_go_through_one_uploader(monkeypatch, tmp_path):
     assert sorted(seen) == sorted(f"{i}.pkl" for i in range(20))
 
 
-def test_a_path_written_twice_while_queued_is_uploaded_once(monkeypatch, tmp_path):
+def test_a_path_written_twice_while_queued_is_uploaded_once(
+    monkeypatch, tmp_path, cookie_secret
+):
     gate, seen = threading.Event(), []
 
     def upload(path):
@@ -789,7 +871,9 @@ def test_a_path_written_twice_while_queued_is_uploaded_once(monkeypatch, tmp_pat
     assert seen == ["busy.pkl", "a.pkl"]
 
 
-def test_a_burst_wider_than_any_cap_is_uploaded_whole(monkeypatch, tmp_path):
+def test_a_burst_wider_than_any_cap_is_uploaded_whole(
+    monkeypatch, tmp_path, cookie_secret
+):
     """The held-ticker refresh lands ~80 entries in a second while the worker
     is on one upload; a queue capped at 64 dropped the rest (ERR-03)."""
     gate, seen = threading.Event(), []
