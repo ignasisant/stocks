@@ -88,3 +88,17 @@ def test_without_a_bucket_nothing_is_asked_or_mirrored(history, monkeypatch):
     assert fx._load_cache() == {}
     fx._save_cache({"a": 1.0})
     assert touched == []
+
+
+@pytest.mark.parametrize("text", ["{not json", "[1, 2]"])
+def test_a_history_that_cannot_be_read_says_so(history, monkeypatch, text):
+    """An unreadable file means every rate is asked of the ECB again and the
+    file rewritten: worth one warning, not an empty history in silence."""
+    from stocks import obs
+
+    history.write_text(text)
+    said: list = []
+    monkeypatch.setattr(obs, "warn", lambda name, **f: said.append((name, f)))
+    assert fx._load_cache() == {}
+    assert [name for name, _ in said] == ["fx.cache_unreadable"]
+    assert said[0][1]["error_type"]
