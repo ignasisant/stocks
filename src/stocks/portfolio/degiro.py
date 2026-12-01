@@ -43,9 +43,12 @@ Shape notes this parser absorbs:
 * Each row is cross-checked against its own "Local value" column (qty × price
   within 2%) so a mis-detected decimal separator cannot corrupt cost basis.
 * Dividends are NOT in Transactions.csv (they live in the Account statement)
-  — import them via the generic CSV or add manually. Corporate actions
-  (splits, ISIN changes) appear as ordinary buy/sell pairs and import as
-  such; review those manually.
+  — import them via the generic CSV or add manually.
+* A corporate action (split, reverse split, ISIN change, stock-for-stock
+  merger) is printed as two untraded rows at the same minute and value: the
+  old holding out, the new one in. That pair imports as a ``split`` or as a
+  ``merger_out``/``merger_in`` exchange (`_corporate_actions`), never as a
+  sale and a purchase. Cash paid for a fraction is not in this file.
 
 Nothing here writes to the ledger; the Import page previews and commits.
 """
@@ -53,9 +56,11 @@ Nothing here writes to the ledger; the Import page previews and commits.
 from __future__ import annotations
 
 import csv
+import dataclasses
 import io
+from dataclasses import dataclass
 
-from stocks.portfolio import statement
+from stocks.portfolio import mergers, statement
 from stocks.portfolio.ledger import Transaction
 from stocks.portfolio.statement import ParseResult
 from stocks.portfolio.transfers import TRANSFER_IN, TRANSFER_OUT
@@ -63,6 +68,7 @@ from stocks.portfolio.transfers import TRANSFER_IN, TRANSFER_OUT
 # Logical key -> accepted header names (lowercased), English and Spanish.
 _HEADERS = {
     "date": ("date", "fecha"),
+    "time": ("time", "hora"),
     "product": ("product", "producto"),
     "isin": ("isin",),
     "quantity": ("quantity", "número", "numero", "cantidad"),
@@ -113,6 +119,7 @@ def parse_csv(text: str) -> ParseResult:
         )
 
     result = ParseResult()
+    legs: list[_Leg] = []
     for i, row in enumerate(rows[1:], start=2):
         if not any(c.strip() for c in row):
             continue  # blank line
@@ -132,8 +139,97 @@ def parse_csv(text: str) -> ParseResult:
                 "currency": "",
             })
             continue
+        if tx.action in (TRANSFER_IN, TRANSFER_OUT):
+            legs.append(_Leg(len(result.transactions), _cell(row, idx.get("time")),
+                             _value(row, idx)))
         result.transactions.append(tx)
+    result.transactions = _corporate_actions(result.transactions, legs)
     return result
+
+
+@dataclass(frozen=True)
+class _Leg:
+    """A transfer-shaped row as printed: where it sits, when, what it was worth."""
+
+    pos: int
+    time: str
+    value: float
+
+
+# How far the two legs of one corporate action may differ in value. DEGIRO
+# prints both at the same valuation; a gap past this is two unrelated moves.
+_SAME_VALUE = 0.02
+
+
+def _value(row: list[str], idx: dict[str, int]) -> float:
+    """The row's worth in the account currency, else in its own."""
+    for key in ("base_value", "local_value"):
+        amount = abs(_num(_cell(row, idx.get(key))))
+        if amount:
+            return amount
+    return 0.0
+
+
+def _corporate_actions(
+    transactions: list[Transaction], legs: list[_Leg]
+) -> list[Transaction]:
+    """Rewrite the transfer-shaped pairs that are really corporate actions.
+
+    DEGIRO books a split, a reverse split, an ISIN change or a stock-for-stock
+    merger as two untraded rows at the same minute: the old holding leaves,
+    the new one arrives, both at the same valuation (a listing move — FISERV
+    from NYSE to Nasdaq on 2025-11-11 in a real export — is the same shape
+    with nothing changed but the exchange). Imported as transfers, the halves
+    do not pair: a split left the old lot plus a second one bought at the
+    market (a 10:1 on 4 shares became 40 with the cost of 76), and a new ISIN
+    left the old holding open for ever beside the new one.
+
+    One leg out and one leg in, on the same day and minute, worth the same:
+    the same security at a new count is a `split` of in/out; another security
+    is an exchange of the whole holding at that ratio (`mergers` keeps cost
+    and purchase dates). Anything else stays the transfer it was printed as.
+    """
+    groups: dict[tuple[str, str], list[_Leg]] = {}
+    for leg in legs:
+        groups.setdefault((transactions[leg.pos].date, leg.time), []).append(leg)
+
+    replace: dict[int, list[Transaction]] = {}
+    for group in groups.values():
+        outs = [g for g in group if transactions[g.pos].action == TRANSFER_OUT]
+        ins = [g for g in group if transactions[g.pos].action == TRANSFER_IN]
+        if len(outs) != 1 or len(ins) != 1:
+            continue
+        out, into = transactions[outs[0].pos], transactions[ins[0].pos]
+        worth = max(outs[0].value, ins[0].value)
+        if not worth or abs(outs[0].value - ins[0].value) > worth * _SAME_VALUE:
+            continue
+        ratio = round(into.quantity / out.quantity, 8)
+        if out.ticker == into.ticker:
+            if abs(ratio - 1) < 1e-9:
+                continue  # a listing move: the transfer legs net out as is
+            replace[outs[0].pos] = [Transaction(
+                date=out.date, ticker=out.ticker, action="split", quantity=ratio,
+                currency=out.currency, note=f"{out.note}: {ratio:g}:1 split",
+            )]
+        else:
+            m = mergers.Merger(out.date, out.ticker, into.ticker, ratio)
+            gone, came = (Transaction(**row) for row in mergers.rows_for(m, out.currency))
+            replace[outs[0].pos] = [_noted(gone, out.note)]
+            replace[ins[0].pos] = [_noted(came, into.note)]
+            continue
+        replace[ins[0].pos] = []
+
+    if not replace:
+        return transactions
+    rewritten: list[Transaction] = []
+    for pos, tx in enumerate(transactions):
+        rewritten += replace.get(pos, [tx])
+    return rewritten
+
+
+def _noted(tx: Transaction, note: str) -> Transaction:
+    """`tx` noted as the statement row it came from, plus what it became."""
+    return dataclasses.replace(tx, note=f"{note}: {tx.note}")
 
 
 def _refuse(reason: str) -> ParseResult:

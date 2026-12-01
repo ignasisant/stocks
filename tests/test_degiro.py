@@ -266,3 +266,87 @@ def test_an_export_without_an_order_id_column_reads_every_row_as_a_trade():
     )
     (row,) = degiro.parse_csv(text).transactions
     assert row.action == "sell"
+
+
+# A corporate action is two untraded rows at the same minute and value: the
+# old holding out, the new one in. The listing move is a real export's
+# (FISERV, NYSE to Nasdaq); the split and the ISIN change have its shape.
+_CA_HEAD = TRANSFER_CSV.splitlines()[0] + "\n"
+_NVDA_BUY = (
+    "02-01-2024,15:30,NVIDIA CORP,US67066G1040,NDQ,XNAS,4,\"500,00\",USD,"
+    '"-2000,00",USD,"-1840,00","1,0870","-0,50","-2,00","-1842,50",o1\n'
+)
+
+
+def _ca_row(isin: str, qty: int, price: str, value: str, *, exchange: str = "NDQ") -> str:
+    sign = "" if qty < 0 else "-"
+    return (
+        f"10-06-2024,15:05,NVIDIA CORP,{isin},{exchange},,{qty},\"{price}\",USD,"
+        f'"{sign}{value}",USD,"{sign}4450,00","1,0786","0,00",,"{sign}4450,00",\n'
+    )
+
+
+def test_a_split_printed_as_an_untraded_pair_imports_as_a_split():
+    """Before, the halves did not pair: 4 shares split 10:1 kept the old lot
+    and bought 36 more at the market, so the cost was counted twice."""
+    from stocks.portfolio import positions
+
+    out = _ca_row("US67066G1040", -4, "1200,00", "4800,00")
+    text = _CA_HEAD + _NVDA_BUY + out + _ca_row(
+        "US67066G1040", 40, "120,00", "4800,00"
+    )
+    txs = degiro.parse_csv(text).transactions
+    assert [(t.action, t.quantity) for t in txs] == [("buy", 4), ("split", 10)]
+    (held,), realized = positions.build(txs, to_base=lambda amount, currency, day: amount)
+    # 2000 paid plus the 2.50 EUR charge at 1.087.
+    assert (held.quantity, round(held.cost_native, 2)) == (40, 2002.72)
+    assert realized == []
+
+
+def test_an_isin_change_carries_the_holding_to_the_new_isin():
+    """Before, the old ISIN stayed open for ever beside the new one."""
+    from stocks.portfolio import positions
+
+    out = _ca_row("US67066G1040", -4, "1200,00", "4800,00")
+    text = _CA_HEAD + _NVDA_BUY + out + _ca_row(
+        "US67066G1057", 1, "4800,00", "4800,00"
+    )
+    txs = degiro.parse_csv(text).transactions
+    assert [(t.ticker, t.action, t.quantity) for t in txs][1:] == [
+        ("US67066G1040", "merger_out", 0.25),
+        ("US67066G1057", "merger_in", 0.25),
+    ]
+    assert txs[1].note.startswith("degiro NVIDIA CORP")
+    (held,), realized = positions.build(txs, to_base=lambda amount, currency, day: amount)
+    assert (held.ticker, held.quantity, round(held.cost_native, 2)) == (
+        "US67066G1057", 1, 2002.72,
+    )
+    assert realized == []
+
+
+def test_a_listing_move_still_nets_out_as_a_transfer():
+    text = _CA_HEAD + _NVDA_BUY + _ca_row(
+        "US67066G1040", -4, "1200,00", "4800,00", exchange="NSY"
+    ) + _ca_row("US67066G1040", 4, "1200,00", "4800,00")
+    actions = [t.action for t in degiro.parse_csv(text).transactions]
+    assert actions == ["buy", "transfer_out", "transfer_in"]
+
+
+def test_legs_of_different_worth_are_not_one_corporate_action():
+    """Shares leaving for one broker while others arrive from another, the
+    same minute, are two moves: only an equal valuation makes it one event."""
+    out = _ca_row("US67066G1040", -4, "1200,00", "4800,00")
+    text = _CA_HEAD + _NVDA_BUY + out + _ca_row(
+        "US67066G1057", 1, "2400,00", "2400,00"
+    ).replace('"-4450,00"', '"-2225,00"')
+    actions = [t.action for t in degiro.parse_csv(text).transactions]
+    assert actions == ["buy", "transfer_out", "transfer_in"]
+
+
+def test_two_holdings_leaving_at_once_stay_transfers():
+    """The real August export: several names out at 00:00, none in."""
+    text = _CA_HEAD + _ca_row("US67066G1040", -4, "1200,00", "4800,00") + _ca_row(
+        "US0378331005", -4, "1200,00", "4800,00"
+    )
+    actions = [t.action for t in degiro.parse_csv(text).transactions]
+    assert actions == ["transfer_out", "transfer_out"]
