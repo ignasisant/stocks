@@ -366,6 +366,9 @@ def tick(now: datetime | None = None, budget_s: float = TICK_BUDGET_S) -> dict:
     model goes instead to one lane of its own, those runs `MODEL_GAP_S`
     apart (see the module note). A run not started within `budget_s` is left
     due. Never raises: one broken account is logged and the rest go out.
+    `failed` counts the runs that ran and failed; `error` says the tick could
+    not read who is due at all (`api/scheduled.py` answers both as a failure
+    the scheduler records).
     """
     now = now or datetime.now(UTC)
     started = clock.monotonic()
@@ -374,17 +377,22 @@ def tick(now: datetime | None = None, budget_s: float = TICK_BUDGET_S) -> dict:
     except Exception as exc:  # noqa: BLE001 — the roster is the bucket's
         obs.warn("schedule.roster_failed", error_type=type(exc).__name__,
                  error=str(exc)[:200])
-        return {"due": 0, "ran": 0, "deferred": 0}
+        return {"due": 0, "ran": 0, "deferred": 0, "failed": 0, "error": "roster"}
     ran: list[str] = []
     deferred: list[str] = []
+    failed: list[str] = []
+
+    def done(account: Account, job: str, status: object) -> None:
+        ran.append(f"{account.label}:{job}")
+        if str(status).startswith("error"):
+            failed.append(f"{account.label}:{job}")
 
     def one(account: Account) -> None:
         for job, day in account.runs:
             if clock.monotonic() - started > budget_s:
                 deferred.append(f"{account.label}:{job}")
                 continue
-            run(account, job, day)
-            ran.append(f"{account.label}:{job}")
+            done(account, job, run(account, job, day))
 
     def lane(queue: list[Account]) -> None:
         next_at = started
@@ -400,8 +408,7 @@ def tick(now: datetime | None = None, budget_s: float = TICK_BUDGET_S) -> dict:
                 if spends:
                     _pause(start_at - clock.monotonic())
                     next_at = start_at + MODEL_GAP_S
-                run(account, job, day)
-                ran.append(f"{account.label}:{job}")
+                done(account, job, run(account, job, day))
 
     paced: list[Account] = []
     free: list[Account] = []
@@ -420,8 +427,9 @@ def tick(now: datetime | None = None, budget_s: float = TICK_BUDGET_S) -> dict:
     total = sum(len(a.runs) for a in work)
     last_tick["at"] = clock.time()
     obs.event("schedule.tick", due=total, ran=len(ran), deferred=len(deferred),
-              seconds=round(clock.monotonic() - started, 1))
-    return {"due": total, "ran": len(ran), "deferred": len(deferred)}
+              failed=len(failed), seconds=round(clock.monotonic() - started, 1))
+    return {"due": total, "ran": len(ran), "deferred": len(deferred),
+            "failed": len(failed)}
 
 
 def _spends(account: Account, job: str) -> bool:

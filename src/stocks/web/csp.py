@@ -39,7 +39,10 @@ FONTS_FILES = "https://fonts.gstatic.com"
 # The app's own third-party reach: the screenshot library the feedback form
 # loads on demand, the BYOK key exchange the browser makes to OpenRouter, and
 # the avatar the sign-in provider hands out.
-APP_SCRIPTS = ("https://cdn.jsdelivr.net",)
+# The library's own folder on the CDN, not the whole CDN: anything anyone
+# publishes to npm is served from cdn.jsdelivr.net. The bundle imports
+# nothing further. Kept in step with `LIB_URL` in shell/screenshot.ts.
+APP_SCRIPTS = ("https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.11/",)
 APP_CONNECT = ("https://openrouter.ai",)
 APP_IMAGES = (
     "https://*.googleusercontent.com",

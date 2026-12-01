@@ -241,9 +241,12 @@ def test_runs_past_the_budget_wait_for_the_next_tick(account, monkeypatch):
         "due": 2,
         "ran": 0,
         "deferred": 2,
+        "failed": 0,
     }
     assert ran == []
-    assert schedule.tick(at("2026-11-02T22:00")) == {"due": 2, "ran": 2, "deferred": 0}
+    assert schedule.tick(at("2026-11-02T22:00")) == {
+        "due": 2, "ran": 2, "deferred": 0, "failed": 0,
+    }
     assert ran == ["card", "briefing"]
 
 
@@ -268,7 +271,7 @@ def test_runs_that_write_with_a_model_go_a_minute_apart_pushed_first(
     out = schedule.tick(at("2026-11-03T01:15"), budget_s=100)
 
     assert ran == ["cat", "ann"]
-    assert out == {"due": 3, "ran": 2, "deferred": 1}
+    assert out == {"due": 3, "ran": 2, "deferred": 1, "failed": 0}
     assert [round(p) for p in pauses] == [0, 60]
 
 
@@ -295,7 +298,7 @@ def test_an_account_on_its_own_key_is_not_queued_behind_the_others(
 
     # Queued third it would start at 120 s, past the budget.
     assert sorted(ran) == ["ann", "bob", "own"]
-    assert out == {"due": 3, "ran": 3, "deferred": 0}
+    assert out == {"due": 3, "ran": 3, "deferred": 0, "failed": 0}
     assert [round(p) for p in pauses] == [0, 60]
 
 
@@ -572,6 +575,41 @@ def test_the_tick_runs_in_place_and_once_at_a_time(client, ticked):
         scheduled._running.release()
     assert busy.json() == {"busy": True}
     assert ticked == [True]
+
+
+def test_failed_runs_are_counted_and_a_tick_with_only_failures_is_a_503(
+        account, monkeypatch, client):
+    """A 200 whatever happened meant Cloud Scheduler never saw a failed tick.
+    Every run failing, or no roster to run from, is a 503 it records; some
+    failing among others that went out stays a 200, with the count."""
+    account.runs = [("card", date(2026, 11, 2)), ("briefing", date(2026, 11, 2))]
+    monkeypatch.setattr(schedule, "plan", lambda now: [account])
+    monkeypatch.setattr(schedule, "MODEL_GAP_S", 0.0)
+    monkeypatch.setattr(schedule, "_pause", lambda s: None)
+    status = {"card": "error: RuntimeError", "briefing": "filed"}
+    monkeypatch.setattr(schedule, "run", lambda a, job, day: status[job])
+    auth = {"Authorization": f"Bearer {TOKEN}"}
+
+    some = client.post("/v1/schedule/tick", headers=auth)
+    assert some.status_code == 200
+    assert some.json() == {"due": 2, "ran": 2, "deferred": 0, "failed": 1}
+
+    status["briefing"] = "error: TimeoutError"
+    every = client.post("/v1/schedule/tick", headers=auth)
+    assert every.status_code == 503
+    assert every.json()["detail"] == {"due": 2, "ran": 2, "deferred": 0, "failed": 2}
+
+    def down(now):
+        raise OSError("bucket down")
+
+    monkeypatch.setattr(schedule, "plan", down)
+    roster = client.post("/v1/schedule/tick", headers=auth)
+    assert roster.status_code == 503
+    assert roster.json()["detail"]["error"] == "roster"
+
+    monkeypatch.setattr(schedule, "plan", lambda now: [])
+    idle = client.post("/v1/schedule/tick", headers=auth)
+    assert idle.status_code == 200, "nothing due is not a failure"
 
 
 # ------------------------------------------------------------------ the settings

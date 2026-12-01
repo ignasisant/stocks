@@ -56,3 +56,10 @@ def test_nothing_billed_while_idle_is_switched_on():
 
 def test_the_deploy_script_still_parses():
     subprocess.run(["bash", "-n", str(DEPLOY)], check=True)
+
+
+def test_every_revision_knows_the_project_its_traces_belong_to():
+    """`obs` names a request's trace as `projects/<id>/traces/<trace>`; without
+    the project Cloud Logging never files the app's lines under the request."""
+    assert re.search(r"--update-env-vars \"[^\"]*GOOGLE_CLOUD_PROJECT=\$PROJECT",
+                     _deploy_args())

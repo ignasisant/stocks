@@ -1098,6 +1098,15 @@ def policy(document: str) -> str:
     return csp.for_document(document, fonts='id="ag-fonts"' in document)
 
 
+def llms_lessons(lang: str = "en") -> list[tuple[str, str, str]]:
+    """(title, path, description) of every guide in `lang`, for `/llms.txt`."""
+    return [
+        (x.title, _alternates(i)[lang], x.description)
+        for i in lesson_ids()
+        if (x := learn.lesson(i, lang)) is not None
+    ]
+
+
 def sitemap_pages() -> list[tuple[str, dict[str, str], str]]:
     """(path, hreflang alternates, lastmod) for every guide page and index."""
     newest = max(

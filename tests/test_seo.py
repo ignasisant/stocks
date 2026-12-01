@@ -242,6 +242,33 @@ def test_a_search_crawler_is_still_welcome():
     assert _robots_group("Googlebot") == []  # falls through to the "*" group
 
 
+def test_ai_search_and_user_fetches_read_what_search_engines_read():
+    """An answer engine that cites the landing sends readers to it; only the
+    crawlers that take the copy to train on are turned away."""
+    from urllib.robotparser import RobotFileParser
+
+    rules = RobotFileParser()
+    rules.parse(seo.robots_txt(BASE).splitlines())
+    for agent in seo.AI_SEARCH_BOTS:
+        assert agent not in seo.AI_CRAWLERS
+        assert _robots_group(agent) == [], agent
+        assert rules.can_fetch(agent, f"{BASE}/"), agent
+        assert rules.can_fetch(agent, f"{BASE}/guides/spain-fifo-shares"), agent
+        assert not rules.can_fetch(agent, f"{BASE}/portfolio"), agent
+    for agent in ("GPTBot", "ClaudeBot", "CCBot"):
+        assert not rules.can_fetch(agent, f"{BASE}/"), agent
+
+
+def test_llms_txt_says_what_the_site_is_and_links_every_landing():
+    body = seo.llms_txt(BASE, [("FIFO", "/guides/fifo", "Which shares count as sold.")])
+    first, _, pitch, *_ = body.splitlines()
+    assert first == f"# {seo.SITE_NAME}"
+    assert pitch.startswith("> ") and len(pitch) > 40
+    for path in (PATH_ES, PATH_EN_ES, PATH_ES_US):
+        assert f"]({BASE}{path})" in body
+    assert f"- [FIFO]({BASE}/guides/fifo): Which shares count as sold." in body
+
+
 # ------------------------------------------------------------------- sitemap
 
 

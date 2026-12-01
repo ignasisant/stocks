@@ -395,33 +395,105 @@ def test_an_unresolvable_host_is_refused(monkeypatch):
 def test_read_page_refuses_a_blocked_url_without_opening_it(monkeypatch):
     def opened(*a, **kw):
         raise AssertionError("must not open a blocked URL")
-    monkeypatch.setattr(chat_web, "_opener", opened)
+    monkeypatch.setattr(chat_web, "_http", opened)
     assert chat_web.read_page("http://169.254.169.254/") == ""
 
 
+def _serve(monkeypatch, handler) -> list:
+    """Every request `read_page` sends, answered by `handler` in memory."""
+    import httpx
+
+    sent: list = []
+
+    def recorded(request):
+        sent.append(request)
+        return handler(request)
+
+    monkeypatch.setattr(chat_web, "_http", lambda timeout: httpx.Client(
+        transport=httpx.MockTransport(recorded), follow_redirects=False))
+    monkeypatch.setattr(chat_web, "_extract", lambda raw: raw.decode())
+    return sent
+
+
+def _page(body: str = "the article", status: int = 200, **headers):
+    import httpx
+
+    return httpx.Response(status, headers={"content-type": "text/html", **headers},
+                          content=body.encode())
+
+
+def test_a_page_is_read_from_the_address_that_was_vetted(monkeypatch):
+    """DNS rebinding: the name answers public when checked and inward when the
+    socket asks again. The socket never asks: it goes to the vetted address,
+    with the name in the Host header and in SNI for the certificate."""
+    answers = iter([["93.184.216.34"], ["169.254.169.254"]])
+    asked: list[str] = []
+
+    def rebinding(host, port, **kw):
+        asked.append(host)
+        return [(0, 0, 0, "", (a, port)) for a in next(answers)]
+
+    monkeypatch.setattr(chat_web.socket, "getaddrinfo", rebinding)
+    sent = _serve(monkeypatch, lambda req: _page())
+    assert chat_web.read_page("https://news.example/a?id=1") == "the article"
+    (req,) = sent
+    assert asked == ["news.example"], "resolved once"
+    assert str(req.url) == "https://93.184.216.34/a?id=1"
+    assert req.headers["host"] == "news.example"
+    assert req.extensions["sni_hostname"] == "news.example"
+
+
+def test_an_ipv4_address_is_preferred_over_an_ipv6_listed_first(monkeypatch):
+    monkeypatch.setattr(chat_web.socket, "getaddrinfo",
+                        _resolves_to("2a02:ec80:600:ed1a::1", "185.15.58.224"))
+    assert chat_web._vetted_address("news.example") == "185.15.58.224"
+    monkeypatch.setattr(chat_web.socket, "getaddrinfo",
+                        _resolves_to("2a02:ec80:600:ed1a::1"))
+    assert chat_web._vetted_address("news.example") == "2a02:ec80:600:ed1a::1"
+
+
 def test_redirect_inward_is_dropped(monkeypatch):
-    import email.message
-    import urllib.request
-
-    handler = chat_web._GuardedRedirect()
-    req = urllib.request.Request("https://news.example/a")
-    got = handler.redirect_request(req, None, 302, "Found",
-                                   email.message.Message(),
-                                   "http://169.254.169.254/")
-    assert got is None
+    monkeypatch.setattr(chat_web.socket, "getaddrinfo", lambda host, port, **kw: [
+        (0, 0, 0, "", ("93.184.216.34" if host == "news.example" else host, port))])
+    sent = _serve(monkeypatch, lambda req: _page(
+        "", 302, location="http://169.254.169.254/computeMetadata/v1/"))
+    assert chat_web.read_page("https://news.example/a") == ""
+    assert len(sent) == 1, "the inward hop is never opened"
 
 
-def test_redirect_to_a_public_host_is_followed(monkeypatch):
-    import email.message
-    import urllib.request
+def test_redirect_to_a_public_host_is_followed_and_pinned_again(monkeypatch):
+    ips = {"news.example": "93.184.216.34", "cdn.example": "151.101.1.1"}
+    monkeypatch.setattr(chat_web.socket, "getaddrinfo", lambda host, port, **kw: [
+        (0, 0, 0, "", (ips[host], port))])
 
-    monkeypatch.setattr(chat_web, "_public_host", lambda host: True)
-    handler = chat_web._GuardedRedirect()
-    req = urllib.request.Request("https://news.example/a")
-    got = handler.redirect_request(req, None, 302, "Found",
-                                   email.message.Message(),
-                                   "https://news.example/b")
-    assert got is not None and got.full_url == "https://news.example/b"
+    def handler(req):
+        if req.headers["host"] == "news.example":
+            return _page("", 301, location="https://cdn.example:8443/b")
+        return _page("moved here")
+
+    sent = _serve(monkeypatch, handler)
+    assert chat_web.read_page("https://news.example/a") == "moved here"
+    assert [str(r.url) for r in sent] == [
+        "https://93.184.216.34/a", "https://151.101.1.1:8443/b"]
+    assert sent[1].headers["host"] == "cdn.example:8443"
+    assert sent[1].extensions["sni_hostname"] == "cdn.example"
+
+
+def test_a_redirect_loop_is_no_text(monkeypatch):
+    monkeypatch.setattr(chat_web.socket, "getaddrinfo",
+                        _resolves_to("93.184.216.34"))
+    sent = _serve(monkeypatch, lambda req: _page("", 302, location="/again"))
+    assert chat_web.read_page("https://news.example/a") == ""
+    assert len(sent) == chat_web._MAX_HOPS
+
+
+def test_a_page_that_is_not_html_or_not_a_200_is_no_text(monkeypatch):
+    monkeypatch.setattr(chat_web.socket, "getaddrinfo",
+                        _resolves_to("93.184.216.34"))
+    _serve(monkeypatch, lambda req: _page(**{"content-type": "application/pdf"})
+           if "pdf" in req.url.path else _page("denied", 403))
+    assert chat_web.read_page("https://news.example/doc.pdf") == ""
+    assert chat_web.read_page("https://news.example/paywall") == ""
 
 
 def test_relevant_drops_hits_that_share_no_word_with_the_query():
@@ -559,35 +631,23 @@ def test_an_empty_search_is_asked_again(monkeypatch):
 
 
 def test_a_page_read_once_is_not_fetched_again_but_a_miss_is(monkeypatch):
-    import io
+    import httpx
 
-    opened: list[str] = []
+    monkeypatch.setattr(chat_web.socket, "getaddrinfo",
+                        _resolves_to("93.184.216.34"))
 
-    class Resp(io.BytesIO):
-        headers = {"Content-Type": "text/html"}
+    def handler(req):
+        if "dead" in req.url.path:
+            raise httpx.ReadTimeout("slow", request=req)
+        return _page("<html>article</html>")
 
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-    class Opener:
-        def open(self, req, timeout=0):
-            opened.append(req.full_url)
-            if "dead" in req.full_url:
-                raise TimeoutError
-            return Resp(b"<html>article</html>")
-
-    monkeypatch.setattr(chat_web, "_opener", Opener)
-    monkeypatch.setattr(chat_web, "fetchable", lambda url: True)
+    sent = _serve(monkeypatch, handler)
     monkeypatch.setattr(chat_web, "_extract", lambda raw: "the article text")
     assert chat_web.read_page("https://news.example/a") == "the article text"
     assert chat_web.read_page("https://news.example/a") == "the article text"
     assert chat_web.read_page("https://news.example/dead") == ""
     assert chat_web.read_page("https://news.example/dead") == ""
-    assert opened == ["https://news.example/a", "https://news.example/dead",
-                      "https://news.example/dead"]
+    assert [r.url.path for r in sent] == ["/a", "/dead", "/dead"]
 
 
 def test_kept_items_expire_and_the_oldest_go_first(monkeypatch):

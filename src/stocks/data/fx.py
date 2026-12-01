@@ -106,8 +106,14 @@ def _load_cache() -> dict[str, float]:
     if not FX_CACHE.exists():
         return {}
     try:
-        return json.loads(FX_CACHE.read_text())
-    except (json.JSONDecodeError, OSError):
+        cache = json.loads(FX_CACHE.read_text())
+        if not isinstance(cache, dict):
+            raise TypeError(f"a {type(cache).__name__}, not an object")
+        return cache
+    except (json.JSONDecodeError, OSError, TypeError) as exc:
+        # Every rate is then asked of the ECB again and the file rewritten.
+        obs.warn("fx.cache_unreadable", error_type=type(exc).__name__,
+                 error=str(exc)[:300])
         return {}
 
 

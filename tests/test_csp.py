@@ -80,8 +80,21 @@ def test_the_app_shell_is_enforced(client, monkeypatch):
     assert_enforced(r)
     # What the shell reaches beyond itself, and nothing more.
     policy = r.headers["content-security-policy"]
-    assert "https://cdn.jsdelivr.net" in policy
+    script_src = next(d for d in policy.split(";") if d.strip().startswith("script-src"))
+    assert "https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.11/" in script_src.split()
+    assert "https://cdn.jsdelivr.net " not in script_src + " ", "not the whole CDN"
     assert "connect-src 'self' https://openrouter.ai" in policy
+
+
+def test_the_cdn_script_the_shell_loads_is_the_one_the_policy_allows():
+    """A version bump in screenshot.ts without the policy would block the
+    feedback screenshot with nothing but a console line."""
+    import re
+    from pathlib import Path
+
+    source = Path("frontend/app/src/shell/screenshot.ts").read_text()
+    (lib,) = re.findall(r'LIB_URL = "([^"]+)"', source)
+    assert any(lib.startswith(allowed) for allowed in csp.APP_SCRIPTS), lib
 
 
 def test_the_ticker_link_card_does_not_loosen_the_shell(client):

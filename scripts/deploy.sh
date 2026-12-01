@@ -239,7 +239,7 @@ ARGS=(
     --update-labels "commit=$STAMP"
     # Boot warm (stocks.api.warm) only where an instance idles and restarts
     # with nobody waiting; a scale-to-zero service boots for a reader.
-    --update-env-vars "STOCKS_COMMIT=$STAMP,STOCKS_BOOT_WARM=$([ "$MIN_INSTANCES" -ge 1 ] && echo 1 || echo 0)"
+    --update-env-vars "STOCKS_COMMIT=$STAMP,GOOGLE_CLOUD_PROJECT=$PROJECT,STOCKS_BOOT_WARM=$([ "$MIN_INSTANCES" -ge 1 ] && echo 1 || echo 0)"
 )
 # Whether a service or job still binds the secrets file under its old name.
 legacy_secret() {

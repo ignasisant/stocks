@@ -153,10 +153,23 @@ def test_the_app_is_marked_noindex(member):
 
 
 @pytest.mark.parametrize(
-    "path", ["/", "/es/", "/en-es/", "/es-us/", "/robots.txt", "/sitemap.xml"]
+    "path", ["/", "/es/", "/en-es/", "/es-us/", "/robots.txt", "/sitemap.xml",
+             "/llms.txt", "/favicon.ico"]
 )
 def test_the_marketing_pages_are_indexable(client, path):
     assert "x-robots-tag" not in client.get(path).headers
+
+
+def test_the_root_answers_for_its_icon_and_its_llms_txt(client):
+    icon = client.get("/favicon.ico")
+    assert icon.status_code == 200
+    assert icon.headers["content-type"] == "image/x-icon"
+    assert icon.content[:4] == b"\x00\x00\x01\x00", "an ICO file"
+    llms = client.get("/llms.txt")
+    assert llms.status_code == 200
+    assert llms.headers["content-type"].startswith("text/markdown")
+    assert llms.text.startswith("# MyBrainStock")
+    assert "/guides/" in llms.text
 
 
 def test_only_the_root_is_revalidated_the_other_variants_are_cacheable(client):

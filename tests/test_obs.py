@@ -362,3 +362,53 @@ def test_every_cloud_line_names_the_commit_it_came_from(monkeypatch):
     line = json.loads(obs.CloudLoggingFormatter().format(record))
     assert line["commit"] == "abc1234"
     assert line["revision"] == "topstocks-00001-abc"
+
+
+TRACE = "105445aa7843bc8bf206b12000100000"
+
+
+def test_a_requests_lines_carry_its_trace_in_the_field_cloud_logging_groups_by(
+    cloud_lines, monkeypatch
+):
+    """Every line a request writes names its trace in the field Logs Explorer
+    nests under the platform's own request log, so one request reads as one."""
+    monkeypatch.setattr(obs, "PROJECT", "topstocks-507209")
+    with obs.context(trace=TRACE):
+        obs.event("one")
+        obs.warn("two")
+    obs.event("outside")
+    want = f"projects/topstocks-507209/traces/{TRACE}"
+    assert [ln.get("logging.googleapis.com/trace") for ln in cloud_lines] == [
+        want, want, None,
+    ]
+    assert "trace" not in cloud_lines[0]
+
+
+@pytest.mark.parametrize(
+    ("headers", "want"),
+    [
+        ({"traceparent": f"00-{TRACE}-00f067aa0ba902b7-01"}, TRACE),
+        ({"x-cloud-trace-context": f"{TRACE}/1;o=1"}, TRACE),
+        ({"x-cloud-trace-context": f"{TRACE.upper()}"}, TRACE),
+    ],
+)
+def test_the_trace_id_is_the_one_cloud_run_sent(headers, want):
+    assert obs.trace_id(headers) == want
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"x-cloud-trace-context": "not-a-trace/1"},
+        {"x-cloud-trace-context": "0" * 32 + "/1"},
+        {"traceparent": "00-" + "z" * 32 + "-00f067aa0ba902b7-01"},
+        {"x-cloud-trace-context": "\n" + TRACE + "x"},
+    ],
+)
+def test_without_a_valid_trace_a_request_gets_a_fresh_one(headers):
+    """Never a caller's string in the log's grouping field: what is not 32 hex
+    digits is replaced, so a request still groups, under its own id."""
+    got = obs.trace_id(headers)
+    assert len(got) == 32 and all(c in "0123456789abcdef" for c in got)
+    assert got != obs.trace_id(headers)

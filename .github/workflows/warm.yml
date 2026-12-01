@@ -37,9 +37,11 @@ jobs:
     steps:
       - name: Warm the books read lately
         run: |
+          # Run by hand to warm: without the secrets nothing was warmed, and a
+          # green run would say it had been.
           if [ -z "$APP_PUBLIC_URL" ] || [ -z "$API_TOKEN" ]; then
-            echo "APP_PUBLIC_URL or API_TOKEN secret missing; nothing to warm."
-            exit 0
+            echo "::error::APP_PUBLIC_URL or API_TOKEN secret missing; nothing warmed."
+            exit 1
           fi
           curl --fail-with-body -sS -m 290 -X POST \
             -H "Authorization: Bearer $API_TOKEN" \

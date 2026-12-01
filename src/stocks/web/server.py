@@ -161,7 +161,8 @@ API_PREFIX = f"{api.MOUNT_PATH}/"
 # probe or a privacy-page reader has not "been to the app").
 _MARKETING_PREFIXES = (
     *(p for p in LANDING_PATHS if p != PATH_EN),
-    ASSET_BASE, "/robots.txt", "/sitemap.xml", "/livez", "/healthz",
+    ASSET_BASE, "/robots.txt", "/sitemap.xml", "/llms.txt", "/favicon.ico",
+    "/livez", "/healthz",
     "/status", "/legal/", landing.PATH_GUIDES_EN, seo.OG_PREFIX,
 )
 
@@ -979,6 +980,25 @@ async def robots(request: Request) -> Response:
     )
 
 
+async def llms(request: Request) -> Response:
+    return Response(
+        seo.llms_txt(base_url(request), guides.llms_lessons()),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+async def favicon(request: Request) -> Response:
+    """`/favicon.ico` — what a browser, a feed reader or a search result asks
+    the root for when a page names no icon (the JSON API, a PDF, a bookmark
+    import). The dark-plated mark, as the 16/32/48 px icon file."""
+    return FileResponse(
+        _ASSETS / "favicon.ico",
+        media_type="image/x-icon",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
 async def service_worker(request: Request) -> Response:
     """`/sw.js` — Web Push's worker (`assets/sw.js`), served from the root so
     its scope is the whole app. Revalidated every time: a worker cached past a
@@ -1627,6 +1647,8 @@ routes = [
     *(Route(p, short_link, methods=["GET", "HEAD"]) for p in shortlinks.PATHS),
     Route("/robots.txt", robots, methods=["GET", "HEAD"]),
     Route("/sitemap.xml", sitemap, methods=["GET", "HEAD"]),
+    Route("/llms.txt", llms, methods=["GET", "HEAD"]),
+    Route("/favicon.ico", favicon, methods=["GET", "HEAD"]),
     Route("/sw.js", service_worker, methods=["GET", "HEAD"]),
     Route("/livez", healthz, methods=["GET", "HEAD"]),
     Route("/healthz", healthz, methods=["GET", "HEAD"]),
