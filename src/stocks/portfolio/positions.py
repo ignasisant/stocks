@@ -306,8 +306,12 @@ def _split(queue: deque[Lot], ratio: float) -> None:
 
 def free(tx: Transaction, held: float) -> bool:
     """A buy at no price of a name already held: free shares (scrip, bonus
-    issue, acciones liberadas). See the module docstring."""
-    return tx.action == "buy" and tx.price == 0 and tx.quantity > 0 and held > 1e-9
+    issue, acciones liberadas). See the module docstring. Not an opening
+    balance whose basis no broker reported (transfers.Opening)."""
+    return (
+        tx.action == "buy" and tx.price == 0 and tx.quantity > 0 and held > 1e-9
+        and not isinstance(tx, transfers.Opening)
+    )
 
 
 def _bonus(queue: deque[Lot], tx: Transaction, to_base: ToBase) -> None:
@@ -652,7 +656,7 @@ def _replay_s104(
     the timeline has not even got to yet.
     """
     acquisitions: list[_Acquisition] = []
-    bonus = free_rows(txs)
+    bonus = _free_rows(txs)
     for tx in txs:
         if tx.action != "buy" or id(tx) in bonus:
             continue
@@ -741,7 +745,7 @@ def _replay_s104(
     return position, sales
 
 
-def free_rows(txs: list[Transaction]) -> set[int]:
+def _free_rows(txs: list[Transaction]) -> set[int]:
     """The `free` buys in one ticker's timeline, found before the replay: a
     30-day match looks ahead, so it must already know which buys are none."""
     held, found = 0.0, set()

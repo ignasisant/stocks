@@ -120,6 +120,10 @@ ISSUE_TEXT = {
         "sold at 0 — right if the company went bust or was delisted; the "
         "whole position counts as a loss"
     ),
+    "validate.zero_price_buy": (
+        "bought at 0 — right for free shares (scrip, bonus issue) or a gift; "
+        "otherwise the price is missing"
+    ),
     "validate.duplicate": (
         "this exact trade is already in your portfolio or earlier in the "
         "file — importing it again counts it twice"
@@ -287,6 +291,10 @@ def validate(
         _check_signs(c)
         if c.tx.action == "sell" and c.tx.price == 0:
             c.issues.append(Issue("warning", "price", "validate.zero_price_sell"))
+        if c.tx.action == "buy" and c.tx.price == 0:
+            # A blank price column reads as 0, and a 0 on a name already held
+            # books free shares (positions.free): say so before it lands.
+            c.issues.append(Issue("warning", "price", "validate.zero_price_buy"))
         _check_duplicate(c, seen, similar)
         _check_rebooked(c, rebooked)
         _check_booked_as_transfer(c, legs)

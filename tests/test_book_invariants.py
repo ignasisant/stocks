@@ -849,6 +849,17 @@ def test_a_zero_price_sell_is_flagged_because_it_is_usually_a_transfer():
                for i in checked.checked[0].issues)
 
 
+def test_a_zero_price_buy_is_flagged_because_it_books_free_shares():
+    prior = [_tx("2024-01-10", "AAPL", "buy", quantity=10, price=100,
+                 currency="USD")]
+    batch = [_tx("2024-08-01", "AAPL", "buy", quantity=1, price=0,
+                 currency="USD")]
+    checked = _validated(batch, prior)
+    assert checked.importable == batch  # a warning, not a refusal
+    assert any(i.key == "validate.zero_price_buy"
+               for i in checked.checked[0].issues)
+
+
 def test_an_isin_ticker_nobody_can_vouch_for_is_reported():
     batch = degiro.parse_csv(DEGIRO_CSV).transactions  # ticker ES0178430E18
     checked = _validated(batch)

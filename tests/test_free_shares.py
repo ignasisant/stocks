@@ -125,10 +125,12 @@ def test_custody_lands_them_at_the_broker_holding_the_shares():
     assert held["ibkr"].cost == pytest.approx(2000)
 
 
-def test_free_shares_are_no_repurchase_for_the_loss_rules():
+def test_free_shares_still_count_as_a_repurchase_for_the_loss_rules():
+    # Conservative: no ruling says scrip is outside art. 33.5.f, and counting
+    # it can only defer a loss, never declare one that is not deductible.
     book = [buy("2020-03-01", 100, 10), sell("2023-06-20", 50, 8),
             buy("2023-07-01", 5, 0)]
-    assert buy_dates(book)["IBE.MC"] == [Acquisition("2020-03-01", 100)]
+    assert Acquisition("2023-07-01", 5) in buy_dates(book)["IBE.MC"]
 
 
 def test_they_are_held_from_their_day_on():
@@ -145,3 +147,15 @@ def test_s104_split_does_not_scale_shares_bought_after_it():
     [pos], _ = build(book, flat, matching="s104")
     assert pos.quantity == pytest.approx(30)
     assert pos.cost == pytest.approx(160)
+
+
+def test_an_arrival_with_no_reported_basis_is_no_free_share():
+    book = [
+        buy("2020-03-01", 100, 10, note="degiro"),
+        Transaction("2023-06-01", "IBE.MC", "transfer_in", 20, 0, "EUR", 0, "ibkr"),
+        sell("2023-05-20", 50, 8, note="degiro"),
+    ]
+    lots = open_lots(book, flat)
+    assert [(lot.date, lot.quantity) for lot in lots] == [
+        ("2020-03-01", 50), ("2023-06-01", 20)]
+    assert Acquisition("2023-06-01", 20) in buy_dates(book)["IBE.MC"]

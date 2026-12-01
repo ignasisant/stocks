@@ -55,6 +55,20 @@ from stocks.portfolio import ledger, mergers
 from stocks.portfolio.fees import broker_of
 from stocks.portfolio.ledger import Transaction
 
+
+@dataclass
+class Opening(Transaction):
+    """An unmatched `transfer_in` read as the `buy` that opens it (normalize).
+
+    The broker's basis rides in `price`, so a 0 there is a basis nobody
+    reported, never free shares (positions.free): those lots are not the
+    held shares' own, and they stay a repurchase for the loss rules.
+    """
+
+    def __eq__(self, other: object) -> bool:
+        # The same row as the buy it stands for, whichever side asks.
+        return isinstance(other, Transaction) and vars(self) == vars(other)
+
 TRANSFER_IN = "transfer_in"
 TRANSFER_OUT = "transfer_out"
 TRANSFERS = (TRANSFER_IN, TRANSFER_OUT)
@@ -183,7 +197,10 @@ def normalize(transactions: list[Transaction]) -> list[Transaction]:
         if opens <= _EPS:
             continue  # fully covered by a transfer out: a non-event
         unmatched[tx.ticker] -= opens
-        out.append(replace(tx, action="buy", quantity=opens))
+        out.append(Opening(
+            date=tx.date, ticker=tx.ticker, action="buy", quantity=opens,
+            price=tx.price, currency=tx.currency, fee=tx.fee, note=tx.note, id=tx.id,
+        ))
     return mergers.resolve(out)
 
 
