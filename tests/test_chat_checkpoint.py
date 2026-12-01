@@ -201,6 +201,26 @@ def test_opening_the_thread_picks_a_cut_run_back_up(
     assert not checkpoint._path(account.chat, cid).exists()
 
 
+def test_reading_a_cut_thread_twice_answers_it_once(
+    client, account, signed_in, served
+):
+    # The one GET that starts work (docs/API.md): it must stay idempotent. Two
+    # readers, or a reader and a reload, finish the same turn once, under the
+    # same id, and a read after it ended starts nothing.
+    served()
+    cid = _thread(signed_in)
+    _left(account.chat, thread=cid)
+    first = signed_in.get(f"/v1/chat/conversations/{cid}").json()
+    again = signed_in.get(f"/v1/chat/conversations/{cid}").json()
+    assert first["running"]["run_id"] == "run-dead"
+    assert again["running"] is None or again["running"]["run_id"] == "run-dead"
+    _ended(account, "run-dead")
+    later = signed_in.get(f"/v1/chat/conversations/{cid}").json()
+    assert later["running"] is None
+    stored = conversations.load_chat(account.chat, cid)
+    assert [m["role"] for m in stored] == ["user", "assistant"]
+
+
 def test_following_a_cut_run_again_replays_it_from_the_checkpoint(
     client, account, signed_in, served
 ):

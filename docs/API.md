@@ -15,6 +15,12 @@ enforces the parts marked (T).
 - **Methods**: `GET` reads and never writes; `POST` creates or runs; `PUT`
   replaces; `PATCH` edits; `DELETE` removes. Success is `200`, `201` for a
   create, `202` for accepted work, `204` for an empty answer.
+  One deliberate exception: opening a chat thread
+  (`GET /chat/conversations/{id}`) or following a run (`GET /chat/runs/{rid}`)
+  finishes a turn a restart cut, from its checkpoint and under the same run id
+  (`routes/chat/turns._resumed`). That work was asked, and paid for, by the
+  `POST` that started it; it is idempotent (a second read finds the run live,
+  or the answer stored, and starts nothing) and costs no new quota.
 - **Auth**: bearer token or session cookie; anything unauthenticated is `401`
   with `WWW-Authenticate: Bearer`. An anonymous caller reaches only `/me` and the
   report-only writes named in `api/guest.py`.
