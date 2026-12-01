@@ -25,6 +25,7 @@
 
 import { useEffect } from "react";
 import { BASE, get, send } from "./api";
+import { inAppPath } from "./inApp";
 import { appleMobile } from "./install";
 import { onSignOut } from "./keep";
 import { isStandalone } from "./resume";
@@ -202,8 +203,7 @@ export function useOnScreenBeat(active: boolean): void {
 export function workerTarget(data: unknown): string | null {
   const said = data as { type?: unknown; url?: unknown } | null;
   if (said?.type !== "open" || typeof said.url !== "string") return null;
-  if (!said.url.startsWith("/") || said.url.startsWith("//")) return null;
-  return said.url;
+  return inAppPath(said.url);
 }
 
 /* The worker's note of a pressed notification (`sw.js`, `remember`). */
