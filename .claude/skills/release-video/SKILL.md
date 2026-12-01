@@ -1,6 +1,6 @@
 ---
 name: release-video
-description: Make a short explainer/social video (≤60 s) of a MyBrainStock release or feature — real product footage of the app in guest mode recorded with Playwright, natural Spanish voice-over, burned-in + .srt subtitles, soft music, branded cards — plus post copy for Instagram/TikTok/X/LinkedIn. Use it whenever the user asks for a video of a release, PR or feature, a demo/tutorial/explainer clip, "vídeo de la release", "vídeo de las novedades", "vídeo para redes", or wants to show what a change does, even without saying "skill".
+description: Make a short explainer/social video (≤60 s) of a MyBrainStock release or feature — real product footage of the app signed in as a throwaway demo account, recorded with Playwright, natural Spanish voice-over, burned-in + .srt subtitles, soft music, branded cards — plus post copy for Instagram/TikTok/X/LinkedIn. Use it whenever the user asks for a video of a release, PR or feature, a demo/tutorial/explainer clip, "vídeo de la release", "vídeo de las novedades", "vídeo para redes", or wants to show what a change does, even without saying "skill".
 ---
 
 # release-video — vídeo de una novedad de MyBrainStock
@@ -15,8 +15,8 @@ R=.claude/skills/release-video/scripts/release.py; PY=~/.cache/release-video/ven
 
 ## Inputs
 A PR (URL / `owner/repo#n` / number) and/or a feature description — at least one. Optional: focus,
-duration (60 s), language (es-ES), environment (`prod-guest` default, `local-guest` for an unmerged
-branch), `--auto` (skip script approval). Output is 16:9 1080p30 (landing, YouTube, X, LinkedIn).
+duration (60 s), language (es-ES), environment (`local-demo` default, `local-demo-en` for en-US),
+`--auto` (skip script approval). Output is 16:9 1080p30 (landing, YouTube, X, LinkedIn).
 Vertical 9:16 (1080×1920, Reels/TikTok/Shorts) is a second export of the same script: after the 16:9
 build run `$PY $R record|build|qa --work $W --format 9x16` (`check --format 9x16` first). Videos are
 made for social, so 9:16 is the primary deliverable: ship it first. UI scenes are re-recorded in the
@@ -51,12 +51,20 @@ included; ElevenLabs optional (`ELEVENLABS_API_KEY`). Never espeak/pyttsx3/gTTS.
 go in `references/pronunciacion.yaml` (audio only).
 
 ## 4. Recording
-- Environments are `guest: true`: fresh headless context, `?guest=1` sets the `ts_guest` cookie, the
-  app opens its **sample book** (Revolut sample). No login, nothing saved. **Never record a real
-  account** — no `browser start`, no session copy.
-- Unmerged branch: serve it from a worktree (`env local-guest`, `serve:` command), then `--env local-guest`.
+- The app is account-only (guest mode retired in #300: `?guest=1` and every signed-out path show the
+  landing). Takes run signed in as the throwaway demo account `video-demo@example.com` (`env local-demo`;
+  `local-demo-en` = `video-demo-en@example.com` for en-US) on a **local** server: `uv run stocks dashboard`
+  from `repo` (default `~/Documents/stocks`). `record` resets the account (`scripts/demo_reset.py`) and
+  mints its session with the app's own secret; `recorder.demo_cookies` refuses anything but
+  `*@example.com` on localhost. **Never record a real account or prod** — no `browser start`, no session copy.
+- Missing demo account (`data/users/video_demo_*` absent): copy the sample book `data/users/_guest/*`
+  into it and relabel its 'demo…' `note` rows (else `demo.has_real` walls /review) before recording.
+- Unmerged branch: serve it from its worktree with the checkout's data and secret, so the minted cookie
+  and the demo book are the same ones: `ln -s ~/Documents/stocks/secrets.toml <wt>/` then
+  `STOCKS_DATA_DIR=~/Documents/stocks/data uv run stocks dashboard --port 8502` in `<wt>`, and set the
+  env's `base_url` to that port.
 - Explore before scripting steps: `$PY .claude/skills/release-video/scripts/inspect_page.py --env E --url … --shot x.png --text 1500 --code steps.py`; read screenshots for selectors.
-  Guest mode locks some AI/import features: those scenes become `card`/`diagram` (**plan B**).
+  A scene the demo book cannot show well becomes a `card`/`diagram` (**plan B**).
 - `$PY $R record --work $W --env E [--scenes …]`; `--setup-only` checks selectors. A failed scene
   leaves `clips/<id>/failure.png`; fix the step or turn it into a card.
 
@@ -101,16 +109,14 @@ go in `references/pronunciacion.yaml` (audio only).
   card to a neutral brand line (e.g. `tag: mybrainstock.com`) so the release dir name never leaks.
 - **Subtitles must not cover UI.** In qa frames check the bottom cards/numbers; keep copy short or
   move the zoom/scroll so the figure being narrated is not under the caption.
-- **Voice matches screen.** Do not narrate what is not shown (Importar is locked in guest); the page
+- **Voice matches screen.** Do not narrate what is not shown; the page
   title on screen must match the word used (Asignación vs cartera).
 - **Hook = a number or a question with stakes in the first 3 s**, not a static title; zooms ≥1.6×
   and thicker highlights so they read on a phone; no silent gaps >2 s.
 - **Differentiators first.** For MyBrainStock: the Quality×Price map on `/review` (with the 1A/2A trail),
   the AI assistant answering about the book, and the MCP connector (Claude reading your book).
   Value/TWR/FIFO/sell lists are copyable basics: supporting shots only, never the spine of a video.
-- **AI footage**: guest locks the chat. Use the throwaway `video-demo@example.com` account (`env local-demo`):
-  seeded from `data/users/_guest/*` with its 'demo…' `note` rows relabelled (else `demo.has_real` walls
-  /review); `record` mints its session and runs `scripts/demo_reset.py`. Gemini BYOK via
+- **AI footage** runs on the same demo account (`env local-demo`). Gemini BYOK via
   `scripts/demo_gemini.py`, model flash-lite. Never the owner's account. Full workflow: `references/formato.md`.
 - **Branding = the web landing**, never a generic dark card: every card has a real `shot`, `*gradient*`
   title words, the outro a `cta`. `check` enforces the shot.
