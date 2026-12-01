@@ -3,11 +3,11 @@ id: dividends-and-withholding
 path: tax-es
 title: Dividends, withholding and double taxation
 minutes: 5
-as_of: 2026-10-25
+as_of: 2026-12-01
 terms: withholding_tax, double_taxation, tax_treaty
 app: portfolio?tab=dividends
 slug: spain-foreign-dividends-tax
-description: How foreign dividends are taxed in Spain: withholding at source, the W-8BEN, the 15% US treaty rate and the double taxation deduction.
+description: Foreign dividends on the Spanish return: boxes 0029 and 0588, how much you recover, each country's limit and what to do with excess withholding.
 ---
 You receive a dividend from a US company and it arrives already trimmed. Do you pay twice? No: there is a deduction to avoid that.
 
@@ -29,6 +29,21 @@ You receive €1,000 gross from a US company, with a W-8BEN and a foreign broker
 - You pay the tax office: 190 − 150 = **€40**.
 
 Total tax: 150 + 40 = €190. That is the usual 19 %, split between two countries.
+
+## The limit by country
+What the country withholds and what Spain lets you deduct (the treaty cap):
+- **US:** 15 % with a W-8BEN (30 % without). You deduct up to 15 %.
+- **Germany:** 26.375 %. You deduct up to 15 %; the rest is reclaimed from Germany.
+- **Switzerland:** 35 %. You deduct up to 15 %; the rest is reclaimed from Switzerland.
+- **France:** 12.8 % for individuals. It is below 15 %: you deduct all of it.
+- **United Kingdom:** 0 %. Nothing to deduct.
+
+Withholding above the cap is not recovered on the Spanish return: only by asking the source country for a refund. For another country, check its treaty in the tax agency's table.
+
+## Where it goes on the return
+Box numbers are from the 2025 return (Renta 2025); check them when the 2026 form comes out.
+- **Box 0029:** the **gross** dividend. If you were paid through a Spanish institution, its withholding goes beside it and usually already shows in your tax data.
+- **Box 0588:** the international double-taxation deduction. Enter what was withheld abroad, without going over each country's cap.
 
 ## The common mistake
 Not signing the W-8BEN. Without it, 30 % is withheld: €300. In Spain you can only deduct up to the treaty limit (€150); the other €150 must be reclaimed from the US tax authority, a slow process.

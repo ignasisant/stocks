@@ -1,13 +1,13 @@
 ---
 id: ibkr-tax-return
 path: tax-es
-title: Cómo declarar Interactive Brokers en la renta
+title: Cómo declarar Interactive Brokers en la Renta 2026
 minutes: 5
-as_of: 2026-11-27
+as_of: 2026-12-01
 terms: tax_return, fx_conversion, withholding_tax, form_720, fifo
 app: import
 slug: declarar-interactive-brokers-renta
-description: Qué informe pedir a Interactive Brokers, cómo pasar cada operación a euros, dónde ver la retención de los dividendos y cuándo toca el modelo 720. Con ejemplo.
+description: Qué informe pedir a Interactive Brokers, cómo pasar cada operación a euros, en qué casillas va cada cosa y cuándo toca el modelo 720. Con ejemplo.
 ---
 Interactive Brokers (IBKR) te da más datos que casi cualquier otro bróker, pero no los entrega en el formato de la renta española. Estos son los pasos.
 
@@ -25,8 +25,15 @@ IBKR no es un bróker español y no informa por ti a Hacienda: **tú declaras**.
 ## Un ejemplo
 Compras 10 acciones a 150 $ (1.500 $) con el euro a 1,10 $: te cuestan **1.363,64 €**. Las vendes a 165 $ (1.650 $) con el euro a 1,20 $: recibes **1.375,00 €**. La ganancia que declaras es de **11,36 €**, no el 10 % que ves en dólares.
 
+## Dónde va en la renta
+Las casillas son las del modelo de la Renta 2025; comprueba la numeración cuando salga el de 2026.
+- **Ventas:** ganancias y pérdidas patrimoniales por transmisión de acciones admitidas a negociación. Una línea por valor, con lo que recibiste y lo que pagaste, en euros.
+- **Dividendos:** casilla **0029**, por el **bruto**.
+- **Lo retenido fuera:** casilla **0588**, deducción por doble imposición internacional, hasta el límite del convenio.
+- **Intereses del efectivo**, si los hay: apartado de intereses de cuentas y depósitos.
+
 ## El modelo 720
-Tus valores están custodiados fuera de España. Si su valor, sumado al de otras cuentas y bienes en el extranjero, supera los **50.000 €** a 31 de diciembre, presenta el **modelo 720** antes del 31 de marzo.
+Tus valores están custodiados fuera de España. Si tu **bloque de valores** en el extranjero, sumando todos tus brókers, supera los **50.000 €** a 31 de diciembre, presenta el **modelo 720** antes del 31 de marzo. El efectivo en IBKR va en otro bloque, el de cuentas, con su propio umbral.
 
 ## El error típico
 Copiar el resultado realizado en moneda base del informe, o el total de dividendos netos. Ninguna de las dos cifras es la que pide Hacienda.

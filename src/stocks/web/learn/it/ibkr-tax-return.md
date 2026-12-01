@@ -1,13 +1,13 @@
 ---
 id: ibkr-tax-return
 path: tax-es
-title: Interactive Brokers e la dichiarazione spagnola
+title: Interactive Brokers e la dichiarazione spagnola 2026
 minutes: 5
-as_of: 2026-11-27
+as_of: 2026-12-01
 terms: tax_return, fx_conversion, withholding_tax, form_720, fifo
 app: import
 slug: dichiarare-interactive-brokers-spagna
-description: Quale report chiedere a Interactive Brokers, come convertire ogni operazione in euro, dove vedere la ritenuta sui dividendi e quando serve il modello 720.
+description: Quale report chiedere a Interactive Brokers, come convertire ogni operazione in euro, in quali caselle va ogni voce e quando serve il modello 720.
 ---
 Interactive Brokers (IBKR) ti dà più dati di quasi ogni altro broker, ma non nel formato che serve alla dichiarazione spagnola. Ecco i passaggi.
 
@@ -25,8 +25,15 @@ IBKR non è un broker spagnolo e non comunica al fisco al posto tuo: **dichiari 
 ## Un esempio
 Compri 10 azioni a 150 $ (1.500 $) con l'euro a 1,10: ti costano **1.363,64 €**. Le vendi a 165 $ (1.650 $) con l'euro a 1,20: incassi **1.375,00 €**. La plusvalenza che dichiari è **11,36 €**, non il 10 % che vedi in dollari.
 
+## Dove va nella dichiarazione
+Le caselle sono quelle del modello della Renta 2025; controlla la numerazione quando esce quello del 2026.
+- **Vendite:** plusvalenze e minusvalenze da cessione di azioni quotate. Una riga per titolo, con quanto hai incassato e quanto hai pagato, in euro.
+- **Dividendi:** casella **0029**, per l'importo **lordo**.
+- **Ritenuta estera:** casella **0588**, deduzione per doppia imposizione internazionale, fino al limite del trattato.
+- **Interessi sulla liquidità**, se ci sono: sezione interessi di conti e depositi.
+
 ## Il modello 720
-I tuoi titoli sono custoditi fuori dalla Spagna. Se il loro valore, sommato agli altri conti e beni all'estero, supera i **50.000 €** al 31 dicembre, presenta il **modello 720** entro il 31 marzo.
+I tuoi titoli sono custoditi fuori dalla Spagna. Se il tuo **blocco titoli** all'estero, sommando tutti i broker, supera i **50.000 €** al 31 dicembre, presenta il **modello 720** entro il 31 marzo. La liquidità su IBKR va in un altro blocco, quello dei conti, con la sua soglia.
 
 ## L'errore tipico
 Copiare il risultato realizzato in valuta base del report, o il totale dei dividendi netti. Nessuna delle due cifre è quella richiesta dal fisco.

@@ -12,7 +12,7 @@ description: Fechas y pasos para vender con pérdidas antes de que acabe el año
 El año fiscal acaba el 31 de diciembre. Lo que vendas hasta ese día cuenta para la renta de 2026, que presentas en la campaña de abril a junio de 2027. Si quieres usar una pérdida este año, tienes que decidirlo ahora, no en la última semana.
 
 ## Las fechas
-- **Hoy a mediados de diciembre:** el margen cómodo. Hay menos operaciones, pero aún hay tiempo si algo falla.
+- **Antes de mediados de diciembre:** el margen cómodo. Hay menos operaciones, pero aún hay tiempo si algo falla.
 - **31 de diciembre de 2026 (jueves):** último día. Cuenta la fecha de la operación, no la de liquidación. Algunas bolsas cierran antes o ese mismo día: mira su calendario y no lo dejes para el final.
 - **La ventana de dos meses:** si vendes con pérdidas el 10 de diciembre, no debiste comprar el mismo valor desde el 10 de octubre y no puedes hacerlo hasta el 10 de febrero de 2027. Cada fecha de venta tiene su propia ventana.
 - **Abril a junio de 2027:** campaña de la renta. **31 de marzo de 2027:** plazo de los modelos 720 y 721.

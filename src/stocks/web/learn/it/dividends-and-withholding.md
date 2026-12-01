@@ -3,11 +3,11 @@ id: dividends-and-withholding
 path: tax-es
 title: Dividendi, ritenuta alla fonte e doppia imposizione
 minutes: 5
-as_of: 2026-10-25
+as_of: 2026-12-01
 terms: withholding_tax, double_taxation, tax_treaty
 app: portfolio?tab=dividends
 slug: dividendi-esteri-tassazione-spagna
-description: Come la Spagna tassa i dividendi esteri: ritenuta alla fonte, W-8BEN, aliquota del 15 % del trattato con gli USA e deduzione per doppia imposizione.
+description: Dividendi esteri nella dichiarazione spagnola: caselle 0029 e 0588, quanto recuperi, il limite di ogni paese e cosa fare con la ritenuta in eccesso.
 ---
 Ricevi un dividendo da un'azienda statunitense e arriva già decurtato. Paghi due volte? No: esiste una deduzione per evitarlo. Questa lezione riguarda la **Spagna**: spiega come funziona per chi è fiscalmente residente lì.
 
@@ -29,6 +29,21 @@ Ricevi 1.000 € lordi da un'azienda statunitense, con un W-8BEN e un broker est
 - Paghi a Hacienda (l'agenzia delle entrate spagnola): 190 − 150 = **40 €**.
 
 Imposta totale: 150 + 40 = 190 €. È il solito 19 %, diviso tra due paesi.
+
+## Il limite per paese
+Quanto trattiene il paese e quanto la Spagna ti fa dedurre (il tetto del trattato):
+- **USA:** 15 % con W-8BEN (30 % senza). Deduci fino al 15 %.
+- **Germania:** 26,375 %. Deduci fino al 15 %; il resto si chiede a rimborso alla Germania.
+- **Svizzera:** 35 %. Deduci fino al 15 %; il resto si chiede a rimborso alla Svizzera.
+- **Francia:** 12,8 % per le persone fisiche. È sotto il 15 %: lo deduci tutto.
+- **Regno Unito:** 0 %. Niente da dedurre.
+
+La ritenuta sopra il tetto non si recupera nella dichiarazione spagnola: solo chiedendo il rimborso al paese d'origine. Per un altro paese, guarda il suo trattato nella tabella di Hacienda.
+
+## Dove va nella dichiarazione
+Le caselle sono quelle del modello della Renta 2025; controlla la numerazione quando esce quello del 2026.
+- **Casella 0029:** il dividendo **lordo**. Se hai incassato tramite un intermediario spagnolo, la sua ritenuta va accanto e di solito compare già nei dati fiscali.
+- **Casella 0588:** la deduzione per doppia imposizione internazionale. Inserisci quanto trattenuto all'estero, senza superare il tetto di ogni paese.
 
 ## L'errore comune
 Non firmare il W-8BEN. Senza, viene trattenuto il 30 %: 300 €. In Spagna puoi dedurre solo fino al limite del trattato (150 €); gli altri 150 € vanno richiesti a rimborso al fisco statunitense, un processo lento.
