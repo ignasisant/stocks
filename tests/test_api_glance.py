@@ -73,8 +73,13 @@ def _regular_session(monkeypatch):
     Off-session the route reaches for a quote burst, so without this the day
     window would answer differently before and after 22:00 CET — and would go
     to the network to do it, which this module promises it never does.
+
+    No name is trading on the real clock either: inside New York hours
+    `live_frame` asks the quote board for every name live now, so a test
+    left on the wall clock read the board on weekday afternoons only.
     """
     monkeypatch.setattr(book_moves, "us_market_open", lambda: True)
+    monkeypatch.setattr(book_moves, "market_live", lambda ticker: False)
 
 
 @pytest.fixture

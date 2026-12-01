@@ -3,14 +3,13 @@
  *
  * A signed-in reader's list lives in their prefs (`POST /learn/progress`); the
  * server's answer replaces the optimistic tick, so two tabs settle on the same
- * list. A guest's lives in this browser only (`logic.ts`): the demo's prefs are
- * shared, and the API refuses a guest's write anyway.
+ * list.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { send } from "../../shell/api";
-import { guestDone, setGuestDone, toggled } from "./logic";
+import { toggled } from "./logic";
 
 export type Progress = {
   /** Null until the curriculum has said, for a signed-in reader. */
@@ -18,27 +17,18 @@ export type Progress = {
   mark: (lesson: string, on: boolean) => void;
 };
 
-export function useProgress(
-  server: readonly string[] | null,
-  guest: boolean,
-): Progress {
-  const [done, setDone] = useState<readonly string[] | null>(() =>
-    guest ? guestDone() : server,
-  );
+export function useProgress(server: readonly string[] | null): Progress {
+  const [done, setDone] = useState<readonly string[] | null>(server);
 
   useEffect(() => {
-    setDone(guest ? guestDone() : server);
-  }, [guest, server]);
+    setDone(server);
+  }, [server]);
 
   const mark = useCallback(
     (lesson: string, on: boolean) => {
       const before = done ?? [];
       const next = toggled(before, lesson, on);
       setDone(next);
-      if (guest) {
-        setGuestDone(next);
-        return;
-      }
       send<{ done: string[] }>(
         "POST",
         "/learn/progress",
@@ -50,7 +40,7 @@ export function useProgress(
         () => setDone(before),
       );
     },
-    [done, guest],
+    [done],
   );
 
   const set = useMemo(() => (done ? new Set(done) : null), [done]);

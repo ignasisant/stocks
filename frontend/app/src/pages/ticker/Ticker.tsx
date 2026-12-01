@@ -39,11 +39,10 @@ import { type Query, useApi } from "../../shell/useApi";
 import { useInView } from "../../shell/useInView";
 import { Skeleton } from "../../shell/Layout";
 import { useT } from "../../shell/i18n";
-import { useCurrency, useGuest } from "../../shell/session";
+import { useCurrency } from "../../shell/session";
 import { useRoute } from "../../shell/router";
 import { Actions, type Mine } from "./Actions";
 import { majorUnit, type TradeDefaults } from "./AddTrade";
-import { SignIn, SignedInOnly } from "../../shell/guest";
 import { AnalystsSection } from "./Analysts";
 import { FinancialsChart, ValuationChart } from "./Charts";
 import { DcfSection } from "./Dcf";
@@ -83,7 +82,6 @@ import { SplitRepair } from "./Splits";
 import { AssetStatsSection, KpiSourcesSection } from "./Reference";
 import { CycleSection, HoldingSection, PositioningSection } from "./Crypto";
 import { AiAsk } from "./AiAsk";
-import { TickerShare } from "./Share";
 import {
   ComparablesSection,
   FundSection,
@@ -205,16 +203,10 @@ export default function Page() {
 
   // The page is the last company the reader looked at; the watchlist's first
   // favourite is only for an account that has looked at none. undefined while
-  // that is still being asked, so the fallback does not win the race. A guest
-  // has no searches of its own to ask for.
-  const guest = useGuest();
+  // that is still being asked, so the fallback does not win the race.
   const [lastViewed, setLastViewed] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     if (asked) return;
-    if (guest) {
-      setLastViewed(null);
-      return;
-    }
     let live = true;
     getLastViewed()
       .then((last) => live && setLastViewed(last))
@@ -222,7 +214,7 @@ export default function Page() {
     return () => {
       live = false;
     };
-  }, [asked, guest]);
+  }, [asked]);
 
   useEffect(() => {
     if (asked || lastViewed === undefined) return;
@@ -446,10 +438,9 @@ export default function Page() {
     () => (ticker && holds ? getCryptoHolding(ticker, base) : Promise.resolve(null)),
     [ticker, base, holds],
   );
-  // A fund against the reader's book: an account's question, so never asked
-  // for a guest, and not for a cash fund whose basket is deposits.
+  // A fund against the reader's book, but not for a cash fund whose basket is
+  // deposits.
   const fits = Boolean(
-    !guest &&
     shape.sections.fundHoldings &&
     fund.state === "loaded" &&
     fund.data?.is_fund &&
@@ -605,10 +596,7 @@ export default function Page() {
             journal and sharing are "More". */}
         {ticker && !absent ? (
           <div className="tk-acts">
-            {/* Drawn for a guest too: it opens the locked assistant
-                (`chat/Locked.tsx`), which shows the question and keeps it for
-                after the sign-in — the button is the reason to make an
-                account. The question is the kind's: a coin has no
+            {/* The question is the kind's: a coin has no
                 fundamentals, a fund no business of its own, and an index
                 nothing to buy — so no button. A symbol still loading reads as
                 a share: the prompt is a question, not a claim. */}
@@ -620,31 +608,19 @@ export default function Page() {
                 angles={shape.kind === "stock"}
               />
             ) : null}
-            {/* Every action but sharing is somebody's own edit to their own
-                list; a guest is offered the sign-in that would make them
-                theirs, and the share alone — a menu of one row is no menu. */}
             <div className="tk-tools">
-              <SignedInOnly
-                fallback={
-                  <>
-                    <TickerShare ticker={ticker} name={drawn?.name} />
-                    <SignIn className="ag-btn tk-signin" />
-                  </>
-                }
-              >
-                <Actions
-                  ticker={ticker}
-                  name={drawn?.name ?? ""}
-                  held={!!held?.held}
-                  inBook={!!held && (held.held || held.trades.length > 0)}
-                  onBookChanged={position.state === "loaded" ? position.reload : noop}
-                  trade={trade}
-                  entry={entry}
-                  onEntry={onEntry}
-                  onMine={setMine}
-                  quote={ruleQuote}
-                />
-              </SignedInOnly>
+              <Actions
+                ticker={ticker}
+                name={drawn?.name ?? ""}
+                held={!!held?.held}
+                inBook={!!held && (held.held || held.trades.length > 0)}
+                onBookChanged={position.state === "loaded" ? position.reload : noop}
+                trade={trade}
+                entry={entry}
+                onEntry={onEntry}
+                onMine={setMine}
+                quote={ruleQuote}
+              />
             </div>
           </div>
         ) : null}

@@ -462,9 +462,8 @@ export function Composer({
     }
   }, []);
 
-  // A question asked as a guest, kept across the sign-in (`draft.ts`): put in
-  // the field, caret at its end, and left for the reader to send — sending it
-  // would spend the daily allowance on a press made before there was one.
+  // Words a page wrote for the field (`draft.ts`): put in the field, caret at
+  // its end, and left for the reader to send.
   const takeKept = () => {
     const kept = takeDraft();
     if (!kept) return;

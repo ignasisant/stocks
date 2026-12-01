@@ -16,12 +16,10 @@ import {
   appTarget,
   blocks,
   fold,
-  guestDone,
   matching,
   pathKey,
   place,
   shownAliases,
-  setGuestDone,
   standing,
   highlight,
   inPath,
@@ -84,20 +82,6 @@ const lesson: Lesson = {
   done: false,
 };
 
-const memory = (): Storage => {
-  const items = new Map<string, string>();
-  return {
-    get length() {
-      return items.size;
-    },
-    clear: () => items.clear(),
-    getItem: (k) => items.get(k) ?? null,
-    key: (i) => [...items.keys()][i] ?? null,
-    removeItem: (k) => void items.delete(k),
-    setItem: (k, v) => void items.set(k, v),
-  };
-};
-
 describe("logic", () => {
   it("names a path's catalog keys without hyphens", () => {
     expect(pathKey("tax-es")).toBe("tax_es");
@@ -131,15 +115,6 @@ describe("logic", () => {
     expect(matching(terms, "p/e").map((t) => t.id)).toEqual(["pe"]);
     expect(matching(terms, "cesta").map((t) => t.id)).toEqual(["index"]);
     expect(matching(terms, "")).toHaveLength(2);
-  });
-
-  it("keeps a guest's ticks in the browser, and survives a broken store", () => {
-    const store = memory();
-    setGuestDone(["a"], store);
-    expect(guestDone(store)).toEqual(["a"]);
-    store.setItem("ts.learn.done", "{not json");
-    expect(guestDone(store)).toEqual([]);
-    expect(guestDone(null)).toEqual([]);
   });
 
   it("prints only the other names the label does not already spell", () => {

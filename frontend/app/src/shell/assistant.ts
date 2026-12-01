@@ -45,9 +45,7 @@ const listeners = new Set<Listener>();
 /**
  * Ask the assistant something, from anywhere.
  *
- * A no-op when nothing is listening. An account's listener is the drawer; a
- * guest's is the locked drawer (`chat/Locked.tsx`), which shows the question
- * and keeps it for after the sign-in rather than answering it.
+ * A no-op when nothing is listening. The listener is the drawer.
  */
 export function askAssistant(
   prompt: string,
@@ -148,8 +146,8 @@ const fillListeners = new Set<() => void>();
  *
  * The prompt is a stem the reader finishes ("I hold: 10 NVDA at 120…"), so
  * sending it would book somebody else's example and spend an answer on it.
- * It goes through the same one-shot slot a guest's question rides across the
- * sign-in (`chat/draft.ts`): a composer that mounts later takes it on mount,
+ * It goes through a one-shot slot (`chat/draft.ts`): a composer that mounts
+ * later takes it on mount,
  * one already on screen is told to. Nothing listening (no drawer) loses it,
  * like the others.
  */
@@ -183,7 +181,7 @@ function takersChanged(): void {
  * the conversation. The Import page's "Import with the assistant" — the
  * drawer reads it with the same reader the page uses and shows the rows
  * before anything is written: a second way to the same import. A no-op with
- * nothing listening, like the others: a guest's locked drawer cannot import.
+ * nothing listening, like the others.
  */
 export function attachAssistant(file: File): void {
   for (const listener of attachListeners) listener(file);

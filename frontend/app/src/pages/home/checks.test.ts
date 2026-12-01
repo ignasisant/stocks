@@ -129,32 +129,13 @@ describe("target", () => {
   });
 });
 
-describe("guests", () => {
-  it("disables every row whose target sits behind a sign-in, and only those", () => {
-    // The import, plan, AI, notifications, app, ask and watchlist rows are disabled
-    // for a guest; search stays live, and sign-in is the pending action itself.
-    const gated = [...SETUP, ...EXPLORE]
-      .filter((entry) => entry.signedIn)
-      .map((entry) => entry.key);
-    expect(gated).toEqual([
-      "import",
-      "plan",
-      "ai",
-      "notify",
-      "app",
-      "ask",
-      "watchlist",
-    ]);
-  });
-});
-
 describe("the app node", () => {
   const server = { login: true, import: true, plan: true, ai: true, notify: true };
   const keys = (line: { row: Row }[]) => line.map((entry) => entry.row.key);
 
   it("is drawn where this browser can install, still to do", () => {
     for (const way of ["prompt", "ios"] as const) {
-      const line = setupLine(server, { guest: false, way, installed: false });
+      const line = setupLine(server, { way, installed: false });
       expect(keys(line).at(-1)).toBe("app");
       expect(line.at(-1)!.on).toBe(false);
     }
@@ -162,26 +143,20 @@ describe("the app node", () => {
 
   it("is ticked once the app runs installed, whatever the server says", () => {
     // Installed, the browser no longer offers to install: `way` is null.
-    const line = setupLine({}, { guest: false, way: null, installed: true });
+    const line = setupLine({}, { way: null, installed: true });
     expect(line.find((entry) => entry.row.key === "app")!.on).toBe(true);
   });
 
-  it("is left out where nothing can be installed, and for a guest", () => {
-    expect(
-      keys(setupLine(server, { guest: false, way: null, installed: false })),
-    ).not.toContain("app");
-    expect(
-      keys(setupLine(server, { guest: true, way: "prompt", installed: false })),
-    ).not.toContain("app");
+  it("is left out where nothing can be installed", () => {
+    expect(keys(setupLine(server, { way: null, installed: false }))).not.toContain(
+      "app",
+    );
   });
 
   it("does not count towards the setup, and reads only the browser", () => {
     expect(row("app").optional).toBe(true);
     // A key the API might one day send under the same name changes nothing.
-    const line = setupLine(
-      { app: true },
-      { guest: false, way: "prompt", installed: false },
-    );
+    const line = setupLine({ app: true }, { way: "prompt", installed: false });
     expect(line.find((entry) => entry.row.key === "app")!.on).toBe(false);
   });
 

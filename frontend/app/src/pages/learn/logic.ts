@@ -1,6 +1,6 @@
 /**
  * The Learn page's pure parts: where a path stands, which lesson to open
- * next, which terms a search matches, and a guest's ticks in the browser.
+ * next, which terms a search matches.
  */
 
 import type { Curriculum, LearnPath, LessonRef, Term } from "./types";
@@ -45,29 +45,6 @@ export function matching(terms: readonly Term[], query: string): Term[] {
     else if (fold(term.desc).includes(q)) byOther.push(term);
   }
   return [...byLabel, ...byOther];
-}
-
-/** A guest's read lessons: kept in this browser, because the demo's prefs are
-    shared and one visitor's ticks are not another's. Storage can be missing
-    or refuse (private windows); the page then simply forgets. */
-const GUEST_KEY = "ts.learn.done";
-
-export function guestDone(storage?: Storage | null): string[] {
-  try {
-    const raw = (storage ?? window.localStorage).getItem(GUEST_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter((v) => typeof v === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-export function setGuestDone(ids: readonly string[], storage?: Storage | null): void {
-  try {
-    (storage ?? window.localStorage).setItem(GUEST_KEY, JSON.stringify(ids));
-  } catch {
-    // Nothing to do: the tick holds for this visit only.
-  }
 }
 
 /** `done` with `id` added or taken out, order kept. */

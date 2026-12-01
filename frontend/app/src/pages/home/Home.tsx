@@ -36,14 +36,6 @@
  *
  * Deliberately not here, because another pass owns them: the chat drawer and
  * the guided tour, both mounted by the shell.
- *
- * For a guest this page loses everything that is *somebody's* and keeps
- * everything that is the market's: no movers, no glance, no recent
- * transactions — the glance is per-account and a guest has no ledger — but the
- * market strip, the watchlist, the earnings calendar and the 52-week extremes
- * all stay, because they are the same for everybody and they are what makes
- * the demo worth walking into. A guest has no prefs to write, so "Customise"
- * offers a sign-in instead of the editor.
  */
 
 import {
@@ -56,11 +48,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { get, invalidate, send } from "../../shell/api";
+import { get, send } from "../../shell/api";
 import { useApi } from "../../shell/useApi";
 import { useT } from "../../shell/i18n";
-import { GuestBanner, SignInWall, type GuestHighlight } from "../../shell/guest";
-import { useGuest, useSession } from "../../shell/session";
+import { useSession } from "../../shell/session";
 import { Skeleton } from "../../shell/Layout";
 import {
   PageLoading,
@@ -68,7 +59,6 @@ import {
   useSkeletonWatch,
   type LoadingStep,
 } from "../../shell/Loading";
-import { Link } from "../../shell/router";
 import { Icon } from "../../shell/Icon";
 import { useInView } from "../../shell/useInView";
 import { SetupCard } from "./Setup";
@@ -94,29 +84,6 @@ import "./home.css";
 
 // The drag library rides with the editor, not with every Home visit.
 const Editor = lazy(() => import("./Editor"));
-
-/**
- * What an account adds over this guest Home. The AI gets the cards — it is the
- * part a visitor cannot try here at all (the drawer is closed to guests) — and
- * the rest one ticked line under them.
- */
-const GUEST_HIGHLIGHTS: GuestHighlight[] = [
-  { icon: "forum", title: "home.guest_ai_chat", body: "home.guest_ai_chat_body" },
-  { icon: "wb_sunny", title: "home.guest_ai_brief", body: "home.guest_ai_brief_body" },
-  {
-    icon: "lightbulb",
-    title: "home.guest_ai_memory",
-    body: "home.guest_ai_memory_body",
-  },
-];
-const GUEST_PERKS = [
-  // First, because "do I need a paid key?" is the question that stops a
-  // visitor before the button: no, the assistant has a free daily allowance.
-  "home.guest_perk_free",
-  "home.guest_perk_import",
-  "home.guest_perk_notify",
-  "home.guest_perk_watchlist",
-];
 
 /** Where one block of the page stands: what it still waits for (null once
  * nothing in it is a skeleton), and whether it drew anything at all. */
@@ -235,13 +202,11 @@ export default function Page() {
   // burst takes it as a dependency and asks again. The ledger below does not —
   // the refresh drops the price caches and leaves the ledger's hot.
   const [nonce, setNonce] = useState(0);
-  const guest = useGuest();
   const session = useSession();
   const [layout, setLayout] = useState<Slot[]>(() =>
     resolveLayout(storedLayout(session.prefs.home_layout)),
   );
   const [editing, setEditing] = useState(false);
-  const [nudge, setNudge] = useState(false);
   // Closing the editor hands focus back to the button that opened it.
   const customizeRef = useRef<HTMLButtonElement>(null);
   const [refocus, setRefocus] = useState(false);
@@ -251,30 +216,21 @@ export default function Page() {
     setRefocus(false);
   }, [refocus, editing]);
   // The server's caches go first (`POST /home/refresh`), or asking again would
-  // answer from the very entries the reader pressed the button to get past. A
-  // guest may not write, so a guest's press drops this page's memo and
-  // re-asks — which still picks up anything whose short TTL has rolled over.
+  // answer from the very entries the reader pressed the button to get past.
   // A refused or failed drop is not worth an error: the re-ask happens
   // either way.
   const refresh = useCallback(() => {
-    const drop = guest
-      ? Promise.resolve(invalidate())
-      : send("POST", "/home/refresh").catch(() => undefined);
-    void drop.then(() => setNonce((n) => n + 1));
-  }, [guest]);
-  // A `useGuest()` boolean rather than a `<SignedInOnly>` wrapper, because this
-  // query belongs to the page and is shared by three children: not rendering
-  // them cannot un-fire a hook their parent already called. So the skip goes
-  // where the call is. Same idiom as the conditional fetch in `Ticker.tsx`.
+    void send("POST", "/home/refresh")
+      .catch(() => undefined)
+      .then(() => setNonce((n) => n + 1));
+  }, []);
+  // Read here because three children share it.
   const ledger = useApi<Transactions>(
-    () =>
-      guest
-        ? Promise.resolve({ total: 0, transactions: [] } satisfies Transactions)
-        : get<Transactions>("/portfolio/transactions", { limit: 5 }),
-    [guest],
+    () => get<Transactions>("/portfolio/transactions", { limit: 5 }),
+    [],
   );
 
-  const cards = visibleCards(layout, guest);
+  const cards = visibleCards(layout);
   const onPage = new Set<CardId>(cards.map((card) => card.id));
   // The cards whose slots have come into view. A latch like the slots' own:
   // a card seen once keeps its figures while the reader scrolls on.
@@ -288,9 +244,7 @@ export default function Page() {
   // One read behind the glance and the movers, and none until one of them is
   // in view.
   // The day then kept live while a held name trades (`useLiveDay`).
-  const book = useLiveDay(
-    useBook(nonce, !guest && (wanted("glance") || wanted("movers"))),
-  );
+  const book = useLiveDay(useBook(nonce, wanted("glance") || wanted("movers")));
   // Read here, like the book, so a refresh's nonce reaches it.
   const extremes = useExtremes(nonce, wanted("extremes"));
 
@@ -377,8 +331,7 @@ export default function Page() {
       className="hm-customize"
       aria-label={t("home.customize_label")}
       title={t("home.customize_label")}
-      aria-expanded={guest ? nudge : undefined}
-      onClick={() => (guest ? setNudge((on) => !on) : setEditing(true))}
+      onClick={() => setEditing(true)}
     >
       <Icon name="dashboard_customize" size={16} />
       <span className="hm-customize-text">{t("home.customize")}</span>
@@ -391,31 +344,7 @@ export default function Page() {
           screen reader's heading list would start at a card. */}
       <h1 className="ag-sr">{t("nav.home")}</h1>
       {/* Above the checklist: what to do first comes before what is switched
-          on. Both vanish once they are answered.
-
-          For a guest the checklist has nothing to check off, so the banner
-          takes its place and says what this screen is instead. The setup card
-          below stays, its account-only steps locked, and its "don't show again"
-          is not offered to a guest, who has no prefs to keep it in. */}
-      {guest ? (
-        <GuestBanner
-          text="home.guest_banner"
-          short="home.guest_banner_short"
-          title="home.guest_title"
-          dismissible="home"
-          highlights={GUEST_HIGHLIGHTS}
-          perks={GUEST_PERKS}
-        >
-          {/* Where a guest session is actually worth something, and the reason
-              this link sits in the banner: Home's own glance is per-account and
-              stays empty, but Portfolio runs end to end on the shared demo
-              book. Without this the demo is a screen a visitor has to guess
-              their way to. */}
-          <Link className="ag-btn" page="portfolio">
-            {t("home.guest_try_demo")}
-          </Link>
-        </GuestBanner>
-      ) : null}
+          on. Both vanish once they are answered. */}
       <TourOffer />
       <div
         className="hm-wait"
@@ -441,7 +370,6 @@ export default function Page() {
             </Suspense>
           ) : (
             <>
-              {guest && nudge ? <SignInWall text="home.customize_guest" /> : null}
               {cards.length === 0 ? (
                 // Every card put away: the control has no heading to sit in, and
                 // is the only way back.

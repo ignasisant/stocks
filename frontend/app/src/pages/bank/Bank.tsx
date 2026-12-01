@@ -27,11 +27,9 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ApiError, get, send } from "../../shell/api";
-import { SignInWall } from "../../shell/guest";
 import { useLang, useT } from "../../shell/i18n";
 import { Loaded } from "../../shell/Layout";
 import { Link, useRoute } from "../../shell/router";
-import { useGuest } from "../../shell/session";
 import { useApi } from "../../shell/useApi";
 import type { BankAuth, BankChoice, BankConnection, BankState } from "./types";
 import { cashTotals, daysLeft, RENEW_WINDOW, renewable, usedPercent } from "./consent";
@@ -529,18 +527,6 @@ function BackLink() {
 }
 
 export default function Page() {
-  // `/v1/bank/*` is shut to a guest — a bank link is somebody's — so the wall
-  // comes before the first request rather than after its 401.
-  const t = useT();
-  if (useGuest()) {
-    return (
-      <div className="bk-page">
-        <BackLink />
-        <h1 className="bk-title">{t("bank.title")}</h1>
-        <SignInWall text="common.sign_in" />
-      </div>
-    );
-  }
   return <Bank />;
 }
 

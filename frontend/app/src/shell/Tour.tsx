@@ -49,7 +49,6 @@ import { closeAssistant, drawerWidth, openAssistant, roomBeside } from "./assist
 import { Icon } from "./Icon";
 import { useT } from "./i18n";
 import { onIdle } from "./idle";
-import { SignIn } from "./guest";
 import { canonical } from "./pages";
 import { pagePath, routeFor, useRoute } from "./router";
 import { useSession } from "./session";
@@ -188,7 +187,6 @@ export function asking(steps: { id: string; core?: boolean }[], asked: string): 
 export function firstLoad(
   state: Pick<State, "steps" | "news" | "tour_done">,
   guide: Guide,
-  guest: boolean,
   parked: { mode: Mode; at: number } | null,
 ): {
   place: Place | null;
@@ -214,10 +212,6 @@ export function firstLoad(
     }
     forget = true;
   }
-  // Never automatic for a guest: the tour is a per-account place in a
-  // sequence, and the shared guest prefs would hand the next visitor this
-  // one's progress through it.
-  if (guest) return { place: null, interrupted: false, forget };
   // The conversational guide is walking this account through in the drawer:
   // that is the first load's interruption, and the modal stays shut.
   if (guide.surface === "chat" && !guide.finished) {
@@ -257,7 +251,7 @@ function section(step: Step): string {
 
 export function Tour() {
   const t = useT();
-  const { guest, reload } = useSession();
+  const { reload } = useSession();
   const { params, go, setParams } = useRoute();
   const [state, setState] = useState<State | null>(null);
   // Null: nothing running. `open: false`: parked in the strip above the page.
@@ -274,40 +268,29 @@ export function Tour() {
 
   useEffect(() => {
     let alive = true;
-    // A guest's tour is only ever asked for (`?tour=`) or already parked in
-    // this tab; anything else would be a request per page view for a modal
-    // that is never going to open itself.
-    if (guest && !asked && !booted.current && !readPark()) {
-      booted.current = true;
-      firstLoadInterrupted(false);
-      return;
-    }
     // Which onboarding this deploy serves. "card" (the default) opens
     // nothing for a newcomer; "chat" walks them through in the drawer; with
     // either, this modal opens only when asked for by URL — and for "what's
-    // new", once the onboarding is behind the account. Unreadable (a guest)
-    // reads as the modal, which is what a guest has always had.
+    // new", once the onboarding is behind the account. Unreadable reads as
+    // the modal.
     const load = () => {
-      const surface: Promise<Guide> = guest
-        ? Promise.resolve({ surface: "modal", finished: true })
-        : get<Guide>("/guide").catch(() => ({
-            surface: "modal",
-            finished: true,
-          }));
+      const surface: Promise<Guide> = get<Guide>("/guide").catch(() => ({
+        surface: "modal",
+        finished: true,
+      }));
       Promise.all([get<State>("/onboarding"), surface])
         .then(([next, guide]) => {
           if (!alive) return;
           setState(next);
           // Asked for by URL (`?tour=1`, `?tour=import`), so a link shared into
-          // the app lands on the step it names. A guest may ask too: the steps
-          // that read somebody's own data are shown locked, not hidden.
+          // the app lands on the step it names.
           if (asked) {
             booted.current = true;
             firstLoadInterrupted(true);
             // `?tour=welcome` replays the first-run wizard on demand, so it
             // can be tried again without a new account. Not stamped: the
             // account's real first run is untouched.
-            if (asked === "welcome" && !guest) {
+            if (asked === "welcome") {
               setWelcome(true);
               return;
             }
@@ -316,7 +299,7 @@ export function Tour() {
           }
           if (booted.current) return;
           booted.current = true;
-          const decided = firstLoad(next, guide, guest, readPark());
+          const decided = firstLoad(next, guide, readPark());
           if (decided.forget) writePark(null);
           if (decided.welcome) {
             // Stamped on open, not on close: a welcome seen twice is no longer
@@ -344,7 +327,7 @@ export function Tour() {
       alive = false;
       cancel();
     };
-  }, [asked, guest]);
+  }, [asked]);
 
   // The strip's position is the tab's, so a reload finds it. Not before the
   // first load has read it: nothing is on screen yet at mount, and writing
@@ -383,8 +366,8 @@ export function Tour() {
     if (parked) openedChat.current = false;
     else putChatBack();
   }, [off, parked]);
-  const latest = useRef({ state, guest, asked, go, setParams });
-  latest.current = { state, guest, asked, go, setParams };
+  const latest = useRef({ state, asked, go, setParams });
+  latest.current = { state, asked, go, setParams };
   useEffect(() => {
     const now = latest.current;
     if (guiding === null || !now.state) {
@@ -399,9 +382,6 @@ export function Tour() {
     // new entry: left behind, the back button would land on it and start the
     // guide over.
     if (now.asked) now.setParams({ tour: undefined });
-    // A guest's locked stop is a sign-in wall rather than a section; the card
-    // says so and offers the account instead.
-    if (stop.gated && now.guest) return;
     if (stop.path === null) {
       // The assistant is a panel. Where it fits beside the page it opens with
       // the stop; where it would cover the page (a phone, a narrow window, a
@@ -429,10 +409,7 @@ export function Tour() {
   const act = useCallback(
     (action: Action, current: Place) => {
       const { place: next, stamp } = after(current, action);
-      // A guest has no account to stamp: `/onboarding/seen` is a write, and a
-      // write into the shared guest prefs would be one visitor deciding what
-      // the next one has read.
-      if (stamp && !guest) {
+      if (stamp) {
         void send("POST", "/onboarding/seen", stamp, stamp.walked ? WALKED : SEEN)
           // Home's offer is a setting the session holds a copy of.
           .then(() => (stamp.walked ? reload() : undefined))
@@ -441,7 +418,7 @@ export function Tour() {
       setPlace(next);
       if (asked) setParams({ tour: undefined });
     },
-    [guest, asked, setParams, reload],
+    [asked, setParams, reload],
   );
 
   if (state && welcome) {
@@ -476,12 +453,10 @@ export function Tour() {
   }
 
   // "Take me there": a way off the dialog to the step's page, or into the
-  // drawer for the assistant (not a page), or, for a guest on a step that
-  // reads somebody's own data, an account. Null when there is nowhere to go.
+  // drawer for the assistant (not a page). Null when there is nowhere to go.
   const leadLabel = (s: Step | undefined): string | null => {
     if (!s) return null;
-    if (s.gated && guest) return t("common.cta_sign_in");
-    if (s.path !== null || (s.session?.chat_panel_open && !guest)) {
+    if (s.path !== null || s.session?.chat_panel_open) {
       return s.cta_key ? t(s.cta_key) : t("tour.goto");
     }
     return null;
@@ -489,15 +464,6 @@ export function Tour() {
   const lead = (s: Step | undefined): ReactNode => {
     const label = leadLabel(s);
     if (!s || label === null) return null;
-    if (s.gated && guest) {
-      return (
-        <SignIn
-          label="common.cta_sign_in"
-          className="ag-tour-btn ag-tour-lead"
-          wall="tour"
-        />
-      );
-    }
     return (
       <button
         type="button"
@@ -537,7 +503,6 @@ export function Tour() {
             icon: card.icon,
             heading: t(card.title_key),
             body: t(card.body_key),
-            note: step?.gated && guest ? t("tour.locked") : null,
             lead: leadLabel(step),
           };
         })}
@@ -570,21 +535,19 @@ export function Tour() {
 
   if (place.mode === "tour") {
     const s = steps[at]!;
-    const locked = s.gated && guest;
-    // What the card cannot do for the reader by moving the page: an account
-    // for a guest, and the assistant on a phone, where it is the whole screen
-    // and would cover the card that opened it.
-    const way = locked ? (
-      <SignIn label="common.cta_sign_in" className="ag-tour-btn" wall="tour" />
-    ) : s.path === null && s.session?.chat_panel_open && !guest ? (
-      <button
-        type="button"
-        className="ag-tour-btn ag-coach-open"
-        onClick={openAssistant}
-      >
-        {s.cta_key ? t(s.cta_key) : t("tour.goto")}
-      </button>
-    ) : null;
+    // What the card cannot do for the reader by moving the page: the
+    // assistant on a phone, where it is the whole screen and would cover the
+    // card that opened it.
+    const way =
+      s.path === null && s.session?.chat_panel_open ? (
+        <button
+          type="button"
+          className="ag-tour-btn ag-coach-open"
+          onClick={openAssistant}
+        >
+          {s.cta_key ? t(s.cta_key) : t("tour.goto")}
+        </button>
+      ) : null;
     return (
       <Coach
         at={at}
@@ -592,8 +555,7 @@ export function Tour() {
         icon={s.icon}
         heading={t(s.title_key)}
         body={t(s.body_key)}
-        badge={s.done === true && !guest ? t("tour.active") : null}
-        note={locked ? t("tour.locked") : null}
+        badge={s.done === true ? t("tour.active") : null}
         way={way}
         progress={t("tour.progress", { n: at + 1, total: steps.length })}
         onBack={at > 0 ? () => move(at - 1) : null}
@@ -616,11 +578,9 @@ export function Tour() {
         body: t(s.body_key),
         // A capability the account has switched on. One still off says
         // nothing, as on the guide's card: "not set up yet" over an optional
-        // one read as a fault. A guest has switched nothing on, so the tick
-        // would be about the demo.
-        badge: s.done === true && !guest ? t("tour.active") : null,
+        // one read as a fault.
+        badge: s.done === true ? t("tour.active") : null,
         badgeOn: s.done === true,
-        note: s.gated && guest ? t("tour.locked") : null,
         lead: leadLabel(s),
       }))}
       lead={lead(steps[at])}
@@ -696,7 +656,6 @@ function Coach({
   heading,
   body,
   badge,
-  note,
   way,
   progress,
   onBack,
@@ -711,7 +670,6 @@ function Coach({
   body: string;
   /** Already done by this account (the import), said beside the heading. */
   badge: string | null;
-  note: string | null;
   /** A way in the card has to offer, because moving the page could not. */
   way: ReactNode;
   progress: string;
@@ -852,7 +810,6 @@ function Coach({
         <p className="ag-coach-body">
           <Rich text={body} />
         </p>
-        {note ? <p className="ag-coach-note">{note}</p> : null}
         {way ? <div className="ag-coach-way">{way}</div> : null}
       </div>
       <footer className="ag-coach-foot">
@@ -957,8 +914,6 @@ type Page = {
   body: string;
   badge?: string | null;
   badgeOn?: boolean;
-  /** A line under the body — why the way in is an account. */
-  note?: string | null;
   /** The label of "take me there", so a hidden page is as tall as its button. */
   lead?: string | null;
 };
@@ -981,7 +936,6 @@ function PageBody({ page, id }: { page: Page; id?: string }) {
       <p className="ag-tour-body" id={id ? `${id}-b` : undefined}>
         <Rich text={page.body} />
       </p>
-      {page.note ? <p className="ag-tour-note">{page.note}</p> : null}
     </>
   );
 }

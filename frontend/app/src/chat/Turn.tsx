@@ -1216,7 +1216,7 @@ export function Turn({
   onRegenerate?: () => void;
   /** Ask this question in other words: only the newest one gets it. */
   onEdit?: (text: string) => void;
-  /** Open the share sheet for this answer. Absent: a guest, or nothing to name. */
+  /** Open the share sheet for this answer. Absent: nothing to name. */
   onShare?: () => void;
   /**
    * "Something wrong? Report it" under an import's note or failure: the
