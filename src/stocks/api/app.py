@@ -311,7 +311,7 @@ async def _timed(request: Request, call_next):
 
 @app.middleware("http")
 async def _bind_user(request: Request, call_next):
-    fields = {"user": _log_user(request)}
+    fields = {"user": _log_user(request), "trace": obs.trace_id(request.headers)}
     page = _log_page(request)
     if page:
         fields["page"] = page

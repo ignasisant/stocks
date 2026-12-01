@@ -1132,3 +1132,33 @@ def test_a_private_answer_is_never_kept_by_a_cache(client, account, token):
     # A route with its own lease keeps it.
     catalog = client.get("/v1/i18n/es")
     assert "no-store" not in catalog.headers["cache-control"]
+
+
+def test_every_line_an_api_call_writes_names_its_trace(client):
+    """Cloud Run's trace header reaches every line of the call (the access line
+    here), so Logs Explorer reads a request and what it logged as one."""
+    import logging
+
+    from stocks import obs
+
+    trace = "4bf92f3577b34da6a3ce929d0e0e4736"
+    bound: list[dict] = []
+
+    class Sink(logging.Handler):
+        def emit(self, record):
+            if getattr(record, "event", None) == "http.request":
+                bound.append(obs.current())
+
+    sink = Sink(level=logging.DEBUG)
+    logger = logging.getLogger("stocks")
+    logger.addHandler(sink)
+    old = logger.level
+    logger.setLevel(logging.DEBUG)
+    try:
+        client.get("/v1/i18n/es", headers={"x-cloud-trace-context": f"{trace}/7;o=1"})
+        client.get("/v1/i18n/es")
+    finally:
+        logger.removeHandler(sink)
+        logger.setLevel(old)
+    assert bound[0]["trace"] == trace
+    assert bound[1]["trace"] != trace and len(bound[1]["trace"]) == 32

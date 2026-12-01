@@ -41,7 +41,7 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 
 # Cloud Run sets these on every instance; their presence is how we tell prod
@@ -53,6 +53,10 @@ REVISION = os.getenv("K_REVISION", "")
 # line carrying a new one.
 COMMIT = os.getenv("STOCKS_COMMIT", "")
 IN_CLOUD_RUN = bool(SERVICE)
+# The project a request's trace id belongs to (`scripts/deploy.sh` sets it).
+# Cloud Logging files an app line under the platform's own request log only
+# when `logging.googleapis.com/trace` names both.
+PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "")
 
 log = logging.getLogger("stocks")
 
@@ -163,6 +167,11 @@ class CloudLoggingFormatter(logging.Formatter):
         }
         payload.update(_fields())
         payload.update(_extras(record))
+        trace = payload.pop("trace", None)
+        if trace:
+            payload["logging.googleapis.com/trace"] = (
+                f"projects/{PROJECT}/traces/{trace}" if PROJECT else trace
+            )
         if record.exc_info:
             # Error Reporting parses the traceback out of `message`, so it has
             # to be inline; the separate field keeps it queryable on its own.
@@ -194,6 +203,7 @@ class PlainFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         fields = {**_fields(), **_extras(record)}
         fields.pop("event", None)  # already the message
+        fields.pop("trace", None)  # one per request: noise on a terminal
         tail = " ".join(f"{k}={v}" for k, v in fields.items() if v not in (None, ""))
         line = (
             f"{self.formatTime(record, '%H:%M:%S')} {record.levelname[:5]:<5} "
@@ -358,6 +368,27 @@ def new_id() -> str:
 def event(name: str, *, level: int = logging.INFO, **fields) -> None:
     """Record one named fact. `name` is both the message and `jsonPayload.event`."""
     log.log(level, name, extra={"event": name, **fields})
+
+
+_TRACE_ID = re.compile(r"[0-9a-f]{32}")
+
+
+def trace_id(headers: Mapping[str, str]) -> str:
+    """The trace a request belongs to, so every line it writes can be read as one.
+
+    Cloud Run's front end sends it twice: `traceparent` (W3C,
+    `00-<trace>-<span>-<flags>`) and `X-Cloud-Trace-Context`
+    (`<trace>/<span>;o=1`). Anything else, or nothing (a laptop, a test), gets
+    a fresh id: the lines still group, just under no platform request log.
+    """
+    parent = headers.get("traceparent", "").split("-")
+    candidates = [parent[1] if len(parent) == 4 else ""]
+    candidates.append(headers.get("x-cloud-trace-context", "").split("/", 1)[0])
+    for value in candidates:
+        value = value.strip().lower()
+        if _TRACE_ID.fullmatch(value) and value.strip("0"):
+            return value
+    return uuid.uuid4().hex
 
 
 def warn(name: str, **fields) -> None:
