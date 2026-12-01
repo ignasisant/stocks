@@ -259,6 +259,15 @@ def test_ai_search_and_user_fetches_read_what_search_engines_read():
         assert not rules.can_fetch(agent, f"{BASE}/"), agent
 
 
+def test_llms_txt_says_what_the_site_is_and_links_every_landing():
+    body = seo.llms_txt(BASE, [("FIFO", "/guides/fifo", "Which shares count as sold.")])
+    first, _, pitch, *_ = body.splitlines()
+    assert first == f"# {seo.SITE_NAME}"
+    assert pitch.startswith("> ") and len(pitch) > 40
+    for path in (PATH_ES, PATH_EN_ES, PATH_ES_US):
+        assert f"]({BASE}{path})" in body
+    assert f"- [FIFO]({BASE}/guides/fifo): Which shares count as sold." in body
+
 
 # ------------------------------------------------------------------- sitemap
 

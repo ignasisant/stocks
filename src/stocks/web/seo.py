@@ -582,6 +582,25 @@ def robots_txt(base_url: str) -> str:
     return "\n".join(lines)
 
 
+def llms_txt(base_url: str, lessons: Iterable[tuple[str, str, str]] = ()) -> str:
+    """`/llms.txt` (llmstxt.org) — what the site is, in Markdown, for an
+    answer engine that wants the gist without parsing the landing.
+
+    `lessons` are the English guides as (title, path, description).
+    """
+    pitch = translate(jur_key("landing.seo_description", "US"), "en")
+    lines = [f"# {SITE_NAME}", "", f"> {pitch}", "", "## Landing pages", ""]
+    for (lang, jur), path in landing.VARIANTS.items():
+        about = translate(jur_key("landing.seo_description", jur), lang)
+        lines.append(f"- [{SITE_NAME} ({lang}-{jur})]({_abs(base_url, path)}): {about}")
+    guides = [f"- [{title}]({_abs(base_url, path)}): {about}"
+              for title, path, about in lessons]
+    if guides:
+        lines += ["", "## Guides", "", *guides]
+    lines += ["", "## Optional", "", f"- [Source code]({REPO_URL})", ""]
+    return "\n".join(lines)
+
+
 def sitemap_xml(
     base_url: str,
     *,
