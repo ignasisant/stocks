@@ -11,7 +11,9 @@ live object under a stamped prefix,
     ...
 
 and a restore that copies one stamp's tree back over the live keys. Copies are
-CopyObject calls — no object bytes ever travel through the job runner.
+CopyObject calls — no object bytes travel through the job runner. The one
+exception is the monthly restore drill (`drill`), which reads a snapshot down
+to a scratch directory to prove it loads, and reports only counts.
 
 Run from the CLI (`stocks backup run|list|restore|drill`) and from the
 scheduled workflow (.github/workflows/backup.yml), which also runs the monthly
@@ -256,10 +258,12 @@ def drill(stamp: str = "") -> dict:
            "failed": len(bad), "ok": ok}
     _put(DRILL, {**out, "bad": dict(sorted(bad.items())[:20])})
     if not ok:
+        # Counts only: the workflow's log is public, and a key names an
+        # account. Which files and why are in DRILL, inside the bucket.
         raise RuntimeError(
             f"restore drill of {stamp} failed: "
             + ("the snapshot is empty" if not keys else
-               "; ".join(f"{k}: {v}" for k, v in sorted(bad.items())[:5]))
+               f"{len(bad)} of {len(keys)} files would not load (see {DRILL})")
         )
     return out
 
