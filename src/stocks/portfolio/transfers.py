@@ -317,15 +317,21 @@ def propose(
 
 
 def _changes_something(move: Move, by_id: dict[int, Transaction]) -> bool:
-    if move.rekey:
+    arrival = by_id.get(move.in_id) if move.in_id is not None else None
+    if arrival is not None and arrival.action != TRANSFER_IN:
         return True
-    if move.in_id is not None and by_id.get(move.in_id, None) is not None:
-        if by_id[move.in_id].action != TRANSFER_IN:
-            return True
-    return any(
-        (t := by_id.get(i)) is not None and t.action != TRANSFER_OUT
-        for i in move.out_ids
-    )
+    departures = [t for i in move.out_ids if (t := by_id.get(i)) is not None]
+    if any(t.action != TRANSFER_OUT for t in departures):
+        return True
+    if not move.rekey:
+        return False
+    # Both brokers printed a transfer under two labels. When the rows already
+    # share a security id (an ISIN in the arrival's note), `relabel` joins
+    # them on every replay: the book reads one position and no gain, and the
+    # offer would announce a phantom gain that is not in it.
+    if arrival is None:
+        return True
+    return any(security_id(t) != security_id(arrival) for t in departures)
 
 
 def ops(move: Move, transactions: list[Transaction]) -> list[dict]:
