@@ -29,7 +29,6 @@ import { appleMobile } from "./install";
 import { onSignOut } from "./keep";
 import { isStandalone } from "./resume";
 import { navigate } from "./router";
-import { useGuest } from "./session";
 
 /** `GET /push` — `routes.push.Push`. */
 export type PushState = {
@@ -156,12 +155,10 @@ export async function releasePush(): Promise<void> {
  * next opening says it again.
  */
 export function useDeviceClaim(): void {
-  const guest = useGuest();
   useEffect(() => {
-    if (guest) return;
     claimPush().catch(() => undefined);
     return onSignOut(releasePush);
-  }, [guest]);
+  }, []);
 }
 
 /* ------------------------------------------------------------- the beat */

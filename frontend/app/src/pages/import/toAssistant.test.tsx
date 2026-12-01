@@ -22,7 +22,7 @@ describe("fileOf", () => {
 describe("ToAssistant", () => {
   it("draws nothing, and hands nothing over, with no drawer listening", async () => {
     const { ToAssistant } = await import("./ToAssistant");
-    // A guest's locked drawer cannot import: the button would be a dead end.
+    // No drawer to import into: the button would be a dead end.
     expect(
       renderToStaticMarkup(
         <ToAssistant accepts={["csv"]} onHanded={() => {}} staged={null} />,

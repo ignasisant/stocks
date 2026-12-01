@@ -1530,23 +1530,6 @@ a.hm-step {
   }
 }
 
-/* Locked, not faded: a step that needs an account is still read, so it
-   keeps AA contrast and says so with a padlock instead of half opacity. */
-.hm-step[aria-disabled="true"] {
-  color: var(--ag-text-secondary);
-  cursor: not-allowed;
-}
-
-.hm-step[aria-disabled="true"] .hm-step-dot {
-  color: var(--ag-text-secondary);
-}
-
-.hm-start-locked {
-  margin: 0;
-  color: var(--ag-text-secondary);
-  font-size: var(--ag-fs-sm, 0.75rem);
-}
-
 /* The next thing, as the card's one real button. */
 .hm-start-go {
   align-self: flex-start;

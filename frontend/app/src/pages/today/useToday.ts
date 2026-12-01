@@ -10,8 +10,6 @@
  *   `POLL_MS.market` while the market read is a session behind, capped
  *   (`nextPoll`): a card still pending at the cap is `stalled`, and the page
  *   offers a retry.
- *
- * A guest never posts: there is no card of theirs to write.
  */
 
 import { useMemo } from "react";
@@ -35,7 +33,7 @@ function blank(card: PersonalCard): PersonalCard {
   };
 }
 
-export function useToday(lang: string, guest: boolean) {
+export function useToday(lang: string) {
   const source = useMemo<CardSource<TodayCard>>(
     () => ({
       read: () => get<TodayCard>("/today", { lang }),
@@ -44,12 +42,12 @@ export function useToday(lang: string, guest: boolean) {
           "POST",
           `/today?${new URLSearchParams({ lang, force: String(force) }).toString()}`,
         ),
-      card: (view) => (guest ? null : view.personal),
+      card: (view) => view.personal,
       next: nextPoll,
       blank: (view) =>
         view.personal ? { ...view, personal: blank(view.personal) } : view,
     }),
-    [lang, guest],
+    [lang],
   );
   return useCardFlow(source);
 }

@@ -4226,18 +4226,10 @@ a.ag-chat-btn {
   }
 }
 
-/* ------------------------------------------------------- the locked drawer */
+/* ------------------------------------------------- a shared answer's frame */
 
-/* A guest's assistant (`Locked.tsx`): one exchange written in advance, and the
-   sign-in where the composer would be. */
-.ag-chat-locked-title {
-  display: inline-flex;
-  flex: 1;
-  gap: 8px;
-  align-items: center;
-  font-weight: 600;
-}
-
+/* The label over a shared answer, and the foot where the composer would be
+   (`SharedPanel.tsx`). */
 .ag-chat-locked-label {
   margin: 0 0 10px;
   color: var(--ag-text-muted);
@@ -4262,19 +4254,8 @@ a.ag-chat-btn {
   justify-content: center;
 }
 
-/* A shared answer's second way in, for a guest: a plain link under the
-   button, quieter than it. */
-.ag-chat-shared-import {
-  align-self: center;
-  display: inline-flex;
-  align-items: center;
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-muted);
-}
-
 @media (pointer: coarse) {
-  .ag-chat-locked-foot .ag-btn,
-  .ag-chat-shared-import {
+  .ag-chat-locked-foot .ag-btn {
     min-height: 44px;
   }
 }

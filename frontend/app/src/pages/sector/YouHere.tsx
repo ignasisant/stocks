@@ -12,8 +12,7 @@
  * part gets its own line, from `/pulse/book`'s `sector_funds`, and is enough
  * on its own to draw the card — it is the exposure a reader least knows of.
  *
- * Not drawn for a guest (their book is the shared demo ledger, not theirs)
- * nor for a reader who holds none of the cohort and no fund in the sector: a
+ * Not drawn for a reader who holds none of the cohort and no fund in the sector: a
  * card that says "nothing" is a card in the way.
  */
 

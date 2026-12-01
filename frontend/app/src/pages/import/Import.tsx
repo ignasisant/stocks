@@ -70,31 +70,13 @@ import { heldSet, kindsOf, newPositions } from "./tally";
 import type { Kinds } from "./tally";
 import { ToAssistant } from "./ToAssistant";
 import { platformHint, useVocabulary } from "./text";
-import { SignInWall } from "../../shell/guest";
-import { useGuest } from "../../shell/session";
 import "./import.css";
 
 /** The three steps the canvas numbers, in the order the page is worked. */
 const STEPS = ["import.step_statement", "import.step_review", "import.step_confirm"];
 
 export default function Page() {
-  // In the rail and refusing inside, for the reason given on Profile. A guest
-  // has no book to import into and the shared demo one is not it, so
-  // `/v1/import/*` is shut to them at the API too — the wall here is what makes
-  // that a sentence rather than a failed request.
-  const guest = useGuest();
-  const platforms = useApi(
-    () => (guest ? Promise.resolve({ platforms: [] }) : listPlatforms()),
-    [guest],
-  );
-  if (guest) {
-    return (
-      <div className="im-page">
-        <Head />
-        <SignInWall text="import.guest" />
-      </div>
-    );
-  }
+  const platforms = useApi(() => listPlatforms(), []);
   return (
     <div className="im-page">
       <Loaded

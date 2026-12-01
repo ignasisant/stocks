@@ -305,7 +305,6 @@
   "import.last_help_short": "Annullare cancella esattamente quell'importazione. Chiudere nasconde questa nota e mantiene le righe.",
   "import.empty_title": "Ancora nessuna operazione",
   "import.sample_short": "Non hai un estratto conto a portata di mano? Prova il flusso con uno di esempio: viene letto, controllato e confermato esattamente come il tuo, e «Annulla ultima importazione» lo annulla.",
-  "import.guest": "Accedi per importare i tuoi estratti conto.",
   "import.work_reading": "Leggo l'estratto conto",
   "import.venue_none": "Nessun mercato in {currency} trovato per questo codice.",
   "import.venue_choose": "Scegli il suo mercato",

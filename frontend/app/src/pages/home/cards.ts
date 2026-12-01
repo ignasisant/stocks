@@ -35,25 +35,23 @@ export type CardSpec = {
   span: Span;
   /** Off the page until the reader adds it. */
   optional: boolean;
-  /** Somebody's own data: a guest neither sees it nor gets it offered. */
-  signedIn: boolean;
 };
 
 /** One stored entry. `id` is a string because a stored one may be stale. */
 export type Slot = { id: string; hidden: boolean };
 
 export const HOME_CARDS: readonly CardSpec[] = [
-  { id: "movers", span: "full", optional: false, signedIn: true },
-  { id: "market", span: "full", optional: false, signedIn: false },
-  { id: "extremes", span: "half", optional: false, signedIn: false },
-  { id: "glance", span: "full", optional: false, signedIn: true },
-  { id: "earnings", span: "full", optional: false, signedIn: false },
-  { id: "transactions", span: "half", optional: false, signedIn: true },
-  { id: "watchlist", span: "full", optional: false, signedIn: false },
-  { id: "risk", span: "half", optional: true, signedIn: true },
-  { id: "dividends", span: "half", optional: true, signedIn: true },
-  { id: "tax", span: "half", optional: true, signedIn: true },
-  { id: "rotation", span: "half", optional: true, signedIn: false },
+  { id: "movers", span: "full", optional: false },
+  { id: "market", span: "full", optional: false },
+  { id: "extremes", span: "half", optional: false },
+  { id: "glance", span: "full", optional: false },
+  { id: "earnings", span: "full", optional: false },
+  { id: "transactions", span: "half", optional: false },
+  { id: "watchlist", span: "full", optional: false },
+  { id: "risk", span: "half", optional: true },
+  { id: "dividends", span: "half", optional: true },
+  { id: "tax", span: "half", optional: true },
+  { id: "rotation", span: "half", optional: true },
 ];
 
 /**
@@ -110,16 +108,15 @@ export function resolveLayout(
   return out;
 }
 
-/** The cards to draw, in order: shown, and a guest's to see. */
+/** The cards to draw, in order: the shown ones. */
 export function visibleCards(
   layout: readonly Slot[],
-  guest: boolean,
   registry: readonly CardSpec[] = HOME_CARDS,
 ): CardSpec[] {
   const byId = new Map(registry.map((card) => [card.id as string, card]));
   return layout.flatMap((slot) => {
     const card = byId.get(slot.id);
-    if (!card || slot.hidden || (guest && card.signedIn)) return [];
+    if (!card || slot.hidden) return [];
     return [card];
   });
 }

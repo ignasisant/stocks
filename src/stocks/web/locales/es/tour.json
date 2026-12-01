@@ -9,7 +9,6 @@
   "tour.close": "Entendido",
   "tour.active": "Activo",
   "tour.pending": "Sin configurar",
-  "tour.locked": "Inicia sesión para abrir esto — lee tus propios datos.",
   "tour.launch": "Tutorial guiado",
   "tour.launch_caption": "Una parada por sección, dos minutos. Lo saltas cuando quieras.",
   "tour.launch_start": "Empezar el tutorial",

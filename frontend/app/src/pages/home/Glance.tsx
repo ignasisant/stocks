@@ -76,8 +76,8 @@ export type Book = {
  * The book behind the glance and the movers, fetched once for both.
  *
  * Called by the page rather than by either card, because each is a card of its
- * own now and may be hidden, moved or drawn alone. `enabled` false — a guest,
- * or both cards put away — answers null without a request.
+ * own now and may be hidden, moved or drawn alone. `enabled` false — both
+ * cards put away — answers null without a request.
  */
 export function useBook(nonce: number, enabled: boolean): Query<Book | null> {
   return useApi<Book | null>(async () => {

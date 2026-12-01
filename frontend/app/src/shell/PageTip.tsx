@@ -32,13 +32,13 @@ type Tip = {
 };
 
 export function PageTip() {
-  const { guest, prefs, reload } = useSession();
+  const { prefs, reload } = useSession();
   const { page, params } = useRoute();
   const touring = useSyncExternalStore(onTouring, isTouring);
   // Read in this document before the write lands, so the tip does not come
   // back for the moment the session takes to refetch.
   const [seen, setSeen] = useState<string[]>([]);
-  const owed = !guest && (prefs.page_tips ?? []).includes(page) && !seen.includes(page);
+  const owed = (prefs.page_tips ?? []).includes(page) && !seen.includes(page);
   // `?tour=` and a parked strip are read directly as well: the tour decides
   // once the browser is idle, and the tip must not flash up before it does.
   if (!owed || touring || params.has("tour") || readPark()) return null;
