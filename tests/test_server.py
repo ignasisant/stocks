@@ -1517,3 +1517,57 @@ def test_a_tickers_image_only_for_a_name_the_memo_holds(client, monkeypatch):
     other = client.get("/og/ticker/ZZZZ.png")
     assert other.status_code == 200 and other.content.startswith(b"\x89PNG")
     assert client.get("/og/ticker/%3Cscript%3E.png").status_code == 404
+
+
+# ------------------------------------------------------------------ body cap
+
+
+def _echo_app(monkeypatch) -> TestClient:
+    """A route that reads the whole body, behind BodyCap at 1 KB."""
+    from starlette.responses import JSONResponse
+
+    monkeypatch.setattr(server, "MAX_BODY_BYTES", 1024)
+
+    async def echo(request):
+        return JSONResponse({"read": len(await request.body())})
+
+    app = Starlette(
+        routes=[
+            Route("/api/v1/echo", echo, methods=["POST"]),
+            Route("/echo", echo, methods=["POST"]),
+        ],
+        middleware=[Middleware(server.BodyCap)],
+    )
+    return TestClient(app)
+
+
+def test_a_body_over_the_cap_is_turned_away_before_any_route_reads_it(monkeypatch):
+    client = _echo_app(monkeypatch)
+    r = client.post("/api/v1/echo", content=b"x" * 2048)
+    assert r.status_code == 413
+    assert r.json()["error"]["code"] == "payload_too_large"
+    r = client.post("/echo", content=b"x" * 2048)
+    assert r.status_code == 413
+    assert "MB" in r.text
+
+
+def test_a_chunked_body_over_the_cap_is_turned_away_too(monkeypatch):
+    client = _echo_app(monkeypatch)
+
+    def chunks():
+        for _ in range(4):
+            yield b"x" * 512
+
+    r = client.post("/api/v1/echo", content=chunks())
+    assert r.status_code == 413
+
+
+def test_a_body_under_the_cap_reaches_the_route_whole(monkeypatch):
+    client = _echo_app(monkeypatch)
+    assert client.post("/echo", content=b"x" * 1000).json() == {"read": 1000}
+
+    def chunks():
+        for _ in range(3):
+            yield b"x" * 300
+
+    assert client.post("/echo", content=chunks()).json() == {"read": 900}
