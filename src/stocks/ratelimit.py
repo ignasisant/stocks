@@ -63,10 +63,11 @@ def retry_after(key: str, *, window_s: float = CHAT_WINDOW_S) -> int:
 # from a guest) and cannot import the server that mounts it. `server.client_ip`
 # re-exports this, so there is still one definition of the word.
 
-# How many proxies sit in front of this process. Cloud Run's frontend appends
-# its own hop to X-Forwarded-For, so the client is the entry before the last.
-# Behind a second proxy (a CDN in front of Cloud Run) it is two before, and
-# with no proxy at all the socket peer is the client.
+# How many proxies sit in front of this process, each appending the address it
+# was reached from to X-Forwarded-For. Cloud Run's frontend is one, and it
+# appends the caller and nothing of its own (measured in prod, 2026-12-02), so
+# the client is the last entry. Behind a CDN in front of Cloud Run it is the
+# second from the right, and with no proxy at all the socket peer.
 TRUSTED_PROXY_HOPS = 1
 
 
@@ -111,9 +112,10 @@ def client_ip(request: _Addressed) -> str:
 
     X-Forwarded-For is client-supplied up to the first proxy that appends to
     it, so only the entries our own infrastructure wrote mean anything: with
-    one trusted hop, the last entry is Cloud Run's frontend and the one before
-    it is what that frontend saw. Everything to the left of that a client can
-    write itself.
+    one trusted hop, the last entry is what Cloud Run's frontend saw.
+    Everything to the left of that a client can write itself. Not the socket
+    peer either when a header is there: uvicorn runs with --proxy-headers, and
+    its peer is the header's leftmost entry, the one a client chooses.
 
     A determined attacker still has as many "addresses" as it has real ones,
     which is why this is a speed bump in front of the account-level limits,
@@ -125,8 +127,6 @@ def client_ip(request: _Addressed) -> str:
         if p.strip()
     ]
     hops = _trusted_hops()
-    if parts and hops and len(parts) > hops:
-        return parts[-(hops + 1)]
-    if parts and not hops:
-        return parts[0]
+    if hops and len(parts) >= hops:
+        return parts[-hops]
     return request.client.host if request.client else "unknown"

@@ -14,7 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
-from stocks import cache
+from stocks import backup, cache
 from stocks.api import errors, security
 
 router = APIRouter(include_in_schema=False)
@@ -41,6 +41,9 @@ def tick_now(
     token = cache.SYNC.set(True)
     try:
         out = schedule.tick()
+        # Once a day per instance: are the nightly snapshot and the monthly
+        # restore drill still happening? (`backup.stale` pages when not.)
+        backup.watch_daily()
     finally:
         cache.SYNC.reset(token)
         _running.release()

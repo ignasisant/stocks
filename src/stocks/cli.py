@@ -1414,7 +1414,7 @@ def cmd_users(args: argparse.Namespace) -> None:
 
 
 def cmd_backup(args: argparse.Namespace) -> None:
-    """Snapshot / list / restore the persistence bucket (see stocks.backup)."""
+    """Snapshot / list / restore / drill the persistence bucket (stocks.backup)."""
     from stocks import backup
 
     try:
@@ -1440,6 +1440,9 @@ def cmd_backup(args: argparse.Namespace) -> None:
             print(f"restored {count} objects from {args.stamp}")
             print("Restart/redeploy the app so running processes drop their "
                   "local copies and re-pull from the bucket.")
+        elif args.backup_command == "drill":
+            out = backup.drill(args.stamp)
+            print(f"restore drill of {out['stamp']}: {out['objects']} objects, all load")
     except (RuntimeError, ValueError) as exc:
         sys.exit(f"backup: {exc}")
 
@@ -1964,6 +1967,10 @@ def build_parser() -> argparse.ArgumentParser:
                                 "(e.g. data/users/<slug>/)")
     p_bak_res.add_argument("--yes", action="store_true",
                            help="skip the confirmation prompt")
+    p_bak_drill = bak_sub.add_parser(
+        "drill", help="restore a snapshot to a scratch dir and check every file loads")
+    p_bak_drill.add_argument("stamp", nargs="?", default="",
+                             help="snapshot stamp (default: the newest)")
     p_bak.set_defaults(func=cmd_backup)
 
     # ---- feedback: read what users sent through the in-app widget ----------

@@ -7,7 +7,9 @@ scoped restore touches), not boto3.
 
 from __future__ import annotations
 
+import calendar
 import io
+import json
 
 import pytest
 
@@ -153,3 +155,138 @@ def test_everything_refuses_without_storage(disabled):
     for call in (backup.run, backup.prune, lambda: backup.restore("x")):
         with pytest.raises(RuntimeError, match="not configured"):
             call()
+
+
+# ------------------------------------------------------- marker, drill, watch
+
+
+def _sqlite_bytes(tmp_path) -> bytes:
+    import sqlite3
+
+    path = tmp_path / f"ok{len(list(tmp_path.iterdir()))}.db"
+    con = sqlite3.connect(path)
+    con.execute("create table t (x)")
+    con.execute("insert into t values (1)")
+    con.commit()
+    con.close()
+    return path.read_bytes()
+
+
+def _loadable(bucket, tmp_path) -> None:
+    """The fixture's tree with real files where the drill opens them."""
+    db = _sqlite_bytes(tmp_path)
+    bucket.objects["data/users/jane_x/portfolio.db"] = db
+    bucket.objects["data/users/bob_y/portfolio.db"] = db
+    bucket.objects["data/users/jane_x/prefs.json"] = b'{"lang": "es"}'
+
+
+def test_run_leaves_a_marker_that_is_not_a_snapshot(bucket):
+    stamp, count = backup.run()
+    marker = json.loads(bucket.objects[backup.MARKER])
+    assert marker["stamp"] == stamp and marker["objects"] == count == 4
+    assert backup.snapshots() == [stamp]  # latest.json is not a stamp
+    s2, _ = backup.run()
+    assert f"backups/{s2}/backups/latest.json" not in bucket.objects
+
+
+def test_the_drill_loads_every_file_of_the_newest_snapshot(bucket, tmp_path):
+    _loadable(bucket, tmp_path)
+    stamp, _ = backup.run()
+    out = backup.drill()
+    assert out["stamp"] == stamp and out["objects"] == 4 and out["ok"]
+    assert json.loads(bucket.objects[backup.DRILL])["ok"] is True
+
+
+def test_a_corrupt_database_fails_the_drill_loudly(bucket, tmp_path):
+    _loadable(bucket, tmp_path)
+    good = _sqlite_bytes(tmp_path)
+    broken = good[:100] + b"\0" * (len(good) - 100)
+    bucket.objects["data/users/jane_x/portfolio.db"] = broken
+    bucket.objects["data/users/jane_x/prefs.json"] = b"{not json"
+    backup.run()
+    with pytest.raises(RuntimeError, match="restore drill"):
+        backup.drill()
+    record = json.loads(bucket.objects[backup.DRILL])
+    assert record["ok"] is False
+    assert set(record["bad"]) == {"data/users/jane_x/portfolio.db",
+                                  "data/users/jane_x/prefs.json"}
+
+
+def test_an_empty_snapshot_is_not_a_passing_drill(bucket):
+    bucket.objects["backups/2026-01-01T00-00-00Z/x"] = b""
+    bucket.objects.pop("backups/2026-01-01T00-00-00Z/x")
+    with pytest.raises(ValueError, match="no snapshot"):
+        backup.drill()
+
+
+@pytest.fixture
+def logged(monkeypatch):
+    errors = []
+    monkeypatch.setattr(backup.obs, "error",
+                        lambda name, exc=None, **f: errors.append((name, f)))
+    backup.last_watch.clear()
+    yield errors
+    backup.last_watch.clear()
+
+
+def test_a_fresh_snapshot_and_drill_are_quiet(bucket, logged, tmp_path):
+    _loadable(bucket, tmp_path)
+    backup.run()
+    backup.drill()
+    seen = backup.watch()
+    assert logged == []
+    assert seen["drill_ok"] is True and seen["snapshot_at"] is not None
+
+
+def test_a_late_snapshot_pages(bucket, logged):
+    now = 1_800_000_000.0
+    bucket.objects[backup.MARKER] = json.dumps(
+        {"stamp": "s", "at": now - backup.SNAPSHOT_STALE_S - 60}).encode()
+    bucket.objects[backup.DRILL] = json.dumps(
+        {"stamp": "s", "at": now - 86400, "ok": True}).encode()
+    backup.watch(now)
+    assert logged == [
+        ("backup.stale", {"late": "snapshot", "snapshot": "s", "drill": "s"})
+    ]
+
+
+def test_a_missing_or_failed_drill_pages(bucket, logged):
+    now = 1_800_000_000.0
+    bucket.objects[backup.MARKER] = json.dumps({"stamp": "s", "at": now - 60}).encode()
+    backup.watch(now)
+    assert logged[-1][1]["late"] == "drill"
+    bucket.objects[backup.DRILL] = json.dumps(
+        {"stamp": "s", "at": now - 60, "ok": False}).encode()
+    backup.watch(now)
+    assert logged[-1][1]["late"] == "drill_failed"
+
+
+def test_without_a_marker_the_newest_stamp_dates_the_snapshot(bucket, logged):
+    # The first night after the marker shipped: snapshots exist, no marker.
+    bucket.objects["backups/2026-12-01T04-17-02Z/watchlist.yaml"] = b"root"
+    at = calendar.timegm((2026, 12, 1, 4, 17, 2, 0, 0, 0))
+    seen = backup.watch(now=at + 3600)
+    assert seen["snapshot"] == "2026-12-01T04-17-02Z"
+    assert seen["snapshot_at"] == at
+    assert "snapshot" not in logged[-1][1]["late"]
+
+
+def test_the_watch_reads_the_bucket_once_a_day(bucket, logged, monkeypatch):
+    reads = []
+    real = backup.storage.read_key
+    monkeypatch.setattr(backup.storage, "read_key", lambda k: reads.append(k) or real(k))
+    day = 1_800_000_000.0
+    backup.watch_daily(day)
+    backup.watch_daily(day + 900)
+    assert len(reads) == 2  # marker + drill, once
+    backup.watch_daily(day + 86400)
+    assert len(reads) == 4
+
+
+def test_an_unreachable_bucket_never_breaks_the_watch(bucket, logged, monkeypatch):
+    def boom(key):
+        raise OSError("down")
+
+    monkeypatch.setattr(backup.storage, "read_key", boom)
+    assert backup.watch() == {}
+    assert logged == []

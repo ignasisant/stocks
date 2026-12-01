@@ -135,7 +135,9 @@ a redeploy of the old commit. Fix forward on a branch, let CI go green, then
 
 ## Data: corrupt or lost user data
 
-Backups are daily bucket snapshots (see README "Backups & restore").
+Backups are daily bucket snapshots, restore-drilled monthly (see README
+"Backups & restore"). A `backup.stale` ERROR means the nightly snapshot or the
+monthly drill is late or failed: check the backup workflow's runs first.
 
 ```bash
 uv run stocks backup list

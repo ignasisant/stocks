@@ -12,7 +12,7 @@ import time
 import pytest
 from starlette.testclient import TestClient
 
-from stocks import storage
+from stocks import backup, storage
 from stocks.data import quotes
 from stocks.notify import schedule
 
@@ -24,6 +24,7 @@ def status(monkeypatch):
     monkeypatch.setattr(storage, "_saves", {})
     monkeypatch.setattr(schedule, "last_tick", {})
     monkeypatch.setattr(quotes, "last_fill", {})
+    monkeypatch.setattr(backup, "last_watch", {})
     client = TestClient(app, base_url="https://topstocks.example")
     return lambda: client.get("/status").json()
 
@@ -35,6 +36,8 @@ def test_nothing_yet_is_null_not_zero(status):
         "save_error": None,
         "tick_s": None,
         "quote_s": None,
+        "backup_s": None,
+        "drill_s": None,
     }
 
 
@@ -77,3 +80,13 @@ def test_a_tick_and_a_quote_fill_stamp_themselves(monkeypatch):
     )
     quotes._fill(["AAPL"], ["AAPL"], time.monotonic() + 5)
     assert quotes.last_fill["at"] == pytest.approx(time.time(), abs=5)
+
+
+def test_backup_ages_are_what_the_last_daily_watch_read(status):
+    # Zero round trips: the markers are read by the cron tick (backup.watch),
+    # /status only ages what that saw.
+    now = time.time()
+    backup.last_watch.update(snapshot_at=now - 7200, drill_at=now - 86400 * 3)
+    fresh = status()["freshness"]
+    assert 7199 <= fresh["backup_s"] <= 7205
+    assert 259199 <= fresh["drill_s"] <= 259205

@@ -1051,7 +1051,15 @@ uv run stocks backup run              # snapshot now (and prune to --keep)
 uv run stocks backup list             # what exists
 uv run stocks backup restore <stamp>  # copy a snapshot back over the live keys
 uv run stocks backup restore <stamp> --only data/users/<slug>/   # one account
+uv run stocks backup drill            # pull the newest snapshot to a scratch dir; every file must load
 ```
+
+The drill also runs on the 1st of each month (and by hand: Actions → backup →
+Run workflow → `drill`). Each snapshot and each drill leaves a marker
+(`backups/latest.json`, `backups/drill.json`); the app reads them once a day
+from the cron tick and logs `backup.stale` — an ERROR, so it pages — when the
+snapshot is over 36 h old or the drill over 40 days old or failed. `/status`
+shows both ages under `freshness` (`backup_s`, `drill_s`).
 
 Restore never deletes: keys the snapshot lacks are left alone. After a restore,
 **restart/redeploy the app** — a running container treats its local files as
