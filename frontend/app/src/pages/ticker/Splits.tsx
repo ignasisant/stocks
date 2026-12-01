@@ -16,7 +16,6 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useApi } from "../../shell/useApi";
-import { useGuest } from "../../shell/session";
 import { useT } from "../../shell/i18n";
 import { toast } from "../../ui/toast";
 import { ratioLabel } from "../import/repairs";
@@ -40,7 +39,6 @@ export function SplitRepair({
   onChanged: () => void;
 }) {
   const t = useT();
-  const guest = useGuest();
   // Latched per company: the position re-fetches after a repair and reads as
   // null while it does, which must not re-run the scan in between.
   const [bought, setBought] = useState<string | null>(null);
@@ -49,8 +47,8 @@ export function SplitRepair({
     if (buys) setBought(ticker);
   }, [buys, ticker]);
   const scan = useApi(
-    () => (bought === ticker && !guest ? getSplits(ticker) : Promise.resolve(null)),
-    [ticker, bought, guest],
+    () => (bought === ticker ? getSplits(ticker) : Promise.resolve(null)),
+    [ticker, bought],
   );
 
   const [done, setDone] = useState<Done | null>(null);

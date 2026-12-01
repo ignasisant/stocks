@@ -16,7 +16,6 @@ import { get } from "../../shell/api";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useT } from "../../shell/i18n";
 import { Link } from "../../shell/router";
-import { SignedInOnly, SignIn } from "../../shell/guest";
 import { useApi } from "../../shell/useApi";
 import type { EarningsCalendar } from "./data";
 import Views from "./Views";
@@ -36,14 +35,9 @@ function NothingTracked() {
     <div className="earn-empty">
       <h2 className="earn-h2">{t("earnings.empty_title")}</h2>
       <p>{t("earnings.empty_body")}</p>
-      {/* "Add tickers" is a link into Profile, which refuses a guest inside —
-          so for a guest the one place to fix an empty watchlist is an account,
-          and saying that is more use than sending them to a locked door. */}
-      <SignedInOnly fallback={<SignIn />}>
-        <Link className="ag-btn" page="profile" params={{ tab: "watch" }}>
-          {t("common.cta_add_tickers")}
-        </Link>
-      </SignedInOnly>
+      <Link className="ag-btn" page="profile" params={{ tab: "watch" }}>
+        {t("common.cta_add_tickers")}
+      </Link>
     </div>
   );
 }

@@ -124,6 +124,12 @@ class Jurisdiction:
     # else they are a separate schedule this tab does not model, and passing
     # them changes nothing.
     dividends_in_base: bool = False
+    # Whether a switch from one investment fund to another defers the gain:
+    # Spain's traspaso (art. 94 LIRPF). The tax replay then passes
+    # `positions.build(switches=True)` and the marked switches carry their
+    # lots across (stocks.portfolio.traspasos); every other replay realizes
+    # them as the sale and the buy they are.
+    defers_fund_switches: bool = False
 
     @property
     def splits_holding_period(self) -> bool:
@@ -232,6 +238,7 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
         _window=es.WINDOW,
         _reaches=es.REACHES,
         dividends_in_base=True,
+        defers_fund_switches=True,
     ),
     us.CODE: Jurisdiction(
         code=us.CODE,
@@ -407,6 +414,12 @@ def buy_dates(transactions) -> dict[str, list[Acquisition | Split]]:
     Each acquisition carries its size, because a buy-back blocks a loss only
     for as many shares as it bought, and the splits ride along in ledger order:
     a sale counts shares in its own day's units, a purchase in its own.
+
+    Free shares (positions.free) stay in. They keep their parent's date in
+    the lot engines, but no ruling found says they are no "adquisición de
+    valores homogéneos" for Spain's two months (art. 33.5.f), and leaving them
+    out on a guess would make a loss deductible that may not be: counting
+    them can only defer one.
     """
     from collections import defaultdict
 

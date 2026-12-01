@@ -15,6 +15,9 @@ const row = (id: number, date: string, action = "buy"): RowChange => {
     fee: 0,
     note: "ibkr",
     amount: null,
+    moved: null,
+    basis: null,
+    basis_amount: null,
   };
   return { id, kind: "deleted", before, after: null };
 };

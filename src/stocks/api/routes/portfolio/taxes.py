@@ -60,7 +60,8 @@ def tax_(account: Account) -> TaxReport:
     db = str(account.db)
     mtime = loaders.db_mtime(db)
     txs, _, realized = loaders.ledger_state(
-        db, mtime, jurisdiction.currency, jurisdiction.matching
+        db, mtime, jurisdiction.currency, jurisdiction.matching,
+        jurisdiction.defers_fund_switches,
     )
     # Under the replay's labels, not the ledger's: the exemption is applied by
     # testing a sale's ticker against this set (see tax.labels).
@@ -197,7 +198,8 @@ def _tax_csv(db: str, mtime: float, code: str, year: int | None) -> bytes:
 
     jurisdiction = tax.get(code)
     txs, _, realized = loaders.ledger_state(
-        db, mtime, jurisdiction.currency, jurisdiction.matching
+        db, mtime, jurisdiction.currency, jurisdiction.matching,
+        jurisdiction.defers_fund_switches,
     )
     return tax_csv(
         realized,

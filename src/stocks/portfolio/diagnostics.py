@@ -44,6 +44,7 @@ from typing import TYPE_CHECKING
 from stocks import atomic, obs, storage
 from stocks.config import DATA_DIR
 from stocks.portfolio import statement
+from stocks.portfolio.validate import SPLIT_BOOKED
 
 if TYPE_CHECKING:
     from stocks.portfolio.statement import ParseResult
@@ -231,6 +232,7 @@ ROUTINE_SKIPS = frozenset({
     "cash interest is not tracked",
     "currency exchange, no crypto",
     "moves coins inside the exchange, nothing to book",
+    SPLIT_BOOKED,
 })
 
 
@@ -263,24 +265,42 @@ def benign(fp: dict) -> bool:
     )
 
 
-def reasons(result: ParseResult | None) -> dict[str, int]:
+def reasons(
+    result: ParseResult | None, limit: int | None = MAX_REASONS
+) -> dict[str, int]:
     """Redacted skip reasons and how many rows each one took.
 
     A histogram, not a row list: 300 rows breaking the same way is one finding,
     and the count is what says how badly.
+
+    Every skipped row is counted somewhere, so the counts always add up to
+    `skipped`: a row that came back with no reason is filed as one (a parser
+    bug worth seeing), and the reasons past `limit` are folded into one
+    `(N other reasons)` bucket rather than dropped. `limit=None` keeps them
+    all: the log line's `skip_reasons` names every one.
     """
     if result is None:
         return {}
     counts: dict[str, int] = {}
     for entry in result.skipped:
-        key = redact(entry.get("reason", "?"))
+        key = redact(entry.get("reason") or NO_REASON)
         counts[key] = counts.get(key, 0) + 1
     ordered = sorted(counts.items(), key=lambda kv: kv[1], reverse=True)
-    return dict(ordered[:MAX_REASONS])
+    if limit is None or len(ordered) <= limit:
+        return dict(ordered)
+    kept, rest = ordered[: limit - 1], ordered[limit - 1 :]
+    return {**dict(kept), f"({len(rest)} other reasons)": sum(n for _, n in rest)}
 
 
-# The skip reasons that mean "this type cell named nothing the parser knows".
-_UNKNOWN_TYPE = ("unrecognised type", "unrecognised action")
+# A skipped row a parser left without a reason. Every producer sets one
+# (tests/test_import_diagnostics.py scans them); this is the safety net.
+NO_REASON = "(no reason given)"
+
+
+# The skip reasons that mean "this type cell named nothing the parser knows":
+# the hand parsers' and the mapped readers' (llm_map, crypto_map) words.
+_UNKNOWN_TYPE = ("unrecognised type", "unrecognised action",
+                 "action not recognised", "transaction type not recognised")
 
 
 def _vocabulary(cell: str) -> str:
@@ -463,6 +483,9 @@ def fingerprint(
                        if e.get("reason") in ROUTINE_SKIPS) if result else 0,
         "reasons": reasons(result),
     }
+    if result and result.skipped:
+        # Uncapped and already a string, so it rides the log line whole.
+        out["skip_reasons"] = _histogram(reasons(result, limit=None))
     types = unknown_types(result)
     if types:
         out["types"] = types
@@ -494,12 +517,21 @@ def failed(fp: dict) -> bool:
 # -------------------------------------------------------------------- sinks
 
 
-def _fields(fp: dict) -> dict:
-    """The fingerprint flattened for a log line — scalars and the top reason.
+def _histogram(counts: dict[str, int]) -> str:
+    """`{"a": 22, "b": 2}` as one log string: `a ×22 · b ×2`."""
+    return " · ".join(f"{key} ×{n}" for key, n in counts.items())
 
-    The nested dicts stay out of Cloud Logging: they are what the durable
-    artifact is for, and a log field per distinct reason string would make the
-    index unqueryable.
+
+def _fields(fp: dict) -> dict:
+    """The fingerprint flattened for a log line — scalars, the top reason and
+    every reason as one string.
+
+    The nested dicts stay out of Cloud Logging as dicts: a log field per
+    distinct reason string would make the index unqueryable. But every row the
+    import left out has to say why in the line itself (a passing import keeps
+    no artifact, and the artifact outlives nothing the log does not already
+    say), so the whole histogram rides along as `skip_reasons` — one string,
+    like `import.preview`'s `actions` — and validation's verdicts as `issues`.
     """
     flat = {k: v for k, v in fp.items() if not isinstance(v, (dict, list))}
     if fp.get("headers"):
@@ -510,8 +542,12 @@ def _fields(fp: dict) -> dict:
         flat["top_reason_rows"] = count
     if fp.get("types"):
         flat["top_type"] = next(iter(fp["types"]))
+        # Every missed word, not only the commonest: a corporate action is
+        # two rows in a file of hundreds of trades, never the top one.
+        flat["skip_types"] = _histogram(fp["types"])
     if fp.get("issues"):
         flat["top_issue"] = next(iter(fp["issues"]))
+        flat["issues"] = _histogram(fp["issues"])
     if fp.get("date_hint"):
         flat["date_hint"] = fp["date_hint"]["likely"]
     return flat

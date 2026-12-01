@@ -7,8 +7,8 @@ import { Layout, MAIN_ID, Skeleton } from "./shell/Layout";
 import { BOTTOM, pageFor, preload } from "./shell/pages";
 import { takeRestore, useRoute } from "./shell/router";
 import { holdScroll } from "./shell/settle";
-import { SignIn } from "./shell/guest";
-import { WithSession, useGuest } from "./shell/session";
+import { signInHref } from "./shell/signin";
+import { WithSession } from "./shell/session";
 
 /** Whether the reader asked for less data (`Save-Data`): then nothing is fetched ahead. */
 function sparing(): boolean {
@@ -46,20 +46,22 @@ function Offline({ retry, error }: { retry: () => void; error?: unknown }) {
 }
 
 /**
- * The wall, for a `signed-out` session query.
- *
- * Nearly unreachable now and kept anyway: `/me` answers "guest" rather than 401,
- * so a 401 here means something the shell cannot serve — a deployment with the
- * guest surface shut off, say. Offering the sign-in is the only useful thing to
- * do about it, and rendering nothing would be a white page.
+ * The wall, for a caller with no account: a session that lapsed while the
+ * tab stayed open (the server sends a signed-out visitor to the landing
+ * before this app loads), or the dev server. The sign-in comes back to the
+ * page the reader was on. It sits outside the session, so the target comes
+ * from `/me` rather than from `useSignIn()`; with none (`/me` itself refused),
+ * the landing is the way in.
  */
-function SignInWall() {
+function SignInWall({ signIn }: { signIn: string | null }) {
   const t = useT();
   return (
     <div className="ag-wall">
       <h1>MyBrainStock</h1>
       <p>{t("common.sign_in")}</p>
-      <SignIn label="common.cta_sign_in" />
+      <a className="ag-btn" href={signInHref(signIn) ?? "/"}>
+        {t("common.cta_sign_in")}
+      </a>
     </div>
   );
 }
@@ -82,15 +84,12 @@ function Current() {
   // after its first paint: the next tap then opens from the module cache
   // rather than the network. Hashed, immutable assets, so the fetch is paid
   // once per deploy. Not on a connection the reader asked to spare.
-  const guest = useGuest();
   useEffect(() => {
     if (sparing()) return;
     return onIdle(() => {
       for (const slug of BOTTOM) preload(slug);
-      if (!guest) void import("./chat/Panel").catch(() => undefined);
+      void import("./chat/Panel").catch(() => undefined);
     });
-    // Once: `guest` is settled by the time the shell renders at all.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // A move to another screen is announced to a screen reader by where focus
@@ -137,25 +136,19 @@ export default function App() {
     navigator.languages?.length ? navigator.languages : [navigator.language],
   );
   // A landing CTA's `?lang=` wins over the browser for anyone without a stored
-  // preference — which is every guest, and the wall and offline screens.
+  // preference — and on the wall and offline screens, which have none to read.
   const fallbackLang = pinnedLang(window.location.search) ?? browser;
   return (
     // The language is the account's preference, and the catalog cannot be
     // fetched until we know it — so the session resolves first and the
-    // translations wrap only what is inside it. A guest has no preference, so
-    // `/prefs` answers null and the browser's own language wins.
-    //
-    // `<Layout>` is inside all of this rather than inside the account branch:
-    // a guest gets the chrome. Without the rail and the search box an anonymous
-    // visitor has no way to reach a second screen, which would make a demo of
-    // one page out of a product of eight.
+    // translations wrap only what is inside it.
     <WithSession
       pending={<Skeleton rows={6} />}
-      wall={
+      wall={(signIn) => (
         <Translations lang={fallbackLang}>
-          <SignInWall />
+          <SignInWall signIn={signIn} />
         </Translations>
-      }
+      )}
       offline={(retry, error) => (
         <Translations lang={fallbackLang}>
           <Offline retry={retry} error={error} />
@@ -163,13 +156,7 @@ export default function App() {
       )}
     >
       {(session) => (
-        <Translations
-          lang={
-            // A signed-in account's stored language is its own; the pinned
-            // landing language is only for somebody who has none to store.
-            session.guest ? fallbackLang : (session.prefs.language ?? browser)
-          }
-        >
+        <Translations lang={session.prefs.language ?? browser}>
           <Layout>
             <Current />
           </Layout>

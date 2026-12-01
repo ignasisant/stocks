@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from stocks import storage
-from stocks.portfolio import positions, transfers
+from stocks.portfolio import mergers, positions, transfers, traspasos
 from stocks.portfolio.fees import broker_of
 from stocks.portfolio.ledger import ACTIONS, DB_PATH, Transaction, connect
 from stocks.portfolio.ledger import _row_to_tx as _from_sql
@@ -60,7 +60,8 @@ OPS = ("add", "update", "delete", "set_action", "relabel", "split_row")
 SOURCES = ("chat", "mcp", "api", "import", "doctor")
 
 # Actions whose quantity is shares (or a split ratio), so zero is meaningless.
-_SHARES = ("buy", "sell", "transfer_in", "transfer_out", "split")
+_SHARES = ("buy", "sell", "transfer_in", "transfer_out", "split",
+           "merger_out", "merger_in")
 
 MAX_OPS = 200  # one edit; a whole-book rewrite is an import, not an edit
 _EPS = 1e-9
@@ -173,6 +174,9 @@ def _plan(rows: list[Transaction], ops: list[dict]) -> Plan:
     ops = _checked(ops)
     after, changes = _apply(rows, ops)
     effects, problems, held_before, held_after = _impact(rows, after)
+    # A `#traspaso:` mark is written to defer a gain; one that cannot is
+    # refused here with its reason, rather than realizing in silence later.
+    problems += traspasos.problems(rows, after)
     return Plan(
         ops=ops,
         changes=changes,
@@ -360,25 +364,55 @@ def _replay(rows: list[Transaction]) -> dict[tuple[str, str], _State]:
     cannot cover breaks that security's answer and nobody else's.
     """
     groups: dict[tuple[str, str], list[Transaction]] = defaultdict(list)
-    for tx in transfers.relabel(rows):
+    relabeled = transfers.relabel(rows)
+    for tx in relabeled:
         if tx.action in ("dividend", "fee"):
             continue
         groups[(tx.ticker, tx.currency)].append(tx)
     out: dict[tuple[str, str], _State] = {}
-    for key, group in groups.items():
-        state = _State()
+    for keys in _merged_groups(groups, relabeled):
+        group = [tx for key in keys for tx in groups[key]]
+        states = {key: _State() for key in keys}
         try:
             held, sales = positions.build(group, to_base=_native, matching="fifo")
         except ValueError as err:
-            state.broken = str(err)
+            for state in states.values():
+                state.broken = str(err)
         else:
-            state.held = sum(p.quantity for p in held)
-            state.cost = sum(p.cost for p in held)
+            for p in held:
+                state = states.setdefault((p.ticker, p.currency), _State())
+                state.held += p.quantity
+                state.cost += p.cost
             for sale in sales:
+                state = states.setdefault((sale.ticker, sale.currency), _State())
                 year = sale.sell_date[:4]
                 state.realized[year] = state.realized.get(year, 0.0) + sale.gain
-        out[key] = state
+        out.update(states)
     return out
+
+
+def _merged_groups(
+    groups: dict[tuple[str, str], list[Transaction]], rows: list[Transaction]
+) -> list[list[tuple[str, str]]]:
+    """The securities to replay together: each on its own, except those a
+    merger joins, whose lots move from one to the other and so cannot be
+    replayed apart (the target alone would sell shares it never received)."""
+    parent = {key: key for key in groups}
+
+    def root(key):
+        while parent[key] != key:
+            key = parent[key]
+        return key
+
+    for m in mergers.pairs(rows):
+        for ccy in {k[1] for k in groups}:
+            a, b = (m.source, ccy), (m.target, ccy)
+            if a in parent and b in parent:
+                parent[root(a)] = root(b)
+    joined: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
+    for key in groups:
+        joined[root(key)].append(key)
+    return list(joined.values())
 
 
 def _impact(

@@ -28,7 +28,6 @@
   "sector.verdict_title": "What the screen says",
   "sector.verdict_waiting": "Reading the podium…",
   "sector.verdict_computed": "Written without the assistant — the figures, stated.",
-  "sector.verdict_signin": "Sign in to have the assistant read this podium against what you hold.",
   "sector.source_down": "Yahoo would not answer for {sector}. Showing the last scan.",
   "sector.rescan_limited": "You have refreshed sectors several times this hour. Try again in {minutes} min — the nightly scan keeps the cohort current meanwhile.",
   "sector.fb_headline": "{top} leads the {sector} screen of {cohort} companies.",

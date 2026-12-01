@@ -52,7 +52,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
@@ -111,10 +111,6 @@ _RETIRED_APP_COOKIE = "ts_app"
 
 # Forces the landing at `/` even for an account: `/?landing=1`.
 PARAM_LANDING = "landing"
-
-# The source token the app's own share links carry (`share/link.ts`), next to
-# `?share=` on a shared answer and alone on a shared ticker.
-_SHARE_SOURCE = "share"
 
 # The app: the React shell (frontend/app), served as one document for every
 # page its client router answers (`navigation.SHELL_PATHS`), with its bundle
@@ -285,6 +281,14 @@ def landing_response(
     else:
         headers["Cache-Control"] = "public, max-age=300"
 
+    if (card := _landing_card(request, lang)) is not None:
+        # One reader's link, so neither cached nor pre-compressed: the variant
+        # caches are keyed on what the site has, not on what a stranger types.
+        return Response(
+            _with_head(landing_static.document(lang, origin, jur), *card),
+            media_type=_HTML,
+            headers=headers,
+        )
     if accepts_gzip:
         headers["Content-Encoding"] = "gzip"
         return Response(
@@ -297,25 +301,69 @@ def landing_response(
     )
 
 
+# The landing's own link preview, everything `_with_head` replaces: a crawler
+# reads the first of each tag, so a card added after them would never show.
+_PREVIEW_TAG = re.compile(
+    r'<meta (?:property="og:[^"]*"|name="(?:description|twitter:[^"]*)") [^>]*>'
+)
+
+
+def _with_head(document: str, title: str, tags: str) -> str:
+    """`document` with `title` and `tags` for its link preview instead of its own."""
+    from stocks.web.markup import esc
+
+    head, sep, body = document.partition("</head>")
+    head = re.sub(r"<title>[^<]*</title>", f"<title>{esc(title)}</title>", head, count=1)
+    return _PREVIEW_TAG.sub("", head) + tags + sep + body
+
+
+def _landing_card(request: Request, lang: str) -> tuple[str, str] | None:
+    """(title, tags) of the link the landing stands in for, or None.
+
+    Signed out, a shared ticker page or answer is the landing (`_to_landing`),
+    and the preview bots that unfurl those links are never signed in: without
+    this every such link unfurls as the pitch. The ticker is its symbol and the
+    name the memo already holds; the answer is the stored copy, cut before it
+    was published and drawn into its own public image (`/og/share/<id>.png`)
+    already. Not a reader opening it (`share.opened`): they have not yet.
+    """
+    from stocks.web import shares
+
+    params = request.query_params
+    if seo.SHARE_PARAM in params:
+        share = shares.load(params.get(seo.SHARE_PARAM, ""))
+        if share is None:
+            return None
+        return seo.share_head(share, base_url(request), lang)
+    page = _deep_link(params.get(landing.PARAM_TO, ""))
+    if page is None:
+        return None
+    parts = urlsplit(page)
+    if parts.path != seo.TICKER_PATH:
+        return None
+    symbol = seo.ticker_symbol(dict(parse_qsl(parts.query)).get("ticker"))
+    if symbol is None:
+        return None
+    from stocks.data import profiles
+
+    known = profiles.known(symbol) or {}
+    return seo.ticker_head(
+        symbol, base_url(request), lang, name=known.get("name")
+    )
+
+
 def _is_app_document(path: str) -> bool:
     """`/` or a page the shell answers: the documents the landing gate rules on."""
     return path == PATH_EN or path in seo.app_page_paths()
 
 
-def _shared(params) -> bool:
-    """A link somebody made to show this reader something: it opens as sent."""
-    return seo.SHARE_PARAM in params or attribution.source(params) == _SHARE_SOURCE
-
-
 def _wants_landing(request: Request) -> bool:
     """True when this request for a page of the app should get the pitch instead.
 
-    The app is for an account, or for a visitor who pressed the landing's
-    sample-data button (`?guest=1`, remembered by `session.GUEST_COOKIE`).
-    Everyone else — a first visit, a signed-out account, a crawler — gets the
-    landing, whichever page of the app they asked for. A shared answer or
-    ticker is the exception: it is somebody's reason to come at all, so it
-    opens as sent.
+    The app is for an account only. Everyone else — a first visit, a
+    signed-out account, a crawler, a browser still holding the old demo's
+    `session.GUEST_COOKIE` — gets the landing, whichever page of the app they
+    asked for.
 
     `?landing=1` asks for it explicitly, at `/`, from anyone.
     """
@@ -327,11 +375,51 @@ def _wants_landing(request: Request) -> bool:
     params = request.query_params
     if path == PATH_EN and PARAM_LANDING in params:
         return True
-    if landing.PARAM_GUEST in params or _shared(params):
-        return False
-    if request.cookies.get(session.GUEST_COOKIE) == "1":
-        return False
     return not session.signed_in_email(request.cookies)
+
+
+# Query parameters that are not the page's own: re-attached by whoever builds
+# the next URL (the language, a shared answer), or attribution.
+_NOT_THE_PAGE = ("lang", seo.SHARE_PARAM, landing.PARAM_TO)
+# Past this a "page" is not one somebody was sent, and it would not fit a URL
+# that carries it twice (in `to`, then inside `next`).
+_DEEP_LINK_MAX = 512
+
+
+def _page_of(request: Request) -> str:
+    """The app page `request` asks for, with its own query and nothing else."""
+    kept = urlencode(
+        [
+            (k, v)
+            for k, v in request.query_params.multi_items()
+            if k not in _NOT_THE_PAGE and not attribution.is_passive(k)
+        ]
+    )
+    path = request.url.path
+    return f"{path}?{kept}" if kept else path
+
+
+def _deep_link(raw: str) -> str | None:
+    """`raw` as a page of the app to send a browser to, or None.
+
+    It arrives in the query string, so it is anybody's to write: only a bare
+    path the shell serves passes (never `/` — that is where the reader already
+    is — never a host, scheme or backslash), and its query is rebuilt rather
+    than copied through.
+    """
+    if not raw or len(raw) > _DEEP_LINK_MAX or "\\" in raw:
+        return None
+    parts = urlsplit(raw)
+    if parts.scheme or parts.netloc or parts.path not in seo.app_page_paths():
+        return None
+    kept = urlencode(
+        [
+            (k, v)
+            for k, v in parse_qsl(parts.query)
+            if k not in _NOT_THE_PAGE and not attribution.is_passive(k)
+        ]
+    )
+    return f"{parts.path}?{kept}" if kept else parts.path
 
 
 def _to_landing(request: Request) -> Response:
@@ -344,9 +432,12 @@ def _to_landing(request: Request) -> Response:
     params = request.query_params
     lang = params.get("lang", "")
     target = variant_path(lang) if lang in LANGUAGES else PATH_EN
-    kept = urlencode(
-        [(k, v) for k, v in params.multi_items() if attribution.is_passive(k)]
-    )
+    pairs = [(k, v) for k, v in params.multi_items() if attribution.is_passive(k)]
+    # The page itself rides along too, so the sign-in can end on it: a shared
+    # `/ticker?ticker=NVDA` otherwise signs its reader in to Home.
+    if (page := _deep_link(_page_of(request))) is not None:
+        pairs.append((landing.PARAM_TO, page))
+    kept = urlencode(pairs)
     response = RedirectResponse(
         f"{target}?{kept}" if kept else target, status_code=302
     )
@@ -621,34 +712,6 @@ def _attribution(request: Request) -> dict:
     )
 
 
-def _mark_entry(request: Request, response: Response) -> None:
-    """Log the step from the pitch into the app; remember a guest's choice.
-
-    Two doors open the app without an account: the landing's sample-data
-    button, which this browser is remembered by from then on, and a shared
-    link, which opens as sent and nothing more. An account is neither — its
-    step is `auth.signup`.
-    """
-    params = request.query_params
-    if landing.PARAM_GUEST in params:
-        kind = "guest"
-        response.set_cookie(
-            session.GUEST_COOKIE,
-            "1",
-            max_age=session.GUEST_MAX_AGE,
-            path="/",
-            httponly=True,
-            samesite="lax",
-        )
-    elif _shared(params) and not session.signed_in_email(request.cookies):
-        kind = "share"
-    else:
-        return
-    obs.event(
-        "landing.cta", kind=kind, path=request.url.path, **_attribution(request)
-    )
-
-
 class LandingGate(BaseHTTPMiddleware):
     """Serves the landing at `/`, and keeps the app out of search indexes.
 
@@ -679,19 +742,38 @@ class LandingGate(BaseHTTPMiddleware):
             # done, so it is also the only place a source token can wait out
             # the round trip — there is no cookie of ours to park it in, and
             # the referrer is Google by then.
+            # A shared answer's id rides along the same way, so whoever was
+            # sent one lands on it once signed in (`chat/Drawer.tsx` opens it).
+            from stocks.web import shares
+
             lang = request.query_params.get("lang")
+            share = request.query_params.get(seo.SHARE_PARAM, "")
             carried = "&".join(
                 part
                 for part in (
                     f"lang={lang}" if lang else "",
+                    f"{seo.SHARE_PARAM}={share}" if shares.ID_RE.match(share) else "",
                     attribution.carry(request.query_params),
                 )
                 if part
             )
-            target = f"?{carried}" if carried else ""
+            page = _deep_link(request.query_params.get(landing.PARAM_TO, "")) or "/"
+            if carried:
+                page += ("&" if "?" in page else "?") + carried
             return RedirectResponse(
-                f"{session.LOGIN_PATH}?next={quote(f'/{target}')}", status_code=302
+                f"{session.LOGIN_PATH}?next={quote(page)}", status_code=302
             )
+        # The landing's address with a page in it is what a signed-out reader
+        # sees, so it is what they copy: for an account it opens that page.
+        if (
+            path == PATH_EN
+            and landing.PARAM_TO in request.query_params
+            and (page := _deep_link(request.query_params[landing.PARAM_TO]))
+            and session.signed_in_email(request.cookies)
+        ):
+            response = RedirectResponse(page, status_code=302)
+            response.headers["Cache-Control"] = "no-store"
+            return response
 
         if _wants_landing(request):
             if path == PATH_EN:
@@ -712,8 +794,8 @@ class LandingGate(BaseHTTPMiddleware):
             if _is_app_document(path):
                 if _RETIRED_APP_COOKIE in request.cookies:
                     response.delete_cookie(_RETIRED_APP_COOKIE, path="/")
-                if request.cookies.get(session.GUEST_COOKIE) != "1":
-                    _mark_entry(request, response)
+                if session.GUEST_COOKIE in request.cookies:
+                    response.delete_cookie(session.GUEST_COOKIE, path="/")
         return response
 
 

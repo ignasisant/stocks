@@ -43,7 +43,9 @@ from stocks.web.markup import esc
 # Query parameters the in-page anchors set. Read by `server.LandingGate` and
 # `server._entry_kind`.
 PARAM_SIGNIN = "signin"
-PARAM_GUEST = "guest"
+# The page of the app a signed-out reader asked for before the gate sent them
+# here (`server._to_landing`): the sign-in takes them on to it.
+PARAM_TO = "to"
 
 # Browser paths this module hard-codes: the language pair the sections link
 # between, and the asset mount server.py serves the brand mark from. Absolute,
@@ -496,11 +498,6 @@ def _signin_link(cls: str, label: str, *, with_mark: bool = True) -> str:
     return f'<a class="{cls}" href="{href}">{mark}{esc(label)}</a>'
 
 
-def _guest_link(label: str) -> str:
-    href = esc(_app_href(PARAM_GUEST))
-    return f'<a class="ag-l-cta-text" href="{href}">{esc(label)} →</a>'
-
-
 def _video_asset(pattern: str) -> str | None:
     """The file `pattern` names in the page's language, else in English."""
     for lang in dict.fromkeys((active_language(), "en")):
@@ -616,7 +613,6 @@ def _hero() -> str:
     <p class="ag-l-lede">{esc(tr("landing.hero_sub"))}</p>
     <div class="ag-l-ctarow">
       {_signin_link("ag-l-cta", tr("landing.cta_google"))}
-      {_guest_link(tr("landing.cta_guest"))}
     </div>
     <div class="ag-l-trust">{esc(tr("landing.trust_strip"))}</div>
   </div>
@@ -1248,7 +1244,6 @@ def _final() -> str:
   <p>{esc(tr("landing.final_sub"))}</p>
   <div class="ag-l-ctarow">
     {_signin_link("ag-l-cta", tr("landing.cta_google"))}
-    {_guest_link(tr("landing.cta_guest_short"))}
   </div>
 </div></section>"""
 
@@ -1339,15 +1334,17 @@ _BAR_JS = """
 """
 
 
-# Carry the source token from the landing's own URL onto the CTA links, so the
-# click that leaves for the app says where the reader came from. It has to
-# happen in the browser: the document is one cached string per language and
-# host (`landing_static.document`), and a per-request token would give every
-# campaign its own copy of ~90KB.
+# Carry the source token — a shared answer's id, the app page asked for — from
+# the landing's own URL onto the CTA links, so the click that leaves for the app
+# says where the reader came from and, after Google, opens what they were sent.
+# It has to happen in the browser: the document is one cached string per
+# language and host (`landing_static.document`), and a per-request token would
+# give every campaign its own copy of ~90KB.
 #
-# `web.attribution` owns the vocabulary — the parameter name and the shape of a
-# token are asserted equal on both sides in `tests/test_attribution.py`, so this
-# cannot quietly drift into forwarding something the server then drops.
+# `web.attribution` owns the source vocabulary and `web.shares.ID_RE` the id's
+# shape — both are asserted equal on both sides in `tests/test_attribution.py`,
+# so this cannot quietly drift into forwarding something the server then drops.
+# `to` is only screened here; `server._deep_link` is what decides on it.
 _SRC_JS = """
 <script>
 (function () {
@@ -1359,9 +1356,17 @@ _SRC_JS = """
       .replace(/[^a-z0-9._+-]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 32);
-    if (!src) return;
+    const share = q.get("share") || "";
+    const to = q.get("to") || "";
+    let extra = "";
+    if (src) extra += "&src=" + encodeURIComponent(src);
+    if (/^[A-Za-z0-9_-]{8,24}$/.test(share)) extra += "&share=" + share;
+    if (to.startsWith("/") && !to.startsWith("//") && to.length <= 512) {
+      extra += "&to=" + encodeURIComponent(to);
+    }
+    if (!extra) return;
     document.querySelectorAll('a[href^="/?"]').forEach((a) => {
-      a.setAttribute("href", a.getAttribute("href") + "&src=" + encodeURIComponent(src));
+      a.setAttribute("href", a.getAttribute("href") + extra);
     });
   } catch (e) {}
 })();
@@ -1483,7 +1488,7 @@ def reveal_script() -> str:
 
 
 def source_script() -> str:
-    """The CTA source-carrying script, in its `<script>` element (`_SRC_JS`)."""
+    """The CTA source- and share-carrying script, in its `<script>` (`_SRC_JS`)."""
     return _SRC_JS
 
 

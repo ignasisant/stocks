@@ -14,16 +14,10 @@ import { useApi } from "../../shell/useApi";
 import { Loaded, Pending, Skeleton } from "../../shell/Layout";
 import { useLang, useT } from "../../shell/i18n";
 import { useCurrency } from "../../shell/session";
-import type {
-  Custodian,
-  MarketStatus,
-  Movers,
-  Position as ApiPosition,
-  Summary,
-} from "./api";
+import type { MarketStatus, Movers, Position as ApiPosition, Summary } from "./api";
 import { among, isString, useKept } from "../../shell/viewMemory";
 import { priceDigits } from "../home/format";
-import { brokerName } from "./format";
+import { brokerName, custodyText } from "./format";
 import {
   Caption,
   Card,
@@ -88,26 +82,6 @@ const MARKET_NOTES: Record<string, string> = {
   premarket: "portfolio.premarket_note",
   postmarket: "portfolio.postmarket_note",
 };
-
-/**
- * One position's custody: "Revolut", or "Revolut 60% · ClickTrade 40%" when
- * the shares sit at more than one broker.
- * `withShares: false` is the phone's shorter line under the ticker, where the
- * split would not fit and the name is the point.
- */
-function custodyText(
-  custody: Custodian[],
-  t: (key: string) => string,
-  lang: string,
-  withShares = true,
-): string {
-  if (!custody.length) return t("portfolio.na");
-  const name = (c: Custodian) => c.name || brokerName(c.broker, t);
-  if (custody.length === 1 || !withShares) return custody.map(name).join(" · ");
-  return custody
-    .map((c) => `${name(c)} ${percent(c.share, { lang, digits: 0 }) ?? ""}`.trim())
-    .join(" · ");
-}
 
 /** The realised result as a share of what those sales cost, or nothing. */
 function realizedChip(summary: Summary, lang: string) {

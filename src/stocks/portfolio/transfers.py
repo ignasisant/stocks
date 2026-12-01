@@ -51,9 +51,23 @@ from dataclasses import dataclass, replace
 from datetime import date as _date
 from datetime import timedelta as _timedelta
 
-from stocks.portfolio import ledger
+from stocks.portfolio import ledger, mergers
 from stocks.portfolio.fees import broker_of
 from stocks.portfolio.ledger import Transaction
+
+
+@dataclass
+class Opening(Transaction):
+    """An unmatched `transfer_in` read as the `buy` that opens it (normalize).
+
+    The broker's basis rides in `price`, so a 0 there is a basis nobody
+    reported, never free shares (positions.free): those lots are not the
+    held shares' own, and they stay a repurchase for the loss rules.
+    """
+
+    def __eq__(self, other: object) -> bool:
+        # The same row as the buy it stands for, whichever side asks.
+        return isinstance(other, Transaction) and vars(self) == vars(other)
 
 TRANSFER_IN = "transfer_in"
 TRANSFER_OUT = "transfer_out"
@@ -158,13 +172,14 @@ def normalize(transactions: list[Transaction]) -> list[Transaction]:
 
     Matched legs disappear, an unmatched `transfer_in` becomes the `buy` that
     opens its position, an unmatched `transfer_out` disappears too (see the
-    module docstring). Every other row passes through untouched, the result in
-    the (date, id) order every replay sorts into anyway; nothing is mutated,
-    and a book with no transfer legs is handed straight back.
+    module docstring). A merger pair comes out resolved: its `merger_in` in
+    shares arrived (stocks.portfolio.mergers). Every other row passes through
+    untouched, the result in the (date, id) order every replay sorts into
+    anyway; nothing is mutated, and a book with neither is handed straight back.
     """
     transactions = relabel(transactions)
     if not has_transfers(transactions):
-        return transactions
+        return mergers.resolve(transactions)
 
     # Whatever the outgoing legs cannot cover is an opening balance, spread
     # over the incoming legs oldest-first so a partially covered position
@@ -182,8 +197,11 @@ def normalize(transactions: list[Transaction]) -> list[Transaction]:
         if opens <= _EPS:
             continue  # fully covered by a transfer out: a non-event
         unmatched[tx.ticker] -= opens
-        out.append(replace(tx, action="buy", quantity=opens))
-    return out
+        out.append(Opening(
+            date=tx.date, ticker=tx.ticker, action="buy", quantity=opens,
+            price=tx.price, currency=tx.currency, fee=tx.fee, note=tx.note, id=tx.id,
+        ))
+    return mergers.resolve(out)
 
 
 # ------------------------------------------------------ pairing a real move
@@ -299,15 +317,21 @@ def propose(
 
 
 def _changes_something(move: Move, by_id: dict[int, Transaction]) -> bool:
-    if move.rekey:
+    arrival = by_id.get(move.in_id) if move.in_id is not None else None
+    if arrival is not None and arrival.action != TRANSFER_IN:
         return True
-    if move.in_id is not None and by_id.get(move.in_id, None) is not None:
-        if by_id[move.in_id].action != TRANSFER_IN:
-            return True
-    return any(
-        (t := by_id.get(i)) is not None and t.action != TRANSFER_OUT
-        for i in move.out_ids
-    )
+    departures = [t for i in move.out_ids if (t := by_id.get(i)) is not None]
+    if any(t.action != TRANSFER_OUT for t in departures):
+        return True
+    if not move.rekey:
+        return False
+    # Both brokers printed a transfer under two labels. When the rows already
+    # share a security id (an ISIN in the arrival's note), `relabel` joins
+    # them on every replay: the book reads one position and no gain, and the
+    # offer would announce a phantom gain that is not in it.
+    if arrival is None:
+        return True
+    return any(security_id(t) != security_id(arrival) for t in departures)
 
 
 def ops(move: Move, transactions: list[Transaction]) -> list[dict]:

@@ -11,16 +11,16 @@
  * watchlist editor stays a link into the watchlist editor.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useStuck } from "../../shell/useStuck";
 import { get } from "../../shell/api";
 import { useT } from "../../shell/i18n";
 import { Icon } from "../../shell/Icon";
 import { Tabs } from "../../ui/Tabs";
 import { signOut } from "../../shell/keep";
 import { Link, useRoute } from "../../shell/router";
-import { useAccount, useGuest } from "../../shell/session";
+import { useAccount } from "../../shell/session";
 import { useApi } from "../../shell/useApi";
-import { SignInWall } from "../../shell/guest";
 import { Notifications } from "./Notifications";
 import { Investor } from "./Investor";
 import { Plan } from "./Plan";
@@ -75,18 +75,7 @@ export function initials(email: string, name?: string | null): string {
   return letters.join("").toUpperCase() || "?";
 }
 
-export default function Page() {
-  // Reachable by a guest and refusing inside, which is deliberate: dropping it
-  // from the registry would make `pageFor()` serve Home for `/profile`,
-  // silently, which is the exact failure `pages.test.ts` exists to catch. And
-  // this page plus Import are the two reasons to sign in — hiding them hides
-  // the offer. The wall comes before `useAccount()`, which throws rather than
-  // pretending a guest has an address.
-  if (useGuest()) return <SignInWall text="common.sign_in" />;
-  return <Settings />;
-}
-
-function Settings() {
+export default function Settings() {
   const t = useT();
   const me = useAccount();
   const { params, setParams } = useRoute();
@@ -124,28 +113,8 @@ function Settings() {
     onboarding.state === "loaded" ? withSessionKey(onboarding.data.setup, held) : null;
   const counted = setup ? progress(setup) : null;
   const pending = setup ? nextSetup(setup) : null;
-  const bar = useRef<HTMLDivElement>(null);
-  const [stuck, setStuck] = useState(false);
-  // Transparent at rest, frosted once pinned under the top edge (the ticker's
-  // section strip does the same).
-  useEffect(() => {
-    let frame = 0;
-    const read = () => {
-      frame = 0;
-      const box = bar.current?.getBoundingClientRect();
-      const pin = bar.current ? parseFloat(getComputedStyle(bar.current).top) || 0 : 0;
-      setStuck(!!box && box.top <= pin + 1 && scrollY > 0);
-    };
-    const queue = () => {
-      if (!frame) frame = requestAnimationFrame(read);
-    };
-    read();
-    addEventListener("scroll", queue, { passive: true });
-    return () => {
-      cancelAnimationFrame(frame);
-      removeEventListener("scroll", queue);
-    };
-  }, []);
+  // Transparent at rest, frosted once pinned under the top edge.
+  const [bar, stuck] = useStuck<HTMLDivElement>();
 
   return (
     <>

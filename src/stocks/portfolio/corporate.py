@@ -46,8 +46,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from stocks import obs
-from stocks.portfolio import consistency
-from stocks.portfolio.ledger import Transaction
+from stocks.portfolio import consistency, mergers
+from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT, Transaction
 from stocks.portfolio.positions import replay_order
 
 # splits(ticker) -> [(YYYY-MM-DD, ratio), …]; see data.fetch.splits.
@@ -120,8 +120,8 @@ def missing_splits(
     evidence where its close alone is too far.
     """
     by_ticker: dict[str, list[Transaction]] = {}
-    for t in transactions:
-        if t.action in ("buy", "sell", "split"):
+    for t in mergers.resolve(list(transactions)):
+        if t.action in ("buy", "sell", "split", MERGER_IN, MERGER_OUT):
             by_ticker.setdefault(t.ticker.upper(), []).append(t)
 
     found: list[MissingSplit] = []
@@ -392,12 +392,14 @@ def _held_at(
             break
         while pending and pending[0][0] <= t.date:
             qty *= pending.pop(0)[1]
-        if t.action == "buy":
+        if t.action in ("buy", MERGER_IN):
             qty += t.quantity
         elif t.action == "sell":
             qty -= t.quantity
         elif t.action == "split" and t.quantity > 0:
             qty *= t.quantity
+        elif t.action == MERGER_OUT:
+            qty = 0.0
     for split_day, ratio in pending:
         if split_day < day:
             qty *= ratio

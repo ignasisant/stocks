@@ -487,6 +487,10 @@ def test_the_async_tail_hands_over_every_frame_and_lets_its_thread_go():
         return got
 
     assert asyncio.run(read()) == ["data: one\n\n", "data: two\n\n"]
+    # The pump hands over its end and only then returns, so the reader can
+    # finish while the thread is still on its way out: wait for it, briefly.
+    for pump in [t for t in threading.enumerate() if t.name == "tail-r-async"]:
+        pump.join(timeout=2)
     assert not [t for t in threading.enumerate() if t.name == "tail-r-async"]
 
 

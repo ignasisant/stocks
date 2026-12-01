@@ -363,6 +363,30 @@ def test_approved_it_is_journalled_and_undo_puts_the_book_back(
     assert signed_in.post("/v1/chat/proposals/nope/undo").status_code == 404
 
 
+def test_a_fund_switch_asked_for_is_marked_on_both_rows_and_undone(
+    account, signed_in, hears, monkeypatch
+):
+    from stocks.portfolio import traspasos
+
+    monkeypatch.setattr(traspasos, "kind", lambda t, fetch=False: t.startswith("0P"))
+    add_many([
+        Transaction("2020-01-02", "0PCOBAS.F", "buy", 100, 10.0, "EUR", 0.0, "myinv"),
+        Transaction("2024-03-01", "0PCOBAS.F", "sell", 100, 15.0, "EUR", 0.0, "myinv"),
+        Transaction("2024-03-05", "0PMAGAL.F", "buy", 50, 30.0, "EUR", 0.0, "myinv"),
+    ], account.db)
+    before = all_transactions(account.db)
+    _, end = ask(signed_in, hears,
+                 Action("mark_fund_switch", "0PCOBAS.F", {"to": "0PMAGAL.F"}))
+    offer = end["result"]["proposal"]
+    assert offer["kind"] == "mark_fund_switch" and offer["state"] == "pending"
+    answer(signed_in, offer["id"])
+    marked = [t for t in all_transactions(account.db) if traspasos.key(t)]
+    assert [(t.ticker, t.action) for t in marked] == [
+        ("0PCOBAS.F", "sell"), ("0PMAGAL.F", "buy")]
+    assert signed_in.post(f"/v1/chat/proposals/{offer['id']}/undo").status_code == 200
+    assert all_transactions(account.db) == before
+
+
 def test_a_book_that_moved_since_the_proposal_refuses_it(account, signed_in, hears):
     _, end = ask(signed_in, hears, MOVE)
     pid = end["result"]["proposal"]["id"]
@@ -637,6 +661,15 @@ def test_closing_an_unknown_symbol_lists_the_closest_held(tmp_path):
                          translate=_translate, resolve=lambda s: s)
     assert drafted.book is None
     assert "CATX" in drafted.text and "nothing to close" not in drafted.text
+
+
+@pytest.mark.parametrize("said", [
+    "el reembolso de Cobas fue un traspaso a Magallanes",
+    "that Cobas sale was a fund switch into Magallanes",
+    "I switched from Cobas to Magallanes in March",
+])
+def test_fund_switch_wording_reaches_the_action_classifier(said):
+    assert tools.maybe_action(said)
 
 
 def test_close_wording_reaches_the_action_classifier():

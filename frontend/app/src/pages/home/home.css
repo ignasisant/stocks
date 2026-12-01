@@ -149,6 +149,12 @@
   font-size: var(--ag-fs-xs, 0.6875rem);
 }
 
+/* The tag's width with nothing in it: a row without a premarket figure in a
+   column where others have one keeps its chip under theirs. */
+.hm-session-gap {
+  visibility: hidden;
+}
+
 /* The movers' up/down count over the whole book: a line of figures and a
    two-segment bar the width of the card. */
 .hm-tally {
@@ -391,10 +397,20 @@
 
 /* Two six-column tables side by side only while each half fits all six:
    the sideways scroll above has no visible bar on a Mac, so a half narrower
-   than its table read as Weight and Value cut off. Below that the tables
+   than its table read as the move and P/L cut off. Below that the tables
    stack, each the card's full width. */
 .hm-split-tables {
-  grid-template-columns: repeat(auto-fit, minmax(min(28rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(34rem, 100%), 1fr));
+}
+
+/* The move's amount and its chip in one cell, as the Positions tab pairs
+   them. */
+.hm-pair {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  white-space: nowrap;
 }
 
 /* The movers' side and sort pickers: one row under the tally, wrapping on a
@@ -1512,23 +1528,6 @@ a.hm-step {
   a.hm-step:hover .hm-step-dot {
     transform: scale(1.08);
   }
-}
-
-/* Locked, not faded: a step that needs an account is still read, so it
-   keeps AA contrast and says so with a padlock instead of half opacity. */
-.hm-step[aria-disabled="true"] {
-  color: var(--ag-text-secondary);
-  cursor: not-allowed;
-}
-
-.hm-step[aria-disabled="true"] .hm-step-dot {
-  color: var(--ag-text-secondary);
-}
-
-.hm-start-locked {
-  margin: 0;
-  color: var(--ag-text-secondary);
-  font-size: var(--ag-fs-sm, 0.75rem);
 }
 
 /* The next thing, as the card's one real button. */

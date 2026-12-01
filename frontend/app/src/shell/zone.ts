@@ -30,10 +30,9 @@ export function useZoneSync(): void {
   const session = useSession();
   const stored = session.prefs.timezone;
   useEffect(() => {
-    if (session.guest) return;
     const zone = zoneToSend(browserZone(), stored);
     // A refusal (a zone the server's tz database lacks) leaves the default:
     // nothing on screen depends on it, so there is nothing to say.
     if (zone) send("PATCH", "/prefs", { timezone: zone }).catch(() => undefined);
-  }, [session.guest, stored]);
+  }, [stored]);
 }

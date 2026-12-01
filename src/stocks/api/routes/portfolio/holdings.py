@@ -309,6 +309,7 @@ def transactions(
     ccy = reporting_currency(account, base)
     db = str(account.db)
     txs = loaders.ledger_state(db, loaders.db_mtime(db), ccy).txs
+    everything = txs
     if exact and ticker.strip():
         from stocks.portfolio import transfers
 
@@ -326,6 +327,7 @@ def transactions(
         txs = edits.select(txs, wanted)
     ordered = sorted(txs, key=lambda t: (t.date, t.id or 0), reverse=True)
     rows = paging.apply(ordered)
+    moves = _merger_moves(rows, everything, ccy)
     return Transactions(
         total=len(txs),
         base=ccy,
@@ -342,10 +344,36 @@ def transactions(
                 fee=t.fee,
                 note=t.note,
                 amount=_cash_in(t, ccy),
+                **moves.get(t.id, {}),
             )
             for t in rows
         ],
     )
+
+
+def _merger_moves(rows, ledger, ccy: str) -> dict[int, dict]:
+    """Row id -> the shares and cost a listed merger row carried.
+
+    Read off the whole ledger, not the page of rows: the cost that crosses
+    is the source's, which a ticker page listing only the target never sees.
+    """
+    from stocks.portfolio import mergers
+
+    if not mergers.has_mergers(rows):
+        return {}
+    from stocks.data.fx import rate_on
+
+    def to_base(amount, currency, day):
+        return amount * rate_on(day, currency, ccy)
+
+    return {
+        tx_id: {
+            "moved": _num(c.shares),
+            "basis": _num(c.basis),
+            "basis_amount": _num(c.basis_base) if c.basis_base is not None else None,
+        }
+        for tx_id, c in mergers.carried(ledger, to_base=to_base, base=ccy).items()
+    }
 
 
 def _cash_in(t, ccy: str) -> float | None:

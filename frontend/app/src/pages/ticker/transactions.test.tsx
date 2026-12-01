@@ -47,6 +47,9 @@ const row = (over: Partial<Transaction>): Transaction => ({
   fee: 1,
   note: "myinvestor aportación",
   amount: 801,
+  moved: null,
+  basis: null,
+  basis_amount: null,
   ...over,
 });
 
@@ -89,12 +92,21 @@ describe("transaction figures", () => {
       row({ action: "capital", amount: 5 }),
       row({ action: "split", amount: null }),
     ]);
-    expect(sum).toEqual({ invested: 800, withdrawn: 300, income: 15, unconverted: 1 });
+    expect(sum).toEqual({
+      invested: 800,
+      withdrawn: 300,
+      mergedIn: 0,
+      mergedOut: 0,
+      income: 15,
+      unconverted: 1,
+    });
   });
 
   it("takes the broker from the note's first word", () => {
     expect(brokerKey("  Revolut  buy 3")).toBe("revolut");
     expect(brokerKey("")).toBe("");
+    expect(brokerKey("#traspaso:1 myinvestor")).toBe("myinvestor");
+    expect(brokerKey("#traspaso:1")).toBe("");
   });
 });
 
@@ -140,6 +152,124 @@ describe("row returns", () => {
       row({ quantity: 3, price: 200, fee: 0 }),
     ];
     expect(averagePrice(rows, closed)).toEqual({ price: 175, currency: "EUR" });
+  });
+});
+
+describe("merger rows", () => {
+  // CTRA 49.838 shares (cost 1228 USD) became 34.8866 DVN at 0.70; 20 sold at 36.
+  const arrived = row({
+    id: 4,
+    date: "2026-05-07",
+    ticker: "DVN",
+    action: "merger_in",
+    quantity: 0.7,
+    price: 0,
+    fee: 0,
+    currency: "USD",
+    amount: null,
+    moved: 34.8866,
+    basis: 1228,
+    basis_amount: 1100,
+  });
+  const sale = row({
+    id: 5,
+    date: "2026-06-01",
+    ticker: "DVN",
+    action: "sell",
+    quantity: 20,
+    price: 36,
+    fee: 0,
+    currency: "USD",
+    amount: 640,
+  });
+
+  it("enters the shares that arrived at the cost they carried", () => {
+    const got = rowReturns([sale, arrived], { price: 40, currency: "USD" });
+    const each = 1228 / 34.8866;
+    expect(got.get(1)).toBeCloseTo(40 / each - 1);
+    expect(got.get(0)).toBeCloseTo(36 / each - 1);
+  });
+
+  it("closes the holding on the source's page", () => {
+    const left = row({
+      ...arrived,
+      ticker: "CTRA",
+      action: "merger_out",
+      moved: 49.838,
+    });
+    const rows = [
+      row({
+        date: "2026-06-02",
+        action: "sell",
+        quantity: 1,
+        price: 30,
+        currency: "USD",
+        fee: 0,
+      }),
+      left,
+      row({
+        date: "2025-01-02",
+        quantity: 49.838,
+        price: 24.64,
+        currency: "USD",
+        fee: 0,
+      }),
+    ];
+    expect(rowReturns(rows, null).has(0)).toBe(false);
+  });
+
+  it("heads a carried cost on its own line, never as cash in or out", () => {
+    expect(totals([sale, arrived])).toEqual({
+      invested: 0,
+      withdrawn: 640,
+      mergedIn: 1100,
+      mergedOut: 0,
+      income: 0,
+      unconverted: 0,
+    });
+    const gone = row({ ...arrived, action: "merger_out" });
+    expect(totals([gone]).mergedOut).toBe(1100);
+    const left = row({ ...arrived, action: "merger_out", basis_amount: null });
+    expect(totals([left]).unconverted).toBe(1);
+  });
+
+  it("averages the arrival with later buys", () => {
+    const closed = { avg_cost_native: null, currency: null } as TickerPosition;
+    const later = row({
+      date: "2026-07-01",
+      quantity: 5.1134,
+      price: 40,
+      currency: "USD",
+      fee: 0,
+    });
+    const got = averagePrice([later, arrived], closed);
+    expect(got?.price).toBeCloseTo((1228 + 5.1134 * 40) / 40);
+  });
+
+  it("an unenriched merger row reads as before: the ratio, no figures", () => {
+    const bare = row({ ...arrived, moved: null, basis: null, basis_amount: null });
+    expect(totals([bare])).toEqual({
+      invested: 0,
+      withdrawn: 0,
+      mergedIn: 0,
+      mergedOut: 0,
+      income: 0,
+      unconverted: 0,
+    });
+    expect(rowReturns([bare], { price: 40, currency: "USD" }).size).toBe(0);
+  });
+
+  it("prints the shares moved, the ratio, the cost each carried and the return", () => {
+    for (const phone of [false, true]) {
+      column.phone = phone;
+      const html = render([sale, arrived]);
+      expect(html).toContain("34.8866 (×0.7)");
+      expect(html).toContain("35.20"); // 1228 / 34.8866 a share
+      expect(html).toContain("+2.3"); // the sale at 36 against it
+      expect(html).toContain("ticker.tx_merged_in");
+      expect(html).toContain("1,100.00");
+    }
+    column.phone = false;
   });
 });
 

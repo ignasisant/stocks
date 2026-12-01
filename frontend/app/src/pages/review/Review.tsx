@@ -548,8 +548,7 @@ function Coins({ rows }: { rows: ReviewRow[] }) {
  * rows, so it is the same press at the top as it was at the bottom, and the
  * reader finds it before scrolling through every table. Dimmed while a new
  * read loads — the question would be about the old one. It is asked in a new
- * conversation, sent at once. A guest gets the button too: it opens the
- * locked assistant, which keeps the question for after the sign-in.
+ * conversation, sent at once.
  */
 function Ask({ data, filter, busy }: { data: Review; filter: Filter; busy: boolean }) {
   const t = useT();

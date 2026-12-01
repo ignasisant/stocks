@@ -31,14 +31,13 @@
  * filing.
  */
 
-import { Children, useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, useState, type ReactNode } from "react";
 import { isBoolean, useKept } from "../../shell/viewMemory";
+import { useStuck } from "../../shell/useStuck";
 import { openAssistant, openThread } from "../../shell/assistant";
-import { SignInWall } from "../../shell/guest";
 import { useLang, useT } from "../../shell/i18n";
 import { Skeleton } from "../../shell/Layout";
 import { useRoute } from "../../shell/router";
-import { useGuest } from "../../shell/session";
 import { Tabs } from "../../ui/Tabs";
 import { Glyph } from "../../ui/Glyph";
 import { Badge } from "../../ui/Badge";
@@ -125,29 +124,7 @@ function Pair({ children }: { children: ReactNode }) {
 /** The tab strip, kept in view while the page scrolls under it: clear at
  * rest, frosted once it is pinned so the text going under it stays legible. */
 function StickyTabs({ children }: { children: ReactNode }) {
-  const bar = useRef<HTMLDivElement>(null);
-  const [stuck, setStuck] = useState(false);
-  useEffect(() => {
-    let frame = 0;
-    const read = () => {
-      frame = 0;
-      const el = bar.current;
-      if (!el) return;
-      const pin = parseFloat(getComputedStyle(el).top) || 0;
-      setStuck(scrollY > 0 && el.getBoundingClientRect().top <= pin + 1);
-    };
-    const queue = () => {
-      if (!frame) frame = requestAnimationFrame(read);
-    };
-    read();
-    addEventListener("scroll", queue, { passive: true });
-    addEventListener("resize", queue);
-    return () => {
-      cancelAnimationFrame(frame);
-      removeEventListener("scroll", queue);
-      removeEventListener("resize", queue);
-    };
-  }, []);
+  const [bar, stuck] = useStuck<HTMLDivElement>();
   return (
     <div ref={bar} className="td-tabs-bar" data-stuck={stuck ? "" : undefined}>
       {children}
@@ -254,15 +231,14 @@ function Computed({
 export default function Today() {
   const t = useT();
   const lang = useLang();
-  const guest = useGuest();
   const { params, setParams } = useRoute();
-  const { state, stalled, regenerate, restart } = useToday(lang, guest);
+  const { state, stalled, regenerate, restart } = useToday(lang);
   const [editing, setEditing] = useState(false);
   // Under All only the first routines are open; the rest are one press away.
   const [folded, setFolded] = useKept("today.brief.folded", true, isBoolean);
 
   // The card on screen: none while today's is being written for the first
-  // time (an older one is not what the reader came for), none for a guest.
+  // time (an older one is not what the reader came for).
   const shown: PersonalCard | null =
     state.kind === "ready" && !state.writing ? state.view.personal : null;
   const { panels, toggle } = useAnalyses(stampKey(shown));
@@ -593,8 +569,7 @@ export default function Today() {
             {body}
           </div>
 
-          {guest ? <SignInWall text="today.guest_wall" /> : null}
-          {!guest && !card && !writing && !busy ? (
+          {!card && !writing && !busy ? (
             <p className="hm-note td-empty">{t("today.empty")}</p>
           ) : null}
           {!market && !view.market_stale ? (

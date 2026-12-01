@@ -19,6 +19,7 @@ from collections.abc import Iterable
 from stocks.i18n import has
 from stocks.i18n import translate as _t
 from stocks.portfolio import degiro, trade_republic
+from stocks.portfolio.validate import SPLIT_BOOKED
 
 
 def action_label(action: str, lang: str | None = None) -> str:
@@ -61,6 +62,7 @@ SKIP_REASONS: dict[str, tuple[str, bool]] = {
         "import.skip_split",
         True,
     ),
+    SPLIT_BOOKED: ("import.skip_split_booked", False),
     "dividend tax correction — arrives in +/- pairs, review manually": (
         "import.skip_div_tax",
         True,

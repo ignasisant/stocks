@@ -40,6 +40,7 @@ import type {
 import { money, percent } from "../../shell/format";
 import { TickerCell } from "../../shell/tickers";
 import { currencySymbol } from "../ticker/format";
+import { custodyText } from "../portfolio/format";
 import { quotedTime } from "./liveDay";
 
 /** The windows the card offers, and the labels its range selector uses. */
@@ -75,8 +76,8 @@ export type Book = {
  * The book behind the glance and the movers, fetched once for both.
  *
  * Called by the page rather than by either card, because each is a card of its
- * own now and may be hidden, moved or drawn alone. `enabled` false — a guest,
- * or both cards put away — answers null without a request.
+ * own now and may be hidden, moved or drawn alone. `enabled` false — both
+ * cards put away — answers null without a request.
  */
 export function useBook(nonce: number, enabled: boolean): Query<Book | null> {
   return useApi<Book | null>(async () => {
@@ -700,14 +701,28 @@ export function moverSides(
  * premarket figure keeps its colour and gets a muted word beside it, the way
  * the ticker page names the session ("Precio · preapertura").
  */
-function MoveChip({ row, text }: { row: Mover; text: string | null | undefined }) {
+function MoveChip({
+  row,
+  text,
+  reserve = false,
+}: {
+  row: Mover;
+  text: string | null | undefined;
+  /** Hold the tag's room on a row without it, so a column's chips line up. */
+  reserve?: boolean;
+}) {
   const t = useT();
   const chip = <Chip chip={chipFor(row.pct, text, row.active === false)} />;
-  if (!row.premarket && row.pre_pct == null) return chip;
+  const pre = row.premarket || row.pre_pct != null;
+  if (!pre && !reserve) return chip;
   return (
     <span className="hm-move">
       {chip}
-      <span className="hm-session">{t("home.movers_pre_tag")}</span>
+      <span className="hm-session" aria-hidden={pre ? undefined : true}>
+        <span className={pre ? undefined : "hm-session-gap"}>
+          {t("home.movers_pre_tag")}
+        </span>
+      </span>
     </span>
   );
 }
@@ -768,9 +783,34 @@ function MoverTable({
       </div>
     );
   }
+  const price = (row: Mover) => {
+    const position = held.get(row.ticker);
+    return money(atQuote(position?.price, row), {
+      currency: position?.currency || currency,
+      lang,
+      digits: priceDigits(position?.price),
+    });
+  };
+  // The total result, as the Positions tab pins it by the symbol: a name up
+  // 3 % today that is still down 30 % on what it cost reads as both. Under
+  // the desk's "Total P/L" heading the chip needs no "P/L" of its own.
+  const pnlChip = (row: Mover, labelled = true) => {
+    const pct = held.get(row.ticker)?.pnl_pct;
+    const text = percent(pct, { lang, signed: "always" });
+    if (text === null) return null;
+    return (
+      <Chip
+        chip={chipFor(pct, labelled ? t("portfolio.chip_pl", { pct: text }) : text)}
+      />
+    );
+  };
+  const tagged = rows.some((row) => row.premarket || row.pre_pct != null);
   return (
     <div>
       {caption}
+      {/* The Positions tab's row, the move swapped in for its "today": the
+          same columns in the same order on a desk, the same two lines on a
+          phone, so a name reads alike on both screens. */}
       <Responsive
         wide={
           <table className="hm-table">
@@ -778,18 +818,17 @@ function MoverTable({
               <tr>
                 <th>{t("home.col_ticker")}</th>
                 <th className="hm-num">{t("home.col_price")}</th>
-                <th className="hm-num">
-                  {t(range === "day" ? "home.col_day_pct" : "home.col_move_pct")}
-                </th>
-                <th className="hm-num">{t("home.col_amount")}</th>
                 <th className="hm-num">{t("home.col_value")}</th>
                 <th className="hm-num">{t("home.col_weight")}</th>
+                <th className="hm-num">
+                  {t(WINDOWS.find(({ key }) => key === range)!.tile)}
+                </th>
+                <th className="hm-num">{t("portfolio.col_total_pl")}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => {
                 const position = held.get(row.ticker);
-                const move = percent(row.pct, { lang, digits: 2, signed: "always" });
                 return (
                   <tr key={row.ticker}>
                     <td>
@@ -803,31 +842,32 @@ function MoverTable({
                     </td>
                     {/* In the currency the name trades in — a share price is
                     quoted by its own market, unlike the value beside it. */}
-                    <td className="hm-num">
-                      {money(atQuote(position?.price, row), {
-                        currency: position?.currency || currency,
-                        lang,
-                        digits: priceDigits(position?.price),
-                      }) ?? na}
-                    </td>
-                    <td className="hm-num">
-                      <MoveChip row={row} text={move} />
-                    </td>
-                    <td className="hm-num">
-                      <MoveMoney
-                        row={row}
-                        amount={worth(row)}
-                        currency={currency}
-                        lang={lang}
-                        na={na}
-                      />
-                    </td>
+                    <td className="hm-num">{price(row) ?? na}</td>
                     <td className="hm-num">
                       {money(position?.value, { currency, lang }) ?? na}
                     </td>
                     <td className="hm-num">
                       {percent(position?.weight, { lang, digits: 1 }) ?? na}
                     </td>
+                    {/* Amount and percentage of the move in one cell, as the
+                    Positions tab's "today" column has them. */}
+                    <td className="hm-num">
+                      <span className="hm-pair">
+                        <MoveMoney
+                          row={row}
+                          amount={worth(row)}
+                          currency={currency}
+                          lang={lang}
+                          na={na}
+                        />
+                        <MoveChip
+                          row={row}
+                          text={percent(row.pct, { lang, digits: 2, signed: "always" })}
+                          reserve={tagged}
+                        />
+                      </span>
+                    </td>
+                    <td className="hm-num">{pnlChip(row, false) ?? na}</td>
                   </tr>
                 );
               })}
@@ -840,35 +880,15 @@ function MoverTable({
             rowKey={(row) => row.ticker}
             spec={{
               ticker: (row) => row.ticker,
-              badge: (row) => (
-                <MoveChip
-                  row={row}
-                  text={percent(row.pct, { lang, digits: 2, signed: "always" })}
-                />
-              ),
-              value: (row) => (
-                <MoveMoney
-                  row={row}
-                  amount={worth(row)}
-                  currency={currency}
-                  lang={lang}
-                  na={na}
-                />
-              ),
-              delta: (row) => money(held.get(row.ticker)?.value, { currency, lang }),
+              badge: (row) => pnlChip(row),
+              value: (row) => money(held.get(row.ticker)?.value, { currency, lang }),
+              delta: (row) => <MoveLine row={row} amount={worth(row)} />,
               sub: (row) => {
                 const position = held.get(row.ticker);
                 return [
-                  money(atQuote(position?.price, row), {
-                    currency: position?.currency || currency,
-                    lang,
-                    digits: priceDigits(position?.price),
-                  }),
-                  position?.weight != null
-                    ? t("home.weight_short", {
-                        pct: percent(position.weight, { lang, digits: 1 }) ?? "",
-                      })
-                    : null,
+                  price(row),
+                  percent(position?.weight, { lang, digits: 1 }),
+                  position ? custodyText(position.custody, t, lang, false) : null,
                 ];
               },
             }}
@@ -876,5 +896,29 @@ function MoverTable({
         }
       />
     </div>
+  );
+}
+
+/**
+ * A phone row's second figure: the money the move was worth and its
+ * percentage, coloured by its sign, greyed while its market is shut, and the
+ * premarket named beside it as the desk's chip names it.
+ */
+function MoveLine({ row, amount }: { row: Mover; amount: number | null }) {
+  const t = useT();
+  const lang = useLang();
+  const currency = useCurrency();
+  const pct = percent(row.pct, { lang, digits: 2, signed: "always" });
+  const cash = money(amount, { currency, lang, signed: "always" });
+  const tone = row.active === false ? "flat" : row.pct > 0 ? "up" : "down";
+  return (
+    <span className="hm-move">
+      <span className={`hm-tone-${tone}`}>
+        {[cash, pct].filter(Boolean).join(" · ")}
+      </span>
+      {row.premarket || row.pre_pct != null ? (
+        <span className="hm-session">{t("home.movers_pre_tag")}</span>
+      ) : null}
+    </span>
   );
 }

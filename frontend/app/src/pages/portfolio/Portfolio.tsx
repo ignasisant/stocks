@@ -22,8 +22,8 @@ import { useApi } from "../../shell/useApi";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useLang, useT } from "../../shell/i18n";
 import { useRoute } from "../../shell/router";
-import { GuestBanner } from "../../shell/guest";
-import { useCurrency, useGuest } from "../../shell/session";
+import { useStuck } from "../../shell/useStuck";
+import { useCurrency } from "../../shell/session";
 import { compactMoneyIn } from "../../shell/format";
 import type { Summary, Transactions } from "./api";
 import { Tabs } from "../../ui/Tabs";
@@ -113,7 +113,7 @@ function DemoBook({ book, onChange }: { book: Transactions; onChange: () => void
 export default function Page() {
   const t = useT();
   const { params, setParams } = useRoute();
-  const guest = useGuest();
+  const [bar, stuck] = useStuck<HTMLDivElement>();
 
   // One cheap call decides whether there is a book at all: the ledger is the
   // source of every tab, and an account with no transactions should see the
@@ -171,35 +171,20 @@ export default function Page() {
                 body={t("portfolio.empty_ledger_body")}
                 cta={{ label: t("common.cta_import"), page: "import" }}
               />
-              {/* A guest reaching this means the shared demo book is empty —
-                  the bucket was away at boot, or somebody wiped it. There is
-                  nothing for them to seed and nowhere for them to import to, so
-                  the banner is the whole of the answer. */}
-              {guest ? (
-                <GuestBanner text="portfolio.guest_demo_banner" />
-              ) : (
-                <DemoBook book={state} onChange={onDemo(reload)} />
-              )}
+              <DemoBook book={state} onChange={onDemo(reload)} />
             </>
           ) : (
             <>
-              {/* The page that costs the least to open and demos the most: all
-                  five tabs run unchanged over the shared demo book, so this is
-                  the only edit the whole of Portfolio needs. What changes is
-                  the strip above them — a guest is told these trades are
-                  invented and offered a way to import real ones, where an
-                  account is offered the seed/remove control it can actually
-                  press. */}
-              {guest ? (
-                <GuestBanner text="portfolio.guest_demo_banner" />
-              ) : (
-                <DemoBook book={state} onChange={onDemo(reload)} />
-              )}
+              <DemoBook book={state} onChange={onDemo(reload)} />
               {nothingHeld ? (
                 <Warn>{t("portfolio.ledger_no_positions")}</Warn>
               ) : (
                 <>
-                  <div className="pf-tabbar">
+                  <div
+                    ref={bar}
+                    className="pf-tabbar"
+                    data-stuck={stuck ? "" : undefined}
+                  >
                     <Tabs
                       className="pf-tabs"
                       label={t("nav.portfolio")}

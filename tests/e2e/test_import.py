@@ -48,12 +48,3 @@ def test_the_example_statement_goes_in_and_comes_back_out(page: Page, sign_in):
     expect(undo).to_have_count(0)
     page.goto("/portfolio")
     expect(page.get_by_text("No transactions yet")).to_be_visible()
-
-
-def test_a_guest_meets_the_sign_in_wall_and_no_importer(page: Page):
-    """A guest has no book to import into (`guest.py`): the page says so, and
-    offers no control that would ask."""
-    page.goto("/import")
-    expect(page.get_by_text("Sign in to import your statements.")).to_be_visible()
-    expect(page.get_by_role("button", name="Load an example statement")).to_have_count(0)
-    expect(page.get_by_role("button", name="Confirm into the portfolio")).to_have_count(0)

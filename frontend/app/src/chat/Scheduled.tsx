@@ -280,7 +280,6 @@ export function Scheduled({
   // The session's copy is from when the app loaded; the profile's toggles
   // may have moved a switch since, so the block reads its own.
   useEffect(() => {
-    if (session.guest) return;
     let alive = true;
     get<Prefs>("/prefs").then(
       (fresh) => alive && fresh.schedules && setSlots(fresh.schedules),
@@ -289,20 +288,17 @@ export function Scheduled({
     return () => {
       alive = false;
     };
-  }, [session.guest]);
+  }, []);
   // Sent here while the list was already on screen.
   useEffect(() => {
     if (forceOpen) setOpen(true);
   }, [forceOpen]);
   const names = weekdayNames(lang);
   const zone = session.prefs.timezone ?? browserZone();
-  // A guest reads the shared demo book: it has no runs and nothing to time.
-  const jobs = session.guest
-    ? []
-    : JOBS.flatMap((job) => {
-        const slot = slots[job];
-        return slot ? [{ job, slot }] : [];
-      });
+  const jobs = JOBS.flatMap((job) => {
+    const slot = slots[job];
+    return slot ? [{ job, slot }] : [];
+  });
   if (!jobs.length && !runs.length) return null;
   if (searching && !runs.length) return null;
 
