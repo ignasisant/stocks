@@ -36,7 +36,7 @@ function systemLight(): boolean {
 }
 
 /** The mode the page is wearing now. */
-export function currentTheme(): ThemeMode {
+function currentTheme(): ThemeMode {
   return themeMode(document.documentElement.getAttribute("data-ag-theme"));
 }
 

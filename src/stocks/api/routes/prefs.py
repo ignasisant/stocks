@@ -212,8 +212,13 @@ def _view(stored: dict) -> Prefs:
 
 def _theme(stored: object) -> Literal["dark", "light", "system"] | None:
     """The stored theme, or None (dark) for anything that is not one."""
-    if stored == "dark" or stored == "light" or stored == "system":
-        return stored
+    match stored:
+        case "dark":
+            return "dark"
+        case "light":
+            return "light"
+        case "system":
+            return "system"
     return None
 
 

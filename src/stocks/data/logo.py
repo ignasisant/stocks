@@ -339,7 +339,11 @@ def _inked(data: bytes) -> bytes | None:
         return None
     probe = rgba.copy()
     probe.thumbnail((64, 64))
-    shown = [p for p in probe.get_flattened_data() if p[3] > 40]
+    shown = [
+        p
+        for p in probe.get_flattened_data()
+        if isinstance(p, tuple) and p[3] > 40
+    ]
     if not shown or sum(min(p[:3]) < _PALE for p in shown) > _STRAY * len(shown):
         return None
     ink = Image.new("RGBA", rgba.size, (*_INK, 255))
