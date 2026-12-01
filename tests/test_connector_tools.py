@@ -833,6 +833,14 @@ def test_preferences_change_only_what_is_named_and_refuse_nonsense(site, editor)
     assert empty["isError"] is True
 
 
+def test_the_theme_is_a_preference_the_connector_reads_and_sets(site, editor):
+    assert ok(call(site, editor, "get_preferences"))["theme"] is None
+    ok(call(site, editor, "set_preferences", theme="light"))
+    prefs = ok(call(site, editor, "get_preferences"))
+    assert prefs["theme"] == "light" and prefs["currency"]
+    assert call(site, editor, "set_preferences", theme="blue")["isError"] is True
+
+
 def test_a_plan_is_written_whole_and_read_back_in_investor_context(site, editor):
     ok(call(site, editor, "set_plan",
             targets={"stocks": 50, "equity_funds": 30, "bonds": 10, "cash": 10},

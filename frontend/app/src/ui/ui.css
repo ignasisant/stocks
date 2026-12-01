@@ -517,7 +517,7 @@
   height: 30px;
   padding: 2px;
   border-radius: var(--ag-radius-xs);
-  background: var(--ag-text-primary);
+  background: var(--ag-logo-plate);
   object-fit: contain;
 }
 

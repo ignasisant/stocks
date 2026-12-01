@@ -1898,6 +1898,9 @@ async def set_preferences(
     notify_briefing: Annotated[bool | None, Field(
         description="The AI daily summary, the one scheduled push a day.")] = None,
     notify_alerts: bool | None = None,
+    theme: Annotated[Literal["dark", "light", "system"] | None, Field(
+        description="The app's colours; system follows the device. Dark is "
+                    "the default.")] = None,
 ) -> CallToolResult:
     def work(paths: UserPaths) -> dict:
         from stocks.api.routes import prefs
@@ -1909,6 +1912,7 @@ async def set_preferences(
             "tax_church_rate": tax_church_rate,
             "tax_subnational_rate": tax_subnational_rate,
             "notify_briefing": notify_briefing, "notify_alerts": notify_alerts,
+            "theme": theme,
         }
         patch = prefs.PrefsPatch.model_validate(
             {k: v for k, v in given.items() if v is not None}

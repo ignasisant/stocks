@@ -17,7 +17,7 @@ as it was.
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
@@ -93,6 +93,8 @@ class PrefsPatch(BaseModel):
     onboarding_dismissed: bool | None = None
     profile_prompt_off: bool | None = None
     rate_prompt_done: bool | None = None
+    # Per account, so the phone wears what the laptop picked. null is dark.
+    theme: Literal["dark", "light", "system"] | None = None
     # The whole list every time: a PATCH replaces the key, it does not merge
     # into it. null puts the default layout back.
     home_layout: list[HomeSlot] | None = None
@@ -200,11 +202,24 @@ def _view(stored: dict) -> Prefs:
         page_tips=onboarding.owed_tips(stored),
         notify_alerts=bool(stored.get("notify_alerts")),
         chat_panel_open=bool(stored.get("chat_panel_open")),
+        theme=_theme(stored.get("theme")),
         home_layout=_layout(stored.get("home_layout")),
         notify_briefing=bool(stored.get("notify_briefing", True)),
         timezone=stored.get("timezone") if valid_zone(stored.get("timezone")) else None,
         schedules={job: ScheduleSlot(**s) for job, s in slots(stored).items()},
     )
+
+
+def _theme(stored: object) -> Literal["dark", "light", "system"] | None:
+    """The stored theme, or None (dark) for anything that is not one."""
+    match stored:
+        case "dark":
+            return "dark"
+        case "light":
+            return "light"
+        case "system":
+            return "system"
+    return None
 
 
 def _layout(stored: object) -> list[HomeSlot] | None:

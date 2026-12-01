@@ -5,6 +5,7 @@
  */
 
 import { Toaster as Sonner } from "sonner";
+import { useResolvedTheme } from "../shell/themeMode";
 // Sonner's own rules, as a file: its build would otherwise inject them as a
 // <style> element at runtime, which the CSP refuses (see vite.sonner.ts).
 import "sonner/dist/styles.css";
@@ -25,10 +26,12 @@ const MOBILE_OFFSET = {
 };
 
 export function Toaster() {
+  // Unstyled, so this only names the theme on Sonner's own attribute.
+  const theme = useResolvedTheme();
   return (
     <Sonner
       position="bottom-right"
-      theme="dark"
+      theme={theme}
       visibleToasts={3}
       gap={8}
       offset={OFFSET}

@@ -1,7 +1,7 @@
 {
   "sentiment.title": "Polso del mercato",
   "sentiment.pulse_title": "Propensione al rischio",
-  "sentiment.pulse_help": "L'ago bianco è oggi; quello grigio un mese fa. Ogni componente è valutato sulle proprie ultime 252 sedute: si legge «per quest'anno».",
+  "sentiment.pulse_help": "L'ago spesso è oggi; quello sottile un mese fa. Ogni componente è valutato sulle proprie ultime 252 sedute: si legge «per quest'anno».",
   "sentiment.pulse_missing": "Al momento non incluso: {names}. Il punteggio è calcolato su {live} componenti su {total}; sotto {floor} l'ago si ferma a metà scala con «n/d».",
   "sentiment.regime_stress": "Tensione",
   "sentiment.regime_caution": "Cautela",

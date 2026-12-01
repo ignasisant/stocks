@@ -1,7 +1,7 @@
 {
   "sentiment.title": "Market pulse",
   "sentiment.pulse_title": "Risk appetite",
-  "sentiment.pulse_help": "White pin is today; grey is a month ago. Each input is scored against its own last 252 sessions: it reads \"for this year\".",
+  "sentiment.pulse_help": "The thick pin is today; the thin one, a month ago. Each input is scored against its own last 252 sessions: it reads \"for this year\".",
   "sentiment.pulse_missing": "Not included right now: {names}. The score is quoted on {live} of {total} inputs; below {floor} the pin parks mid-scale under an \"n/a\".",
   "sentiment.regime_stress": "Stress",
   "sentiment.regime_caution": "Caution",

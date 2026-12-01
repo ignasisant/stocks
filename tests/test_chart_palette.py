@@ -17,7 +17,9 @@ Adjacent, not all pairs: the palette is assigned in fixed order and never
 cycled, so slot 1 meets slot 2 on every chart while slot 1 and slot 5 only
 meet on a chart with five series, beside three others between them.
 
-Dark only: the app has no light theme, so no light-band check.
+The light theme (`ds.LIGHT`) swaps the hues that fall under 3:1 on its white
+card for deeper steps, so the same checks run again on the light values, with
+the light mark band (OKLCH L 0.45–0.65): a mark on white needs the darker half.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ from stocks.web.ds import (
     SURFACE_CARD,
     SURFACE_PAGE,
     UP_COLOR,
+    light_tokens,
     tokens,
 )
 
@@ -150,3 +153,35 @@ def test_series_tokens_publish_the_palette_in_order() -> None:
     ] == CATEGORICAL_COLORS
     assert f"series-{len(CATEGORICAL_COLORS) + 1}" not in published
     assert published["series-other"] == SERIES_OTHER
+
+
+# --------------------------------------------------------------- light theme
+_LIGHT = light_tokens()
+LIGHT_HUES = [_LIGHT[f"series-{i}"] for i in range(1, len(CATEGORICAL_COLORS) + 1)]
+LIGHT_BAND = (0.45, 0.65)
+_LIGHT_PAIRS = list(zip(LIGHT_HUES, LIGHT_HUES[1:], strict=False))
+
+
+@pytest.mark.parametrize("hue", LIGHT_HUES)
+def test_light_hue_sits_in_the_light_mark_band(hue: str) -> None:
+    lightness, a, b = _oklab(_linear(hue))
+    assert LIGHT_BAND[0] <= lightness <= LIGHT_BAND[1], f"{hue} L={lightness:.3f}"
+    assert (a * a + b * b) ** 0.5 >= CHROMA_FLOOR, hue
+
+
+@pytest.mark.parametrize(("one", "two"), _LIGHT_PAIRS)
+def test_light_adjacent_pair_survives_red_green_blindness(one: str, two: str) -> None:
+    for matrix in (_PROTAN, _DEUTAN):
+        seen = _simulate(_linear(one), matrix), _simulate(_linear(two), matrix)
+        assert _delta_e(*seen) >= CVD_TARGET, (one, two)
+
+
+@pytest.mark.parametrize(("one", "two"), _LIGHT_PAIRS)
+def test_light_adjacent_pair_is_apart_for_full_colour_vision(one: str, two: str) -> None:
+    assert _delta_e(_linear(one), _linear(two)) >= NORMAL_FLOOR, (one, two)
+
+
+@pytest.mark.parametrize("hue", [*LIGHT_HUES, _LIGHT["series-other"]])
+@pytest.mark.parametrize("surface", ["surface-card", "surface-page"])
+def test_light_hue_reads_on_the_surface(hue: str, surface: str) -> None:
+    assert _contrast(hue, _LIGHT[surface]) >= CONTRAST_FLOOR, (hue, surface)

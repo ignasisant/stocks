@@ -3196,7 +3196,7 @@ a.ag-chat-btn {
   width: 100%;
   height: 100%;
   padding: 2px;
-  background: var(--ag-text-primary);
+  background: var(--ag-logo-plate);
   object-fit: contain;
 }
 

@@ -28,6 +28,7 @@ import { SharedLinks } from "./SharedLinks";
 import { DeleteAccount } from "./DeleteAccount";
 import { residenceClash } from "../../shell/residence";
 import { InstallRow } from "./InstallCard";
+import { THEME_MODES, themeMode } from "../../shell/themeMode";
 import type { Settings } from "./prefs";
 import { InviteCard } from "./InviteCard";
 import { Card, Chips, Failure, Row, Select, Toggle } from "../../ui/Settings";
@@ -236,6 +237,15 @@ export function Preferences({
             <Failure message={fail("currency")} />
           </Row>
 
+          <Row label={t("profile.theme")} help={t("profile.theme_caption")}>
+            <Chips
+              value={themeMode(prefs.theme)}
+              options={THEME_MODES}
+              labelOf={(mode) => t(`profile.theme_${mode}`)}
+              onPick={(mode) => mode !== themeMode(prefs.theme) && save("theme", mode)}
+            />
+            <Failure message={fail("theme")} />
+          </Row>
           <InstallRow />
         </Card>
 

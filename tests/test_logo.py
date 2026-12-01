@@ -273,3 +273,68 @@ def test_mirror_brand_unresolved(tmp_path, monkeypatch):
     monkeypatch.setattr(logo_mod, "brand_logo_url", lambda d: None)
     assert logo_mod.mirror_brand("generic", "example.com", tmp_path) is None
 
+
+def _png(
+    colour: tuple[int, int, int], *, dot: tuple[int, int, int] | None = None
+) -> bytes:
+    """A 40x40 mark: a filled square of `colour` on transparent, an optional
+    one-pixel `dot` of another colour in it."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    img = Image.new("RGBA", (40, 40), (0, 0, 0, 0))
+    img.paste((*colour, 255), (8, 8, 32, 32))
+    if dot:
+        img.putpixel((20, 20), (*dot, 255))
+    out = BytesIO()
+    img.save(out, format="PNG")
+    return out.getvalue()
+
+
+def _shown(data: bytes) -> set[tuple[int, int, int]]:
+    from io import BytesIO
+
+    from PIL import Image
+
+    img = Image.open(BytesIO(data)).convert("RGBA")
+    return {p[:3] for p in img.get_flattened_data() if p[3]}
+
+
+def test_a_white_mark_is_inked_so_the_plate_does_not_show_empty(tmp_path, monkeypatch):
+    """UNH comes white on transparent; on the near-white plate it was a blank
+    tile. Mirrored, it is the same shape in the app's ink."""
+    monkeypatch.setattr(logo_mod, "logo_url", lambda t: "https://x/UNH.png")
+    monkeypatch.setattr(
+        logo_mod,
+        "get_bytes_and_type",
+        lambda url, **kw: (_png((255, 255, 255), dot=(200, 0, 0)), "image/png"),
+    )
+    assert logo_mod.mirror_logo("UNH", tmp_path) == "UNH.png"
+    assert _shown((tmp_path / "UNH.png").read_bytes()) == {logo_mod._INK}
+
+
+def test_a_mark_in_colour_is_stored_as_served(tmp_path, monkeypatch):
+    blue = _png((0, 90, 200))
+    monkeypatch.setattr(logo_mod, "logo_url", lambda t: "https://x/MSFT.png")
+    monkeypatch.setattr(
+        logo_mod, "get_bytes_and_type", lambda url, **kw: (blue, "image/png")
+    )
+    assert logo_mod.mirror_logo("MSFT", tmp_path) == "MSFT.png"
+    assert (tmp_path / "MSFT.png").read_bytes() == blue
+
+
+def test_a_white_mark_mirrored_before_the_fix_is_inked_on_restore(tmp_path, monkeypatch):
+    """Prod hosts boot empty and pull each logo back from the bucket: that
+    pull is where an old white copy is fixed, and the fix goes back up."""
+    pushed: list = []
+
+    def restore(static_dir, stem):
+        (static_dir / f"{stem}.png").write_bytes(_png((250, 250, 250)))
+        return f"{stem}.png"
+
+    monkeypatch.setattr(logo_mod, "_restore_quiet", restore)
+    monkeypatch.setattr(logo_mod, "_persist_quiet", pushed.append)
+    assert logo_mod.mirror_logo("IBM", tmp_path) == "IBM.png"
+    assert _shown((tmp_path / "IBM.png").read_bytes()) == {logo_mod._INK}
+    assert pushed == [tmp_path / "IBM.png"]
