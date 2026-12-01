@@ -16,6 +16,14 @@ uv run stocks logs stats --since 2h         # which events, how slow
 A suspiciously **young `uptime_s`** in `/status` during an incident means the
 container is crash-looping — go straight to "Bad deploy / rollback".
 
+`storage: true` only means a bucket is configured. Whether it is *working* is
+`.freshness`, in seconds on the instance that answered (`null` = not yet):
+`save_failed_s` newer than `save_ok_s` means the bucket is refusing writes
+(`save_error` names it; `storage.bucket_failing` in the error log, and every
+write since is lost on the next restart). `tick_s` far past the cron's 15 min
+or `quote_s` growing during market hours points at the scheduler or the
+quote sources.
+
 ## Out of memory (instance restarted, `Memory limit of 1024 MiB exceeded`)
 
 The instance stays at 1 GiB — the app has to fit in the free tier, so the

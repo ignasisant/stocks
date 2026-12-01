@@ -48,6 +48,8 @@ import mimetypes
 import os
 import re
 import subprocess
+import sys
+import time
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -280,6 +282,11 @@ def landing_response(
         headers["Cache-Control"] = "no-cache"
     else:
         headers["Cache-Control"] = "public, max-age=300"
+    params = request.query_params
+    if seo.SHARE_PARAM in params or landing.PARAM_TO in params:
+        # The landing standing in for one reader's link: crawlable, so preview
+        # bots read its card, but not a page of its own for the index.
+        headers["X-Robots-Tag"] = "noindex"
 
     if (card := _landing_card(request, lang)) is not None:
         # One reader's link, so neither cached nor pre-compressed: the variant
@@ -950,6 +957,7 @@ async def status(request: Request) -> Response:
         "commit": os.getenv("STOCKS_COMMIT", "dev"),
         "uptime_s": int((datetime.now(UTC) - _BOOTED).total_seconds()),
         "storage": storage.enabled(),
+        "freshness": _freshness(storage.saves()),
         "memory": {**memstat.snapshot(), **cache.footprint()},
     }
     return Response(
@@ -957,6 +965,32 @@ async def status(request: Request) -> Response:
         media_type="application/json",
         headers={"Cache-Control": "no-store"},
     )
+
+
+def _freshness(saves: dict) -> dict:
+    """Seconds since this instance last did each thing, None = not yet.
+
+    `storage: true` only says the bucket is configured; expired keys still
+    read true while every write is lost. These say whether it is *working*:
+    the last mirrored write and the last refused one (`save_error` names the
+    failure), the last cron tick, the last quote a source answered. Per
+    instance and still zero round trips: a module this process never loaded
+    has never ticked or quoted, so it is not imported just to say so.
+    """
+    now = time.time()
+
+    def ago(at: object) -> int | None:
+        return max(int(now - at), 0) if isinstance(at, int | float) else None
+
+    schedule = sys.modules.get("stocks.notify.schedule")
+    quotes = sys.modules.get("stocks.data.quotes")
+    return {
+        "save_ok_s": ago(saves.get("ok_at")),
+        "save_failed_s": ago(saves.get("failed_at")),
+        "save_error": saves.get("error_type"),
+        "tick_s": ago(schedule.last_tick.get("at")) if schedule else None,
+        "quote_s": ago(quotes.last_fill.get("at")) if quotes else None,
+    }
 
 
 async def legal_page(request: Request) -> Response:
@@ -1030,7 +1064,7 @@ def _filled(html: str) -> bytes:
     """`html` with the token and font markers replaced (see `_app_document`)."""
     from stocks.web.ds import ds_vars_css
 
-    html = html.replace("<!--AG-TOKENS-->", ds_vars_css())
+    html = html.replace("<!--AG-TOKENS-->", ds_vars_css(themed=True))
     icon = (
         f'<link rel="icon" type="image/svg+xml" href="{ASSET_BASE}topstocks-icon.svg">'
         # Dark-plated, for a home-screen shortcut made without the manifest.

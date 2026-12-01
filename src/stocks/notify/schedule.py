@@ -109,6 +109,8 @@ _SYNTHETIC_SLUG = re.compile(
 # timeout with a briefing's wait (`BRIEFING_WAIT_S`) to spare: a run not
 # started by then waits for the next tick, a quarter of an hour later.
 TICK_BUDGET_S = 120.0
+# Wall-clock time this process last finished a tick (/status).
+last_tick: dict[str, float] = {}
 # How long the briefing's generation is waited on before its stand-in is
 # what gets filed.
 BRIEFING_WAIT_S = 150.0
@@ -416,6 +418,7 @@ def tick(now: datetime | None = None, budget_s: float = TICK_BUDGET_S) -> dict:
         for account in free:
             pool.submit(contextvars.copy_context().run, one, account)
     total = sum(len(a.runs) for a in work)
+    last_tick["at"] = clock.time()
     obs.event("schedule.tick", due=total, ran=len(ran), deferred=len(deferred),
               seconds=round(clock.monotonic() - started, 1))
     return {"due": total, "ran": len(ran), "deferred": len(deferred)}
