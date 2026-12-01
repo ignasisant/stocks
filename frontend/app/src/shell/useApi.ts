@@ -182,7 +182,7 @@ export function useApi<T>(
   const [nonce, setNonce] = useState(0);
   const again = useCallback(() => setNonce((n) => n + 1), []);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps, react/use-memo
   const run = useCallback(fetcher, deps);
 
   const previous = useRef<typeof run | null>(null);
