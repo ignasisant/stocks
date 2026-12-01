@@ -282,6 +282,11 @@ def landing_response(
         headers["Cache-Control"] = "no-cache"
     else:
         headers["Cache-Control"] = "public, max-age=300"
+    params = request.query_params
+    if seo.SHARE_PARAM in params or landing.PARAM_TO in params:
+        # The landing standing in for one reader's link: crawlable, so preview
+        # bots read its card, but not a page of its own for the index.
+        headers["X-Robots-Tag"] = "noindex"
 
     if (card := _landing_card(request, lang)) is not None:
         # One reader's link, so neither cached nor pre-compressed: the variant
