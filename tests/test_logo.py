@@ -338,3 +338,73 @@ def test_a_white_mark_mirrored_before_the_fix_is_inked_on_restore(tmp_path, monk
     assert logo_mod.mirror_logo("IBM", tmp_path) == "IBM.png"
     assert _shown((tmp_path / "IBM.png").read_bytes()) == {logo_mod._INK}
     assert pushed == [tmp_path / "IBM.png"]
+
+
+def _photo(side: int, fmt: str = "PNG") -> bytes:
+    """A noisy `side`-px mark, so a smaller copy really is fewer bytes."""
+    import random
+    from io import BytesIO
+
+    from PIL import Image
+
+    rnd = random.Random(side)
+    img = Image.new("RGB", (side, side))
+    img.putdata([(rnd.randrange(256), 90, 200) for _ in range(side * side)])
+    out = BytesIO()
+    img.save(out, format=fmt)
+    return out.getvalue()
+
+
+def _side(data: bytes) -> int:
+    from io import BytesIO
+
+    from PIL import Image
+
+    return max(Image.open(BytesIO(data)).size)
+
+
+def test_an_oversized_mark_is_stored_fitted_to_the_largest_plate(tmp_path, monkeypatch):
+    """FMP hands out 1000 px marks for a 30 px row: stored at MAX_SIDE, under
+    the same name, so no page's URL changes."""
+    big = _photo(400)
+    monkeypatch.setattr(logo_mod, "logo_url", lambda t: "https://x/AAPL.png")
+    monkeypatch.setattr(
+        logo_mod, "get_bytes_and_type", lambda url, **kw: (big, "image/png")
+    )
+    assert logo_mod.mirror_logo("AAPL", tmp_path) == "AAPL.png"
+    stored = (tmp_path / "AAPL.png").read_bytes()
+    assert _side(stored) == logo_mod.MAX_SIDE
+    assert len(stored) < len(big)
+
+
+def test_an_oversized_mark_mirrored_before_the_cap_is_fitted_on_restore(
+    tmp_path, monkeypatch
+):
+    pushed: list = []
+
+    def restore(static_dir, stem):
+        (static_dir / f"{stem}.jpg").write_bytes(_photo(300, "JPEG"))
+        return f"{stem}.jpg"
+
+    monkeypatch.setattr(logo_mod, "_restore_quiet", restore)
+    monkeypatch.setattr(logo_mod, "_persist_quiet", pushed.append)
+    assert logo_mod.mirror_logo("SAP", tmp_path) == "SAP.jpg"
+    assert _side((tmp_path / "SAP.jpg").read_bytes()) == logo_mod.MAX_SIDE
+    assert pushed == [tmp_path / "SAP.jpg"]
+
+
+def test_a_mark_that_already_fits_is_restored_untouched(tmp_path, monkeypatch):
+    """Every boot restores every logo: one already fine is not rewritten,
+    nor pushed back to the bucket."""
+    pushed: list = []
+    small = _photo(64)
+
+    def restore(static_dir, stem):
+        (static_dir / f"{stem}.png").write_bytes(small)
+        return f"{stem}.png"
+
+    monkeypatch.setattr(logo_mod, "_restore_quiet", restore)
+    monkeypatch.setattr(logo_mod, "_persist_quiet", pushed.append)
+    assert logo_mod.mirror_logo("KO", tmp_path) == "KO.png"
+    assert (tmp_path / "KO.png").read_bytes() == small
+    assert pushed == []

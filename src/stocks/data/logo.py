@@ -353,11 +353,56 @@ def _inked(data: bytes) -> bytes | None:
     return out.getvalue()
 
 
+# The largest plate a logo is drawn on is 40 CSS px; 128 covers it at 3x.
+# FMP hands out marks up to 1000 px (88 of 1576 over 30 KB, 12-01) for a
+# 30 px row, and every list of positions downloaded them whole.
+MAX_SIDE = 128
+_SHRINKABLE = {"PNG", "JPEG", "WEBP"}
+
+
+def _fitted(data: bytes) -> bytes | None:
+    """The image scaled down to MAX_SIDE, same format and so the same file
+    name; None when it already fits, is not a raster this can re-encode, or
+    the smaller copy would not be smaller."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    try:
+        with Image.open(BytesIO(data)) as img:
+            if img.format not in _SHRINKABLE or max(img.size) <= MAX_SIDE:
+                return None
+            fmt = img.format
+            small = img.copy()
+        small.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
+        out = BytesIO()
+        if fmt == "JPEG":
+            small.convert("RGB").save(out, format=fmt, quality=88, optimize=True)
+        else:
+            small.save(out, format=fmt, optimize=True)
+    except Exception:
+        return None
+    return out.getvalue() if out.tell() < len(data) else None
+
+
+def _shaped(data: bytes, ext: str) -> bytes:
+    """What gets stored for a downloaded mark: re-inked, then fitted."""
+    if ext == "png":
+        data = _inked(data) or data
+    return _fitted(data) or data
+
+
 def _heal(path: Path) -> None:
-    """Re-ink a white mark mirrored before `_inked` existed, once, on the
-    restore that brings it to this host, and put the fixed copy back."""
+    """Re-ink a white mark, or shrink an oversized one, mirrored before those
+    existed — once, on the restore that brings it to this host — and put the
+    fixed copy back so the next host gets it fixed."""
     with obs.swallow("logo.ink", path=str(path)):
-        if path.suffix.lower() == ".png" and (fixed := _inked(path.read_bytes())):
+        ext = path.suffix.lower().lstrip(".")
+        if ext not in ("png", "jpg", "webp"):
+            return
+        data = path.read_bytes()
+        fixed = _shaped(data, ext)
+        if fixed is not data:
             atomic.write_bytes(path, fixed)
             _persist_quiet(path)
 
@@ -383,8 +428,7 @@ def _mirror(stem: str, resolve_url, static_dir: Path) -> str | None:
     if not ctype.startswith("image"):
         return None  # a CDN challenge page with a 200 — don't store HTML as a .png
     ext = _EXT_BY_TYPE.get(ctype, "png")
-    if ext == "png":
-        data = _inked(data) or data
+    data = _shaped(data, ext)
     static_dir.mkdir(parents=True, exist_ok=True)
     out = static_dir / f"{stem}.{ext}"
     # In one step: the page asks for the file the moment its name is known,
