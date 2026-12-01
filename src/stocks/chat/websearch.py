@@ -526,7 +526,10 @@ def _vetted_address(host: str, port: int = 443) -> str | None:
     resolves to is on the public internet.
 
     All of them, not just the one used: a name that answers with a public and
-    a private address is a rebinding setup, not a misconfiguration.
+    a private address is a rebinding setup, not a misconfiguration. An IPv4
+    one is preferred: Cloud Run reaches the internet over IPv4 only, and a
+    resolver that lists the AAAA first would otherwise pick an address the
+    socket cannot reach.
     """
     try:
         infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
@@ -541,7 +544,7 @@ def _vetted_address(host: str, port: int = 443) -> str | None:
         if not ip.is_global or ip.is_multicast:
             return None
         addrs.append(str(ip))
-    return addrs[0] if addrs else None
+    return min(addrs, key=lambda a: ":" in a) if addrs else None
 
 
 def fetchable(url: str) -> bool:

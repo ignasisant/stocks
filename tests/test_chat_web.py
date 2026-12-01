@@ -443,6 +443,15 @@ def test_a_page_is_read_from_the_address_that_was_vetted(monkeypatch):
     assert req.extensions["sni_hostname"] == "news.example"
 
 
+def test_an_ipv4_address_is_preferred_over_an_ipv6_listed_first(monkeypatch):
+    monkeypatch.setattr(chat_web.socket, "getaddrinfo",
+                        _resolves_to("2a02:ec80:600:ed1a::1", "185.15.58.224"))
+    assert chat_web._vetted_address("news.example") == "185.15.58.224"
+    monkeypatch.setattr(chat_web.socket, "getaddrinfo",
+                        _resolves_to("2a02:ec80:600:ed1a::1"))
+    assert chat_web._vetted_address("news.example") == "2a02:ec80:600:ed1a::1"
+
+
 def test_redirect_inward_is_dropped(monkeypatch):
     monkeypatch.setattr(chat_web.socket, "getaddrinfo", lambda host, port, **kw: [
         (0, 0, 0, "", ("93.184.216.34" if host == "news.example" else host, port))])
