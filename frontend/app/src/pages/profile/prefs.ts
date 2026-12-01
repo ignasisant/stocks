@@ -12,6 +12,7 @@
 import { useCallback, useRef, useState } from "react";
 import { NotSignedIn, send } from "../../shell/api";
 import { useSession, type Prefs } from "../../shell/session";
+import { applyTheme, type ThemeMode } from "../../shell/themeMode";
 import { describe } from "../../ui/Settings";
 
 /** The writable subset, exactly as `api/routes/prefs.PrefsPatch` declares it. */
@@ -34,6 +35,7 @@ type Writable = {
   review_answers: boolean;
   chat_panel_open: boolean;
   setup_card_dismissed: boolean;
+  theme: ThemeMode;
 };
 
 /**
@@ -72,6 +74,8 @@ export function useSettings(offline: string): Settings {
       const before = prefs;
       const mine = ++turn.current;
       setPrefs({ ...prefs, [field]: value } as Prefs);
+      // Worn at the tap, not after the round trip: the page is the preview.
+      if (field === "theme") applyTheme(value as ThemeMode);
       setSaving(field);
       setFailure(null);
       const sent = queue.current.then(() =>
@@ -91,6 +95,7 @@ export function useSettings(offline: string): Settings {
           if (mine !== turn.current) return;
           setSaving(null);
           setPrefs(before);
+          if (field === "theme") applyTheme(before.theme);
           // A session that ended mid-edit is not this page's error to word:
           // reloading it puts the shell's own sign-in wall up.
           if (error instanceof NotSignedIn) {

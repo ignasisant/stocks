@@ -663,6 +663,19 @@ def test_the_rating_prompt_is_asked_once_per_account(client, account, signed_in)
     assert json.loads(account.prefs.read_text())["rate_prompt_done"] is True
 
 
+def test_the_theme_is_kept_per_account(client, account, signed_in):
+    """Dark until chosen; light, dark or system once it is, and nothing else
+    (`shell/themeMode`)."""
+    assert signed_in.get("/v1/prefs").json()["theme"] is None
+    response = signed_in.patch("/v1/prefs", json={"theme": "light"})
+    assert response.status_code == 200
+    assert response.json()["theme"] == "light"
+    assert json.loads(account.prefs.read_text())["theme"] == "light"
+    assert signed_in.patch("/v1/prefs", json={"theme": "sepia"}).status_code == 422
+    assert signed_in.get("/v1/prefs").json()["theme"] == "light"
+    assert signed_in.patch("/v1/prefs", json={"theme": None}).json()["theme"] is None
+
+
 def test_entry_criteria_sit_beside_the_plan(account, signed_in, no_book):
     """Their own key: writing the plan whole keeps them, and writing them
     keeps the plan."""

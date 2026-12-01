@@ -9,6 +9,7 @@ import { takeRestore, useRoute } from "./shell/router";
 import { holdScroll } from "./shell/settle";
 import { signInHref } from "./shell/signin";
 import { WithSession } from "./shell/session";
+import { applyTheme, useThemeVersion } from "./shell/themeMode";
 
 /** Whether the reader asked for less data (`Save-Data`): then nothing is fetched ahead. */
 function sparing(): boolean {
@@ -131,7 +132,20 @@ function Current() {
   );
 }
 
+/**
+ * The account's theme, worn once the session names it. The inline script in
+ * index.html already painted the copy this device kept; this corrects it when
+ * the account was changed somewhere else.
+ */
+function ThemeFromAccount({ theme }: { theme: string | null | undefined }) {
+  useEffect(() => applyTheme(theme), [theme]);
+  return null;
+}
+
 export default function App() {
+  // Charts read the colour tokens while rendering (`shell/theme.ts`): a theme
+  // change renders the whole tree again so they repaint in the new set.
+  useThemeVersion();
   const browser = browserLang(
     navigator.languages?.length ? navigator.languages : [navigator.language],
   );
@@ -157,6 +171,7 @@ export default function App() {
     >
       {(session) => (
         <Translations lang={session.prefs.language ?? browser}>
+          <ThemeFromAccount theme={session.prefs.theme} />
           <Layout>
             <Current />
           </Layout>

@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import { sonnerNoRuntimeCss } from "./vite.sonner";
 
-// `server.py` inlines `ds_vars_css()` in place of the <!--AG-TOKENS--> marker
+// `server.py` inlines `ds_vars_css(themed=True)` in place of the <!--AG-TOKENS--> marker
 // before the document goes out; `npm run dev` serves index.html untouched, so
 // without this the page paints with every `--ag-*` undefined. Same tokens, same
 // source — read over the API the dev server already proxies.
@@ -14,13 +14,18 @@ function devTokens(): Plugin {
     async transformIndexHtml(html) {
       try {
         const response = await fetch("http://localhost:8501/api/v1/design/tokens");
-        const { tokens } = (await response.json()) as {
+        const { css, tokens } = (await response.json()) as {
+          css?: string;
           tokens: Record<string, string>;
         };
-        const body = Object.entries(tokens)
-          .map(([name, value]) => `  --ag-${name}: ${value};`)
-          .join("\n");
-        return html.replace("<!--AG-TOKENS-->", `<style>:root {\n${body}\n}</style>`);
+        // An API from before the light theme (prod, through the dashboard's
+        // proxy) has no `css`: paint the dark block it does have.
+        const rule =
+          css ??
+          `:root{${Object.entries(tokens)
+            .map(([name, value]) => `--ag-${name}:${value};`)
+            .join("")}}`;
+        return html.replace("<!--AG-TOKENS-->", `<style>${rule}</style>`);
       } catch {
         // The app is not up yet: the page still loads, unstyled, and a reload
         // once it is running picks the tokens up.

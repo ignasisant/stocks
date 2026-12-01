@@ -2519,6 +2519,7 @@ export type Prefs = {
   "page_tips": string[];
   "home_layout": HomeSlot[] | null;
   "chat_panel_open": boolean;
+  "theme": "dark" | "light" | "system" | null;
   "notify_briefing": boolean;
   "timezone": string | null;
   "schedules": {
@@ -2545,6 +2546,7 @@ export type PrefsPatch = {
   "onboarding_dismissed"?: boolean | null;
   "profile_prompt_off"?: boolean | null;
   "rate_prompt_done"?: boolean | null;
+  "theme"?: "dark" | "light" | "system" | null;
   "home_layout"?: HomeSlot[] | null;
 };
 
@@ -3914,6 +3916,10 @@ export type Tokens = {
   "tokens": {
     [key: string]: string;
   };
+  "light": {
+    [key: string]: string;
+  };
+  "css": string;
 };
 
 export type Tool = {

@@ -12,6 +12,9 @@ from stocks.web import csp, landing, landing_static, server
 from tests.csp_check import assert_enforced
 from tests.patching import patch_loaders
 
+# The committed build, captured before the fixture below swaps in a stub.
+_REAL_BUILD = server._APP_BUILD
+
 
 @pytest.fixture(autouse=True)
 def shell(tmp_path, monkeypatch):
@@ -95,6 +98,24 @@ def test_the_cdn_script_the_shell_loads_is_the_one_the_policy_allows():
     source = Path("frontend/app/src/shell/screenshot.ts").read_text()
     (lib,) = re.findall(r'LIB_URL = "([^"]+)"', source)
     assert any(lib.startswith(allowed) for allowed in csp.APP_SCRIPTS), lib
+
+
+@pytest.mark.skipif(
+    not (_REAL_BUILD / "index.html").exists(), reason="app bundle not built"
+)
+def test_the_first_frame_theme_script_is_hashed(client, monkeypatch):
+    """The real shell's inline script — the one that wears the stored theme
+    before the first paint — runs under the policy, not around it."""
+    monkeypatch.setattr(server, "_APP_BUILD", _REAL_BUILD)
+    server._app_document.cache_clear()
+    server._app_policy.cache_clear()
+    server._manifest.cache_clear()
+    monkeypatch.setattr(session, "signed_in_email", lambda cookies: "a@example.com")
+    r = client.get("/portfolio")
+    assert r.status_code == 200
+    assert 'setAttribute("data-ag-theme"' in r.text
+    assert ':root[data-ag-theme="light"]' in r.text
+    assert_enforced(r)
 
 
 def test_the_ticker_link_card_does_not_loosen_the_shell(client):

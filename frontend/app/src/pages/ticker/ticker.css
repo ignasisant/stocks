@@ -48,7 +48,7 @@
   border-radius: var(--ag-radius-sm);
   /* An opaque plate: most brand marks are transparent PNGs drawn for a light
      background, and on a dark card they read as a hole. */
-  background: var(--ag-text-primary);
+  background: var(--ag-logo-plate);
   border: 1px solid var(--ag-border);
   padding: 5px;
   object-fit: contain;
@@ -155,7 +155,7 @@
   height: 22px;
   border-radius: var(--ag-radius-xs);
   /* The same opaque plate the ticker logo gets, for the same reason. */
-  background: var(--ag-text-primary);
+  background: var(--ag-logo-plate);
   border: 1px solid var(--ag-border);
   padding: 2px;
   object-fit: contain;
@@ -2047,7 +2047,7 @@
   align-self: center;
   border-radius: var(--ag-radius-xs);
   object-fit: contain;
-  background: var(--ag-text-primary);
+  background: var(--ag-logo-plate);
 }
 
 /* A whole watchlist of chips: capped at a few rows, scrolled inside. */

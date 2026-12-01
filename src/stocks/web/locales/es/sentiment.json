@@ -1,7 +1,7 @@
 {
   "sentiment.title": "Pulso de mercado",
   "sentiment.pulse_title": "Apetito de riesgo",
-  "sentiment.pulse_help": "La aguja blanca es hoy; la gris, hace un mes. Cada componente se puntúa contra sus últimos 252 días: se lee «para este año».",
+  "sentiment.pulse_help": "La aguja gruesa es hoy; la fina, hace un mes. Cada componente se puntúa contra sus últimos 252 días: se lee «para este año».",
   "sentiment.pulse_missing": "Ahora mismo no se incluye: {names}. La puntuación se cita con {live} de {total} componentes; por debajo de {floor} la aguja se aparca en el centro con «n/a».",
   "sentiment.regime_stress": "Tensión",
   "sentiment.regime_caution": "Cautela",

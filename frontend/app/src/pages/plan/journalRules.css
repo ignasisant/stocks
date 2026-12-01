@@ -240,9 +240,9 @@
 .jc-cell[data-cell="ok"] b {
   color: var(--ag-up);
 }
-/* Secondary and muted grey read under 4.5:1 on the red fill. */
+/* Secondary and muted grey read under 4.5:1 on the red ground. */
 .jc-cell[data-cell="miss"] {
-  background: var(--ag-down-fill);
+  background: var(--ag-down-tint);
 }
 .jc-cell[data-cell="miss"],
 .jc-cell[data-cell="miss"] i {

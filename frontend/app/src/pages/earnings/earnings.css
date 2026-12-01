@@ -605,7 +605,7 @@
   box-sizing: border-box;
   border: 1px solid var(--ag-border);
   border-radius: var(--ag-radius-sm);
-  background: var(--ag-text-primary);
+  background: var(--ag-logo-plate);
   object-fit: contain;
 }
 

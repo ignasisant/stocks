@@ -1175,7 +1175,7 @@ def _filled(html: str) -> bytes:
     """`html` with the token and font markers replaced (see `_app_document`)."""
     from stocks.web.ds import ds_vars_css
 
-    html = html.replace("<!--AG-TOKENS-->", ds_vars_css())
+    html = html.replace("<!--AG-TOKENS-->", ds_vars_css(themed=True))
     icon = (
         f'<link rel="icon" type="image/svg+xml" href="{ASSET_BASE}topstocks-icon.svg">'
         # Dark-plated, for a home-screen shortcut made without the manifest.

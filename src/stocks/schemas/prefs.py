@@ -5,6 +5,7 @@ the app's navigation.
 from __future__ import annotations
 
 from datetime import time
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -124,6 +125,10 @@ class Prefs(BaseModel):
         ),
     )
     chat_panel_open: bool = False
+    theme: Literal["dark", "light", "system"] | None = Field(
+        default=None,
+        description="The app's colours; null (never chosen) is dark.",
+    )
     notify_briefing: bool = True
     timezone: str | None = Field(
         default=None,
