@@ -283,22 +283,42 @@ def _live(path: Path) -> dict[str, dict]:
     return {k: v for k, v in rows.items() if owners.get(k, me) == me}
 
 
+# The push services browsers subscribe through: Chrome and its kin (FCM),
+# Firefox, Safari, Edge on Windows. A subscription is the one URL this server
+# POSTs to on a client's say-so, so it only ever points at one of these.
+PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com")
+PUSH_SUFFIXES = (".push.services.mozilla.com", ".push.apple.com",
+                 ".notify.windows.com")
+
+
 def _valid_endpoint(endpoint: str) -> bool:
-    # A push service is a public https origin; anything else would make this
-    # server POST wherever a client pointed it.
-    parts = urlsplit(endpoint)
-    host = (parts.hostname or "").lower()
+    try:
+        parts = urlsplit(endpoint)
+        host = (parts.hostname or "").lower()
+        port = parts.port
+    except ValueError:
+        return False
     return (
-        parts.scheme == "https" and bool(host) and "." in host
-        and not host.endswith((".local", ".internal", ".localhost"))
-        and not host.replace(".", "").isdigit() and ":" not in host
+        parts.scheme == "https" and port in (None, 443)
+        and not parts.username and not parts.password
+        and (host in PUSH_HOSTS or host.endswith(PUSH_SUFFIXES))
     )
+
+
+def _host(endpoint: str) -> str:
+    try:
+        return (urlsplit(endpoint).hostname or "")[:100]
+    except ValueError:
+        return ""
 
 
 def subscribe(path: Path, *, endpoint: str, p256dh: str, auth: str,
               origin: str, lang: str, now: float | None = None) -> bool:
     """Keep this device's subscription. False when it is not one we can use."""
     if not _valid_endpoint(endpoint):
+        # A browser on a push service not listed above would land here:
+        # the host says which one to add.
+        obs.warn("push.endpoint_refused", host=_host(endpoint))
         return False
     try:
         if len(_unb64(p256dh)) != 65 or len(_unb64(auth)) != 16:

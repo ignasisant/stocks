@@ -139,7 +139,9 @@ def translate(key: str, lang: str | None, /, **kwargs) -> str:
     return s.format(**kwargs) if kwargs else s
 
 
-def missing(key: str, lang: str, *, source: str, where: str = "") -> None:
+def missing(
+    key: str, lang: str, *, source: str, where: str = "", error: bool = True
+) -> None:
     """Log a key no catalog has — it reached a screen as its own dotted name.
 
     An ERROR, because a raw key on screen is a bug a reader sees, and the
@@ -147,11 +149,15 @@ def missing(key: str, lang: str, *, source: str, where: str = "") -> None:
     window (`obs.first_sighting`) in each process: a missing label in a list
     is asked for on every row of every render, and it is one fact.
 
+    `error=False` writes the same line as a WARNING, for a report nobody signed
+    in sent: anyone can post keys, and an ERROR pages.
+
     A caller that only wants to know whether a key exists asks `has()`, which
     logs nothing.
     """
     if obs.first_sighting("i18n.missing", key):
-        obs.error("i18n.missing", key=key, lang=lang, source=source, where=where)
+        log = obs.error if error else obs.warn
+        log("i18n.missing", key=key, lang=lang, source=source, where=where)
 
 
 def has(key: str) -> bool:

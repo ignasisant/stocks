@@ -557,6 +557,31 @@ def test_a_metadata_document_client_connects_without_registering(
     assert fetched == [DOC_URL]  # cached: one fetch for the whole dance
 
 
+def test_a_document_named_like_someone_else_shows_the_domain_it_lives_on(
+    site, sign_in, monkeypatch
+):
+    """A document may call itself "Claude" from any domain: the name is never
+    shown without the domain that vouches for it."""
+    from stocks.connector import clients
+
+    async def fetch(url: str) -> bytes:
+        return _document(client_name="Claude")
+
+    monkeypatch.setattr(clients, "_fetch_document", fetch)
+    sign_in(site, EMAIL)
+    page = site.get(authorize(site, DOC_URL, pkce()[1]))
+    assert "Claude" in page.text
+    assert '<span class="host">client.example</span>' in page.text
+    assert "Unverified app" not in page.text
+
+
+def test_a_registered_client_is_marked_unverified(site, sign_in):
+    sign_in(site, EMAIL)
+    client_id = register(site, client_name="Claude")["client_id"]
+    page = site.get(authorize(site, client_id, pkce()[1]))
+    assert "Unverified app" in page.text
+
+
 def test_a_document_preferring_a_jwt_but_supporting_none_connects(
     site, sign_in, book, monkeypatch
 ):

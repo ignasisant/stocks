@@ -48,6 +48,10 @@ from contextlib import contextmanager
 # from a laptop without a flag of our own.
 SERVICE = os.getenv("K_SERVICE", "")
 REVISION = os.getenv("K_REVISION", "")
+# The git commit the image was built from; `scripts/deploy.sh` sets it, so a
+# line can be read against the code that wrote it, and a deploy is the first
+# line carrying a new one.
+COMMIT = os.getenv("STOCKS_COMMIT", "")
 IN_CLOUD_RUN = bool(SERVICE)
 
 log = logging.getLogger("stocks")
@@ -178,6 +182,8 @@ class CloudLoggingFormatter(logging.Formatter):
         }
         if REVISION:
             payload["revision"] = REVISION
+        if COMMIT:
+            payload["commit"] = COMMIT
         # default=str so a stray Path/Decimal/datetime never costs us the line.
         return json.dumps(payload, default=str, ensure_ascii=False)
 
@@ -266,6 +272,8 @@ def setup(level: str | int | None = None, *, force: bool = False) -> None:
     py_warnings = logging.getLogger("py.warnings")
     if not any(isinstance(f, _PandasNoticesFromYfinance) for f in py_warnings.filters):
         py_warnings.addFilter(_PandasNoticesFromYfinance())
+    if threading.excepthook is threading.__excepthook__:
+        threading.excepthook = _thread_crashed
     _configured = True
     if IN_CLOUD_RUN:
         # One line per cold start — how you tell "the app is slow" from "the app
@@ -275,9 +283,24 @@ def setup(level: str | int | None = None, *, force: bool = False) -> None:
             "process.start",
             service=SERVICE,
             revision=REVISION or None,
+            commit=COMMIT or None,
             python=sys.version.split()[0],
             pid=os.getpid(),
         )
+
+
+def _thread_crashed(args: threading.ExceptHookArgs) -> None:
+    """A background thread that dies, as an ERROR line with its stack.
+
+    Python's own hook prints the trace to stderr as bare text: no severity,
+    no event, nothing an alert or `stocks logs errors` would find. The warm
+    loop, the quote board and a dozen other daemon threads would stop for
+    good with only that to show for it. Installed by `setup` unless
+    something else already replaced the default hook."""
+    if args.exc_type is SystemExit:
+        return
+    thread = args.thread.name if args.thread is not None else None
+    error("thread.crashed", args.exc_value, thread_name=thread)
 
 
 # --------------------------------------------------------------------- context
@@ -339,6 +362,23 @@ def event(name: str, *, level: int = logging.INFO, **fields) -> None:
 
 def warn(name: str, **fields) -> None:
     event(name, level=logging.WARNING, **fields)
+
+
+def access(*, route: str, method: str, status: int, duration_ms: int) -> None:
+    """One `http.request` line: the API's access log, by route template.
+
+    Not through `event`: this is plumbing under every call, and a test that
+    stands in for `event` to read what a route reported should see only that."""
+    log.info(
+        "http.request",
+        extra={
+            "event": "http.request",
+            "route": route,
+            "method": method,
+            "status": status,
+            "duration_ms": duration_ms,
+        },
+    )
 
 
 # (event, key) -> monotonic time it was last logged. A condition that holds for

@@ -64,7 +64,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
 from starlette.responses import (
     FileResponse,
-    JSONResponse,
+    PlainTextResponse,
     RedirectResponse,
     Response,
 )
@@ -660,18 +660,93 @@ class ClientThrottle(BaseHTTPMiddleware):
                 # parses every other refusal should not have to special-case
                 # this one into a text body, and `reason` is the field it
                 # already switches on.
-                return JSONResponse(
-                    status_code=429,
-                    content={
-                        "detail": "too many requests from this client",
-                        "reason": "throttled",
-                    },
-                    headers=headers,
+                from stocks.api import errors
+
+                return errors.respond(
+                    429, "too many requests from this client",
+                    reason="throttled", headers=headers,
                 )
             return Response("Too many requests\n", status_code=429,
                             media_type="text/plain; charset=utf-8",
                             headers=headers)
         return await call_next(request)
+
+
+# Cloud Run turns away an HTTP/1 request over 32 MiB before it gets here;
+# the same cap here makes a local run and any other front end agree, and
+# keeps a body nobody can use from being read into memory at all. The
+# largest real one is a statement upload: 50 MB decoded is the route's own
+# limit, but its base64 at 4/3 stops here first.
+MAX_BODY_BYTES = 32 * 1024 * 1024
+
+
+class BodyCap:
+    """413 for a request body over `MAX_BODY_BYTES`, before any route reads it.
+
+    A declared Content-Length is checked up front. A body sent without one
+    (chunked) is read here, up to the cap and no further, and handed on."""
+
+    def __init__(self, app, limit: int | None = None) -> None:
+        self.app = app
+        self.limit = limit
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
+            await self.app(scope, receive, send)
+            return
+        limit = self.limit if self.limit is not None else MAX_BODY_BYTES
+        declared = dict(scope.get("headers") or []).get(b"content-length")
+        if declared is not None:
+            try:
+                too_big = int(declared) > limit
+            except ValueError:
+                too_big = True
+            if too_big:
+                await self._refuse(scope, receive, send, limit)
+                return
+            await self.app(scope, receive, send)
+            return
+        chunks, size, more = [], 0, True
+        while more:
+            message = await receive()
+            if message["type"] != "http.request":
+                await self.app(scope, _replay([message]), send)
+                return
+            body = message.get("body", b"")
+            size += len(body)
+            if size > limit:
+                await self._refuse(scope, receive, send, limit)
+                return
+            chunks.append(body)
+            more = message.get("more_body", False)
+        whole = {"type": "http.request", "body": b"".join(chunks), "more_body": False}
+        await self.app(scope, _replay([whole], then=receive), send)
+
+    @staticmethod
+    async def _refuse(scope, receive, send, limit: int) -> None:
+        obs.warn("http.body_too_large", limit_mb=limit // (1024 * 1024))
+        message = f"request body over {limit // (1024 * 1024)} MB"
+        if scope["path"].startswith("/api/"):
+            from stocks.api import errors
+
+            response: Response = errors.respond(413, message)
+        else:
+            response = PlainTextResponse(message + "\n", status_code=413)
+        response.headers["Connection"] = "close"
+        await response(scope, receive, send)
+
+
+def _replay(messages: list, then=None):
+    queue = list(messages)
+
+    async def receive():
+        if queue:
+            return queue.pop(0)
+        if then is not None:
+            return await then()
+        return {"type": "http.disconnect"}
+
+    return receive
 
 
 class SecurityHeaders(BaseHTTPMiddleware):
@@ -688,8 +763,19 @@ class SecurityHeaders(BaseHTTPMiddleware):
       other origins get the origin, not the path.
     * HSTS, only when the request already arrived on TLS (Cloud Run
       terminates it and forwards the scheme): a plain-HTTP local dev run
-      must not teach the browser to refuse http://localhost.
+      must not teach the browser to refuse http://localhost. No `preload`:
+      that token invites a submission to the browsers' list, which takes
+      months to undo, and is the owner's call.
+    * COOP `same-origin` — no other site keeps a handle on an app window
+      (XS-Leaks). Not on the sign-in and MCP authorization pages: a
+      connector opens those in a popup from its own site and waits for the
+      popup to report back to its opener, which COOP would cut.
+    * CORP `same-origin` on the API — another site's page cannot pull a
+      signed-in reader's JSON into its process. Not on images and the like,
+      which link previews and emails load from other origins.
     """
+
+    _OPENED_BY_OTHERS = ("/auth/", "/authorize", "/oauth/", "/register", "/token")
 
     async def dispatch(self, request: Request, call_next):
         response = await call_next(request)
@@ -702,6 +788,11 @@ class SecurityHeaders(BaseHTTPMiddleware):
         h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         h.setdefault("Permissions-Policy",
                      "camera=(), microphone=(self), geolocation=()")
+        path = request.url.path
+        if not path.startswith(self._OPENED_BY_OTHERS):
+            h.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        if path.startswith("/api/"):
+            h.setdefault("Cross-Origin-Resource-Policy", "same-origin")
         proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
         if (proto or request.url.scheme) == "https":
             h.setdefault("Strict-Transport-Security",
@@ -1593,6 +1684,7 @@ app = Starlette(
         *([Middleware(upstream.Upstream, base=upstream.BASE)] if upstream.BASE else []),
         Middleware(ClientThrottle),
         Middleware(SecurityHeaders),
+        Middleware(BodyCap),
         # Level 6: within a few percent of level 9's size at about half its
         # CPU, on the one throttled vCPU that also has to answer the request.
         # The bundle's chunks skip this altogether (`app_asset`).

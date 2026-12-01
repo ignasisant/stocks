@@ -130,6 +130,10 @@ def client_error(
 _KEY = re.compile(r"[A-Za-z0-9_]+(\.[A-Za-z0-9_-]+)+")
 MAX_KEY = 120
 MAX_KEYS = 50
+# New keys a signed-out caller may have logged per hour, all of them together.
+# Signed out there is no reader to see a raw key; the route is open, so past a
+# handful it is someone inventing keys, and each would be a line of its own.
+MAX_NEW_KEYS_PER_HOUR = 20
 
 
 class MissingStrings(BaseModel):
@@ -151,22 +155,49 @@ class MissingStrings(BaseModel):
 def missing_strings(
     body: MissingStrings,
     logged: Annotated[bool, Depends(admitted)],
+    who: Who,
 ) -> None:
-    """Log each key no catalog has as `i18n.missing`, an ERROR.
+    """Log each key no catalog has as `i18n.missing`.
 
     The shell (`shell/i18n.tsx`) sends the keys a render asked for and the
     catalog it loaded did not have. A key the server's catalog does have is
     dropped: a tab opened before the deploy that added it, not a gap.
     Always 204, like `/client-error`.
+
+    An ERROR only when a signed-in reader sent it. Signed out, the route is
+    open and the keys are whatever the caller made up: a WARNING, which never
+    pages, and at most `MAX_NEW_KEYS_PER_HOUR` of them per hour in all, so a
+    script cannot fill the log. A reader's report never counts against that.
     """
     from stocks.i18n import has, missing, supported
 
     if not logged:
         return
     lang = supported(body.lang) or "en"
+    signed_in = who.kind == "session"
     for key in dict.fromkeys(body.keys):
-        if len(key) <= MAX_KEY and _KEY.fullmatch(key) and not has(key):
-            missing(key, lang, source="browser", where=scrub(body.where))
+        if len(key) > MAX_KEY or not _KEY.fullmatch(key) or has(key):
+            continue
+        if not signed_in and not _anonymous_slot(key):
+            return
+        missing(key, lang, source="browser", where=scrub(body.where), error=signed_in)
+
+
+def _anonymous_slot(key: str) -> bool:
+    """Whether one more signed-out key may be logged this hour.
+
+    A key already logged this window takes no slot (`missing` drops it anyway).
+    """
+    if not obs.first_sighting("i18n.reported", key):
+        return True
+    if ratelimit.allow(
+        "missing_strings::anonymous",
+        max_events=MAX_NEW_KEYS_PER_HOUR,
+        window_s=WINDOW_S,
+    ):
+        return True
+    obs.warn_once("i18n.missing_throttled")
+    return False
 
 
 def _browser(ua: str) -> str:

@@ -38,13 +38,22 @@ enforces the parts marked (T).
   until a v2. `message` may be an i18n key (`chat.rate_limited`,
   `common.storage_restore_failed`) when the shell renders it; branch on `code`
   and `reason`, never on the text. A 500 never carries the exception text.
+  A route may refine `error.code` where the client branches on more than the
+  status (`errors.ApiError`): a refused ledger edit answers `edit_invalid`
+  (422), `edit_stale` (409, plan again), `edit_conflict` (409, the rows
+  changed since the plan) or `edit_gone` (404). The per-client throttle
+  answers `rate_limited` with `reason: "throttled"` and `Retry-After`. A
+  request body over 32 MiB (Cloud Run's own HTTP/1 limit) is refused with
+  `payload_too_large` before any route reads it.
 - **Paging** (T): `limit` (bounded, per-route default) and `offset` (>= 0),
   with a `total` in the body. Helper: `api/paging.py`. No cursors, no
   `page`/`page_size`.
 
 ## Audit
 
-138 paths, 5 methods, 39 top-level resources.
+203 paths (231 operations), 5 methods, 48 top-level resources, counted
+from the OpenAPI document on 2026-12-01 (138 paths and 39 resources when this
+audit was first written).
 
 | Finding | Done | 
 | --- | --- |
