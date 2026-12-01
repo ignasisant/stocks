@@ -38,6 +38,10 @@ _DEFAULT_MODEL = "whisper-large-v3-turbo"
 MAX_BYTES = 8 * 1024 * 1024
 MAX_SECONDS = 120.0
 MIN_SECONDS = 0.4  # a tap on the button, not a question
+# The same tap in a compressed container (WebM/Opus, MP4/AAC), whose length
+# clip_seconds cannot read: no browser fits 0.4 s of speech, headers included,
+# in fewer bytes. A 5-byte WebM went to groq and came back 400 (prod 2026-11-30).
+MIN_BYTES = 256
 
 # What the browser should record at. Whisper works internally at 16 kHz and
 # resamples anything else on arrival, so recording at it is free accuracy and
@@ -113,7 +117,7 @@ def transcribe(audio: bytes, *, language: str | None = None,
     and both the name and the type have to say so, because the backend picks
     its decoder off them and rejects a WebM introduced as a WAV.
     """
-    if not audio:
+    if len(audio) < MIN_BYTES:
         raise TranscriptionFailed("chat.voice_empty")
     if len(audio) > MAX_BYTES:
         raise TranscriptionFailed("chat.voice_too_long",
