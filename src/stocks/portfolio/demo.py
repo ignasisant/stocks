@@ -29,7 +29,8 @@ something in it. It is not meant to be anyone's portfolio.
 
 The Overview's tax and fee tiles read the current year, so the book carries a
 sell and a fee in it; a new year needs a row of each, or those tiles fall back
-to zero. `stale` tells a seeded book whose rows no longer match these.
+to zero. `guestbook.provision` re-seeds a shared demo book whose rows no longer
+match these.
 """
 
 from __future__ import annotations

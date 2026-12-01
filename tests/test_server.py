@@ -1107,33 +1107,16 @@ def test_the_entry_point_is_a_plain_asgi_app():
     assert isinstance(server.app, Starlette)
 
 
-def test_booting_the_server_runs_the_apis_boot_work(monkeypatch):
+def test_booting_the_server_provisions_the_guest_book():
     """Starlette does not run a mounted app's lifespan, so the API's boot work
-    — logging, the threadpool, the warm-up — has to be run by the app in front
-    of it."""
-    import importlib
-
-    api_app = importlib.import_module("stocks.api.app")
-    started: list[str] = []
-    monkeypatch.setattr(api_app.warm, "start", lambda: started.append("warm"))
-    with TestClient(server.app):
-        assert started == ["warm"]
-
-
-def test_a_signed_out_visitor_needs_nothing_on_disk(monkeypatch):
-    """Guest mode is retired and nothing seeds the guest directory any more:
-    what a signed-out browser still calls must answer from an empty one."""
-    import importlib
-
+    — the shared guest book — has to be run by the app in front of it. Without
+    it every anonymous request read a ledger that did not exist, and 500'd."""
     from stocks import accounts
 
-    api_app = importlib.import_module("stocks.api.app")
-    monkeypatch.setattr(api_app.warm, "start", lambda: None)
-    with TestClient(server.app, base_url="https://topstocks.example") as client:
-        r = client.get("/api/v1/me")
-    assert r.status_code == 200
-    assert r.json()["kind"] == "guest"
     assert not (accounts.GUEST_DIR / "portfolio.db").exists()
+    with TestClient(server.app):
+        assert (accounts.GUEST_DIR / "portfolio.db").is_file()
+        assert (accounts.GUEST_DIR / "watchlist.yaml").is_file()
 
 
 # --------------------------------------------------------------- MCP connector
