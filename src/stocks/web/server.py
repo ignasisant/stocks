@@ -688,8 +688,19 @@ class SecurityHeaders(BaseHTTPMiddleware):
       other origins get the origin, not the path.
     * HSTS, only when the request already arrived on TLS (Cloud Run
       terminates it and forwards the scheme): a plain-HTTP local dev run
-      must not teach the browser to refuse http://localhost.
+      must not teach the browser to refuse http://localhost. No `preload`:
+      that token invites a submission to the browsers' list, which takes
+      months to undo, and is the owner's call.
+    * COOP `same-origin` — no other site keeps a handle on an app window
+      (XS-Leaks). Not on the sign-in and MCP authorization pages: a
+      connector opens those in a popup from its own site and waits for the
+      popup to report back to its opener, which COOP would cut.
+    * CORP `same-origin` on the API — another site's page cannot pull a
+      signed-in reader's JSON into its process. Not on images and the like,
+      which link previews and emails load from other origins.
     """
+
+    _OPENED_BY_OTHERS = ("/auth/", "/authorize", "/oauth/", "/register", "/token")
 
     async def dispatch(self, request: Request, call_next):
         response = await call_next(request)
@@ -702,6 +713,11 @@ class SecurityHeaders(BaseHTTPMiddleware):
         h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         h.setdefault("Permissions-Policy",
                      "camera=(), microphone=(self), geolocation=()")
+        path = request.url.path
+        if not path.startswith(self._OPENED_BY_OTHERS):
+            h.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        if path.startswith("/api/"):
+            h.setdefault("Cross-Origin-Resource-Policy", "same-origin")
         proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
         if (proto or request.url.scheme) == "https":
             h.setdefault("Strict-Transport-Security",

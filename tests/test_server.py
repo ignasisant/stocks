@@ -720,6 +720,25 @@ def test_every_response_carries_the_baseline_headers(client):
         assert "camera=()" in h["permissions-policy"]
 
 
+def test_no_other_site_keeps_a_handle_on_an_app_window(client):
+    for path in ("/", "/portfolio", "/api/v1/me"):
+        assert client.get(path).headers["cross-origin-opener-policy"] == "same-origin"
+
+
+def test_the_pages_a_connector_opens_in_a_popup_can_still_report_back(client):
+    # Claude, ChatGPT… open sign-in and consent in a popup and wait for it
+    # to message its opener: COOP there would cut that line.
+    for path in ("/auth/login", "/authorize", "/oauth/consent?req=x"):
+        r = client.get(path, follow_redirects=False)
+        assert "cross-origin-opener-policy" not in r.headers, path
+
+
+def test_api_answers_are_not_loadable_from_another_site(client):
+    assert client.get("/api/v1/me").headers[
+        "cross-origin-resource-policy"] == "same-origin"
+    assert "cross-origin-resource-policy" not in client.get("/").headers
+
+
 def test_hsts_is_set_on_tls_and_not_on_local_http(client, monkeypatch):
     assert "strict-transport-security" in client.get("/").headers
 
