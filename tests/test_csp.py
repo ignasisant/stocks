@@ -12,6 +12,9 @@ from stocks.web import csp, landing, landing_static, server
 from tests.csp_check import assert_enforced
 from tests.patching import patch_loaders
 
+# The committed build, captured before the fixture below swaps in a stub.
+_REAL_BUILD = server._APP_BUILD
+
 
 @pytest.fixture(autouse=True)
 def shell(tmp_path, monkeypatch):
@@ -82,6 +85,24 @@ def test_the_app_shell_is_enforced(client, monkeypatch):
     policy = r.headers["content-security-policy"]
     assert "https://cdn.jsdelivr.net" in policy
     assert "connect-src 'self' https://openrouter.ai" in policy
+
+
+@pytest.mark.skipif(
+    not (_REAL_BUILD / "index.html").exists(), reason="app bundle not built"
+)
+def test_the_first_frame_theme_script_is_hashed(client, monkeypatch):
+    """The real shell's inline script — the one that wears the stored theme
+    before the first paint — runs under the policy, not around it."""
+    monkeypatch.setattr(server, "_APP_BUILD", _REAL_BUILD)
+    server._app_document.cache_clear()
+    server._app_policy.cache_clear()
+    server._manifest.cache_clear()
+    monkeypatch.setattr(session, "signed_in_email", lambda cookies: "a@example.com")
+    r = client.get("/portfolio")
+    assert r.status_code == 200
+    assert 'setAttribute("data-ag-theme"' in r.text
+    assert ':root[data-ag-theme="light"]' in r.text
+    assert_enforced(r)
 
 
 def test_the_ticker_link_card_does_not_loosen_the_shell(client):

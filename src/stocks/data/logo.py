@@ -31,7 +31,9 @@ import json
 import re
 import threading
 import time
+from collections.abc import Iterable
 from pathlib import Path
+from typing import cast
 from urllib.parse import quote, urlparse
 
 from stocks import atomic, obs
@@ -311,6 +313,55 @@ def _local(stem: str, static_dir: Path) -> str | None:
     return None
 
 
+# A mark that comes white on transparent (UNH, IBM, DIS — 74 of 1576 mirrored,
+# 12-01) was drawn for a dark header; every plate the app sets a logo on is
+# near-white in both themes, so it showed an empty tile. Such a mark is one
+# colour by construction, so it is re-inked in the light theme's text colour,
+# alpha kept: the same logo, readable.
+_INK = (0x1B, 0x19, 0x20)
+_PALE = 215  # every channel at least this is "white" for the test
+_STRAY = 0.02  # anti-aliasing and a stray dot may be other than white
+
+
+def _inked(data: bytes) -> bytes | None:
+    """The mark re-inked dark when everything visible in it is white; None
+    when it already reads on a light plate or is not a raster with alpha."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    try:
+        with Image.open(BytesIO(data)) as img:
+            if img.format != "PNG" or (
+                "A" not in img.getbands() and "transparency" not in img.info
+            ):
+                return None
+            rgba = img.convert("RGBA")
+    except Exception:
+        return None
+    probe = rgba.copy()
+    probe.thumbnail((64, 64))
+    # RGBA: every pixel is a 4-tuple (the stubs type it as int | float too).
+    pixels = cast("Iterable[tuple[int, int, int, int]]", probe.get_flattened_data())
+    shown = [p for p in pixels if p[3] > 40]
+    if not shown or sum(min(p[:3]) < _PALE for p in shown) > _STRAY * len(shown):
+        return None
+    ink = Image.new("RGBA", rgba.size, (*_INK, 255))
+    ink.putalpha(rgba.getchannel("A"))
+    out = BytesIO()
+    ink.save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def _heal(path: Path) -> None:
+    """Re-ink a white mark mirrored before `_inked` existed, once, on the
+    restore that brings it to this host, and put the fixed copy back."""
+    with obs.swallow("logo.ink", path=str(path)):
+        if path.suffix.lower() == ".png" and (fixed := _inked(path.read_bytes())):
+            atomic.write_bytes(path, fixed)
+            _persist_quiet(path)
+
+
 def _mirror(stem: str, resolve_url, static_dir: Path) -> str | None:
     """Mirror one image into `static_dir` as `stem.<ext>`; returns the file
     name. An already-mirrored file (local, or pulled back from the storage
@@ -319,6 +370,7 @@ def _mirror(stem: str, resolve_url, static_dir: Path) -> str | None:
     if local := _local(stem, static_dir):
         return local
     if restored := _restore_quiet(static_dir, stem):
+        _heal(static_dir / restored)
         return restored
     url = resolve_url()
     if not url:
@@ -331,6 +383,8 @@ def _mirror(stem: str, resolve_url, static_dir: Path) -> str | None:
     if not ctype.startswith("image"):
         return None  # a CDN challenge page with a 200 — don't store HTML as a .png
     ext = _EXT_BY_TYPE.get(ctype, "png")
+    if ext == "png":
+        data = _inked(data) or data
     static_dir.mkdir(parents=True, exist_ok=True)
     out = static_dir / f"{stem}.{ext}"
     # In one step: the page asks for the file the moment its name is known,

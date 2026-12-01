@@ -42,6 +42,10 @@ SURFACE_PAGE = "#18161C"    # neutral-950 — page and sidebar background
 SURFACE_CARD = "#28262D"    # neutral-900 — elevated surface (cards, inputs)
 SURFACE_HOVER = "#333139"   # DS hover step — nav rows, table rows, list buttons
 BORDER = "#3B3942"          # neutral-800 — borders, dividers, table rules
+BORDER_FIELD = "#75717F"    # the edge of a text field, select or text area:
+                            # what tells the reader it is one, so 3:1 on the
+                            # card it sits on (WCAG 1.4.11), where BORDER is
+                            # a 1.6:1 seam
 RULE_PANEL = "#232128"      # hairline one step under BORDER — the assistant
                             # drawer's internal dividers (header rows, the
                             # onboarding list's rules, the composer's edge),
@@ -251,6 +255,109 @@ SERIES_OTHER = TEXT_MUTED   # the folded tail, and any line past the fifth
 # literal, and so it stays the only such exception.
 BRAND_GOOGLE_TILE = "#FFFFFF"
 
+# Roles the dark theme gets from another token, named so the light theme can
+# give them a value of their own. In dark they are those tokens exactly, so the
+# dark app paints byte for byte what it did before the light theme existed.
+UP_TINT = SUCCESS_FILL    # gain pill ground under text-primary/up ink
+DOWN_TINT = DOWN_FILL     # loss pill ground under text-primary/down ink
+LOGO_PLATE = TEXT_PRIMARY  # the near-white tile a company mark sits on
+
+# The light theme (Perfil › Preferencias › Apariencia — Claro, or Sistema on a
+# light OS). Only the React app wears it: the landing, the legal pages and the
+# MCP view keep the dark `:root` block, which is why these are overrides on top
+# of `tokens()` rather than a second full set. Every colour token is either
+# here or in LIGHT_SHARED; tests/test_theme_tokens.py holds both to that and
+# re-runs the contrast floors on the light surfaces.
+#
+# The dark pattern inverts rather than mirrors: dark `up`/`down` are pale tints
+# that read as text on a near-black card, so on white they become deep inks
+# (≥ 4.5:1), and a pill becomes a pale tint ground under the deep ink. Solid
+# fills that carry white text (`success-fill`, `down-fill`, `brand-cta`,
+# `purple-700`) stay solid.
+LIGHT: dict[str, str] = {
+    # neutral ramp — a cool off-white page, white cards one step up
+    "surface-page": "#F5F4F7",
+    "surface-raised": "#FBFAFC",
+    "surface-card": "#FFFFFF",
+    "surface-hover": "#EEECF2",
+    "surface-band": "#F0EFF3",
+    "surface-brand-band": "#F1ECFD",
+    "border": "#E0DDE6",
+    "border-focus": "#CCC8D3",
+    "border-field": "#8A8694",   # 3:1 on every ground a field sits on
+    "rule-panel": "#EAE8EE",
+    "border-brand-band": "#D9CCF8",
+    "text-primary": "#1B1920",
+    "text-secondary": "#4A4653",
+    "text-muted": "#625E6B",     # 5.4:1 on surface-hover
+    "text-faint": "#8A8694",     # rules and dashes, as in dark
+    "logo-plate": "#FFFFFF",
+    # brand — links and focus one step deeper; fills keep their purple
+    "brand-accent": "#6B3FD4",   # 5.8:1 on the page
+    "purple-900": "#EEE8FD",     # active row / chip ground
+    "purple-800": "#CDBEF7",     # its border, brand badge ground
+    "purple-400": "#5B2DBF",     # accent ink on a purple ground
+    "purple-300": "#3E1A8A",     # primary ink on a purple ground
+    # semantic — deep inks, pale grounds
+    "up": "#1D6B00",
+    "down": "#AB231B",
+    "down-fill": "#C4321F",
+    "up-tint": "#E1F3D8",
+    "down-tint": "#FCE4DF",
+    "warn": "#745500",           # 5.0:1 on a selected (cta-tint) chip
+    "warn-orange": "#A84B0C",
+    "warn-fill": "#FFF3C4",
+    "warn-edge": "#E2C35A",
+    "warn-fill-soft": "#FFF8DC",
+    "info": "#2257AD",           # also ink on its own 18 % tint (Calendar chips)
+    "info-deep": "#1F4FA8",
+    # chart marks — the dark mid steps, taken down until they carry on white;
+    # the candles are also read as text (Import, Sentiment), so 4.5:1 on the page
+    "candle-up": "#26740A",
+    "candle-down": "#B8402F",
+    "sma-fast": "#C77A00",
+    "sma-slow": "#2F6FD6",
+    "sma-long": "#8A8694",
+    # series — same hues and order; blue and amber one step deeper so every
+    # slot clears 3:1 on the page (tests/test_chart_palette.py)
+    "series-1": "#2F6FD6",
+    "series-2": "#C95A14",
+    "series-3": "#7C4FE6",
+    "series-4": "#A67C00",
+    "series-other": "#625E6B",
+    # alpha variants, recomputed over a light ground
+    "profit-band": "rgba(42,130,0,0.16)",
+    "loss-band": "rgba(204,64,47,0.14)",
+    "warn-band": "rgba(166,124,0,0.14)",
+    "accent-band": "rgba(107,63,212,0.10)",
+    "accent-area": "rgba(107,63,212,0.14)",
+    "surface-sunken": "rgba(27,25,32,0.04)",
+    "rule-soft": "rgba(27,25,32,0.08)",
+    "surface-page-haze": "rgba(245,244,247,0.92)",
+    "surface-page-veil": "rgba(245,244,247,0.88)",
+    "scrim": "rgba(27,25,32,0.32)",
+    "skeleton-base": "rgba(27,25,32,0.06)",
+    "skeleton-hi": "rgba(27,25,32,0.10)",
+    # elevation — a soft purple-grey shadow; black reads as dirt on white
+    "shadow-color": "rgba(40,30,60,0.10)",
+    "shadow-color-strong": "rgba(40,30,60,0.18)",
+    "shadow-card": "0px 2px 4px rgba(40,30,60,0.10)",
+    "shadow-hover": "0px 8px 15px rgba(40,30,60,0.14)",
+    "shadow-overlay": "0px 8px 15px rgba(40,30,60,0.14)",
+    "shadow-dialog": "0px 24px 60px rgba(40,30,60,0.18)",
+}
+
+# Colour tokens that read on both grounds as they are: solid fills under white
+# ink, the magenta slot, the CTA family's alphas, and the landing-only steps
+# the app never paints.
+LIGHT_SHARED = frozenset({
+    "success-fill", "critical-fill", "series-5", "chart-magenta",
+    "purple-700", "brand-cta", "on-brand",
+    "cta-glow", "cta-halo", "cta-tint", "cta-tint-edge",
+    "landing-up", "landing-down", "landing-info", "landing-warn",
+    "brand-google-tile",
+})
+
 
 def tokens() -> dict[str, str]:
     """Every design token, by its `--ag-*` name without the prefix.
@@ -264,6 +371,7 @@ def tokens() -> dict[str, str]:
         # color — semantic
         "up": UP_COLOR, "down": DOWN_COLOR,
         "success-fill": SUCCESS_FILL, "down-fill": DOWN_FILL,
+        "up-tint": UP_TINT, "down-tint": DOWN_TINT,
         "critical-fill": CRITICAL_FILL,
         "warn": WARN_COLOR, "warn-orange": WARN_ORANGE,
         "warn-fill": WARN_FILL, "warn-edge": WARN_EDGE,
@@ -288,11 +396,12 @@ def tokens() -> dict[str, str]:
         # color — neutral
         "surface-page": SURFACE_PAGE, "surface-card": SURFACE_CARD,
         "surface-hover": SURFACE_HOVER,
-        "border": BORDER, "border-focus": BORDER_FOCUS,
+        "border": BORDER, "border-focus": BORDER_FOCUS, "border-field": BORDER_FIELD,
         "rule-panel": RULE_PANEL,
         "text-primary": TEXT_PRIMARY,
         "text-secondary": TEXT_SECONDARY, "text-muted": TEXT_MUTED,
         "text-faint": TEXT_FAINT,
+        "logo-plate": LOGO_PLATE,
         # color — landing surface
         "surface-raised": SURFACE_RAISED, "surface-band": SURFACE_BAND,
         "surface-brand-band": SURFACE_BRAND_BAND,
@@ -338,7 +447,7 @@ def tokens() -> dict[str, str]:
     }
 
 
-def ds_vars_css() -> str:
+def ds_vars_css(*, themed: bool = False) -> str:
     """`:root` custom properties for every token, as a `<style>` block.
 
     Our CSS lives in string literals scattered across pages, most of them plain
@@ -349,10 +458,31 @@ def ds_vars_css() -> str:
     `landing_static` inlines it into the plain HTML documents, and the server
     into the pages it renders itself.
     """
-    return f"<style>{ds_vars_text()}</style>"
+    return f"<style>{ds_vars_text(themed=themed)}</style>"
 
 
-def ds_vars_text() -> str:
-    """The rule inside `ds_vars_css`'s `<style>`: what a CSP hashes."""
+def light_tokens() -> dict[str, str]:
+    """Every token as the light theme paints it: `tokens()` under `LIGHT`."""
+    return {**tokens(), **LIGHT}
+
+
+def ds_vars_text(*, themed: bool = False) -> str:
+    """The rule inside `ds_vars_css`'s `<style>`: what a CSP hashes.
+
+    `themed` is the React shell's: the dark block stays the default, and the
+    light overrides apply under `data-ag-theme="light"`, or under "system"
+    while the OS asks for light. The shell's own attribute rather than
+    `data-theme`, which an MCP host sets on the view for its own palette.
+    """
     body = "".join(f"--ag-{k}:{v};" for k, v in tokens().items())
-    return f":root{{{body}}}"
+    if not themed:
+        return f":root{{{body}}}"
+    light = "color-scheme:light;" + "".join(
+        f"--ag-{k}:{v};" for k, v in LIGHT.items()
+    )
+    return (
+        f":root{{color-scheme:dark;{body}}}"
+        f':root[data-ag-theme="light"]{{{light}}}'
+        "@media (prefers-color-scheme: light){"
+        f':root[data-ag-theme="system"]{{{light}}}}}'
+    )

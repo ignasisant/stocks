@@ -6,11 +6,43 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <!-- The app is dark-only (`color-scheme: dark`): the status bar matches. -->
+    <!--
+      Dark unless the reader chose otherwise (Perfil › Preferencias ›
+      Apariencia). These two are the dark defaults; the script below rewrites
+      them before the first paint when the chosen theme resolves to light.
+    -->
     <meta name="theme-color" content="#18161C" />
     <meta name="color-scheme" content="dark" />
     <title>MyBrainStock</title>
     <!--AG-TOKENS-->
+    <!--
+      The theme on the first frame. `shell/themeMode.ts` keeps the choice in
+      localStorage (the account's setting is the truth; this is its cache for
+      the next load) and does the same work when it changes.
+    -->
+    <script>
+      (function () {
+        var mode = "dark";
+        try {
+          mode = localStorage.getItem("ag-theme") || "dark";
+        } catch (e) {}
+        if (mode !== "light" && mode !== "system") mode = "dark";
+        var root = document.documentElement;
+        root.setAttribute("data-ag-theme", mode);
+        var light =
+          mode === "light" ||
+          (mode === "system" && matchMedia("(prefers-color-scheme: light)").matches);
+        if (!light) return;
+        var page = getComputedStyle(root).getPropertyValue("--ag-surface-page").trim();
+        if (page)
+          document
+            .querySelector('meta[name="theme-color"]')
+            .setAttribute("content", page);
+        document
+          .querySelector('meta[name="color-scheme"]')
+          .setAttribute("content", "light");
+      })();
+    </script>
     <!--
       The DS faces. Injected rather than written here, from the same constant
       the landing links (`seo.FONTS_HREF`): a document that does not load them
