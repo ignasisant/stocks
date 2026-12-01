@@ -109,7 +109,8 @@ class Replay:
             for n, (ticker, count, price, currency) in enumerate(
                 (s for s in sales if s[1] > 0), start=1)
         )]
-        _, realized = build(txs, base=jur.currency, matching=jur.matching)
+        _, realized = build(txs, base=jur.currency, matching=jur.matching,
+                            switches=jur.defers_fund_switches)
         return realized, jur.fiscal_year(realized, self.year, tax.buy_dates(txs),
                                          self.settings, self.paid)
 
@@ -157,7 +158,8 @@ def replay(*, db: Path, prefs_path: Path, today: date | None = None) -> Replay |
     txs = all_transactions(db) if db.exists() else []
     if not txs:
         return None
-    positions, realized = build(txs, base=jur.currency, matching=jur.matching)
+    positions, realized = build(txs, base=jur.currency, matching=jur.matching,
+                                switches=jur.defers_fund_switches)
     day = (today or date.today()).isoformat()
     year = jur.tax_year_of(day)
     settings = tax_prefs.with_funds(tax_prefs.settings(prefs), tax.labels(txs))

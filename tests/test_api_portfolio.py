@@ -440,6 +440,30 @@ def test_several_years_come_with_their_total_and_one_year_does_not(client, book)
     ]
 
 
+@pytest.mark.parametrize("residence, realized", [("ES", 0.0), ("DE", 500.0)])
+def test_a_marked_fund_switch_waits_only_where_the_law_defers_it(
+    client, book, residence, realized
+):
+    """Art. 94 LIRPF: a traspaso between funds books no gain in Spain. The very
+    same two rows are a sale and a buy anywhere else."""
+    book(
+        [
+            Transaction("2020-01-02", "0PCOBAS.F", "buy", 100, 10.0, "EUR", 0.0),
+            Transaction("2024-03-01", "0PCOBAS.F", "sell", 100, 15.0, "EUR", 0.0,
+                        note="myinvestor #traspaso:1"),
+            Transaction("2024-03-05", "0PMAGAL.F", "buy", 50, 30.0, "EUR", 0.0,
+                        note="myinvestor #traspaso:1"),
+        ],
+        prefs={"currency": "EUR", "tax_residence": residence},
+    )
+    payload = client.get(
+        "/v1/portfolio/tax", params={"account": EMAIL}, headers=AUTH
+    ).json()
+    assert payload["jurisdiction"] == residence
+    booked = sum(y["realized_gain"] for y in payload["years"])
+    assert booked == pytest.approx(realized)
+
+
 def test_one_tax_year_is_already_all_of_them(client, book):
     book(
         [

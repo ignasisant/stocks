@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from stocks import storage
-from stocks.portfolio import mergers, positions, transfers
+from stocks.portfolio import mergers, positions, transfers, traspasos
 from stocks.portfolio.fees import broker_of
 from stocks.portfolio.ledger import ACTIONS, DB_PATH, Transaction, connect
 from stocks.portfolio.ledger import _row_to_tx as _from_sql
@@ -174,6 +174,9 @@ def _plan(rows: list[Transaction], ops: list[dict]) -> Plan:
     ops = _checked(ops)
     after, changes = _apply(rows, ops)
     effects, problems, held_before, held_after = _impact(rows, after)
+    # A `#traspaso:` mark is written to defer a gain; one that cannot is
+    # refused here with its reason, rather than realizing in silence later.
+    problems += traspasos.problems(rows, after)
     return Plan(
         ops=ops,
         changes=changes,

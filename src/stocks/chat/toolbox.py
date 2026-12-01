@@ -546,7 +546,8 @@ def _trade_history(args: dict, ctx: Context) -> str:
     prefetch(((t.date, t.currency) for t in txs), quote=jur.currency)
     to_base = converter(jur.currency)
     if jur.matching in (MATCH_FIFO, MATCH_LIFO):
-        lots = [lot for lot in open_lots(txs, to_base, jur.matching)
+        lots = [lot for lot in open_lots(txs, to_base, jur.matching,
+                                       switches=jur.defers_fund_switches)
                 if not symbol or lot.ticker == symbol]
         lines.append(
             f"Open lots under {jur.matching.upper()} ({code}), in the order "
@@ -560,7 +561,8 @@ def _trade_history(args: dict, ctx: Context) -> str:
                          f"shares, cost {_amount(lot.cost_native)} {lot.currency}"
                          f"{base} ({_amount(each)} each, fee included)")
     else:
-        positions, _ = build(txs, to_base, base=jur.currency, matching=jur.matching)
+        positions, _ = build(txs, to_base, base=jur.currency, matching=jur.matching,
+                             switches=jur.defers_fund_switches)
         held = [p for p in positions if not symbol or p.ticker == symbol]
         lines.append(
             f"Holdings under {jur.matching} cost ({code}): one averaged cost per "

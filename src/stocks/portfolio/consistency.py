@@ -98,6 +98,10 @@ Kind = Literal[
     # (one of the pair deleted), or two pairs one day the ratio cannot tell
     # apart. Left out of the replay rather than guessed (mergers.resolve).
     "merger_unpaired",
+    # A `#traspaso:` mark that makes no fund switch (no sale or no buy under
+    # it, a leg that is no open-end fund, amounts that differ): Spain's tax
+    # replay realizes that sale as written (traspasos.pairs). `why` says which.
+    "traspaso_unpaired",
 ]
 KINDS: tuple[Kind, ...] = get_args(Kind)
 

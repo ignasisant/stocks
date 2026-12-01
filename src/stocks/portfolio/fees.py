@@ -87,8 +87,9 @@ class SpreadStats:
 
 def broker_of(tx: Transaction) -> str:
     """Broker label for a ledger row: first word of the importer-stamped note
-    ("revolut crypto BTC" -> "revolut"); hand-entered rows -> "manual"."""
-    words = tx.note.split()
+    ("revolut crypto BTC" -> "revolut"); hand-entered rows -> "manual".
+    A `#tag` the person added (a `#traspaso:` mark) is never the broker."""
+    words = [w for w in tx.note.split() if not w.startswith("#")]
     return words[0].lower() if words else "manual"
 
 

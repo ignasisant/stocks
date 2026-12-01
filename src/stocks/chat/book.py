@@ -42,6 +42,7 @@ from stocks.portfolio import (
     transfers,
 )
 from stocks.portfolio import held as shelf
+from stocks.portfolio.fees import broker_of
 from stocks.portfolio.ledger import Transaction
 
 Translate = Callable[..., str]
@@ -621,7 +622,7 @@ def _check(act: Action, rows: list[Transaction], ctx: _Ctx) -> Draft:
 def _held_line(sale: shelf.Held, ctx: _Ctx) -> str:
     t = sale.tx
     return ctx.tr("chat.book_finding_held", quantity=_n(t.quantity),
-                  ticker=t.ticker, date=t.date, broker=t.note.split(" ")[0])
+                  ticker=t.ticker, date=t.date, broker=broker_of(t))
 
 
 def _undo(act: Action, rows: list[Transaction], ctx: _Ctx) -> Draft:

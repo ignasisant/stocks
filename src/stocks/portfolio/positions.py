@@ -48,6 +48,12 @@ because the market's closes are not adjusted for a scrip: every other reader
 name not held is just that, a parcel that cost nothing (a gift, an airdrop,
 rights later sold).
 
+A fund switch (Spain's traspaso, art. 94 LIRPF) is no disposal either, but
+only under Spain's rules: `build(switches=True)` carries the lots a marked
+sale gives up into the fund its money went into, cost and dates kept, and
+books no gain. Every other replay reads the same rows as the sale and the
+buy they are (see stocks.portfolio.traspasos).
+
 Money fields hold the *reporting* currency picked by `build(base=...)`: the
 account's own currency for the app's analytics, the tax jurisdiction's for a
 tax replay (see stocks.portfolio.tax). `*_native` stays in the trade currency.
@@ -61,7 +67,7 @@ from datetime import date as _date
 from datetime import timedelta as _timedelta
 
 from stocks.data.fx import ToBase, converter, prefetch
-from stocks.portfolio import consistency, mergers, transfers
+from stocks.portfolio import consistency, mergers, transfers, traspasos
 from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT, RETURN_OF_CAPITAL, Transaction
 
 MERGERS = (MERGER_OUT, MERGER_IN)
@@ -161,6 +167,7 @@ def build(
     to_base: ToBase | None = None,
     base: str = "EUR",
     matching: str = "fifo",
+    switches: bool = False,
 ) -> tuple[list[Position], list[RealizedSale]]:
     """Replay the ledger in date order into open positions and realized sales.
 
@@ -172,7 +179,9 @@ def build(
     picks the share-identification rule (see the module docstring). It decides
     the realized parcels *and* what basis stays behind: after selling half of
     100 @ 1 plus 100 @ 3, FIFO leaves 100 shares carrying 300 and an averaged
-    holding leaves them carrying 200.
+    holding leaves them carrying 200. `switches` carries marked fund switches
+    over instead of realizing them — Spain's rule, so only its tax replay
+    (`Jurisdiction.defers_fund_switches`) asks, and only under FIFO/LIFO.
     """
     # Shares moving between brokers are not a disposal: matched legs net out
     # here and never reach an engine, so no rule below has to know they exist.
@@ -184,14 +193,18 @@ def build(
         return _build_s104(transactions, to_base)
     if matching == "average":
         return _build_average(transactions, to_base, base)
-    lots, realized = _matched(transactions, to_base, newest_first=matching == "lifo")
+    lots, realized = _matched(transactions, to_base,
+                              newest_first=matching == "lifo", switches=switches)
     positions = [_aggregate(t, q) for t, q in lots.items() if _total_qty(q) > 1e-9]
     positions.sort(key=lambda p: p.ticker)
     return positions, realized
 
 
 def open_lots(
-    transactions: list[Transaction], to_base: ToBase, matching: str = "fifo"
+    transactions: list[Transaction],
+    to_base: ToBase,
+    matching: str = "fifo",
+    switches: bool = False,
 ) -> list[Lot]:
     """The parcels still held, in the order the next sale would take them.
 
@@ -201,22 +214,38 @@ def open_lots(
     if matching not in (MATCH_FIFO, MATCH_LIFO):
         raise ValueError(f"{matching} holdings have no parcels")
     lots, _ = _matched(transfers.normalize(transactions), to_base,
-                       newest_first=matching == MATCH_LIFO)
+                       newest_first=matching == MATCH_LIFO, switches=switches)
     held = [lot for queue in lots.values() for lot in queue if lot.quantity > 1e-9]
     held.sort(key=lambda lot: lot.date, reverse=matching == MATCH_LIFO)
     return held
 
 
 def _matched(
-    transactions: list[Transaction], to_base: ToBase, *, newest_first: bool
+    transactions: list[Transaction],
+    to_base: ToBase,
+    *,
+    newest_first: bool,
+    switches: bool = False,
 ) -> tuple[dict[str, deque[Lot]], list[RealizedSale]]:
     """The FIFO/LIFO replay: each ticker's open lots, and the sales matched."""
     lots: dict[str, deque[Lot]] = defaultdict(deque)
     realized: list[RealizedSale] = []
     merged = mergers.targets(transactions)
+    sale_of, buy_of = _switches(transactions, to_base) if switches else ({}, {})
+    parked: dict[str, list[Lot]] = {}
+    waiting: dict[str, list[Transaction]] = defaultdict(list)
 
     for tx in sorted(transactions, key=replay_order):
-        if tx.action == "buy" and free(tx, _total_qty(lots[tx.ticker])):
+        if tx.action == "sell" and (sw := sale_of.get(id(tx))):
+            parked[sw.key] = _carve(lots[tx.ticker], tx, newest_first)
+            for buy in waiting.pop(sw.key, []):
+                _land(lots, buy, sw, parked[sw.key], to_base)
+        elif tx.action == "buy" and (sw := buy_of.get(id(tx))):
+            if sw.key in parked:
+                _land(lots, tx, sw, parked[sw.key], to_base)
+            else:  # bought the same day, ledger order before the sale
+                waiting[sw.key].append(tx)
+        elif tx.action == "buy" and free(tx, _total_qty(lots[tx.ticker])):
             _bonus(lots[tx.ticker], tx, to_base)
         elif tx.action == "buy":
             cost_native = tx.quantity * tx.price + tx.fee
@@ -244,6 +273,83 @@ def _matched(
             realized += _capital_excess(tx, over, first)
         # dividend / fee: not position-affecting (handled in dividends/cash)
     return lots, realized
+
+
+def _switches(
+    transactions: list[Transaction], to_base: ToBase
+) -> tuple[dict[int, traspasos.Switch], dict[int, traspasos.Switch]]:
+    """The marked switches that hold, by their sale's and their buys' row."""
+    good, bad = traspasos.pairs(transactions, to_base)
+    for k, why in bad.items():
+        consistency.report("traspaso_unpaired", source="replay", key=k, why=why)
+    sale_of = {id(sw.sale): sw for sw in good.values()}
+    buy_of = {id(b): sw for sw in good.values() for b in sw.buys}
+    return sale_of, buy_of
+
+
+def _carve(queue: deque[Lot], tx: Transaction, newest_first: bool) -> list[Lot]:
+    """The parcels a switched sale gives up, taken off `queue` in the order a
+    sale takes them, each with its own cost and date."""
+    held = _total_qty(queue)
+    if tx.quantity - held > 1e-9:
+        _note_oversold(tx.ticker, tx, held)
+        raise ValueError(
+            f"{tx.ticker}: sell of {tx.quantity} on {tx.date} exceeds held {held:.4f}"
+        )
+    remaining = tx.quantity
+    out: list[Lot] = []
+    while remaining > 1e-9:
+        lot = queue[-1] if newest_first else queue[0]
+        take = min(lot.quantity, remaining)
+        frac = take / lot.quantity
+        part = Lot(lot.ticker, lot.date, take, lot.cost * frac,
+                   lot.cost_native * frac, lot.currency)
+        out.append(part)
+        lot.quantity -= take
+        lot.cost -= part.cost
+        lot.cost_native -= part.cost_native
+        remaining -= take
+        if lot.quantity <= 1e-9:
+            queue.pop() if newest_first else queue.popleft()
+    return out
+
+
+def _land(
+    lots: dict[str, deque[Lot]],
+    buy: Transaction,
+    sw: traspasos.Switch,
+    parcels: list[Lot],
+    to_base: ToBase,
+) -> None:
+    """A switch's buy, opened as the parcels its sale gave up: each keeps its
+    date and its share of their cost (art. 94.1.a LIRPF), in this buy's share
+    of the money, its shares the buy's own spread over them as the sale's
+    were. Nothing the switch charged joins the cost: the fund received keeps
+    the cost of the one given up. The queue is re-sorted by date, as after a
+    merger, since a later sale takes it in order."""
+    def amount(t: Transaction) -> float:
+        return to_base(t.quantity * t.price + t.fee, t.currency, t.date)
+
+    total = sum(amount(b) for b in sw.buys)
+    share = amount(buy) / total if total > 0 else 1 / len(sw.buys)
+    sold = sw.sale.quantity
+    paid_native = buy.quantity * buy.price + buy.fee
+    landed = [
+        Lot(
+            ticker=buy.ticker,
+            date=p.date,
+            quantity=buy.quantity * p.quantity / sold,
+            cost=p.cost * share,
+            # Native cost carries over only within one currency; a switch into
+            # another class's currency starts its native cost at what it paid.
+            cost_native=(p.cost_native * share if p.currency == buy.currency
+                         else paid_native * p.quantity / sold),
+            currency=buy.currency,
+        )
+        for p in parcels
+    ]
+    joined = [*lots[buy.ticker], *landed]
+    lots[buy.ticker] = deque(sorted(joined, key=lambda lot: lot.date))
 
 
 def _sell(
