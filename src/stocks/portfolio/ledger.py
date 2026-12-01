@@ -24,8 +24,14 @@ DB_PATH = DATA_DIR / "portfolio.db"
 # on (see positions.build).
 RETURN_OF_CAPITAL = "capital"
 
+# A merger is a pair of rows on its effective day, the ratio in `quantity` on
+# both: the source's shares leave, the target's arrive (stocks.portfolio.mergers).
+MERGER_OUT = "merger_out"
+MERGER_IN = "merger_in"
+
 ACTIONS = {"buy", "sell", "dividend", "fee", "split",
-           "transfer_in", "transfer_out", RETURN_OF_CAPITAL}
+           "transfer_in", "transfer_out", RETURN_OF_CAPITAL,
+           MERGER_OUT, MERGER_IN}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS transactions (
@@ -36,7 +42,10 @@ CREATE TABLE IF NOT EXISTS transactions (
                                         -- | capital (return of capital)
                                         -- | transfer_in | transfer_out (see
                                         -- portfolio/transfers.py)
-    quantity REAL    NOT NULL DEFAULT 0,-- shares (split: ratio, e.g. 4 for 4:1)
+                                        -- | merger_out | merger_in (see
+                                        -- portfolio/mergers.py)
+    quantity REAL    NOT NULL DEFAULT 0,-- shares (split: ratio, e.g. 4 for 4:1;
+                                        -- merger: target shares per source)
     price    REAL    NOT NULL DEFAULT 0,-- per-share native ccy (dividend,
                                         -- capital: total)
     currency TEXT    NOT NULL DEFAULT 'USD',

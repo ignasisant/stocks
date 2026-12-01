@@ -51,7 +51,7 @@ from dataclasses import dataclass, replace
 from datetime import date as _date
 from datetime import timedelta as _timedelta
 
-from stocks.portfolio import ledger
+from stocks.portfolio import ledger, mergers
 from stocks.portfolio.fees import broker_of
 from stocks.portfolio.ledger import Transaction
 
@@ -158,13 +158,14 @@ def normalize(transactions: list[Transaction]) -> list[Transaction]:
 
     Matched legs disappear, an unmatched `transfer_in` becomes the `buy` that
     opens its position, an unmatched `transfer_out` disappears too (see the
-    module docstring). Every other row passes through untouched, the result in
-    the (date, id) order every replay sorts into anyway; nothing is mutated,
-    and a book with no transfer legs is handed straight back.
+    module docstring). A merger pair comes out resolved: its `merger_in` in
+    shares arrived (stocks.portfolio.mergers). Every other row passes through
+    untouched, the result in the (date, id) order every replay sorts into
+    anyway; nothing is mutated, and a book with neither is handed straight back.
     """
     transactions = relabel(transactions)
     if not has_transfers(transactions):
-        return transactions
+        return mergers.resolve(transactions)
 
     # Whatever the outgoing legs cannot cover is an opening balance, spread
     # over the incoming legs oldest-first so a partially covered position
@@ -183,7 +184,7 @@ def normalize(transactions: list[Transaction]) -> list[Transaction]:
             continue  # fully covered by a transfer out: a non-event
         unmatched[tx.ticker] -= opens
         out.append(replace(tx, action="buy", quantity=opens))
-    return out
+    return mergers.resolve(out)
 
 
 # ------------------------------------------------------ pairing a real move

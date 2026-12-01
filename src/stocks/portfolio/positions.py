@@ -49,8 +49,10 @@ from datetime import date as _date
 from datetime import timedelta as _timedelta
 
 from stocks.data.fx import ToBase, converter, prefetch
-from stocks.portfolio import consistency, transfers
-from stocks.portfolio.ledger import RETURN_OF_CAPITAL, Transaction
+from stocks.portfolio import consistency, mergers, transfers
+from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT, RETURN_OF_CAPITAL, Transaction
+
+MERGERS = (MERGER_OUT, MERGER_IN)
 
 
 @dataclass
@@ -136,9 +138,10 @@ def replay_order(tx: Transaction) -> tuple:
     after them whenever it was written later — always, for one the sweep or
     the Ticker page adds — and a buy of 20 post-split shares on the split
     day came out as 400 (tests/test_split_scenarios.py).
+
+    A merger lands at the open too, after the split (`mergers.order`).
     """
-    rank = 0 if tx.action == RETURN_OF_CAPITAL else 1 if tx.action == "split" else 2
-    return (tx.date, rank, tx.id or 0)
+    return (tx.date, mergers.order(tx), tx.id or 0)
 
 
 def build(
@@ -198,6 +201,7 @@ def _matched(
     """The FIFO/LIFO replay: each ticker's open lots, and the sales matched."""
     lots: dict[str, deque[Lot]] = defaultdict(deque)
     realized: list[RealizedSale] = []
+    merged = mergers.targets(transactions)
 
     for tx in sorted(transactions, key=replay_order):
         if tx.action == "buy":
@@ -216,6 +220,8 @@ def _matched(
             realized += _sell(lots[tx.ticker], tx, to_base, newest_first)
         elif tx.action == "split":
             _split(lots[tx.ticker], tx.quantity)
+        elif tx.action == MERGER_OUT and (m := merged.get((tx.date, tx.ticker.upper()))):
+            _merge(lots, m)
         elif tx.action == RETURN_OF_CAPITAL:
             held = lots[tx.ticker]
             own = held[0].currency if held else tx.currency
@@ -282,6 +288,19 @@ def _split(queue: deque[Lot], ratio: float) -> None:
         return
     for lot in queue:
         lot.quantity *= ratio
+
+
+def _merge(lots: dict[str, deque[Lot]], m: mergers.Merger) -> None:
+    """The source's open lots become the target's: shares scaled by the
+    ratio, cost and acquisition date kept (no disposal, see mergers). The
+    target's queue is re-sorted by date, since a sale takes it in order."""
+    moved = lots.pop(m.source, deque())
+    for lot in moved:
+        lot.quantity *= m.ratio
+        lot.ticker = m.target
+    if moved:
+        joined = [*lots[m.target], *moved]
+        lots[m.target] = deque(sorted(joined, key=lambda lot: lot.date))
 
 
 def _return_capital(holdings, tx: Transaction, to_base: ToBase, currency: str) -> float:
@@ -408,6 +427,7 @@ def _build_average(
     pools: dict[str, _Pool] = defaultdict(_Pool)
     currency: dict[str, str] = {}
     realized: list[RealizedSale] = []
+    merged = mergers.targets(transactions)
 
     for tx in sorted(transactions, key=replay_order):
         if tx.action == "buy":
@@ -427,6 +447,13 @@ def _build_average(
         elif tx.action == "split" and tx.quantity > 0:
             # Total cost unchanged, more shares behind it (same as FIFO).
             pools[tx.ticker].quantity *= tx.quantity
+        elif tx.action == MERGER_OUT and (m := merged.get((tx.date, tx.ticker.upper()))):
+            moved = pools.pop(m.source, _Pool())
+            pools[m.target].credit(
+                moved.quantity * m.ratio, moved.cost, moved.cost_native,
+                moved.first_date or tx.date,
+            )
+            currency.setdefault(m.target, currency.get(m.source, tx.currency))
         elif tx.action == RETURN_OF_CAPITAL:
             pool = pools[tx.ticker]
             first = pool.first_date or tx.date
@@ -532,13 +559,18 @@ def _build_s104(
     """`build` for the UK rules. Same signature and outputs, other matching."""
     by_ticker: dict[str, list[Transaction]] = defaultdict(list)
     for tx in sorted(transactions, key=replay_order):
-        if tx.action in ("buy", "sell", "split", RETURN_OF_CAPITAL):
+        if tx.action in ("buy", "sell", "split", RETURN_OF_CAPITAL, *MERGERS):
             by_ticker[tx.ticker].append(tx)
 
+    # A merger carries the source's pool into the target's (TCGA s.127: the
+    # new holding stands in the old one's shoes), so a source replays first.
+    found = mergers.pairs(transactions)
+    merged = {(m.date, m.source): m for m in found}
+    carried: dict[tuple[str, str], tuple[_Pool, str]] = {}
     positions: list[Position] = []
     realized: list[RealizedSale] = []
-    for ticker, txs in by_ticker.items():
-        pos, sales = _replay_s104(ticker, txs, to_base)
+    for ticker in _sources_first(list(by_ticker), found):
+        pos, sales = _replay_s104(ticker, by_ticker[ticker], to_base, merged, carried)
         realized += sales
         if pos is not None:
             positions.append(pos)
@@ -546,8 +578,34 @@ def _build_s104(
     return positions, realized
 
 
+def _sources_first(tickers: list[str], found: list[mergers.Merger]) -> list[str]:
+    """`tickers` with every merger source ahead of its target."""
+    after: dict[str, set[str]] = defaultdict(set)
+    for m in found:
+        after[m.target].add(m.source)
+    done: list[str] = []
+    seen: set[str] = set()
+
+    def visit(name: str, path: frozenset[str]) -> None:
+        if name in seen or name in path:
+            return
+        for src in sorted(after.get(name.upper(), ())):
+            visit(src, path | {name})
+        if name not in seen:
+            seen.add(name)
+            done.append(name)
+
+    for name in tickers:
+        visit(name, frozenset())
+    return [t for t in done if t in tickers]
+
+
 def _replay_s104(
-    ticker: str, txs: list[Transaction], to_base: ToBase
+    ticker: str,
+    txs: list[Transaction],
+    to_base: ToBase,
+    merged: dict[tuple[str, str], mergers.Merger] | None = None,
+    carried: dict[tuple[str, str], tuple[_Pool, str]] | None = None,
 ) -> tuple[Position | None, list[RealizedSale]]:
     """One ticker's timeline under the UK rules.
 
@@ -592,8 +650,28 @@ def _replay_s104(
 
     sales: list[RealizedSale] = []
     currency = acquisitions[0].currency if acquisitions else "GBP"
+    merged = merged or {}
+    carried = carried if carried is not None else {}
     for tx in txs:
         flush(tx.date)
+        if tx.action == MERGER_OUT:
+            m = merged.get((tx.date, tx.ticker.upper()))
+            if m is not None:
+                # Everything held going in leaves, the same-day buys too:
+                # none is left behind to match a later disposal.
+                flush()
+                carried[(m.date, m.target)] = (pool, currency)
+                pool = _Pool()
+            continue
+        if tx.action == MERGER_IN:
+            got = carried.pop((tx.date, tx.ticker.upper()), None)
+            if got is not None:
+                old, currency = got
+                pool.credit(
+                    old.quantity * tx.price, old.cost, old.cost_native,
+                    old.first_date or tx.date,
+                )
+            continue
         if tx.action == "split":
             if tx.quantity > 0:
                 pool.quantity *= tx.quantity

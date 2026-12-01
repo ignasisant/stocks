@@ -3920,6 +3920,9 @@ export type Transaction = {
   "fee": number;
   "note": string;
   "amount": number | null;
+  "moved": number | null;
+  "basis": number | null;
+  "basis_amount": number | null;
 };
 
 export type Transactions = {

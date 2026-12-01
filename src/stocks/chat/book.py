@@ -31,7 +31,16 @@ from pathlib import Path
 from stocks import obs
 from stocks.chat import clock
 from stocks.chat.tools import Action
-from stocks.portfolio import demo, doctor, edits, ledger, ledger_ops, positions, transfers
+from stocks.portfolio import (
+    demo,
+    doctor,
+    edits,
+    ledger,
+    ledger_ops,
+    mergers,
+    positions,
+    transfers,
+)
 from stocks.portfolio import held as shelf
 from stocks.portfolio.ledger import Transaction
 
@@ -302,15 +311,20 @@ def _lots(ticker: str, currency: str, rows: list[Transaction],
     the replay `edits.plan` prices a sale with, so the form's live estimate
     (`a2ui.trade_form`) agrees with the card Review turns it into. Empty for a
     name the book does not hold, or cannot replay."""
-    mine = [t for t in transfers.relabel(
-                edits.select(rows, edits.Selector(ticker=ticker), ctx.resolve))
+    picked = transfers.relabel(
+        edits.select(rows, edits.Selector(ticker=ticker), ctx.resolve))
+    names = {t.ticker.upper() for t in picked}
+    # A merger target's lots are its source's: replay the source along.
+    joined = mergers.linked(rows, names) - names
+    picked += [t for t in transfers.relabel(rows) if t.ticker.upper() in joined]
+    mine = [t for t in picked
             if t.currency == currency and t.action not in ("dividend", "fee")]
     try:
         lots = positions.open_lots(mine, to_base=edits._native)
     except ValueError:
         return []
     return [[round(lot.quantity, 8), round(lot.cost_native / lot.quantity, 6)]
-            for lot in lots]
+            for lot in lots if lot.ticker.upper() in names]
 
 
 def _price_off(ticker: str, price: float, day: str, currency: str,

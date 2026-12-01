@@ -2,9 +2,11 @@
 
 from datetime import date
 
+import pytest
+
 from stocks.portfolio.ledger import Transaction
 from stocks.portfolio.statement import ParseResult
-from stocks.portfolio.validate import resolve_splits, validate
+from stocks.portfolio.validate import SPLIT_BOOKED, resolve_splits, validate
 
 TODAY = date(2026, 8, 2)
 KNOWN = {"AAPL", "SEZL", "GOOG"}
@@ -266,6 +268,72 @@ def test_underivable_split_stays_skipped():
     result = _result([], skipped)  # nothing held -> no ratio
     assert resolve_splits(result, []) == []
     assert "underivable" in result.skipped[0]["reason"]
+
+
+def _reverse_split_row(quantity, ticker="XYZ", day="2025-07-25"):
+    return {
+        "row": 7, "type": "STOCK SPLIT", "reason": "stock split",
+        "date": day, "ticker": ticker,
+        "quantity": quantity, "amount": 0.0, "currency": "USD",
+    }
+
+
+def test_reverse_split_ratio_derived_from_the_shares_taken_away():
+    """Revolut prints a 1:10 reverse split as the shares that went: 300 held,
+    -270 on the split day, 30 left. Prod 2026-11-28 (VRCA) read only a positive
+    count, so the row stayed skipped and the book kept ten times the shares."""
+    txs = [_buy(ticker="XYZ", day="2024-10-14", qty=300.0, price=1.5)]
+    result = _result(txs, [_reverse_split_row(-270.0)])
+    v = validate(result, [], known=KNOWN | {"XYZ"}, today=TODAY)
+    splits = [t for t in v.importable if t.action == "split"]
+    assert [(t.date, t.quantity) for t in splits] == [("2025-07-25", 0.1)]
+    assert "-270" in splits[0].note
+    assert result.skipped == []
+
+
+@pytest.mark.parametrize("day", ["2025-07-24", "2025-07-25", "2025-07-28"])
+def test_a_derived_reverse_split_is_not_proposed_again_from_yahoo(day):
+    """The row-derived 0.1 and Yahoo's own 0.1 are one split, even with the
+    row a day or a weekend off Yahoo's date: the scan must not write a second,
+    which would shrink the position again."""
+    from stocks.portfolio.corporate import missing_splits
+
+    txs = [_buy(ticker="XYZ", day="2024-10-14", qty=300.0, price=1.5)]
+    result = _result(txs, [_reverse_split_row(-270.0, day=day)])
+    book = list(txs) + resolve_splits(result, [])
+    found = missing_splits(
+        book,
+        splits=lambda ticker: [("2025-07-25", 0.1)],
+        close_on=lambda ticker, day: 15.0 if day == "2024-10-14" else None,
+    )
+    assert found == []
+
+
+@pytest.mark.parametrize("day", ["2025-07-24", "2025-07-25", "2025-07-28"])
+@pytest.mark.parametrize("with_buy", [True, False])
+def test_a_split_row_for_a_split_the_book_already_holds_adds_nothing(day, with_buy):
+    """The other order: the Yahoo scan wrote the 0.1 first (prod 11-28), and
+    the same statement — or only its split row — comes in again, the row a
+    day or a weekend off the ledger's date. No second split may land."""
+    buy = _buy(ticker="XYZ", day="2024-10-14", qty=300.0, price=1.5)
+    booked = Transaction(
+        date="2025-07-25", ticker="XYZ", action="split", quantity=0.1, currency="USD"
+    )
+    result = _result([buy] if with_buy else [], [_reverse_split_row(-270.0, day=day)])
+    v = validate(result, [buy, booked], known=KNOWN | {"XYZ"}, today=TODAY)
+    assert not [t for t in v.importable if t.action == "split"]
+    assert result.skipped[0]["reason"] == SPLIT_BOOKED
+
+
+@pytest.mark.parametrize("taken", [-50.0, -300.0, -400.0])
+def test_a_reverse_split_row_no_ratio_explains_stays_skipped(taken):
+    """-50 of 300 is 5:6, no split; -300 leaves nothing (a delisting, not a
+    split); -400 takes more than was held. All three are left to the reader,
+    and the reason prints the sign."""
+    txs = [_buy(ticker="XYZ", day="2024-10-14", qty=300.0, price=1.5)]
+    result = _result(txs, [_reverse_split_row(taken)])
+    assert resolve_splits(result, []) == []
+    assert f"{taken:+.4f} added" in result.skipped[0]["reason"]
 
 
 def test_sell_after_derived_split_not_flagged_as_oversell():

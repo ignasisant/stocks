@@ -80,6 +80,7 @@ from stocks.config import Holding, load_watchlist
 from stocks.data.listing import price_units, quote_unit
 from stocks.frames import midnights, naive_dates
 from stocks.portfolio import consistency, transfers
+from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT
 
 __all__ = [
     "BENCHMARK_CCY",
@@ -249,7 +250,7 @@ def load_closes(
 # another broker — is held all the same, and every price series below exists to
 # value what is held. Reading trades alone leaves those positions with no price
 # series, no FX rate and no dividend history.
-HELD_ACTIONS = ("buy", "sell", *transfers.TRANSFERS)
+HELD_ACTIONS = ("buy", "sell", *transfers.TRANSFERS, MERGER_IN, MERGER_OUT)
 
 
 def book_history(
@@ -294,7 +295,9 @@ def book_history(
     first = min(t.date for t in held)
     if closes is None:
         months = max(1, (pd.Timestamp.today() - pd.Timestamp(first)).days // 30 + 1)
-        traded_in = {t.ticker: t.currency for t in held if t.action in ("buy", "sell")}
+        traded_in = {
+            t.ticker: t.currency for t in held if t.action in ("buy", "sell", MERGER_IN)
+        }
         closes = load_closes(tickers, period=f"{months}mo", currencies=traded_in)
     closes = {t: s for t, s in closes.items() if t in set(tickers)}
     # The closes convert at their listing's rate, the cash at the trade's —

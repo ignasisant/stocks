@@ -162,7 +162,63 @@ def test_reasons_keeps_only_the_commonest():
         {"row": i, "type": "x", "reason": f"reason {chr(97 + i)}"}
         for i in range(diagnostics.MAX_REASONS + 5)
     ])
-    assert len(diagnostics.reasons(result)) == diagnostics.MAX_REASONS
+    counts = diagnostics.reasons(result)
+    assert len(counts) == diagnostics.MAX_REASONS
+    # The tail is folded, not dropped: every row still says why it went.
+    assert sum(counts.values()) == len(result.skipped)
+    assert counts["(6 other reasons)"] == 6
+
+
+def test_a_row_skipped_without_a_reason_is_still_counted():
+    result = ParseResult(skipped=[{"row": 2, "type": "x"}, {"row": 3, "reason": ""}])
+    assert diagnostics.reasons(result) == {diagnostics.NO_REASON: 2}
+
+
+def test_the_log_line_names_every_skip_reason_and_issue():
+    """Prod 2026-11-28: a Revolut import skipped 25 rows and the line said only
+    the top reason (22 cash movements); the other 3 rows needed the bucket."""
+    result = ParseResult(skipped=[
+        *({"row": i, "reason": "cash movement — not position-affecting"}
+          for i in range(22)),
+        *({"row": i, "reason": "dividend tax correction — review manually"}
+          for i in range(2)),
+        {"row": 99, "reason": "stock split — add manually"},
+    ])
+    fp = diagnostics.fingerprint("revolut", "s.csv", b"Date,Ticker\n", result)
+    fp["issues"] = {"validate.unknown_ticker": 4, "validate.oversell": 1}
+    flat = diagnostics._fields(fp)
+    assert flat["skip_reasons"] == (
+        "cash movement — not position-affecting ×22"
+        " · dividend tax correction — review manually ×2"
+        " · stock split — add manually ×1"
+    )
+    assert flat["issues"] == "validate.unknown_ticker ×4 · validate.oversell ×1"
+    assert flat["top_reason"] == "cash movement — not position-affecting"
+
+
+def test_every_parser_gives_its_skipped_rows_a_reason():
+    """A dict literal appended to `skipped` must carry `reason`, or the log
+    line can only say "(no reason given)". Helpers (`_skip`, `skip_entry`)
+    are checked through their own return literal."""
+    import ast
+    import pathlib
+
+    src = pathlib.Path(diagnostics.__file__).parents[1]
+    missing = []
+    for path in src.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if not (isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "append"
+                    and isinstance(node.func.value, ast.Attribute)
+                    and node.func.value.attr == "skipped"
+                    and node.args and isinstance(node.args[0], ast.Dict)):
+                continue
+            keys = node.args[0].keys
+            named = {k.value for k in keys if isinstance(k, ast.Constant)}
+            if "reason" not in named and None not in keys:
+                missing.append(f"{path.relative_to(src)}:{node.lineno}")
+    assert not missing
 
 
 def test_date_hint_settles_day_first_when_a_day_runs_past_twelve():
@@ -245,6 +301,37 @@ def test_report_logs_and_keeps_only_the_failures(sandbox, caplog):
     assert record.event == "import.parse"
     assert record.ok is False
     assert record.top_reason == "missing ticker"
+    assert record.skip_reasons == "missing ticker ×1"
+
+
+def test_the_emitted_line_carries_every_reason_uncut(sandbox, caplog):
+    """`_fields` is not the line: assert what obs actually emits, with more
+    distinct reasons than the stored histogram keeps, each at full length."""
+    distinct = diagnostics.MAX_REASONS + 5
+    many = ParseResult(skipped=[
+        {"row": i, "reason": f"reason number {chr(97 + i)} " + "x" * 80}
+        for i in range(distinct)
+    ])
+    with caplog.at_level("INFO", logger="stocks"):
+        diagnostics.report("revolut", "s.csv", b"Date,Ticker\n", many)
+    line = caplog.records[-1].skip_reasons
+    assert line.count(" ×1") == distinct
+    assert "other reasons" not in line
+    assert all(entry["reason"] in line for entry in many.skipped)
+
+
+def test_a_split_the_book_already_holds_is_a_routine_skip():
+    """Re-importing a statement whose split the ledger already has leaves the
+    row out with nothing for anyone to do: not a failed import."""
+    from stocks.portfolio.validate import SPLIT_BOOKED
+
+    result = ParseResult(
+        transactions=[{"row": 1}],
+        skipped=[{"row": 2, "reason": SPLIT_BOOKED}],
+    )
+    fp = diagnostics.fingerprint("revolut", "s.csv", b"Date,Ticker\n", result)
+    assert fp["routine"] == 1
+    assert not diagnostics.failed(fp)
 
 
 def test_report_keeps_no_artifact_for_a_clean_import(sandbox):

@@ -290,6 +290,38 @@ def test_a_ticker_page_lists_its_position_and_no_other_listing(
     ]
 
 
+def test_a_merger_row_on_the_target_page_says_what_crossed(client, token, account):
+    """The target's page lists only its own rows, yet the cost it inherited is
+    the source's: the route reads it off the whole book."""
+    ledger.add_many(
+        [
+            Transaction("2024-05-01", "CTRA", "buy", 50, 20.0, "EUR", 0.0),
+            Transaction("2024-06-03", "CTRA", "merger_out", 0.7, 0.0, "EUR", 0.0),
+            Transaction("2024-06-03", "DVN", "merger_in", 0.7, 0.0, "EUR", 0.0),
+            Transaction("2024-07-01", "DVN", "sell", 35, 40.0, "EUR", 0.0),
+        ],
+        path=account.db,
+    )
+    loaders.ledger_state.cache_clear()
+
+    def rows(ticker):
+        return client.get(
+            "/v1/portfolio/transactions",
+            params={"account": EMAIL, "ticker": ticker, "exact": True},
+            headers=AUTH,
+        ).json()["transactions"]
+
+    arrived = next(t for t in rows("DVN") if t["action"] == "merger_in")
+    assert arrived["moved"] == pytest.approx(35)
+    assert arrived["basis"] == pytest.approx(1000)
+    assert arrived["basis_amount"] == pytest.approx(1000)
+    left = next(t for t in rows("CTRA") if t["action"] == "merger_out")
+    assert left["moved"] == pytest.approx(50)
+    assert left["basis"] == pytest.approx(1000)
+    plain = next(t for t in rows("DVN") if t["action"] == "sell")
+    assert plain["moved"] is None and plain["basis"] is None
+
+
 def test_an_unpriced_position_reads_null_and_is_counted(
     client, token, account, monkeypatch
 ):

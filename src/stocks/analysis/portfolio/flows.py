@@ -19,7 +19,8 @@ from stocks.analysis.portfolio.stats import (
 from stocks.data.fx import ToBase, converter
 from stocks.data.listing import price_units
 from stocks.frames import naive_dates
-from stocks.portfolio import consistency, transfers
+from stocks.portfolio import consistency, mergers, transfers
+from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT
 
 # (amount, currency, iso_date) -> the reporting currency, injectable so tests
 # skip the network. The live one is stocks.data.fx.converter(base).
@@ -60,10 +61,14 @@ def shares_frame(transactions, end: str | None = None) -> pd.DataFrame:
     qty: dict[str, float] = {}
     snap: dict[str, dict[str, float]] = {}
     for t in txs:
-        if t.action == "buy":
+        # A merger swaps one holding for another and moves no money: the
+        # source steps to zero, the target up by the shares that arrived.
+        if t.action in ("buy", MERGER_IN):
             qty[t.ticker] = qty.get(t.ticker, 0.0) + adjusted(t)
         elif t.action == "sell":
             qty[t.ticker] = qty.get(t.ticker, 0.0) - adjusted(t)
+        elif t.action == MERGER_OUT:
+            qty[t.ticker] = 0.0
         else:
             continue
         snap.setdefault(t.date, {})[t.ticker] = qty[t.ticker]
@@ -98,6 +103,47 @@ def injected_series(
     s = pd.Series(flows).sort_index()
     s.index = pd.to_datetime(s.index)
     return s.cumsum()
+
+
+def _cost_path(
+    transactions, ticker: str, idx, to_base, base: str, _seen: frozenset = frozenset()
+) -> pd.Series:
+    """What `ticker` is carried at on days it has no price: the net cash put
+    into it, and for a merger target, what its sources were carried at on the
+    day they turned into it. Its own rows go in with their merger partners'
+    rows, so the pair resolves instead of reading as half-deleted."""
+    own = [t for t in transactions if t.ticker == ticker]
+    found = mergers.pairs(transactions) if mergers.has_mergers(own) else []
+    mine = [m for m in found if ticker.upper() in (m.source, m.target)]
+    partners = {m.source for m in mine} | {m.target for m in mine}
+    pair_rows = [
+        t for t in transactions
+        if t.action in (MERGER_OUT, MERGER_IN)
+        and t.ticker != ticker
+        and t.ticker.upper() in partners
+    ]
+    path = (
+        injected_series(own + pair_rows, to_base, base)
+        .reindex(idx)
+        .ffill()
+        .fillna(0.0)
+    )
+    for m in mine:
+        if m.target != ticker.upper() or m.source in _seen:
+            continue
+        source = next(
+            (t.ticker for t in transactions if t.ticker.upper() == m.source), None
+        )
+        if source is None:
+            continue
+        carried = _cost_path(
+            transactions, source, idx, to_base, base, _seen | {ticker.upper()}
+        )
+        day = pd.Timestamp(m.date)
+        before = carried[carried.index < day]
+        if len(before):
+            path = path + np.where(idx >= day, float(before.iloc[-1]), 0.0)
+    return path
 
 
 def _close_matches_trades(px: pd.Series, ticker: str, ccy: str, transactions) -> bool:
@@ -422,7 +468,7 @@ def injected_vs_value(
     ccy_of = {
         t.ticker: t.currency
         for t in transfers.normalize(transactions)
-        if t.action in ("buy", "sell")
+        if t.action in ("buy", "sell", MERGER_IN)
     }
     units = units or {}
 
@@ -455,14 +501,7 @@ def injected_vs_value(
         gap = held if mtm is None else (mtm.isna() & held)
         part = pd.Series(0.0, index=idx)
         if gap.any():
-            proxy = (
-                injected_series(
-                    [t for t in transactions if t.ticker == ticker], to_base, base
-                )
-                .reindex(idx)
-                .ffill()
-                .fillna(0.0)
-            )
+            proxy = _cost_path(transactions, ticker, idx, to_base, base)
             part += proxy.where(gap, 0.0).clip(lower=0.0)
             carried.append(ticker)
         if mtm is not None:

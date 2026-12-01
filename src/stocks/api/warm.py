@@ -106,11 +106,12 @@ def warm_account(db: str, watchlist: str | Path, base: str) -> None:
 
 
 def repair_splits(db: str) -> None:
-    """Write the splits the book is missing before pricing it, so the memos
-    below are filled on the repaired ledger (`portfolio.split_sweep`). Best
-    effort: a scan that fails costs the repair, never the warm."""
+    """Write the splits and mergers the book is missing before pricing it, so
+    the memos below are filled on the repaired ledger (`portfolio.split_sweep`,
+    `portfolio.mergers`). Best effort: a scan that fails costs the repair,
+    never the warm."""
     from stocks.data import fetch
-    from stocks.portfolio import split_sweep
+    from stocks.portfolio import mergers, split_sweep
 
     asked = fetch.unanswered()
     try:
@@ -125,7 +126,11 @@ def repair_splits(db: str) -> None:
         )
     except Exception as exc:  # noqa: BLE001 — see above
         obs.warn("api.warm_splits_failed", error_type=type(exc).__name__)
-
+    # After the splits: a merger moves the shares the splits left. No network.
+    try:
+        mergers.sweep(db)
+    except Exception as exc:  # noqa: BLE001 — see above
+        obs.warn("api.warm_mergers_failed", error_type=type(exc).__name__)
 
 
 def _bounded_close(symbol: str, day: str) -> float | None:

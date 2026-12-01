@@ -209,6 +209,28 @@ class Transaction(BaseModel):
             "could not be found — never today's rate standing in for it."
         ),
     )
+    moved: float | None = Field(
+        default=None,
+        description=(
+            "A merger row only: the shares it moved — the source's that left "
+            "(`merger_out`) or the target's that arrived (`merger_in`). The "
+            "row's `quantity` is the ratio."
+        ),
+    )
+    basis: float | None = Field(
+        default=None,
+        description=(
+            "A merger row only: the average cost those shares carried across, "
+            "in the row's currency. No cash moved; the cost did."
+        ),
+    )
+    basis_amount: float | None = Field(
+        default=None,
+        description=(
+            "`basis` in the reporting currency, at the buys' own rates; null "
+            "when a rate could not be found."
+        ),
+    )
 
 
 class Transactions(BaseModel):

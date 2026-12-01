@@ -36,9 +36,9 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from stocks.data.fx import ToBase, converter, prefetch
-from stocks.portfolio import transfers
+from stocks.portfolio import mergers, transfers
 from stocks.portfolio.fees import broker_of
-from stocks.portfolio.ledger import RETURN_OF_CAPITAL, Transaction
+from stocks.portfolio.ledger import MERGER_OUT, RETURN_OF_CAPITAL, Transaction
 from stocks.portfolio.positions import replay_order
 
 # Bucket for an open position no ledger row attributes to a broker. Can only
@@ -79,7 +79,8 @@ def by_position(
         to_base = converter(base)
     # Same one-label-per-security pass the tax replay runs, or a move between
     # brokers would show the shares at both of them (stocks.portfolio.transfers).
-    transactions = transfers.relabel(transactions)
+    transactions = mergers.resolve(transfers.relabel(transactions))
+    merged = mergers.targets(transactions)
     lots: dict[str, list[_Lot]] = defaultdict(list)
     # Shares that left a broker and have not been claimed by an arrival yet,
     # holding the basis they carried out so the receiving broker inherits it.
@@ -107,6 +108,11 @@ def by_position(
                 lot.quantity *= tx.quantity
         elif tx.action == RETURN_OF_CAPITAL:
             _return_capital(lots[tx.ticker], to_base(tx.price, tx.currency, tx.date))
+        elif tx.action == MERGER_OUT and (m := merged.get((tx.date, tx.ticker.upper()))):
+            # Exchanged where they sat: same broker, same basis, new name.
+            for lot in lots.pop(m.source, []):
+                lot.quantity *= m.ratio
+                lots[m.target].append(lot)
 
     out: dict[str, dict[str, Custody]] = {}
     for ticker, queue in lots.items():

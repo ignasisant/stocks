@@ -16,6 +16,12 @@
  * Each row's amount is in the reporting currency at its trade date's rate,
  * converted server-side; a row with no rate prints in its own currency rather
  * than at today's.
+ *
+ * A merger row stores only the ratio. The server adds what crossed (`moved`
+ * shares, `basis` cost): on the target's page the arrival reads as the buy it
+ * replaces, at the cost carried, and on the source's as the exit. Neither is
+ * money in or out, so the cost they carried heads the card on lines of its
+ * own rather than as a contribution or a withdrawal.
  */
 
 import { useState } from "react";
@@ -43,6 +49,8 @@ const VERBS = new Set([
   "capital",
   "transfer_in",
   "transfer_out",
+  "merger_out",
+  "merger_in",
 ]);
 
 /** Note prefixes that are buckets rather than brands, so they are translated. */
@@ -65,12 +73,26 @@ export function nativeAmount(tx: Transaction): number | null {
   }
 }
 
+/** The shares and cost a merger row carried across; null for any other row. */
+function carried(
+  tx: Transaction,
+): { moved: number; basis: number; basisAmount: number | null } | null {
+  if (tx.action !== "merger_in" && tx.action !== "merger_out") return null;
+  if (!tx.moved || tx.moved <= 0 || tx.basis === null || !Number.isFinite(tx.basis))
+    return null;
+  return { moved: tx.moved, basis: tx.basis, basisAmount: tx.basis_amount };
+}
+
 /** The totals the card heads with, in the reporting currency. */
 export type Totals = {
   /** Bought, fees included. */
   invested: number;
   /** Sold, fees taken off. */
   withdrawn: number;
+  /** Cost a merger brought in from the source, no cash. */
+  mergedIn: number;
+  /** Cost a merger carried out to the target, no cash. */
+  mergedOut: number;
   /** Dividends and returns of capital. */
   income: number;
   /** Rows the sums above had to leave out: no rate for their day. */
@@ -78,8 +100,23 @@ export type Totals = {
 };
 
 export function totals(rows: Transaction[]): Totals {
-  const out: Totals = { invested: 0, withdrawn: 0, income: 0, unconverted: 0 };
+  const out: Totals = {
+    invested: 0,
+    withdrawn: 0,
+    mergedIn: 0,
+    mergedOut: 0,
+    income: 0,
+    unconverted: 0,
+  };
   for (const tx of rows) {
+    const moved = carried(tx);
+    if (moved) {
+      const into = tx.action === "merger_in" ? "mergedIn" : "mergedOut";
+      if (moved.basisAmount === null || !Number.isFinite(moved.basisAmount))
+        out.unconverted += 1;
+      else out[into] += moved.basisAmount;
+      continue;
+    }
     const into =
       tx.action === "buy"
         ? "invested"
@@ -114,7 +151,8 @@ export type LastPrice = { price: number | null; currency: string | null };
  * scales an earlier price down to today's shares. A row in another currency
  * than the one compared against gets nothing rather than a gap that is the
  * exchange rate's, and once one has entered the average, so does every sale
- * after it.
+ * after it. Shares a merger brought in enter like a buy at the cost they
+ * carried; shares a merger took away leave like a sale that realized nothing.
  */
 export function rowReturns(
   rows: Transaction[],
@@ -137,7 +175,21 @@ export function rowReturns(
   let mixed = false;
   for (const { tx, at } of order) {
     const ccy = tx.currency.toUpperCase();
-    if (tx.action === "buy" && tx.quantity > 0) {
+    const moved = carried(tx);
+    if (moved && tx.action === "merger_in") {
+      const paid = moved.basis / moved.moved / (after.get(at) ?? 1);
+      if (last?.price && last.currency?.toUpperCase() === ccy && paid > 0)
+        out.set(at, last.price / paid - 1);
+      if (currency !== null && currency !== ccy) mixed = true;
+      currency ??= ccy;
+      units += moved.moved;
+      cost += moved.basis;
+    } else if (tx.action === "merger_out") {
+      units = 0;
+      cost = 0;
+      currency = null;
+      mixed = false;
+    } else if (tx.action === "buy" && tx.quantity > 0) {
       const paid = tx.price / (after.get(at) ?? 1);
       if (last?.price && last.currency?.toUpperCase() === ccy && paid > 0)
         out.set(at, last.price / paid - 1);
@@ -170,7 +222,8 @@ export function rowReturns(
 /**
  * The average price paid: the position's own when it is held (what the
  * position card shows), else every buy's, split-adjusted, when they share a
- * currency.
+ * currency — shares a merger brought in counting as bought at their carried
+ * cost.
  */
 export function averagePrice(
   rows: Transaction[],
@@ -184,12 +237,13 @@ export function averagePrice(
   const sorted = [...rows].sort((a, b) => a.date.localeCompare(b.date));
   for (const tx of sorted) {
     if (tx.action === "split" && tx.quantity > 0) units *= tx.quantity;
-    if (tx.action !== "buy" || tx.quantity <= 0) continue;
+    const moved = tx.action === "merger_in" ? carried(tx) : null;
+    if (!moved && (tx.action !== "buy" || tx.quantity <= 0)) continue;
     const ccy = tx.currency.toUpperCase();
     if (currency !== null && currency !== ccy) return null;
     currency = ccy;
-    units += tx.quantity;
-    paid += tx.quantity * tx.price + tx.fee;
+    units += moved ? moved.moved : tx.quantity;
+    paid += moved ? moved.basis : tx.quantity * tx.price + tx.fee;
   }
   return currency && units > 0 ? { price: paid / units, currency } : null;
 }
@@ -262,25 +316,55 @@ function Rows({
     );
   };
   const quantity = (tx: Transaction) => {
-    if (tx.action === "split") return tx.quantity ? `×${shares(tx.quantity)}` : DASH;
+    // A merger's stored quantity is the ratio; the shares it moved say more.
+    const moved = carried(tx);
+    if (moved) return `${shares(moved.moved) ?? DASH} (×${shares(tx.quantity)})`;
+    // A split's quantity is the ratio (target shares apiece).
+    if (
+      tx.action === "split" ||
+      tx.action === "merger_out" ||
+      tx.action === "merger_in"
+    )
+      return tx.quantity ? `×${shares(tx.quantity)}` : DASH;
     if (tx.action === "dividend" || tx.action === "capital" || tx.action === "fee")
       return DASH;
     return shares(tx.quantity) ?? DASH;
   };
   // A dividend's or a return of capital's price column holds its total, which
   // the amount already says: a per-share price there would be a misreading.
-  const price = (tx: Transaction) =>
-    tx.action === "buy" || tx.action === "sell"
+  // A merger row's price is the cost each share carried, not a trade's.
+  const price = (tx: Transaction) => {
+    const moved = carried(tx);
+    if (moved)
+      return (
+        money(moved.basis / moved.moved, { currency: tx.currency, digits: 2 }) ?? DASH
+      );
+    return tx.action === "buy" || tx.action === "sell"
       ? (money(tx.price, { currency: tx.currency, digits: 2 }) ?? DASH)
       : DASH;
+  };
   const fee = (tx: Transaction) =>
     tx.fee ? (money(tx.fee, { currency: tx.currency, digits: 2 }) ?? DASH) : DASH;
-  const amount = (tx: Transaction) =>
-    (base && tx.amount !== null
-      ? money(tx.amount, { currency: base, digits: 2 })
-      : money(nativeAmount(tx), { currency: tx.currency, digits: 2 })) ?? DASH;
+  const amount = (tx: Transaction) => {
+    const moved = carried(tx);
+    if (moved)
+      return (
+        (base && moved.basisAmount !== null
+          ? money(moved.basisAmount, { currency: base, digits: 2 })
+          : money(moved.basis, { currency: tx.currency, digits: 2 })) ?? DASH
+      );
+    return (
+      (base && tx.amount !== null
+        ? money(tx.amount, { currency: base, digits: 2 })
+        : money(nativeAmount(tx), { currency: tx.currency, digits: 2 })) ?? DASH
+    );
+  };
   const tone = (tx: Transaction) =>
-    tx.action === "sell" ? "tk-tx-out" : tx.action === "buy" ? "tk-tx-in" : undefined;
+    tx.action === "sell" || tx.action === "merger_out"
+      ? "tk-tx-out"
+      : tx.action === "buy" || tx.action === "merger_in"
+        ? "tk-tx-in"
+        : undefined;
   const key = (tx: Transaction, index: number) =>
     String(tx.id ?? `${tx.date}-${tx.action}-${index}`);
   const inBase = (value: number) => money(value, { currency: base, digits: 2 }) ?? DASH;
@@ -317,6 +401,20 @@ function Rows({
         ) : null}
         {sum.withdrawn ? (
           <Metric label={t("ticker.tx_withdrawn")} value={inBase(sum.withdrawn)} />
+        ) : null}
+        {sum.mergedIn ? (
+          <Metric
+            label={t("ticker.tx_merged_in")}
+            value={inBase(sum.mergedIn)}
+            note={t("ticker.tx_merged_note")}
+          />
+        ) : null}
+        {sum.mergedOut ? (
+          <Metric
+            label={t("ticker.tx_merged_out")}
+            value={inBase(sum.mergedOut)}
+            note={t("ticker.tx_merged_note")}
+          />
         ) : null}
         {sum.income ? (
           <Metric label={t("ticker.tx_income")} value={inBase(sum.income)} />
