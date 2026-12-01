@@ -174,6 +174,17 @@ def test_a_tap_on_the_button_is_not_a_question(keyed, monkeypatch):
     assert not seen
 
 
+def test_a_tap_recorded_as_webm_is_not_a_question(keyed, monkeypatch):
+    # prod 2026-11-30: a 5-byte WebM blob, which no duration can be read off,
+    # went to groq and came back 400 "is it a valid media file?".
+    seen = _fake_openai(monkeypatch, boom=RuntimeError("400 invalid media"))
+    with pytest.raises(stt.TranscriptionFailed) as err:
+        stt.transcribe(b"\x1aE\xdf\xa3\x00", filename="voice.webm",
+                       content_type="audio/webm")
+    assert err.value.key == "chat.voice_empty"
+    assert not seen
+
+
 def test_a_recording_left_running_is_refused_by_duration(keyed, monkeypatch):
     seen = _fake_openai(monkeypatch)
     with pytest.raises(stt.TranscriptionFailed) as err:
