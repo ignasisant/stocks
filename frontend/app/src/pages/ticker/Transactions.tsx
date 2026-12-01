@@ -132,9 +132,10 @@ export function totals(rows: Transaction[]): Totals {
   return out;
 }
 
-/** The broker a row came through: the note's first word, as `stocks.edits` reads it. */
+/** The broker a row came through: the note's first word, as `stocks.edits` reads it.
+ *  A `#tag` the person added (a `#traspaso:` mark) is never the broker. */
 export function brokerKey(note: string): string {
-  return (note.trim().split(/\s+/)[0] ?? "").toLowerCase();
+  return (note.split(/\s+/).find((w) => w && !w.startsWith("#")) ?? "").toLowerCase();
 }
 
 /** The listing's last price, in the major unit a ledger row is priced in. */

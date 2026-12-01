@@ -105,6 +105,8 @@ describe("transaction figures", () => {
   it("takes the broker from the note's first word", () => {
     expect(brokerKey("  Revolut  buy 3")).toBe("revolut");
     expect(brokerKey("")).toBe("");
+    expect(brokerKey("#traspaso:1 myinvestor")).toBe("myinvestor");
+    expect(brokerKey("#traspaso:1")).toBe("");
   });
 });
 

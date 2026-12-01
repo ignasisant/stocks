@@ -40,6 +40,7 @@ from stocks.portfolio import (
     mergers,
     positions,
     transfers,
+    traspasos,
 )
 from stocks.portfolio import held as shelf
 from stocks.portfolio.fees import broker_of
@@ -438,6 +439,37 @@ def _transfer(act: Action, rows: list[Transaction], ctx: _Ctx) -> Draft:
     return _planned(f.fix, _finding_summary(f, ctx), ctx)
 
 
+def _switch(act: Action, rows: list[Transaction], ctx: _Ctx) -> Draft:
+    """Mark a fund sold and the fund its money went into as one traspaso.
+
+    `ids` name the rows outright; otherwise the sale of `ticker` (on `date`,
+    or the latest one) and the buy of `to` that took its money.
+    """
+    a = act.args
+    to = a.get("to", "")
+    ids = set(a.get("ids") or ())
+    if ids:
+        named = [t for t in rows if t.id in ids]
+        sales = [t for t in named if t.action == "sell"]
+        buys = [t for t in named if t.action == "buy"]
+        found = (sales[0], buys) if len(sales) == 1 and buys else None
+    elif to:
+        def of(label: str) -> list[Transaction]:
+            return edits.select(rows, edits.Selector(ticker=label), ctx.resolve)
+
+        hit = traspasos.find(of(act.ticker), of(to), a.get("date") or None)
+        found = (hit[0], hit[1]) if hit else None
+    else:
+        return Draft(ctx.tr("chat.book_switch_what", ticker=act.ticker))
+    if found is None:
+        return Draft(ctx.tr("chat.book_no_switch", ticker=act.ticker,
+                            to=to or "?"))
+    sale, buys = found
+    summary = ctx.tr("chat.book_summary_switch", ticker=sale.ticker,
+                     to=_names(buys), date=sale.date)
+    return _planned(traspasos.mark_ops(sale, buys, rows), summary, ctx)
+
+
 def _move(act: Action, rows: list[Transaction], ctx: _Ctx) -> Draft:
     a = act.args
     source, target = a.get("broker", ""), a.get("to_broker", "")
@@ -644,6 +676,7 @@ _DRAFTS: dict[str, Callable[[Action, list[Transaction], _Ctx], Draft]] = {
     "add_transaction": _add,
     "rename_security": _rename,
     "mark_transfer": _transfer,
+    "mark_fund_switch": _switch,
     "move_position": _move,
     "close_position": _close,
     "check_book": _check,
@@ -811,7 +844,8 @@ def _names(rows: list[Transaction]) -> str:
 
 
 def _line(row: dict, ctx: _Ctx, tx_id: int | None) -> str:
-    broker = str(row.get("note") or "").split(" ")[0]
+    broker = next((w for w in str(row.get("note") or "").split()
+                   if not w.startswith("#")), "")
     head = f"#{tx_id} · " if tx_id is not None and tx_id > 0 else ""
     fee = f" (+{_n(row['fee'])})" if row.get("fee") else ""
     return (f"{head}{row['date']} · {_trade(row['action'], ctx)} "

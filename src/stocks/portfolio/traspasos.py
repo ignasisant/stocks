@@ -28,6 +28,7 @@ import re
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date, timedelta
 
 from stocks.portfolio.ledger import Transaction
 
@@ -46,6 +47,8 @@ REASONS = {
     "two_sales": "more than one sale carries its mark",
     "buy_first": "a buy is dated before the sale",
     "not_fund": "both sides must be investment funds bought at NAV, not ETFs or shares",
+    "unknown_fund": "the app cannot confirm both sides are investment funds bought "
+                    "at NAV",
     "amount": "the buys do not add up to what the sale paid out",
 }
 
@@ -56,24 +59,40 @@ def key(tx: Transaction) -> str | None:
     return m.group(1).lower() if m else None
 
 
-def eligible(ticker: str) -> bool:
-    """Whether `ticker` is an open-end fund, from what is already known.
+def kind(ticker: str, *, fetch: bool = False) -> bool | None:
+    """Whether `ticker` is an open-end fund: True, False, or None unknown.
 
     A Morningstar NAV line (0P…) is one by construction; otherwise the learned
-    quote type, or OpenFIGI's security type for an ISIN. Nothing is fetched,
-    and an unknown name is not a fund: its sale realizes, as it would anyway.
+    Yahoo quote type, or OpenFIGI's security type for an ISIN. `fetch` asks
+    them when nothing is known yet; without it only what is remembered.
     """
     t = ticker.upper()
     if t.startswith("0P"):
         return True
     from stocks.data import funds, openfigi
 
-    if funds.quote_type(t, fetch=False) == "MUTUALFUND":
-        return True
-    if _ISIN.fullmatch(t):
-        sec = openfigi.known(t)
-        return bool(sec and sec.open_end)
-    return False
+    isin = bool(_ISIN.fullmatch(t))
+    if qt := funds.quote_type(t, fetch=fetch and not isin):
+        return qt.upper() == "MUTUALFUND"
+    if isin:
+        sec = openfigi.security(t) if fetch else openfigi.known(t)
+        if sec:
+            return sec.open_end
+    return None
+
+
+def eligible(ticker: str) -> bool:
+    """Whether a mark being written may name `ticker`: it must be known for an
+    open-end fund, asked for when not remembered. An unknown name is refused
+    (the edit says so); a written mark is held to less (`_replay_fund`)."""
+    return kind(ticker, fetch=True) is True
+
+
+def _replay_fund(ticker: str) -> bool:
+    # A mark the edit check let through stays a switch on every later replay,
+    # whatever the caches have forgotten since: a tax figure must not change
+    # because a memo expired. Only a name known NOT to be a fund breaks it.
+    return kind(ticker) is not False
 
 
 @dataclass(frozen=True)
@@ -104,7 +123,7 @@ def pairs(
     they are compared as written when they share a currency, and legs in two
     currencies skip the test (an edit's plan has no rates to hand).
     """
-    fund = fund or eligible
+    fund = fund or _replay_fund
     legs: dict[str, list[Transaction]] = defaultdict(list)
     for tx in transactions:
         if tx.action in ("buy", "sell") and (k := key(tx)):
@@ -140,6 +159,57 @@ def pairs(
     return good, bad
 
 
+# How long after the redemption a subscription can still be its switch: the
+# managers take days, rarely more than two weeks, to move the money.
+WINDOW_DAYS = 31
+
+
+def _out(sale: Transaction) -> float:
+    return sale.quantity * sale.price - sale.fee
+
+
+def _into(buy: Transaction) -> float:
+    return buy.quantity * buy.price + buy.fee
+
+
+def find(
+    sales: list[Transaction], buys: list[Transaction], day: str | None = None
+) -> tuple[Transaction, list[Transaction]] | None:
+    """The sale of one fund and the buy of another the person says were a
+    switch, or None when the rows hold no such pair.
+
+    The person names both funds (and maybe the day), so this only picks
+    which rows: the sale on `day` (else the latest one not already marked),
+    and the first unmarked buy after it, inside `WINDOW_DAYS`, that took what
+    the sale paid out. Legs in two currencies take the first buy in the
+    window; the plan's check is what holds them to the money.
+    """
+    open_sales = [t for t in sales if t.action == "sell" and not key(t)
+                  and (day is None or t.date == day)]
+    for sale in sorted(open_sales, key=lambda t: (t.date, t.id or 0), reverse=True):
+        last = (date.fromisoformat(sale.date) + timedelta(days=WINDOW_DAYS)).isoformat()
+        near = sorted((t for t in buys if t.action == "buy" and not key(t)
+                       and sale.date <= t.date <= last),
+                      key=lambda t: (t.date, t.id or 0))
+        for buy in near:
+            if buy.currency != sale.currency or (
+                    abs(_into(buy) - _out(sale)) <= TOLERANCE * _out(sale)):
+                return sale, [buy]
+    return None
+
+
+def mark_ops(
+    sale: Transaction, buys: list[Transaction], rows: list[Transaction]
+) -> list[dict]:
+    """The edit that writes one new `#traspaso:<n>` mark on `sale` and `buys`,
+    `n` the first number no row in `rows` uses yet."""
+    used = {key(t) for t in rows}
+    n = next(i for i in range(1, len(used) + 2) if str(i) not in used)
+    return [{"op": "update", "id": t.id,
+             "fields": {"note": f"{t.note} {TAG}:{n}".strip()}}
+            for t in (sale, *buys)]
+
+
 def problems(
     before: list[Transaction],
     after: list[Transaction],
@@ -159,5 +229,13 @@ def problems(
     touched = {k for _, k, *_ in now - was if k}
     if not touched:
         return []
-    _, bad = pairs(after, fund=fund)
-    return [f"traspaso {k}: {REASONS[bad[k]]}" for k in sorted(touched) if k in bad]
+    _, bad = pairs(after, fund=fund or eligible)
+    out = []
+    for k in sorted(touched):
+        why = bad.get(k)
+        if why == "not_fund" and fund is None and all(
+                kind(t.ticker) is not False for t in after if key(t) == k):
+            why = "unknown_fund"
+        if why:
+            out.append(f"traspaso {k}: {REASONS[why]}")
+    return out

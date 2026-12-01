@@ -22,7 +22,8 @@ def flat(amount: float, currency: str, day: str) -> float:
 
 @pytest.fixture(autouse=True)
 def funds(monkeypatch):
-    monkeypatch.setattr(traspasos, "eligible", lambda t: t.upper() in FUNDS)
+    monkeypatch.setattr(traspasos, "kind",
+                        lambda t, fetch=False: t.upper() in FUNDS)
 
 
 def row(day, action, ticker, qty, price, note="myinvestor", rid=None, ccy="EUR"):
@@ -169,10 +170,39 @@ def test_eligible_reads_only_known_open_end_funds(monkeypatch):
     types = {"VWCE.DE": "ETF", "VFIAX": "MUTUALFUND"}
     monkeypatch.setattr(funds, "quote_type", lambda t, fetch=True: types.get(t))
     monkeypatch.setattr(openfigi, "known", lambda isin: None)
+    monkeypatch.setattr(openfigi, "security", lambda isin: None)
     assert traspasos.eligible("0P0000XMWU.F")
     assert traspasos.eligible("VFIAX")
     assert not traspasos.eligible("VWCE.DE")
     assert not traspasos.eligible("ES0119199000")  # nothing known: not a fund
+    assert traspasos.kind("ES0119199000") is None
+    assert traspasos.kind("VWCE.DE") is False
+
+
+UNKNOWN = "ES0119199000"
+
+
+def test_a_written_mark_survives_a_forgotten_fund_type(monkeypatch):
+    # The edit confirmed both were funds; a memo that expired since must not
+    # turn the switch back into a taxed sale.
+    known = {A: True, B: True}
+    monkeypatch.setattr(traspasos, "kind", lambda t, fetch=False: known.get(t))
+    book = [*SWITCH[:2], row("2024-03-05", "buy", UNKNOWN, 50, 30,
+                             "myinvestor #traspaso:1", rid=3)]
+    _, realized = build(book, flat, switches=True)
+    assert realized == []
+
+
+def test_marking_a_name_the_app_cannot_place_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr(traspasos, "kind",
+                        lambda t, fetch=False: True if t == A else None)
+    db = tmp_path / "book.db"
+    for tx in [*unmarked(SWITCH[:2]), row("2024-03-05", "buy", UNKNOWN, 50, 30)]:
+        ledger.add(tx, db)
+    plan = edits.plan(_mark([2, 3]), db)
+    assert plan.problems == [
+        "traspaso 1: the app cannot confirm both sides are investment funds "
+        "bought at NAV"]
 
 
 def _book(tmp_path):
@@ -228,3 +258,79 @@ def test_the_cached_replay_keys_on_the_switch(tmp_path):
     mtime = db.stat().st_mtime
     assert ledger_state(str(db), mtime, "EUR", "fifo", True).realized == []
     assert len(ledger_state(str(db), mtime, "EUR", "fifo", False).realized) == 1
+
+
+# ------------------------------------------------- marking one, by asking
+
+
+def test_find_takes_the_buy_that_took_the_money_inside_the_window():
+    book = [row("2024-03-01", "sell", A, 100, 15, rid=2),           # 1500 out
+            row("2024-03-02", "buy", B, 10, 30, rid=3),             # 300: not it
+            row("2024-03-06", "buy", B, 50, 30.2, rid=4),           # 1510: it
+            row("2024-05-01", "buy", B, 50, 30, rid=5)]             # too late
+    sale, [buy] = traspasos.find(book[:1], book[1:])
+    assert (sale.id, buy.id) == (2, 4)
+    assert traspasos.find(book[:1], book[1:], "2024-02-01") is None
+    assert traspasos.find(book[:1], [book[3]]) is None
+
+
+def test_find_skips_legs_already_marked():
+    sales = [SWITCH[1], row("2025-01-10", "sell", A, 10, 20, rid=7)]
+    buys = [SWITCH[2], row("2025-01-14", "buy", B, 5, 40, rid=8)]
+    sale, [buy] = traspasos.find(sales, buys)
+    assert (sale.id, buy.id) == (7, 8)
+
+
+def test_a_new_mark_takes_the_first_free_number():
+    later = [row("2025-01-10", "sell", A, 10, 20, rid=7),
+             row("2025-01-14", "buy", B, 5, 40, rid=8)]
+    ops = traspasos.mark_ops(later[0], [later[1]], [*SWITCH, *later])
+    assert [op["fields"]["note"] for op in ops] == [
+        "myinvestor #traspaso:2", "myinvestor #traspaso:2"]
+
+
+def _en(key, **kw):
+    from stocks.i18n import translate
+
+    return translate(key, "en", **kw)
+
+
+def _ask(db, **args):
+    from stocks.chat import book as chat_book
+    from stocks.chat.tools import Action
+
+    return chat_book.draft(Action("mark_fund_switch", A, args), db=db,
+                           translate=_en, resolve=lambda s: s)
+
+
+def test_the_assistant_proposes_the_mark_and_it_defers_the_gain(tmp_path):
+    db = _book(tmp_path)
+    drafted = _ask(db, to=B)
+    assert drafted.book, drafted.text
+    assert "fund switch" in drafted.book["summary"]
+    assert [op["fields"]["note"] for op in drafted.book["ops"]] == [
+        "myinvestor #traspaso:1", "myinvestor #traspaso:1"]
+    edits.commit(drafted.book["ops"], drafted.book["token"], source="chat", path=db)
+    _, realized = build(ledger.all_transactions(db), flat, switches=True)
+    assert realized == []
+
+
+def test_the_assistant_takes_the_rows_by_number_too(tmp_path):
+    db = _book(tmp_path)
+    assert _ask(db, ids=[2, 3]).book
+
+
+def test_the_assistant_says_when_there_is_no_such_pair(tmp_path):
+    db = _book(tmp_path)
+    assert not _ask(db, to=C).book
+    assert "I don't see" in _ask(db, to=C).text
+    assert "Which fund" in _ask(db).text
+
+
+def test_the_assistant_refuses_a_switch_into_an_etf_with_why(tmp_path):
+    db = tmp_path / "book.db"
+    for tx in [*unmarked(SWITCH[:2]), row("2024-03-05", "buy", "VWCE.DE", 15, 100)]:
+        ledger.add(tx, db)
+    drafted = _ask(db, to="VWCE.DE")
+    assert not drafted.book
+    assert "not ETFs" in drafted.text
