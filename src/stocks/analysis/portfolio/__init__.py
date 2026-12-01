@@ -325,8 +325,15 @@ def book_history(
         # which keep turning up, without a second sink to maintain: unlike an
         # import failure, there is no user file to redact here, just our own
         # catalog symbols. Once per window, since every request replays it.
+        # `open` tells a name still held (the reader sees it at cost) from one
+        # sold long ago that only the replay walks through.
+        from stocks.portfolio.dividends import share_timeline
+
+        timeline = share_timeline(ledger)
         for ticker in unpriced:
-            consistency.report("unpriced_held", source="replay", ticker=ticker)
+            path = timeline.get(ticker)
+            consistency.report("unpriced_held", source="replay", ticker=ticker,
+                               open=bool(path and path[-1][1] > 1e-9))
     missing = sorted(
         set(unpriced)
         | set(hist.attrs.get("carried_at_cost", []) if not hist.empty else [])

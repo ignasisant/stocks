@@ -297,8 +297,10 @@ def reasons(
 NO_REASON = "(no reason given)"
 
 
-# The skip reasons that mean "this type cell named nothing the parser knows".
-_UNKNOWN_TYPE = ("unrecognised type", "unrecognised action")
+# The skip reasons that mean "this type cell named nothing the parser knows":
+# the hand parsers' and the mapped readers' (llm_map, crypto_map) words.
+_UNKNOWN_TYPE = ("unrecognised type", "unrecognised action",
+                 "action not recognised", "transaction type not recognised")
 
 
 def _vocabulary(cell: str) -> str:
@@ -540,6 +542,9 @@ def _fields(fp: dict) -> dict:
         flat["top_reason_rows"] = count
     if fp.get("types"):
         flat["top_type"] = next(iter(fp["types"]))
+        # Every missed word, not only the commonest: a corporate action is
+        # two rows in a file of hundreds of trades, never the top one.
+        flat["skip_types"] = _histogram(fp["types"])
     if fp.get("issues"):
         flat["top_issue"] = next(iter(fp["issues"]))
         flat["issues"] = _histogram(fp["issues"])

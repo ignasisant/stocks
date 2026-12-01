@@ -157,6 +157,22 @@ def test_the_fingerprint_carries_the_unknown_types_only_when_there_are_some():
     assert "types" not in diagnostics.fingerprint("revolut", "s.csv", data, ParseResult())
 
 
+def test_the_log_line_names_every_missed_type_of_every_reader():
+    # A corporate action is a couple of rows among hundreds of trades: the
+    # line must name it, whichever reader (hand parser, llm_map, crypto_map)
+    # dropped it.
+    result = ParseResult(skipped=[
+        *({"row": i, "type": "Buy", "reason": "unrecognised type — not imported"}
+          for i in range(5)),
+        {"row": 9, "type": "Spin-off", "reason": "action not recognised"},
+        {"row": 10, "type": "Airdrop", "reason": "transaction type not recognised"},
+    ])
+    data = b"Date,Ticker,Type\n"
+    fields = diagnostics._fields(diagnostics.fingerprint("other", "s.csv", data, result))
+    assert fields["top_type"] == "Buy"
+    assert fields["skip_types"] == "Buy ×5 · Spin-off ×1 · Airdrop ×1"
+
+
 def test_reasons_keeps_only_the_commonest():
     result = ParseResult(skipped=[
         {"row": i, "type": "x", "reason": f"reason {chr(97 + i)}"}
