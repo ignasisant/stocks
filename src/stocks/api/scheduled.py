@@ -12,20 +12,26 @@ import threading
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 
 from stocks import cache
-from stocks.api import security
+from stocks.api import errors, security
 
 router = APIRouter(include_in_schema=False)
 _running = threading.Lock()
 
 
-@router.post("/schedule/tick", name="schedule_tick")
+@router.post("/schedule/tick", name="schedule_tick", response_model=None)
 def tick_now(
     who: Annotated[security.Caller, Depends(security.caller)],
-) -> dict[str, object]:
+) -> dict[str, object] | JSONResponse:
     """The API token only, and one tick at a time: a second call while one
-    runs answers `busy` at once rather than sending the same runs twice."""
+    runs answers `busy` at once rather than sending the same runs twice.
+
+    A tick that could not read who is due, or whose every run failed, answers
+    503: Cloud Scheduler records the attempt as failed, which a 200 with a
+    count of failures in the body never was. Some runs failing among others
+    that went out is a 200; each failure has its own `schedule.run_failed`."""
     from stocks.notify import schedule
 
     if who.kind != "token":
@@ -34,7 +40,10 @@ def tick_now(
         return {"busy": True}
     token = cache.SYNC.set(True)
     try:
-        return schedule.tick()
+        out = schedule.tick()
     finally:
         cache.SYNC.reset(token)
         _running.release()
+    if out.get("error") or (out.get("ran") and out.get("failed") == out.get("ran")):
+        return errors.respond(503, "scheduled runs failed", detail=out)
+    return out

@@ -86,3 +86,12 @@ def test_deploy_moves_the_job_to_the_promoted_image_and_secret():
     after = script.split("run jobs update", 1)[1]
     assert '--image "$IMAGE"' in after
     assert "STOCKS_SECRETS_TOML=$SECRET" in after
+
+
+def test_a_warm_by_hand_without_its_secrets_is_a_red_run():
+    """Run by hand to warm: a missing secret warmed nothing, and the green run
+    said it had."""
+    doc = yaml.safe_load((ROOT / ".github" / "workflows" / "warm.yml").read_text())
+    (step,) = doc["jobs"]["warm"]["steps"]
+    guard = step["run"].split("curl", 1)[0]
+    assert "exit 1" in guard and "exit 0" not in guard
