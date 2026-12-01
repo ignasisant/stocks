@@ -278,12 +278,15 @@ def save_schedule(account: Writer, job: str, body: ScheduleSlot) -> Prefs:
     """
     if job not in JOBS:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"no scheduled run {job!r}")
-    stored = accounts.load_prefs(account.prefs).get(PREFS_KEY)
-    merged = dict(stored) if isinstance(stored, dict) else {}
-    merged[job] = {"time": body.time, "days": body.days, "close": body.close}
-    return _view(accounts.update_prefs(
-        account.prefs, {f"notify_{job}": body.on, PREFS_KEY: merged},
-    ))
+    # Read and written under one lock: two jobs timed at once (two tabs, the
+    # chat) each merge into `schedules`, and the later must not drop the other.
+    with accounts.prefs_lock(account.prefs):
+        stored = accounts.load_prefs(account.prefs).get(PREFS_KEY)
+        merged = dict(stored) if isinstance(stored, dict) else {}
+        merged[job] = {"time": body.time, "days": body.days, "close": body.close}
+        return _view(accounts.update_prefs(
+            account.prefs, {f"notify_{job}": body.on, PREFS_KEY: merged},
+        ))
 
 
 # --------------------------------------------------------- the investor profile

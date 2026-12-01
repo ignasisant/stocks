@@ -613,6 +613,34 @@ def test_a_run_is_timed_and_switched_whole(signed_in):
     }
 
 
+def test_timing_a_run_keeps_a_schedule_saved_while_it_waited(signed_in):
+    """The route merges into `schedules`; reading it outside the prefs lock
+    let an edit that held the lock at that moment be written over."""
+    import threading
+
+    prefs = signed_in.paths.prefs
+    holding, release = threading.Event(), threading.Event()
+
+    def other_writer():
+        with accounts.prefs_lock(prefs):
+            holding.set()
+            release.wait(5)
+            accounts.update_prefs(prefs, {"schedules": {"other": {"time": "09:00"}}})
+
+    writer = threading.Thread(target=other_writer)
+    writer.start()
+    holding.wait(5)
+    threading.Timer(0.2, release.set).start()
+    res = signed_in.put(
+        "/v1/schedules/briefing", json={"on": True, "time": "8:00", "days": [0]}
+    )
+    writer.join()
+    assert res.status_code == 200
+    stored = json.loads(prefs.read_text())["schedules"]
+    assert stored["other"] == {"time": "09:00"}
+    assert stored["briefing"]["time"] == "08:00"
+
+
 def test_the_summary_moves_to_the_evening_keeping_its_time(signed_in):
     res = signed_in.put(
         "/v1/schedules/briefing",
