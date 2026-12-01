@@ -278,6 +278,7 @@ def validate(
     seen = {_dupe_key(t) for t in prior}
     similar = {_loose_key(t) for t in prior if _quantified(t)}
     rebooked = Counter(_buy_key(t) for t in prior if revolut_crypto.statement_buy(t))
+    legs = {(t.date, t.ticker) for t in prior if _degiro_leg(t)}
     checked = [Checked(tx=t) for t in txs]
 
     for c in checked:
@@ -288,6 +289,7 @@ def validate(
             c.issues.append(Issue("warning", "price", "validate.zero_price_sell"))
         _check_duplicate(c, seen, similar)
         _check_rebooked(c, rebooked)
+        _check_booked_as_transfer(c, legs)
     _rescue_fills(checked, prior)
     _check_oversells(checked, prior, splits)
     return Validation(checked=checked)
@@ -551,6 +553,24 @@ def _check_rebooked(c: Checked, booked: Counter) -> None:
         return
     booked[key] -= 1
     c.issues.append(Issue("warning", DUPLICATE, "validate.duplicate"))
+
+
+def _degiro_leg(t: Transaction) -> bool:
+    return t.action in ("transfer_in", "transfer_out") and t.note.startswith("degiro")
+
+
+def _check_booked_as_transfer(c: Checked, legs: set[tuple[str, str]]) -> None:
+    """A DEGIRO split or exchange the ledger still holds as its two transfers.
+
+    An import before the pairing booked them as transfers; letting the split
+    in on top would apply it to the phantom buy the in leg became.
+    `heal.degiro_actions` rewrites the old pair instead, so the row is the
+    duplicate it is.
+    """
+    if c.duplicate or c.tx.action not in ("split", "merger_out", "merger_in"):
+        return
+    if c.tx.note.startswith("degiro") and (c.tx.date, c.tx.ticker) in legs:
+        c.issues.append(Issue("warning", DUPLICATE, "validate.duplicate"))
 
 
 def _buy_key(t: Transaction) -> tuple:

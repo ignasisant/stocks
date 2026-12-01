@@ -176,6 +176,11 @@ def heal_book(db: str) -> None:
     except Exception as exc:  # noqa: BLE001 — see repair_splits
         obs.warn("api.warm_heal_failed", kind=heal.NET_DIVIDENDS,
                  error_type=type(exc).__name__)
+    try:
+        heal.degiro_actions(db)
+    except Exception as exc:  # noqa: BLE001 — see repair_splits
+        obs.warn("api.warm_heal_failed", kind=heal.DEGIRO_ACTIONS,
+                 error_type=type(exc).__name__)
 
 # What Today's comparisons and insider section read first: the Review metrics
 # of the largest names and the Form 4 feed of the largest US ones. The

@@ -200,24 +200,13 @@ def _corporate_actions(
         if len(outs) != 1 or len(ins) != 1:
             continue
         out, into = transactions[outs[0].pos], transactions[ins[0].pos]
-        worth = max(outs[0].value, ins[0].value)
-        if not worth or abs(outs[0].value - ins[0].value) > worth * _SAME_VALUE:
+        rows = corporate_action(out, into, outs[0].value, ins[0].value)
+        if rows is None:
             continue
-        ratio = round(into.quantity / out.quantity, 8)
-        if out.ticker == into.ticker:
-            if abs(ratio - 1) < 1e-9:
-                continue  # a listing move: the transfer legs net out as is
-            replace[outs[0].pos] = [Transaction(
-                date=out.date, ticker=out.ticker, action="split", quantity=ratio,
-                currency=out.currency, note=f"{out.note}: {ratio:g}:1 split",
-            )]
+        if len(rows) == 1:  # a split: the out leg becomes it, the in leg goes
+            replace[outs[0].pos], replace[ins[0].pos] = rows, []
         else:
-            m = mergers.Merger(out.date, out.ticker, into.ticker, ratio)
-            gone, came = (Transaction(**row) for row in mergers.rows_for(m, out.currency))
-            replace[outs[0].pos] = [_noted(gone, out.note)]
-            replace[ins[0].pos] = [_noted(came, into.note)]
-            continue
-        replace[ins[0].pos] = []
+            replace[outs[0].pos], replace[ins[0].pos] = rows[:1], rows[1:]
 
     if not replace:
         return transactions
@@ -225,6 +214,42 @@ def _corporate_actions(
     for pos, tx in enumerate(transactions):
         rewritten += replace.get(pos, [tx])
     return rewritten
+
+
+def corporate_action(
+    out: Transaction, into: Transaction, out_value: float, in_value: float
+) -> list[Transaction] | None:
+    """What an untraded out/in pair really was, or None for a plain transfer.
+
+    Worth the same (within 2 %, and worth something): the same security at a
+    new count is one `split` row of in/out; another security is the
+    `merger_out`/`merger_in` exchange of the whole holding at that ratio. The
+    same security at the same count is a listing move and stays a transfer.
+    Shared with `heal.degiro_actions`, which rewrites the pairs imported
+    before this existed.
+    """
+    worth = max(out_value, in_value)
+    if worth <= 0 or abs(out_value - in_value) > worth * _SAME_VALUE:
+        return None
+    if out.quantity <= 0 or into.quantity <= 0:
+        return None
+    ratio = round(into.quantity / out.quantity, 8)
+    if out.ticker == into.ticker:
+        if abs(ratio - 1) < 1e-9:
+            return None  # a listing move: the transfer legs net out as is
+        return [
+            Transaction(
+                date=out.date,
+                ticker=out.ticker,
+                action="split",
+                quantity=ratio,
+                currency=out.currency,
+                note=f"{out.note}: {ratio:g}:1 split",
+            )
+        ]
+    m = mergers.Merger(out.date, out.ticker, into.ticker, ratio)
+    gone, came = (Transaction(**row) for row in mergers.rows_for(m, out.currency))
+    return [_noted(gone, out.note), _noted(came, into.note)]
 
 
 def _noted(tx: Transaction, note: str) -> Transaction:

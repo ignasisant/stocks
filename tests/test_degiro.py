@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from stocks.portfolio import degiro
+from datetime import date
+
+from stocks.portfolio import degiro, edits, heal, positions, validate
+from stocks.portfolio.ledger import Transaction, add_many, all_transactions
 
 # English export: unnamed currency columns follow each money column.
 EN_CSV = (
@@ -350,3 +353,71 @@ def test_two_holdings_leaving_at_once_stay_transfers():
     )
     actions = [t.action for t in degiro.parse_csv(text).transactions]
     assert actions == ["transfer_out", "transfer_out"]
+
+
+def test_legs_worth_nothing_stay_transfers():
+    """No value printed on either leg: nothing says they are one action."""
+    out = _ca_row("US67066G1040", -4, "1200,00", "0,00").replace('"4450,00"', '"0,00"')
+    into = _ca_row("US67066G1057", 1, "4800,00", "0,00").replace('"-4450,00"', '"0,00"')
+    txs = degiro.parse_csv(_CA_HEAD + _NVDA_BUY + out + into).transactions
+    assert [t.action for t in txs] == ["buy", "transfer_out", "transfer_in"]
+
+
+# ------------------------------------------- books imported before the pairing
+def _old_book(in_isin: str, in_qty: float, in_price: float) -> list[Transaction]:
+    """What the importer booked before it paired the legs."""
+    buy = degiro.parse_csv(_CA_HEAD + _NVDA_BUY).transactions[0]
+    leg = Transaction(date="2024-06-10", ticker="US67066G1040", action="transfer_out",
+                      quantity=4, price=1200.0, currency="USD", note="degiro NVIDIA CORP")
+    came = Transaction(date="2024-06-10", ticker=in_isin, action="transfer_in",
+                       quantity=in_qty, price=in_price, currency="USD",
+                       note="degiro NVIDIA CORP")
+    return [buy, leg, came]
+
+
+def test_an_old_split_pair_is_healed_once(tmp_path):
+    db = tmp_path / "portfolio.db"
+    add_many(_old_book("US67066G1040", 40, 120.0), db)
+    done = heal.degiro_actions(db)
+    assert done is not None and done.source == "doctor"
+    assert [t.action for t in all_transactions(db)] == ["buy", "split"]
+    [held] = _held(db)
+    assert (held.quantity, round(held.cost_native, 2)) == (40, 2002.72)
+    assert heal.degiro_actions(db) is None
+    edits.undo(done.id, path=db)
+    assert heal.degiro_actions(db) is None  # undone stays undone
+
+
+def test_an_old_isin_change_pair_is_healed(tmp_path):
+    db = tmp_path / "portfolio.db"
+    add_many(_old_book("US67066G1057", 1, 4800.0), db)
+    assert heal.degiro_actions(db) is not None
+    [held] = _held(db)
+    assert (held.ticker, held.quantity, round(held.cost_native, 2)) == (
+        "US67066G1057", 1, 2002.72,
+    )
+
+
+def test_a_real_transfer_day_is_left_alone(tmp_path):
+    db = tmp_path / "portfolio.db"
+    book = _old_book("US67066G1040", 4, 1200.0)  # same count: a listing move
+    add_many(book, db)
+    assert heal.degiro_actions(db) is None
+    assert [t.action for t in all_transactions(db)][1:] == ["transfer_out", "transfer_in"]
+
+
+def test_reimporting_over_an_old_pair_does_not_split_twice():
+    text = _CA_HEAD + _NVDA_BUY + _ca_row("US67066G1040", -4, "1200,00", "4800,00") + (
+        _ca_row("US67066G1040", 40, "120,00", "4800,00")
+    )
+    prior = _old_book("US67066G1040", 40, 120.0)
+    checked = validate.validate(degiro.parse_csv(text), prior, known=set(),
+                                lookup=None, today=date(2026, 12, 1)).checked
+    assert [(c.tx.action, c.duplicate) for c in checked] == [
+        ("buy", True), ("split", True),
+    ]
+
+
+def _held(db):
+    held, _ = positions.build(all_transactions(db), to_base=lambda a, c, d: a)
+    return held

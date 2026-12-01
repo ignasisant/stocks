@@ -383,6 +383,8 @@
   "import.healed_net_dividends_one": "Withholding put back on {n} Revolut dividend, from what the shares were owed.",
   "import.healed_bare_coins": "{n} crypto rows moved to the coin's own price line.",
   "import.healed_bare_coins_one": "{n} crypto row moved to the coin's own price line.",
+  "import.healed_degiro_actions": "DEGIRO split or share exchange booked as such ({n} ledger changes).",
+  "import.healed_degiro_actions_one": "DEGIRO split or share exchange booked as such ({n} ledger change).",
   "import.guide_title": "How to export it from {platform}",
   "import.guide_revolut": "Open Stocks in Revolut|Go to Statements|Download the CSV",
   "import.guide_revolut_crypto": "Open Crypto in Revolut|Go to Statements|Download the CSV",
