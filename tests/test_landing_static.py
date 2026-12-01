@@ -9,6 +9,7 @@ lost its metadata.
 
 import re
 from html import escape
+from pathlib import Path
 
 import pytest
 
@@ -56,33 +57,26 @@ def test_the_head_carries_the_metadata_and_the_styles(lang):
     assert ".ag-l-wrap {" in head, "page stylesheet must be inlined"
 
 
-def test_the_only_external_request_is_the_font_stylesheet():
+def test_the_document_requests_nothing_from_another_origin():
     """Anything else would be a round trip before the page can paint."""
     html = landing_static.document("en", BASE)
-    sheets = re.findall(r'<link rel="stylesheet"[^>]+href="([^"]+)"', html)
-    # escaped, because the font URL's "&" separators sit in an attribute
-    assert set(sheets) == {escape(seo.FONTS_HREF, quote=True)}
+    assert '<link rel="stylesheet"' not in html
+    # Every preload is this origin's (canonical and hreflang links are
+    # absolute, but name the page rather than fetch anything).
+    assert all(h.startswith("/") for h in
+               re.findall(r'<link rel="preload"[^>]*href="([^"]+)"', html))
     assert not re.search(r"<script[^>]+src=", html), "no external script"
     assert "<img" not in html or "src=\"/lp/" in html, "images stay same-origin"
 
 
-def test_the_font_stylesheet_does_not_block_the_first_paint():
-    """A blocking link to a second origin holds the whole page hostage.
-
-    `media="print"` takes it off the critical path and a script flip applies
-    it as soon as it lands; the noscript copy is the blocking fallback.
-    """
+def test_the_faces_do_not_wait_on_another_origin():
+    """Google's stylesheet on one host named files on another: two handshakes
+    before any text was in its face. The faces are declared inline now and
+    served from `/lp/fonts/`."""
     html = landing_static.document("en", BASE)
-    href = escape(seo.FONTS_HREF, quote=True)
-    assert f'<link rel="preload" as="style" href="{href}">' in html
-    assert f'href="{href}" media="print" id="ag-fonts">' in html
+    assert seo.font_links() in html
+    assert "fonts.googleapis.com" not in html and "fonts.gstatic.com" not in html
     assert "onload=" not in html  # an inline handler is what the CSP refuses
-    assert f"<script>{seo.FONTS_FLIP_JS}</script>" in html
-    assert f'<noscript><link rel="stylesheet" href="{href}"></noscript>' in html
-    # Every blocking stylesheet in the document must be an inline <style>.
-    blocking = re.findall(r'<link rel="stylesheet"(?![^>]*media="print")[^>]*>', html)
-    assert all("noscript" in html[max(0, html.index(tag) - 10):html.index(tag)]
-               for tag in blocking)
 
 
 def test_the_phone_override_ships_disabled_with_the_script_that_enables_it():
@@ -122,7 +116,10 @@ def test_every_font_the_css_asks_for_is_actually_loaded():
     for family in families:
         if family in ("sans-serif", "monospace"):
             continue
-        assert family.replace(" ", "+") in seo.FONTS_HREF, f"{family} never loaded"
+        assert family in {f[0] for f in seo.FONT_FACES}, f"{family} never loaded"
+    fonts = Path(seo.__file__).parent / "assets" / "fonts"
+    for _, _, file, _ in seo.FONT_FACES:
+        assert (fonts / file).read_bytes()[:4] == b"wOF2", file
 
 
 def test_exactly_one_h1():

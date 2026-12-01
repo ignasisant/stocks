@@ -122,10 +122,16 @@ def test_unknown_language_falls_back_to_english():
     assert seo.head("klingon", BASE) == seo.head("en", BASE)
 
 
-def test_fonts_are_preconnected_before_they_are_requested():
+def test_the_first_screens_faces_are_preloaded_from_this_origin():
+    """Body copy and headline start downloading while the HTML parses; the
+    faces come from this origin, so no third-party handshake precedes them."""
     head = seo.head("en", BASE)
-    assert '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' in head
-    assert head.index("preconnect") < head.index('rel="stylesheet"')
+    preloads = re.findall(
+        r'<link rel="preload" as="font" type="font/woff2" crossorigin '
+        r'href="/lp/fonts/([^"]+)">', head)
+    assert [p.split("-latin-")[0] for p in preloads] == ["instrument-sans", "epilogue"]
+    assert head.index("preload") < head.index("@font-face")
+    assert "fonts.g" not in head and "preconnect" not in head
 
 
 # ------------------------------------------------------------- structured data

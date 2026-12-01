@@ -21,7 +21,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from stocks import session
-from stocks.web import calculator, guides, landing, landing_static, markup, seo, server
+from stocks.web import calculator, guides, landing, landing_static, seo, server
 
 BASE = "https://topstocks.example"
 VARIANTS = sorted(landing.VARIANTS.items())  # [((lang, jur), path), ...]
@@ -227,28 +227,20 @@ def test_nothing_in_the_head_blocks_rendering_except_inline_css(variant, path):
     for tag, a in doc.head_tags:
         if tag == "script":
             assert not a.get("src"), "no external script in the head"
-        if tag == "link" and a.get("rel") == "stylesheet":
-            # The only external sheet is the webfont one, and only as the
-            # non-blocking media="print" swap.
-            assert a.get("href") == seo.FONTS_HREF
-            # No inline handler: the page's CSP refuses one, a hashed script
-            # flips the media instead.
-            assert a.get("media") == "print" and "onload" not in a
+        # No external sheet at all: the faces are declared inline.
+        assert not (tag == "link" and a.get("rel") == "stylesheet")
     # And nothing outside the head pulls an external script or sheet either.
     assert not [a for t, a in doc.tags if t == "script" and a.get("src")]
-    # The no-JavaScript fallback is the blocking copy, kept for crawlers.
-    assert (
-        f'<noscript><link rel="stylesheet" href="{markup.esc(seo.FONTS_HREF)}">' in html
-    )
+    assert not [a for t, a in doc.tags if t == "link" and a.get("rel") == "stylesheet"]
 
 
-def test_the_webfont_stylesheet_swaps_and_is_preconnected():
-    assert "display=swap" in seo.FONTS_HREF
+def test_the_webfonts_are_preloaded_from_this_origin():
     _, doc = _doc("en", "US")
-    origins = {a["href"] for a in doc.find("link", rel="preconnect")}
-    assert origins == {"https://fonts.googleapis.com", "https://fonts.gstatic.com"}
-    (gstatic,) = doc.find("link", rel="preconnect", href="https://fonts.gstatic.com")
-    assert "crossorigin" in gstatic
+    assert not doc.find("link", rel="preconnect")
+    fonts = doc.find("link", rel="preload", **{"as": "font"})
+    assert fonts and all(
+        (a["href"] or "").startswith("/lp/fonts/") and "crossorigin" in a for a in fonts
+    )
 
 
 def test_no_font_face_blocks_text_for_long():

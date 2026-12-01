@@ -83,10 +83,15 @@ def _origin_of(url: str) -> str:
 def _headers(form_target: str | None = None) -> dict[str, str]:
     from stocks.web import csp
     from stocks.web.ds import ds_vars_text
+    from stocks.web.seo import FONT_FACES_CSS
 
     return {
         "Content-Security-Policy": csp.policy(
-            styles=[csp.source(ds_vars_text()), csp.source(_STYLE)],
+            styles=[
+                csp.source(ds_vars_text()),
+                csp.source(FONT_FACES_CSS),
+                csp.source(_STYLE),
+            ],
             form_action=form_target or "",
         ),
         "Cache-Control": "no-store",
@@ -138,14 +143,14 @@ button{flex:1;font:inherit;font-weight:600;border-radius:var(--ag-radius-sm);
 def _document(lang: str, title: str, body: str) -> str:
     from stocks.web.ds import ds_vars_css
     from stocks.web.landing import ASSET_BASE
-    from stocks.web.seo import FONTS_HREF
+    from stocks.web.seo import font_links
 
     return (
         f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<meta name="robots" content="noindex">'
         f"<title>{title}</title>{ds_vars_css()}"
-        f'<link rel="stylesheet" href="{html.escape(FONTS_HREF)}">'
+        f"{font_links()}"
         f"<style>{_STYLE}</style></head><body><main>"
         f'<div class="mark"><img src="{ASSET_BASE}topstocks-icon.svg" alt="">'
         "MyBrainStock</div>"

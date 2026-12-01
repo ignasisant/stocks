@@ -1081,21 +1081,15 @@ def page(lesson_id: str, lang: str, base_url: str) -> str:
     )
 
 
-# The landing's faces (Instrument Sans, Epilogue, Martian Mono), loaded the
-# landing's way: preconnect, then a print-media stylesheet a hashed script
-# flips, so first paint never waits on the second origin.
-_FONT_LINKS = (
-    '<link rel="preconnect" href="https://fonts.googleapis.com">'
-    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-    + seo.font_links()
-)
+# The landing's faces (Instrument Sans, Epilogue, Martian Mono), declared
+# the landing's way.
+_FONT_LINKS = seo.font_links()
 
 
 @lru_cache(maxsize=128)
 def policy(document: str) -> str:
-    """The CSP header for a document built here: its own blocks, and the
-    font origins only for a document that links the faces (the index)."""
-    return csp.for_document(document, fonts='id="ag-fonts"' in document)
+    """The CSP header for a document built here: its own blocks."""
+    return csp.for_document(document)
 
 
 def llms_lessons(lang: str = "en") -> list[tuple[str, str, str]]:

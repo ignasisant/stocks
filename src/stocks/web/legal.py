@@ -547,7 +547,7 @@ a:focus-visible { outline: 2px solid #9AD1FF; outline-offset: 2px; }
 """
 
 
-POLICY = csp.policy(styles=[csp.source(_CSS)], fonts=False)
+POLICY = csp.policy(styles=[csp.source(_CSS)])
 
 
 def _linkify(text: str) -> str:

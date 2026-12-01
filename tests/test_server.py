@@ -21,7 +21,7 @@ from starlette.routing import Route
 from starlette.testclient import TestClient
 
 from stocks import session
-from stocks.web import landing_static, server
+from stocks.web import csp, landing_static, seo, server
 from tests.patching import patch_loaders
 
 STUB = "APP-SHELL"
@@ -703,8 +703,11 @@ def test_the_guides_let_the_landing_faces_in(client):
         r = client.get(path)
         assert r.status_code == 200, path
         policy = r.headers["content-security-policy"]
-        assert "https://fonts.googleapis.com" in policy, path
-        assert "https://fonts.gstatic.com" in policy, path
+        # The faces are this origin's own: their block is hashed, and no
+        # font host is let in.
+        assert "font-src 'self';" in policy, path
+        assert "fonts.g" not in policy, path
+        assert csp.source(seo.FONT_FACES_CSS) in policy, path
         assert 'src="/lp/topstocks-icon.svg"' in r.text, path
     assert client.get("/lp/topstocks-icon.svg").status_code == 200
 
@@ -1058,11 +1061,11 @@ def test_the_bundle_is_not_metered(client):
 
 def test_the_document_carries_the_typefaces_and_the_icon(member):
     """Without them the CSS still names Instrument Sans and the browser paints
-    system-ui — which looks like nothing being wrong. Same stylesheet the
-    landing links, rather than a second list of faces."""
+    system-ui — which looks like nothing being wrong. Same faces the landing
+    declares, rather than a second list of them."""
     body = member.get("/portfolio").text
     assert "<!--AG-FONTS-->" not in body, "the marker was replaced"
-    assert "fonts.googleapis.com" in body and "Instrument+Sans" in body
+    assert seo.font_links() in body
     assert 'rel="icon"' in body
 
 
@@ -1095,7 +1098,7 @@ def test_a_dev_run_draws_the_source_from_vite(member, shell, tmp_path, monkeypat
     assert f'from "{vite}@react-refresh"' in body
     assert body.index("@react-refresh") < body.index("src/main.tsx")
     # Tokens, faces and icon are this server's to add either way.
-    assert "--ag-" in body and "fonts.googleapis.com" in body
+    assert "--ag-" in body and seo.FONT_FACES_CSS in body
     assert response.headers["cache-control"] == "no-store"
 
 
@@ -1248,9 +1251,9 @@ def test_the_ticker_page_carries_a_link_preview_for_its_symbol(member, monkeypat
 def test_no_other_page_and_no_nonsense_symbol_gets_a_card(member, path):
     text = member.get(path).text
     assert "og:title" not in text
-    # One inline script, the fonts flip the document always carries — and so
-    # nothing of the query string was written out as markup.
-    assert text.count("<script>") == 1 and "&lt;script" not in text
+    # No inline script — so nothing of the query string was written out as
+    # markup.
+    assert "<script>" not in text and "&lt;script" not in text
     assert STUB in text
 
 
@@ -1365,12 +1368,24 @@ def test_a_boot_that_fails_leaves_the_shell_to_fetch(member, monkeypatch):
 
 
 def test_the_fonts_do_not_block_the_first_paint(member):
+    """No stylesheet request before the faces: they are declared inline and
+    the first screen's two are fetched while the HTML still parses."""
     text = member.get("/portfolio").text
-    assert 'rel="preload" as="style"' in text
-    assert 'media="print" id="ag-fonts"' in text
-    assert '<noscript><link rel="stylesheet"' in text
-    # The flip is a hashed block, never an attribute the policy would refuse.
-    assert "onload=" not in text
+    assert '<link rel="stylesheet"' not in text
+    assert text.count('rel="preload" as="font" type="font/woff2" crossorigin') == 2
+    assert "fonts.g" not in text
+
+
+def test_the_faces_are_served_here_and_cached_for_good(client):
+    """A face's name carries its content hash, so it never changes under it."""
+    for _, _, file, _ in seo.FONT_FACES:
+        r = client.get(f"/lp/fonts/{file}")
+        assert r.status_code == 200, file
+        assert r.content[:4] == b"wOF2", file
+        assert r.headers["cache-control"] == "public, max-age=31536000, immutable"
+    # The brand mark keeps its name across releases, so it keeps the short lease.
+    r = client.get("/lp/topstocks-icon.svg")
+    assert r.headers["cache-control"] == "public, max-age=3600"
 
 
 # ----------------------------------------------------- the page's own chunk

@@ -31,11 +31,6 @@ def origin_of(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
-# The font stylesheet and the faces it names, the one third-party origin the
-# documents load from.
-FONTS_STYLES = "https://fonts.googleapis.com"
-FONTS_FILES = "https://fonts.gstatic.com"
-
 # The app's own third-party reach: the screenshot library the feedback form
 # loads on demand, the BYOK key exchange the browser makes to OpenRouter, and
 # the avatar the sign-in provider hands out.
@@ -89,7 +84,6 @@ def policy(
     *,
     styles: list[str] | tuple[str, ...] = (),
     scripts: list[str] | tuple[str, ...] = (),
-    fonts: bool = True,
     app: bool = False,
     form_action: str = "",
 ) -> str:
@@ -100,9 +94,10 @@ def policy(
     origin a form may post to besides this one (the consent page's redirect).
     """
     unique = lambda items: list(dict.fromkeys(items))  # noqa: E731
-    style_src = ["'self'"] + ([FONTS_STYLES] if fonts else []) + unique(styles)
+    style_src = ["'self'", *unique(styles)]
     script_src = ["'self'", *(APP_SCRIPTS if app else ()), *unique(scripts)]
-    font_src = ["'self'"] + ([FONTS_FILES] if fonts else [])
+    # The faces are this origin's own (`seo.FONT_FACES`): nothing else is.
+    font_src = ["'self'"]
     img_src = ["'self'", "data:"] + (["blob:", *APP_IMAGES] if app else [])
     connect_src = ["'self'", *(APP_CONNECT if app else ())]
     directives = [

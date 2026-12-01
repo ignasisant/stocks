@@ -118,7 +118,7 @@ def page(request: Request, target: str) -> Response:
             "Cache-Control": "no-store",
             "X-Robots-Tag": "noindex",
             "Content-Security-Policy": csp.policy(
-                styles=[csp.source(_CSS)], scripts=[csp.source(_SCRIPT)], fonts=False
+                styles=[csp.source(_CSS)], scripts=[csp.source(_SCRIPT)]
             ),
         },
     )

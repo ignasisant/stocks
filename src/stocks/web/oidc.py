@@ -392,7 +392,7 @@ async def logout_page(request: Request) -> Response:
     return Response(html, media_type="text/html; charset=utf-8",
                     headers={"Cache-Control": "no-store",
                              "Content-Security-Policy": csp.policy(
-                                 styles=[csp.source(_SIGN_OUT_CSS)], fonts=False)})
+                                 styles=[csp.source(_SIGN_OUT_CSS)])})
 
 
 _SIGN_OUT_CSS = """
