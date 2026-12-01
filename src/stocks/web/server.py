@@ -64,7 +64,6 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
 from starlette.responses import (
     FileResponse,
-    JSONResponse,
     RedirectResponse,
     Response,
 )
@@ -660,13 +659,11 @@ class ClientThrottle(BaseHTTPMiddleware):
                 # parses every other refusal should not have to special-case
                 # this one into a text body, and `reason` is the field it
                 # already switches on.
-                return JSONResponse(
-                    status_code=429,
-                    content={
-                        "detail": "too many requests from this client",
-                        "reason": "throttled",
-                    },
-                    headers=headers,
+                from stocks.api import errors
+
+                return errors.respond(
+                    429, "too many requests from this client",
+                    reason="throttled", headers=headers,
                 )
             return Response("Too many requests\n", status_code=429,
                             media_type="text/plain; charset=utf-8",

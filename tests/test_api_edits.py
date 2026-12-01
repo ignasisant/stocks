@@ -132,6 +132,7 @@ def test_commit_then_undo_round_trips_the_book(account, signed_in):
     # Twice is a conflict, not a second undo.
     again = signed_in.request("DELETE", f"/v1/portfolio/changes/{change['id']}")
     assert again.status_code == 409
+    assert again.json()["error"]["code"] == "edit_conflict"
 
 
 ROW = {"date": "2024-05-02", "ticker": "MSFT", "action": "buy", "quantity": 2,
@@ -175,6 +176,9 @@ def test_a_book_that_moved_since_the_plan_is_a_409(account, signed_in):
     )
     assert response.status_code == 409
     assert "plan it again" in response.json()["detail"]
+    # Same status as an undo that clashes, a different thing to do: the
+    # code tells a caller which.
+    assert response.json()["error"]["code"] == "edit_stale"
     assert "transfer_out" not in {t.action for t in all_transactions(account.db)}
 
 

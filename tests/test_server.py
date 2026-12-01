@@ -888,6 +888,8 @@ def test_a_throttled_api_call_answers_in_json_like_every_other_refusal(metered):
     response = metered.get("/api/v1/health")
     assert response.status_code == 429
     assert response.json()["reason"] == "throttled"
+    assert response.json()["error"] == {
+        "code": "rate_limited", "message": "too many requests from this client"}
     assert int(response.headers["Retry-After"]) >= 1
 
 

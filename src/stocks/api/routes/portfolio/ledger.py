@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, status
 from pydantic import BaseModel, Field
 
 from stocks import loaders, obs
+from stocks.api import errors
 from stocks.api.deps import Account, Writer
 from stocks.api.security import Authed
 from stocks.jsonsafe import num as _num
@@ -145,8 +146,10 @@ def plan_view(planned: edits.Plan) -> EditPlan:
 
 
 def refusal(exc: edits.EditError) -> HTTPException:
-    """The HTTP answer for an edit the book refused: the error's own status."""
-    return HTTPException(status_code=exc.status, detail=str(exc))
+    """The HTTP answer for an edit the book refused: the error's own status,
+    and its kind as `error.code` (`stale`: plan again; `conflict`: the rows
+    changed since; `gone`; `invalid`)."""
+    return errors.ApiError(exc.status, str(exc), code=f"edit_{exc.kind}")
 
 
 @router.post("/changes/plan", response_model=EditPlan, summary="Preview an edit")
