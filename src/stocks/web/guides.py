@@ -26,6 +26,7 @@ import re
 import unicodedata
 from datetime import date, timedelta
 from functools import lru_cache
+from typing import Any
 
 from stocks import learn
 from stocks.i18n import translate
@@ -361,7 +362,7 @@ RECENT_DAYS = 31
 
 # `[word]` in `h1` is the word painted with the landing's gradient; without
 # the brackets it is `_UI[lang]["index_title"]`, the `<title>` Google reads.
-_INDEX_UI = {
+_INDEX_UI: dict[str, dict[str, Any]] = {
     "en": {
         "h1": "Spanish [tax] guides for investors",
         "eyebrow": "Guides · 2026 tax return",
