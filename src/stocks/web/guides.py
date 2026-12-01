@@ -8,7 +8,9 @@ documents a crawler reads in full: one page per lesson per language, an index
 per language, and a sitemap entry for each (`sitemap_pages`).
 
 Same delivery as `legal`: built from constants, cached, inline CSS hashed into
-the page's own CSP, no font request. Only the paths in `PUBLIC` are served; a
+the page's own CSP. The index and the lessons wear the landing's brand, faces
+included, loaded the landing's non-blocking way, and `policy` opens the font
+hosts for those documents alone. Only the paths in `PUBLIC` are served; a
 path joins once each of its lessons carries a `slug` and a `description` in
 every language (`tests/test_guides.py` holds that).
 
@@ -21,11 +23,14 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
+from datetime import date, timedelta
 from functools import lru_cache
+from typing import Any
 
 from stocks import learn
 from stocks.i18n import translate
-from stocks.web import csp
+from stocks.web import csp, seo
 from stocks.web.landing import (
     ASSET_BASE,
     PATH_EN,
@@ -65,14 +70,13 @@ _UI = {
         "index_body": "Short guides to declaring shares, ETFs and dividends "
                       "on a Spanish tax return, with worked examples in euros.",
         "home": "Guides",
-        "reviewed": "Reviewed",
         "minutes": "{n} min read",
         "related": "More guides",
         "cta_title": "Let MyBrainStock do the sums",
         "cta_body": "Import your broker's statement and it works out FIFO, "
                     "each trade in euros and the two-month rule for you.",
-        "cta_guest": "Try it with sample data",
-        "cta_signin": "Sign in with Google",
+        "cta_signin": "Start free with Google",
+        "cta_calc": "Or try the FIFO calculator, no sign-up",
         "read_in": "Read in English",
         "calc_title": "FIFO share calculator",
         "calc_body": "Paste your trades: FIFO gain, two-month rule, estimated tax.",
@@ -82,14 +86,13 @@ _UI = {
         "index_body": "Guías cortas para declarar acciones, ETF y dividendos "
                       "en la renta, con ejemplos en euros.",
         "home": "Guías",
-        "reviewed": "Revisado",
         "minutes": "{n} min de lectura",
         "related": "Más guías",
         "cta_title": "Deja que MyBrainStock haga las cuentas",
         "cta_body": "Importa el extracto de tu bróker y calcula FIFO, cada "
                     "operación en euros y la regla de los dos meses.",
-        "cta_guest": "Probar con datos de ejemplo",
-        "cta_signin": "Entrar con Google",
+        "cta_signin": "Empieza gratis con Google",
+        "cta_calc": "O prueba la calculadora FIFO, sin registro",
         "read_in": "Leer en español",
         "calc_title": "Calculadora FIFO de acciones",
         "calc_body": "Pega tus operaciones: ganancia FIFO, dos meses, impuesto.",
@@ -99,57 +102,18 @@ _UI = {
         "index_body": "Guide brevi per dichiarare azioni, ETF e dividendi "
                       "nella dichiarazione dei redditi spagnola, con esempi in euro.",
         "home": "Guide",
-        "reviewed": "Rivisto",
         "minutes": "{n} min di lettura",
         "related": "Altre guide",
         "cta_title": "Lascia fare i conti a MyBrainStock",
         "cta_body": "Importa l'estratto conto del tuo broker: calcola FIFO, "
                     "ogni operazione in euro e la regola dei due mesi.",
-        "cta_guest": "Provalo con dati di esempio",
-        "cta_signin": "Accedi con Google",
+        "cta_signin": "Inizia gratis con Google",
+        "cta_calc": "Oppure prova il calcolatore FIFO, senza registrazione",
         "read_in": "Leggi in italiano",
         "calc_title": "Calcolatore FIFO per azioni",
         "calc_body": "Incolla le operazioni: plusvalenza FIFO, due mesi, imposta.",
     },
 }
-
-# The legal pages' dark surface, plus a reading measure and the CTA box.
-_CSS = """
-:root { color-scheme: dark; }
-body { margin: 0; background: #18161C; color: #E8E5EF;
-       font: 17px/1.7 system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 42rem; margin: 0 auto; padding: 2.5rem 1rem 4rem; }
-.crumbs { font-size: 0.85rem; color: #8E88A0; margin: 0 0 1.5rem; }
-h1 { font-size: 1.8rem; line-height: 1.25; margin: 0 0 0.5rem; }
-h2 { font-size: 1.2rem; margin: 2.2rem 0 0.5rem; }
-p, li { color: #C9C4D4; }
-p { margin: 0.7rem 0; }
-ul { padding-left: 1.3rem; }
-li { margin: 0.35rem 0; }
-strong { color: #E8E5EF; }
-a { color: #9AD1FF; }
-a:focus-visible { outline: 2px solid #9AD1FF; outline-offset: 2px; }
-.meta { color: #8E88A0; font-size: 0.85rem; margin: 0 0 1.5rem; }
-.cta { margin: 2.5rem 0; padding: 1.25rem; border: 1px solid #2C2933;
-       border-radius: 12px; background: #201E26; }
-.cta h2 { margin-top: 0; }
-.cta .go { display: flex; gap: 0.75rem 1.25rem; flex-wrap: wrap;
-           align-items: center; margin-top: 1rem; }
-.cta .main { background: #9AD1FF; color: #18161C; font-weight: 600;
-             padding: 0.6rem 1rem; border-radius: 8px; text-decoration: none; }
-.list { list-style: none; padding: 0; }
-.list li { margin: 0 0 1.25rem; }
-.list a { font-weight: 600; }
-.list p { margin: 0.2rem 0 0; font-size: 0.95rem; }
-footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #2C2933;
-         font-size: 0.85rem; color: #8E88A0; }
-footer nav { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
-@media (pointer: coarse) {
-  footer nav a, .cta a { display: inline-flex; align-items: center;
-                         min-height: 44px; }
-}
-"""
-
 
 def _lang(lang: str | None) -> str:
     return lang if lang in PATHS else "en"
@@ -198,8 +162,33 @@ def _plain(text: str) -> str:
     return text.replace("**", "").replace("*", "")
 
 
+def _anchor(text: str) -> str:
+    """A heading's fragment: "Dónde va en la renta" → "donde-va-en-la-renta"."""
+    bare = unicodedata.normalize("NFKD", _plain(text))
+    bare = "".join(c for c in bare if not unicodedata.combining(c)).lower()
+    return re.sub(r"[^a-z0-9]+", "-", bare).strip("-") or "section"
+
+
+def _heads(md: str) -> list[tuple[str, str]]:
+    """(id, text) of each `##` heading, ids made unique in order."""
+    out: list[tuple[str, str]] = []
+    seen: dict[str, int] = {}
+    for raw in md.splitlines():
+        line = raw.strip()
+        if line.startswith("## "):
+            base = _anchor(line[3:])
+            seen[base] = seen.get(base, 0) + 1
+            out.append((base if seen[base] == 1 else f"{base}-{seen[base]}", line[3:]))
+    return out
+
+
 def render_body(md: str) -> str:
-    """The lesson body as HTML: headings, paragraphs and lists, escaped."""
+    """The lesson body as HTML: headings, paragraphs and lists, escaped.
+
+    Each heading carries an id (`_heads`), so a section can be linked to and
+    the page's contents list points at it.
+    """
+    ids = iter(_heads(md))
     html: list[str] = []
     para: list[str] = []
     items: list[str] = []
@@ -219,7 +208,7 @@ def render_body(md: str) -> str:
             flush()
         elif line.startswith("## "):
             flush()
-            html.append(f"<h2>{_inline(line[3:])}</h2>")
+            html.append(f'<h2 id="{next(ids)[0]}">{_inline(line[3:])}</h2>')
         elif line.startswith("- "):
             if para:
                 flush()
@@ -260,52 +249,33 @@ def _json_ld(data: list[dict]) -> str:
     return f'<script type="application/ld+json">{text}</script>'
 
 
-def _app_href(page: str, lang: str, src: str, *, signin: bool = False) -> str:
-    """A CTA into the app: the lesson's page as a guest, or the sign-in."""
+def _signin_href(lang: str, src: str) -> str:
+    """The sign-in, carrying the language and the source token through it.
+
+    The only way into the app: there is no guest demo since #300, so a link
+    into an app page would bounce a signed-out reader back to the landing.
+    """
     tail = ("" if lang == "en" else f"&lang={lang}") + f"&src={src}"
-    if signin:
-        return f"/?signin=1{tail}"
-    sep = "&" if "?" in page else "?"
-    return f"/{page}{sep}guest=1{tail}"
+    return f"/?signin=1{tail}"
 
 
-def _cta(lang: str, app: str, src: str) -> str:
-    ui = _UI[lang]
-    guest = esc(_app_href(app or "portfolio", lang, src))
-    signin = esc(_app_href("", lang, src, signin=True))
-    return (
-        '<aside class="cta">'
-        f"<h2>{esc(ui['cta_title'])}</h2><p>{esc(ui['cta_body'])}</p>"
-        '<div class="go">'
-        f'<a class="main" href="{guest}">{esc(ui["cta_guest"])}</a>'
-        f'<a href="{signin}">{esc(ui["cta_signin"])}</a>'
-        "</div></aside>"
-    )
+def calculator_href(lang: str) -> str:
+    """The FIFO calculator's public path in `lang`."""
+    lang = _lang(lang)
+    return PATHS[lang] + CALCULATOR_SLUGS[lang]
 
 
-def _document(
-    lang: str, base_url: str, *, title: str, desc: str, main: str,
+def _head(
+    lang: str, base_url: str, *, title: str, desc: str,
     alternates: dict[str, str], og_type: str, ld: list[dict],
-    extra_css: str = "", scripts: str = "",
 ) -> str:
+    """Everything a search result and an unfurl read, up to the styles."""
     canonical = _abs(base_url, alternates[lang])
     links = "".join(
         f'<link rel="alternate" hreflang="{code}" href="{esc(_abs(base_url, p))}">'
         for code, p in alternates.items()
     )
-    legal_q = "" if lang == "en" else f"?lang={lang}"
-    home = _HOMES[lang]
-    other_langs = "".join(
-        f'<a href="{esc(alternates[code])}" hreflang="{code}">'
-        f'{esc(_UI[code]["read_in"])}</a>'
-        for code in PATHS
-        if code != lang
-    )
     og_image = f"{ASSET_BASE}og.png"
-
-    def tr(key: str) -> str:
-        return translate(key, lang)
-
     return (
         "<!doctype html>"
         f'<html lang="{lang}"><head>'
@@ -328,17 +298,6 @@ def _document(
         f'<meta property="og:image" content="{esc(_abs(base_url, og_image))}">'
         '<meta name="twitter:card" content="summary_large_image">'
         f"{_json_ld(ld)}"
-        f"<style>{_CSS}{extra_css}</style>"
-        "</head><body><main>"
-        f"{main}"
-        "<footer><nav>"
-        f'<a href="{home}">MyBrainStock</a>'
-        f"{other_langs}"
-        f'<a href="/legal/privacy{legal_q}">{esc(tr("landing.footer_privacy"))}</a>'
-        f'<a href="/legal/terms{legal_q}">{esc(tr("landing.footer_terms"))}</a>'
-        "</nav>"
-        f"<p>{esc(tr('landing.footer_disclaimer'))}</p>"
-        f"</footer></main>{scripts}</body></html>"
     )
 
 
@@ -372,34 +331,735 @@ def _crumbs_for(
     return f'<p class="crumbs">{html}</p>', ld
 
 
+# ------------------------------------------------------------------ index
+#
+# The index is where a search lands, so it wears the landing: its bar, type,
+# gradient and closing band. A lesson wears the same bar, faces and footer
+# around the reading column (`page`, `_LESSON_CSS`).
+
+# The guides in the order a reader looks for them: their broker first (the 720
+# sits there because all three broker guides end on it), then how a sale is
+# taxed, then what is still decidable before 31 December. Every published
+# lesson is in exactly one group (`tests/test_guides.py`).
+GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("broker", ("revolut-tax-return", "trade-republic-tax-return",
+                "ibkr-tax-return", "forms-720-721")),
+    ("selling", ("savings-base", "fifo", "two-month-rule",
+                 "dividends-and-withholding")),
+    ("year-end", ("year-end-checklist", "offsetting-losses", "tax-calendar")),
+)
+
+# A broker guide's chip: name and the class that colours its dot.
+_BROKERS = {
+    "revolut-tax-return": ("Revolut", "b-rev"),
+    "trade-republic-tax-return": ("Trade Republic", "b-tr"),
+    "ibkr-tax-return": ("Interactive Brokers", "b-ibkr"),
+}
+
+# A review this close to the newest one reads as recent (green): in tax, the
+# date is the first thing a reader checks.
+RECENT_DAYS = 31
+
+# `[word]` in `h1` is the word painted with the landing's gradient; without
+# the brackets it is `_UI[lang]["index_title"]`, the `<title>` Google reads.
+_INDEX_UI: dict[str, dict[str, Any]] = {
+    "en": {
+        "h1": "Spanish [tax] guides for investors",
+        "eyebrow": "Guides · 2026 tax return",
+        "facts": ("{n} guides and a calculator", "Reviewed for the 2026 return",
+                  "Free, no sign-up"),
+        "jump": "Jump to",
+        "groups": {
+            "broker": ("Your broker and Form 720",
+                       "What to download, where each item goes on the return "
+                       "and when Form 720 applies"),
+            "selling": ("How a sale is taxed",
+                        "The rules that set your gain and your tax"),
+            "year-end": ("Losses and year end",
+                         "What you can still decide before 31 December"),
+        },
+        "calc_tag": "Free tool · no sign-up",
+        "steps": ("Paste buys and sells", "FIFO gain in euros",
+                  "Tax and two-month rule"),
+        "calc_open": "Open the calculator",
+        "read": "Read",
+        "reviewed_on": "Reviewed",
+        "min": "{n} min",
+        "months": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
+                   "Sep", "Oct", "Nov", "Dec"),
+        "date": "{m} {d}, {y}",
+        "nav": ("Product", "Tax guides", "FIFO calculator"),
+        "sections": "Sections",
+        "language": "Language",
+        "home": "Home",
+        "toc": "In this guide",
+        "toc_n": "{n} sections",
+        "all": "See all guides",
+    },
+    "es": {
+        "h1": "Guías de [fiscalidad] para inversores en España",
+        "eyebrow": "Guías · Renta 2026",
+        "facts": ("{n} guías y una calculadora", "Revisadas para la Renta 2026",
+                  "Gratis, sin registro"),
+        "jump": "Ir a",
+        "groups": {
+            "broker": ("Tu bróker y el 720",
+                       "Qué descargar, dónde va cada cosa en la renta y "
+                       "cuándo toca el 720"),
+            "selling": ("Cómo tributa lo que vendes",
+                        "Las reglas que deciden tu ganancia y tu impuesto"),
+            "year-end": ("Pérdidas y fin de año",
+                         "Lo que aún puedes decidir antes del 31 de diciembre"),
+        },
+        "calc_tag": "Herramienta gratis · sin registro",
+        "steps": ("Pega compras y ventas", "Ganancia FIFO en euros",
+                  "Impuesto y regla de dos meses"),
+        "calc_open": "Abrir la calculadora",
+        "read": "Leer",
+        "reviewed_on": "Revisada",
+        "min": "{n} min",
+        "months": ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago",
+                   "sep", "oct", "nov", "dic"),
+        "date": "{d} {m} {y}",
+        "nav": ("Producto", "Guías fiscales", "Calculadora FIFO"),
+        "sections": "Secciones",
+        "language": "Idioma",
+        "home": "Inicio",
+        "toc": "En esta guía",
+        "toc_n": "{n} apartados",
+        "all": "Ver todas las guías",
+    },
+    "it": {
+        "h1": "Guide al [fisco] spagnolo per investitori",
+        "eyebrow": "Guide · Dichiarazione 2026",
+        "facts": ("{n} guide e un calcolatore",
+                  "Riviste per la dichiarazione 2026",
+                  "Gratis, senza registrazione"),
+        "jump": "Vai a",
+        "groups": {
+            "broker": ("Il tuo broker e il modello 720",
+                       "Cosa scaricare, dove va ogni voce nella dichiarazione "
+                       "e quando serve il 720"),
+            "selling": ("Come si tassa una vendita",
+                        "Le regole che decidono plusvalenza e imposta"),
+            "year-end": ("Minusvalenze e fine anno",
+                         "Cosa puoi ancora decidere prima del 31 dicembre"),
+        },
+        "calc_tag": "Strumento gratuito · senza registrazione",
+        "steps": ("Incolla acquisti e vendite", "Plusvalenza FIFO in euro",
+                  "Imposta e regola dei due mesi"),
+        "calc_open": "Apri il calcolatore",
+        "read": "Leggi",
+        "reviewed_on": "Rivista",
+        "min": "{n} min",
+        "months": ("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago",
+                   "set", "ott", "nov", "dic"),
+        "date": "{d} {m} {y}",
+        "nav": ("Prodotto", "Guide fiscali", "Calcolatore FIFO"),
+        "sections": "Sezioni",
+        "language": "Lingua",
+        "home": "Home",
+        "toc": "In questa guida",
+        "toc_n": "{n} sezioni",
+        "all": "Vedi tutte le guide",
+    },
+}
+
+_ICON_CALC = (
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14"'
+    ' height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h0M16 11h0M8 15h2M12 15h0'
+    'M16 15v3"/></svg>'
+)
+_ICON_ARROW = (
+    '<svg viewBox="0 0 24 24" aria-hidden="true">'
+    '<path d="M5 12h14M13 6l6 6-6 6"/></svg>'
+)
+_ICON_CHECK = (
+    '<svg viewBox="0 0 24 24" aria-hidden="true">'
+    '<path d="M5 12l5 5L20 7"/></svg>'
+)
+_ICON_G = (
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" '
+    'd="M21.35 11.1H12v3.9h5.4c-.5 2.5-2.7 3.9-5.4 3.9a6 6 0 1 1 0-12c1.5 0 '
+    "2.9.55 3.95 1.45l2.9-2.9A9.9 9.9 0 0 0 12 2a10 10 0 1 0 0 20c5.75 0 "
+    '9.55-4.05 9.55-9.75 0-.4-.05-.8-.2-1.15z"/></svg>'
+)
+
+# The landing's tokens (`ds.py`, `landing_css.py`) as plain values: this page
+# is a build-constant document with no shared stylesheet.
+#
+# The faces arrive after the first paint (`display=swap`). Until then the text
+# is set in a local face stretched to the brand face's width (`size-adjust`,
+# measured against Arial and Courier New), so the hero keeps its line breaks
+# when the swap lands: 0.265 of the phone screen moved without these, 0 with.
+_INDEX_CSS = """
+@font-face { font-family: 'Epilogue fb'; font-weight: 600 800;
+  src: local('Arial Bold'), local('Arial-BoldMT'); size-adjust: 105.7%;
+  ascent-override: 74.7%; descent-override: 22.7%; line-gap-override: 0%; }
+@font-face { font-family: 'Instrument Sans fb'; font-weight: 400 500;
+  src: local('Arial'), local('ArialMT'); size-adjust: 100%;
+  ascent-override: 97%; descent-override: 25%; line-gap-override: 0%; }
+@font-face { font-family: 'Instrument Sans fb'; font-weight: 600 700;
+  src: local('Arial Bold'), local('Arial-BoldMT'); size-adjust: 95.8%;
+  ascent-override: 101.2%; descent-override: 26.1%; line-gap-override: 0%; }
+@font-face { font-family: 'Martian Mono fb';
+  src: local('Courier New'), local('CourierNewPSMT'); size-adjust: 116.7%; }
+:root { --page: #18161C; --raised: #1F1D24; --card: #28262D; --band: #1B1920;
+  --border: #3B3942; --border-2: #48454F; --text: #F9F9FA; --text-2: #B3AFBD;
+  --muted: #A09DAA; --accent: #A98EF7; --accent-ink: #DED7FD;
+  --accent-fill: #301263; --accent-edge: #4E2092; --info: #4C8DFF;
+  --cta: #7F3FE8; --up: #DBFFD2;
+  --grad: linear-gradient(100deg, var(--info), var(--accent) 50%, var(--accent-ink));
+  --grad-btn: linear-gradient(100deg, var(--cta), color-mix(in srgb, var(--cta) 55%,
+    var(--info)));
+  --f-display: 'Epilogue', 'Epilogue fb', system-ui, sans-serif;
+  --f-body: 'Instrument Sans', 'Instrument Sans fb', system-ui, -apple-system,
+    'Segoe UI', sans-serif;
+  --f-mono: 'Martian Mono', 'Martian Mono fb', ui-monospace, monospace; }
+body.gu { margin: 0; background: var(--page); color-scheme: dark;
+  font: 16px/1.5 var(--f-body); color: var(--text); overflow-x: clip; }
+:where(.gu) a { color: inherit; text-decoration: none; }
+.gu a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px;
+  border-radius: 4px; }
+.gu h1, .gu h2, .gu h3 { font-family: var(--f-display); letter-spacing: -0.015em;
+  margin: 0; color: var(--text); }
+.gu p, .gu ul, .gu ol { margin: 0; }
+.gu svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round;
+  stroke-linejoin: round; }
+.wrap { max-width: 1140px; margin: 0 auto; padding-inline: 24px; }
+.bar { position: sticky; top: 0; z-index: 50;
+  background: color-mix(in srgb, var(--page) 92%, transparent);
+  backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar-in { height: 60px; display: flex; align-items: center; gap: 20px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand img { width: 28px; height: 28px; }
+.brand span { color: var(--text); font-family: var(--f-display); font-weight: 700;
+  font-size: 1.125rem; letter-spacing: -0.01em; }
+.bar nav { display: flex; gap: 20px; font-size: 0.875rem; font-weight: 500;
+  color: var(--text-2); }
+.bar nav [aria-current] { color: var(--text); }
+.sp { flex: 1; }
+.lang { flex: none; display: flex; border: 1px solid var(--border); border-radius: 8px;
+  overflow: hidden; font-size: 0.8125rem; font-weight: 500; }
+.lang a, .lang span { padding: 5px 10px; color: var(--muted); }
+.lang .on { background: var(--card); color: var(--text); font-weight: 600; }
+.ghost { display: inline-flex; align-items: center; height: 36px; padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border-2);
+    background: color-mix(in srgb, var(--text) 4%, transparent);
+  font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+.glow { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  overflow: hidden; }
+.glow i { position: absolute; width: 36rem; height: 36rem; border-radius: 50%;
+  top: -18rem; left: -12rem;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--info) 18%,
+    transparent), transparent); }
+.glow i + i { left: auto; right: -14rem; top: -14rem;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--cta) 26%,
+    transparent), transparent); }
+.hero-bg { position: relative; isolation: isolate; }
+.hero { padding-block: 56px 32px; display: grid; gap: 28px;
+  grid-template-columns: minmax(0, 1fr); }
+.copy { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.eyebrow { align-self: flex-start; padding: 5px 12px; border-radius: 999px;
+  background: rgba(127,63,232,.16);
+  border: 1px solid rgba(127,63,232,.35); font-family: var(--f-mono);
+    font-size: 0.6875rem;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--accent-ink); }
+.copy h1 { font-size: clamp(2rem, 4.2vw, 3rem); line-height: 1.08; font-weight: 700;
+  text-wrap: balance; }
+.grad { background: var(--grad); -webkit-background-clip: text; background-clip: text;
+  color: transparent; }
+.copy > p { color: var(--text-2); font-size: 1.0625rem; max-width: 46ch; }
+.jump { display: flex; flex-wrap: wrap; gap: 6px; }
+.jump a { display: inline-flex; align-items: center; height: 32px; padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border); background: var(--raised); color: var(--text-2);
+    font-size: 0.8125rem; font-weight: 500; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted);
+  font-size: 0.8125rem; list-style: none; padding: 0; margin: 0; }
+.facts li { display: inline-flex; gap: 6px; align-items: center; }
+.facts svg { width: 14px; height: 14px; color: var(--accent); }
+.tool { display: flex; flex-direction: column; gap: 14px; padding: 20px;
+  border-radius: 16px;
+  border: 1px solid var(--accent-edge);
+  background: linear-gradient(160deg, rgba(169,142,247,.14), rgba(169,142,247,0) 65%),
+    var(--raised);
+  box-shadow: 0 18px 40px -24px rgba(127,63,232,.6); }
+.tool-h { display: flex; gap: 12px; align-items: center; }
+.tool-ico { width: 40px; height: 40px; border-radius: 12px;
+  background: var(--accent-fill); color: var(--accent);
+  display: grid; place-items: center; flex: none; }
+.tool-ico svg { width: 20px; height: 20px; }
+.tool h2 { font-size: 1.25rem; font-weight: 700; }
+.tool small { display: block; color: var(--muted); font-size: 0.75rem; }
+.tool p { color: var(--text-2); font-size: 0.9375rem; }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+    list-style: none; padding: 0; margin: 0; }
+.steps li { background: var(--page); padding: 9px 10px; font-size: 0.75rem;
+  color: var(--text-2);
+  display: flex; flex-direction: column; gap: 2px; }
+.steps b { font-family: var(--f-mono); font-weight: 500; color: var(--accent);
+  font-size: 0.6875rem; }
+.cta-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 46px;
+  padding: 0 22px; border-radius: 999px; background: var(--grad-btn); color: #FEFEFF;
+    font-weight: 600;
+  font-size: 0.9375rem; box-shadow: 0 6px 24px -6px rgba(127,63,232,.55);
+    white-space: nowrap; }
+.cta-btn svg { width: 18px; height: 18px; flex: none; }
+.tool .cta-btn { align-self: flex-start; }
+.groups { display: flex; flex-direction: column; gap: 36px; padding-block: 16px 56px; }
+.group { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 76px; }
+.group-h { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; }
+.group-h h2 { font-size: 1.375rem; font-weight: 700; }
+.group-h p { color: var(--muted); font-size: 0.875rem; }
+.cards { display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  list-style: none; padding: 0; margin: 0; }
+.cards li { display: flex; }
+.card { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--border); background: var(--raised); min-width: 0;
+  transition: border-color .15s, background .15s; }
+.card h3 { font-size: 1.0625rem; line-height: 1.3; font-weight: 600; text-wrap: balance; }
+.card p { color: var(--text-2); font-size: 0.875rem; text-wrap: pretty; }
+.meta { margin-top: auto; padding-top: 4px; display: flex; align-items: center;
+  gap: 10px; color: var(--muted); font-size: 0.75rem; }
+.recent { color: var(--up); }
+.go { margin-left: auto; color: var(--accent); font-weight: 600; font-size: 0.8125rem;
+  display: inline-flex; gap: 4px; align-items: center; }
+.go svg { width: 14px; height: 14px; }
+.chip { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px;
+  font-family: var(--f-mono);
+  font-size: 0.6875rem; letter-spacing: .04em; color: var(--text-2);
+    background: var(--card);
+  border-radius: 999px; padding: 3px 9px; }
+.chip i { width: 8px; height: 8px; border-radius: 50%; }
+.b-rev i { background: #4C8DFF; } .b-tr i { background: #F9F9FA;
+  } .b-ibkr i { background: #D81222; }
+.final { background: var(--band); border-top: 1px solid var(--card); position: relative;
+  isolation: isolate; overflow: hidden; }
+.final-in { padding-block: 56px; display: flex; flex-direction: column;
+  align-items: center; text-align: center; gap: 14px; }
+.final h2 { font-size: clamp(1.625rem, 3.2vw, 2.25rem); line-height: 1.12;
+  font-weight: 700; max-width: 22ch; text-wrap: balance; }
+.final p { color: var(--text-2); max-width: 52ch; }
+.row { display: flex; flex-wrap: wrap; gap: 10px 18px; justify-content: center;
+  align-items: center; margin-top: 6px; }
+.alt { color: var(--accent); font-weight: 600; font-size: 0.9375rem; }
+.gu footer { border-top: 1px solid var(--card); padding-block: 32px 40px; display: flex;
+  flex-direction: column; gap: 14px; font-size: 0.875rem; color: var(--text-2); }
+.foot-top { display: flex; flex-wrap: wrap; justify-content: space-between;
+  gap: 16px 32px; }
+.foot-top p { color: var(--muted); margin-top: 6px; }
+.gu footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center;
+  margin: 0; }
+.fine { color: var(--muted); font-size: 0.75rem; max-width: 80ch; }
+@media (min-width: 900px) {
+  .hero { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: end; } }
+@media (max-width: 1080px) { .bar nav { display: none; } }
+@media (max-width: 640px) {
+  .wrap { padding-inline: 16px; }
+  .bar-in { height: 54px; gap: 12px; }
+  .brand img { width: 24px; height: 24px; }
+  .brand span { font-size: 1rem; }
+  .bar .ghost { display: none; }
+  .lang a, .lang span { padding: 8px 12px; }
+  .hero { padding-block: 32px 20px; gap: 20px; }
+  .tool .cta-btn { align-self: stretch; } }
+@media (hover: hover) {
+  .card:hover { border-color: var(--accent-edge); background: var(--card); }
+  .card:hover .go { color: var(--accent-ink); }
+  .cta-btn:hover { filter: brightness(1.08); translate: 0 -1px; }
+  .ghost:hover { border-color: var(--accent); }
+  .lang a:hover { color: var(--text); }
+  .jump a:hover { border-color: var(--accent-edge); color: var(--text); } }
+@media (pointer: coarse) {
+  .lang a, .lang span, .jump a, .alt, .gu footer nav a, .brand {
+    box-sizing: border-box; min-height: 44px; display: inline-flex; align-items: center; }
+  .lang a, .lang span, .gu footer nav a { min-width: 44px; justify-content: center; }
+  .lang a, .lang span { padding-block: 0; }
+  .jump a, .ghost { height: 44px; } }
+@media (prefers-reduced-motion: reduce) {
+  .card, .cta-btn { transition: none; } .cta-btn:hover { translate: none; } }
+"""
+
+
+def _when(as_of: str, lang: str) -> str:
+    """`as_of` (ISO) as a short date in `lang`: "1 dic 2026", "Dec 1, 2026"."""
+    y, m, d = (int(x) for x in as_of.split("-"))
+    ui = _INDEX_UI[lang]
+    return ui["date"].format(d=d, m=ui["months"][m - 1], y=y)
+
+
+def _recent_from() -> str:
+    """The first `as_of` that still reads as recent: a month before the newest."""
+    newest = max(
+        (x.as_of for i in lesson_ids() if (x := learn.lesson(i, "es")) is not None),
+        default="",
+    )
+    if not newest:
+        return "9999"
+    return (date.fromisoformat(newest) - timedelta(days=RECENT_DAYS)).isoformat()
+
+
+def _chip(lesson_id: str) -> str:
+    """The broker a guide is about, as a coloured chip; "" for a topic guide."""
+    broker = _BROKERS.get(lesson_id)
+    if not broker:
+        return ""
+    name, tone = broker
+    return f'<span class="chip {tone}"><i aria-hidden="true"></i>{esc(name)}</span>'
+
+
+def _card(lesson: learn.Lesson, lang: str, recent_from: str) -> str:
+    ui = _INDEX_UI[lang]
+    chip = _chip(lesson.id)
+    recent = ' class="recent"' if lesson.as_of >= recent_from else ""
+    return (
+        f'<li><a class="card" href="{esc(href(lesson.id, lang))}">{chip}'
+        f"<h3>{esc(lesson.title)}</h3><p>{esc(description(lesson))}</p>"
+        '<span class="meta">'
+        f"<span>{esc(ui['min'].format(n=lesson.minutes))}</span>"
+        '<span aria-hidden="true">·</span>'
+        f'<span{recent}>{esc(ui["reviewed_on"])} '
+        f'<time datetime="{esc(lesson.as_of)}">'
+        f"{esc(_when(lesson.as_of, lang))}</time></span>"
+        f'<span class="go" aria-hidden="true">{esc(ui["read"])}{_ICON_ARROW}</span>'
+        "</span></a></li>"
+    )
+
+
+def _index_bar(
+    lang: str, alternates: dict[str, str], *, src: str = "guide-index-bar",
+    current: str = "page", on: str = "guides",
+) -> str:
+    """The landing's bar. On a lesson, "Guides" is the section it sits in
+    (`current="true"`), and sign-in carries the lesson's own source token. On
+    the calculator (`on="calculator"`) its own link is the current page."""
+    ui = _INDEX_UI[lang]
+    product, guides_label, calc_label = ui["nav"]
+    home = _HOMES[lang]
+    calc_on = ' aria-current="page"' if on == "calculator" else ""
+    guides_on = "" if calc_on else f' aria-current="{current}"'
+    langs = "".join(
+        f'<span class="on" aria-current="true">{code.upper()}</span>' if code == lang
+        else (f'<a href="{esc(alternates[code])}" hreflang="{code}" lang="{code}">'
+              f"{code.upper()}</a>")
+        for code in PATHS
+    )
+    return (
+        '<header class="bar"><div class="wrap bar-in">'
+        f'<a class="brand" href="{home}"><img src="{ASSET_BASE}topstocks-icon.svg" '
+        'alt="" width="28" height="28"><span>MyBrainStock</span></a>'
+        f'<nav aria-label="{esc(ui["sections"])}">'
+        f'<a href="{home}">{esc(product)}</a>'
+        f'<a href="{esc(PATHS[lang])}"{guides_on}>{esc(guides_label)}</a>'
+        f'<a href="{esc(calculator_href(lang))}"{calc_on}>{esc(calc_label)}</a></nav>'
+        '<span class="sp"></span>'
+        f'<div class="lang" role="group" aria-label="{esc(ui["language"])}">{langs}</div>'
+        f'<a class="ghost" href="{esc(_signin_href(lang, src))}">'
+        f'{esc(translate("common.sign_in_google", lang))}</a>'
+        "</div></header>"
+    )
+
+
+def _index_main(lang: str) -> str:
+    ui, base = _INDEX_UI[lang], _UI[lang]
+    recent_from = _recent_from()
+    grouped = [
+        (key, [x for i in ids if (x := learn.lesson(i, lang)) is not None])
+        for key, ids in GROUPS
+    ]
+    total = sum(len(xs) for _, xs in grouped)
+    h1 = re.sub(r"\[(.+?)\]", r'<span class="grad">\1</span>', esc(ui["h1"]))
+    jump = "".join(
+        f'<a href="#{key}">{esc(ui["groups"][key][0])}</a>' for key, _ in grouped
+    )
+    facts = "".join(
+        f"<li>{_ICON_CHECK}{esc(f.format(n=total))}</li>" for f in ui["facts"]
+    )
+    steps = "".join(
+        f"<li><b>{n}</b>{esc(s)}</li>" for n, s in enumerate(ui["steps"], 1)
+    )
+    groups = "".join(
+        f'<section class="group" id="{key}" aria-labelledby="{key}-h">'
+        f'<div class="group-h"><h2 id="{key}-h">{esc(ui["groups"][key][0])}</h2>'
+        f'<p>{esc(ui["groups"][key][1])}</p></div>'
+        f'<ul class="cards">{"".join(_card(x, lang, recent_from) for x in xs)}</ul>'
+        "</section>"
+        for key, xs in grouped
+    )
+    calc = esc(calculator_href(lang))
+    return (
+        '<div class="hero-bg"><div class="glow" aria-hidden="true"><i></i><i></i></div>'
+        '<section class="wrap hero"><div class="copy">'
+        f'<span class="eyebrow">{esc(ui["eyebrow"])}</span>'
+        f"<h1>{h1}</h1><p>{esc(base['index_body'])}</p>"
+        f'<nav class="jump" aria-label="{esc(ui["jump"])}">{jump}</nav>'
+        f'<ul class="facts">{facts}</ul></div>'
+        f'<a class="tool" href="{calc}">'
+        f'<div class="tool-h"><span class="tool-ico">{_ICON_CALC}</span>'
+        f"<div><h2>{esc(base['calc_title'])}</h2><small>{esc(ui['calc_tag'])}</small></div></div>"
+        f"<p>{esc(base['calc_body'])}</p>"
+        f'<ol class="steps">{steps}</ol>'
+        f'<span class="cta-btn">{esc(ui["calc_open"])}{_ICON_ARROW}</span></a>'
+        "</section></div>"
+        f'<div class="wrap groups">{groups}</div>'
+        '<aside class="final"><div class="glow" aria-hidden="true"><i></i><i></i></div>'
+        '<div class="wrap final-in">'
+        f"<h2>{esc(base['cta_title'])}</h2><p>{esc(base['cta_body'])}</p>"
+        '<div class="row">'
+        f'<a class="cta-btn" href="{esc(_signin_href(lang, "guide-index"))}">'
+        f'{_ICON_G}{esc(base["cta_signin"])}</a>'
+        f'<a class="alt" href="{calc}">{esc(base["cta_calc"])}</a></div>'
+        "</div></aside>"
+    )
+
+
+def _index_footer(lang: str, alternates: dict[str, str]) -> str:
+    ui = _INDEX_UI[lang]
+    legal_q = "" if lang == "en" else f"?lang={lang}"
+    home = _HOMES[lang]
+    other_langs = "".join(
+        f'<a href="{esc(alternates[code])}" hreflang="{code}" lang="{code}">'
+        f'{esc(_UI[code]["read_in"])}</a>'
+        for code in PATHS if code != lang
+    )
+    return (
+        '<footer class="wrap"><div class="foot-top"><div>'
+        f'<a class="brand" href="{home}"><img src="{ASSET_BASE}topstocks-icon.svg" '
+        'alt="" width="28" height="28"><span>MyBrainStock</span></a>'
+        f'<p>{esc(translate("landing.footer_tagline", lang))}</p></div>'
+        f'<nav><a href="{home}">{esc(ui["home"])}</a>'
+        f'<a href="/legal/privacy{legal_q}">'
+        f'{esc(translate("landing.footer_privacy", lang))}</a>'
+        f'<a href="/legal/terms{legal_q}">'
+        f'{esc(translate("landing.footer_terms", lang))}</a>'
+        f"{other_langs}</nav></div>"
+        f'<p class="fine">{esc(translate("landing.footer_disclaimer", lang))}</p>'
+        "</footer>"
+    )
+
+
+@lru_cache(maxsize=8)
+def index(lang: str, base_url: str) -> str:
+    """The language's guides, grouped, in the landing's bar and footer."""
+    lang = _lang(lang)
+    ui = _UI[lang]
+    _, crumbs_ld = _crumbs(lang, base_url, None)
+    alternates = _alternates(None)
+    return (
+        _head(lang, base_url, title=ui["index_title"], desc=ui["index_body"],
+              alternates=alternates, og_type="website", ld=[crumbs_ld])
+        + f"<style>{_INDEX_CSS}</style>{_FONT_LINKS}"
+        '</head><body class="gu">'
+        f"{_index_bar(lang, alternates)}<main>{_index_main(lang)}</main>"
+        f"{_index_footer(lang, alternates)}</body></html>"
+    )
+
+
+# A lesson inside the index's brand: contents | text | calculator on a wide
+# screen, contents and text on a laptop, one column with the contents folded
+# under the title on a phone. The text keeps a reading measure (40rem at
+# 17px/1.7, about 80 characters); the page around it does not.
+_LESSON_CSS = """
+.lesson { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 40px;
+  padding-block: 40px 56px; }
+.l-head { display: flex; flex-direction: column; gap: 12px; min-width: 0;
+  padding-bottom: 28px; }
+.crumbs { color: var(--muted); font-size: 0.875rem; }
+.crumbs a { color: var(--text-2); }
+.l-head h1 { font-size: clamp(1.875rem, 3.4vw, 2.625rem); line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.02em; text-wrap: balance; }
+.lede { color: var(--text-2); font-size: 1.125rem; line-height: 1.5; max-width: 60ch;
+  text-wrap: pretty; }
+.l-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--muted);
+  font-size: 0.8125rem; }
+.toc { display: none; }
+.toc p { font-family: var(--f-mono); font-size: 0.6875rem; letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted); margin-bottom: 10px; }
+.toc ol, .toc-m ol { list-style: none; margin: 0; padding: 0; display: grid; }
+.toc a { display: block; padding: 6px 0 6px 12px; border-left: 2px solid var(--border);
+  color: var(--text-2);
+  font-size: 0.875rem; line-height: 1.35; }
+.toc-m { border: 1px solid var(--border); border-radius: 12px; background: var(--raised);
+  margin-top: 6px; }
+.toc-m summary { list-style: none; display: flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 0 14px;
+  font-weight: 600; font-size: 0.9375rem; cursor: pointer; }
+.toc-m summary::-webkit-details-marker { display: none; }
+.toc-m summary span { margin-left: auto; color: var(--muted); font-weight: 400;
+  font-size: 0.8125rem; }
+.toc-m summary::after { content: ""; width: 8px; height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted); transform: rotate(45deg) translateY(-2px);
+    transition: transform .15s; }
+.toc-m[open] summary::after { transform: rotate(225deg) translateY(-2px); }
+.toc-m ol { padding: 0 6px 6px; }
+.toc-m a { display: flex; align-items: center; min-height: 44px; padding: 0 8px;
+  border-top: 1px solid var(--border);
+  color: var(--text-2); font-size: 0.9375rem; }
+.l-col { min-width: 0; max-width: 40rem; }
+.l-body { font-size: 1.0625rem; line-height: 1.7; color: var(--text-2); }
+.l-body > p, .l-body > ul { margin: 0 0 1.05em; }
+.l-body strong { color: var(--text); font-weight: 600; }
+.l-body > h2 { font-size: 1.5rem; line-height: 1.2; font-weight: 700;
+  margin: 1.9em 0 0.55em; scroll-margin-top: 76px; }
+.l-body > h2:first-child { margin-top: 0; }
+.l-body > p + h2:first-of-type { margin-top: 1.4em; }
+.l-body ul { list-style: none; padding: 0; display: grid; gap: 0.55em; }
+.l-body li { position: relative; padding-left: 1.35em; }
+.l-body li::before { content: ""; position: absolute; left: 0.3em; top: 0.68em;
+  width: 6px; height: 6px;
+  border-radius: 50%; background: var(--accent); }
+.cta { margin-top: 2.2em; display: flex; flex-direction: column; gap: 10px;
+  padding: 22px; border-radius: 16px;
+  border: 1px solid var(--accent-edge);
+  background: linear-gradient(160deg, rgba(169,142,247,.14), rgba(169,142,247,0) 65%),
+    var(--raised);
+  box-shadow: 0 18px 40px -24px rgba(127,63,232,.6); }
+.cta h2 { font-size: 1.375rem; line-height: 1.2; font-weight: 700; }
+.cta p { color: var(--text-2); font-size: 0.9375rem; line-height: 1.5; }
+.cta .row { justify-content: flex-start; }
+.l-side { display: none; }
+.l-tool { display: flex; flex-direction: column; gap: 8px; padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border); background: var(--raised);
+    transition: border-color .15s, background .15s; }
+.l-tool .tool-ico { width: 32px; height: 32px; border-radius: 10px; }
+.l-tool .tool-ico svg { width: 18px; height: 18px; }
+.l-tool b { font-family: var(--f-display); font-size: 1.0625rem; line-height: 1.25;
+  color: var(--text); }
+.l-tool .d { color: var(--text-2); font-size: 0.875rem; }
+.l-tool small { color: var(--muted); font-size: 0.75rem; }
+.l-tool .go { margin-left: 0; }
+.l-more { display: flex; flex-direction: column; gap: 16px; padding-block: 40px 56px;
+  border-top: 1px solid var(--card); }
+.l-more .cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.rest { display: grid; gap: 20px 40px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    margin-top: 8px; }
+.rest h3 { font-size: 0.9375rem; font-weight: 600; margin-bottom: 6px; }
+.rest ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.rest a { display: block; padding: 7px 0; color: var(--text-2); font-size: 0.9375rem;
+  line-height: 1.35;
+  border-top: 1px solid var(--border); }
+.all { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px;
+  color: var(--accent); font-weight: 600; font-size: 0.9375rem; }
+.all svg { width: 16px; height: 16px; }
+@media (min-width: 900px) {
+  .lesson { grid-template-columns: 200px minmax(0, 1fr); }
+  .l-head, .l-col { grid-column: 2; }
+  .l-col { grid-row: 2; }
+  .toc { display: block; grid-column: 1; grid-row: 2; position: sticky; top: 84px;
+    align-self: start; }
+  .toc-m { display: none; } }
+@media (min-width: 1240px) {
+  .lesson { grid-template-columns: 200px minmax(0, 1fr) 230px; }
+  .l-side { display: block; grid-column: 3; grid-row: 2; position: sticky; top: 84px;
+    align-self: start; } }
+@media (max-width: 640px) {
+  .lesson { padding-block: 24px 32px; }
+  .l-body > h2 { font-size: 1.3125rem; }
+  .cta { padding: 18px; }
+  .cta .cta-btn { width: 100%; } }
+@media (hover: hover) {
+  .crumbs a:hover, .rest a:hover { color: var(--text); }
+  .crumbs a:hover { text-decoration: underline; }
+  .toc a:hover { color: var(--text); border-left-color: var(--accent); }
+  .l-tool:hover { border-color: var(--accent-edge); background: var(--card); } }
+@media (pointer: coarse) {
+  .crumbs a { display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; min-width: 44px; }
+  .rest a { display: flex; align-items: center; min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .toc-m summary::after, .l-tool { transition:
+  none; } }
+"""
+
+
+def _lesson_more(lesson: learn.Lesson, lang: str, recent_from: str) -> str:
+    """More guides: the rest of this one's group as cards, every other guide
+    still one tap away under its group's name, and the index."""
+    ui, base = _INDEX_UI[lang], _UI[lang]
+    group = next(k for k, ids in GROUPS if lesson.id in ids)
+    cards = "".join(
+        _card(x, lang, recent_from)
+        for k, ids in GROUPS if k == group
+        for i in ids if i != lesson.id and (x := learn.lesson(i, lang)) is not None
+    )
+    rest = "".join(
+        f'<div><h3>{esc(ui["groups"][k][0])}</h3><ul>'
+        + "".join(
+            f'<li><a href="{esc(href(i, lang))}">{esc(x.title)}</a></li>'
+            for i in ids if (x := learn.lesson(i, lang)) is not None
+        )
+        + "</ul></div>"
+        for k, ids in GROUPS if k != group
+    )
+    return (
+        '<section class="wrap l-more" aria-labelledby="more-h">'
+        f'<div class="group-h"><h2 id="more-h">{esc(base["related"])}</h2>'
+        f'<p>{esc(ui["groups"][group][0])}</p></div>'
+        f'<ul class="cards">{cards}</ul><div class="rest">{rest}</div>'
+        f'<a class="all" href="{esc(PATHS[lang])}">{esc(ui["all"])}{_ICON_ARROW}</a>'
+        "</section>"
+    )
+
+
 @lru_cache(maxsize=64)
 def page(lesson_id: str, lang: str, base_url: str) -> str:
-    """One lesson's public page."""
+    """One lesson's public page, in the index's bar, faces and footer."""
     lang = _lang(lang)
     lesson = learn.lesson(lesson_id, lang)
     assert lesson is not None and lesson_id in lesson_ids(), lesson_id
-    ui = _UI[lang]
+    ui, base = _INDEX_UI[lang], _UI[lang]
     desc = description(lesson)
     crumbs, crumbs_ld = _crumbs(lang, base_url, lesson)
-    related = [
-        learn.lesson(i, lang) for i in lesson_ids() if i != lesson_id
-    ]
+    alternates = _alternates(lesson_id)
+    src = f"guide-{lesson.id}"[:32]
+    recent_from = _recent_from()
+    chip = _chip(lesson.id)
+    recent = ' class="recent"' if lesson.as_of >= recent_from else ""
+    heads = _heads(lesson.body)
+    toc_items = "".join(
+        f'<li><a href="#{hid}">{esc(_plain(text))}</a></li>' for hid, text in heads
+    )
+    calc = esc(calculator_href(lang))
     main = (
-        f"{crumbs}<article>"
-        f"<h1>{esc(lesson.title)}</h1>"
-        f'<p class="meta">{esc(ui["reviewed"])}: '
-        f'<time datetime="{esc(lesson.as_of)}">{esc(lesson.as_of)}</time>'
-        f" · {esc(ui['minutes'].format(n=lesson.minutes))}</p>"
-        f"{render_body(lesson.body)}"
-        "</article>"
-        f"{_cta(lang, lesson.app, f'guide-{lesson.id}'[:32])}"
-        f"<h2>{esc(ui['related'])}</h2>"
-        '<ul class="list">'
-        + "".join(
-            f'<li><a href="{esc(href(x.id, lang))}">{esc(x.title)}</a></li>'
-            for x in related if x is not None
-        )
-        + "</ul>"
+        '<div class="wrap lesson"><header class="l-head">'
+        f"{crumbs}{chip}<h1>{esc(lesson.title)}</h1>"
+        f'<p class="lede">{esc(desc)}</p>'
+        f'<p class="l-meta"><span>{esc(base["minutes"].format(n=lesson.minutes))}</span>'
+        '<span aria-hidden="true">·</span>'
+        f'<span{recent}>{esc(ui["reviewed_on"])} '
+        f'<time datetime="{esc(lesson.as_of)}">'
+        f"{esc(_when(lesson.as_of, lang))}</time></span></p>"
+        f'<details class="toc-m"><summary>{esc(ui["toc"])}'
+        f'<span>{esc(ui["toc_n"].format(n=len(heads)))}</span></summary>'
+        f"<ol>{toc_items}</ol></details></header>"
+        f'<nav class="toc" aria-label="{esc(ui["toc"])}"><p>{esc(ui["toc"])}</p>'
+        f"<ol>{toc_items}</ol></nav>"
+        f'<div class="l-col"><article class="l-body">{render_body(lesson.body)}</article>'
+        '<aside class="cta">'
+        f"<h2>{esc(base['cta_title'])}</h2><p>{esc(base['cta_body'])}</p>"
+        '<div class="row">'
+        f'<a class="cta-btn" href="{esc(_signin_href(lang, src))}">'
+        f'{_ICON_G}{esc(base["cta_signin"])}</a>'
+        f'<a class="alt" href="{calc}">{esc(base["cta_calc"])}</a></div></aside></div>'
+        f'<aside class="l-side"><a class="l-tool" href="{calc}">'
+        f'<span class="tool-ico">{_ICON_CALC}</span><b>{esc(base["calc_title"])}</b>'
+        f'<span class="d">{esc(base["calc_body"])}</span>'
+        f'<small>{esc(ui["calc_tag"])}</small>'
+        f'<span class="go">{esc(ui["calc_open"])}{_ICON_ARROW}</span>'
+        "</a></aside></div>"
+        f"{_lesson_more(lesson, lang, recent_from)}"
     )
     article = {
         "@context": "https://schema.org",
@@ -411,46 +1071,31 @@ def page(lesson_id: str, lang: str, base_url: str) -> str:
         "mainEntityOfPage": _abs(base_url, href(lesson.id, lang)),
         "publisher": {"@type": "Organization", "name": "MyBrainStock"},
     }
-    return _document(
-        lang, base_url, title=lesson.title, desc=desc, main=main,
-        alternates=_alternates(lesson_id), og_type="article",
-        ld=[article, crumbs_ld],
+    return (
+        _head(lang, base_url, title=lesson.title, desc=desc, alternates=alternates,
+              og_type="article", ld=[article, crumbs_ld])
+        + f"<style>{_INDEX_CSS}{_LESSON_CSS}</style>{_FONT_LINKS}"
+        '</head><body class="gu">'
+        f'{_index_bar(lang, alternates, src=src, current="true")}<main>{main}</main>'
+        f"{_index_footer(lang, alternates)}</body></html>"
     )
 
 
-@lru_cache(maxsize=8)
-def index(lang: str, base_url: str) -> str:
-    """The language's list of guides."""
-    lang = _lang(lang)
-    ui = _UI[lang]
-    crumbs, crumbs_ld = _crumbs(lang, base_url, None)
-    tool = (
-        f'<li><a href="{esc(PATHS[lang] + CALCULATOR_SLUGS[lang])}">'
-        f"{esc(ui['calc_title'])}</a><p>{esc(ui['calc_body'])}</p></li>"
-    )
-    items = tool + "".join(
-        f'<li><a href="{esc(href(x.id, lang))}">{esc(x.title)}</a>'
-        f"<p>{esc(description(x))}</p></li>"
-        for i in lesson_ids()
-        if (x := learn.lesson(i, lang)) is not None
-    )
-    main = (
-        f"{crumbs}<h1>{esc(ui['index_title'])}</h1>"
-        f"<p>{esc(ui['index_body'])}</p>"
-        f'<ul class="list">{items}</ul>'
-        f"{_cta(lang, 'portfolio?tab=tax', 'guide-index')}"
-    )
-    return _document(
-        lang, base_url, title=ui["index_title"], desc=ui["index_body"],
-        main=main, alternates=_alternates(None), og_type="website",
-        ld=[crumbs_ld],
-    )
+# The landing's faces (Instrument Sans, Epilogue, Martian Mono), loaded the
+# landing's way: preconnect, then a print-media stylesheet a hashed script
+# flips, so first paint never waits on the second origin.
+_FONT_LINKS = (
+    '<link rel="preconnect" href="https://fonts.googleapis.com">'
+    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+    + seo.font_links()
+)
 
 
 @lru_cache(maxsize=128)
 def policy(document: str) -> str:
-    """The CSP header for a document built here: its own blocks, no fonts."""
-    return csp.for_document(document, fonts=False)
+    """The CSP header for a document built here: its own blocks, and the
+    font origins only for a document that links the faces (the index)."""
+    return csp.for_document(document, fonts='id="ag-fonts"' in document)
 
 
 def sitemap_pages() -> list[tuple[str, dict[str, str], str]]:

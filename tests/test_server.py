@@ -679,6 +679,23 @@ def test_the_guides_are_public_pages_in_both_languages(client):
         assert "sha256-" in r.headers["content-security-policy"]
 
 
+def test_the_guides_let_the_landing_faces_in(client):
+    """The index, every lesson and the calculator wear the landing's brand
+    and faces."""
+    for path in ("/guides/", "/es/guias/", "/it/guide/",
+                 "/es/guias/declarar-revolut-renta", "/guides/revolut-spain-tax-return",
+                 "/it/guide/revolut-dichiarazione-redditi-spagna",
+                 "/es/guias/calculadora-fifo", "/guides/fifo-calculator",
+                 "/it/guide/calcolatore-fifo"):
+        r = client.get(path)
+        assert r.status_code == 200, path
+        policy = r.headers["content-security-policy"]
+        assert "https://fonts.googleapis.com" in policy, path
+        assert "https://fonts.gstatic.com" in policy, path
+        assert 'src="/lp/topstocks-icon.svg"' in r.text, path
+    assert client.get("/lp/topstocks-icon.svg").status_code == 200
+
+
 def test_an_unknown_guide_is_a_404(client):
     assert client.get("/es/guias/no-existe").status_code == 404
     assert client.get("/guides/declarar-revolut-renta").status_code == 404

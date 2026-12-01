@@ -92,8 +92,18 @@ _COPY: dict[str, dict[str, Any]] = {
                              "vendas las acciones que compraste de nuevo.",
             "deferred_row": "Dos meses: {amount} apartados",
             "cols": ["Venta", "Valor", "Cant.", "Compra", "Coste", "Valor venta",
-                     "Resultado", ""],
+                     "Resultado"],
+            "empty_h": "Aún no hay operaciones",
+            "empty_p": "Pega una por línea o carga el ejemplo para ver cómo funciona.",
+            "no_sales_p": "Cambia el año o añade una venta.",
+            "card_title": "{ticker} · {qty} acc.",
+            "card_dates": "Vendidas el {sale} · compradas el {bought}",
         },
+        "reviewed": "Revisada",
+        "local": "No sale de tu navegador",
+        "result_h": "Resultado",
+        "sales_h": "Venta a venta",
+        "sales_p": "Qué compra consume cada venta, por FIFO",
         "cta_note": "¿Tienes decenas de operaciones o varios brókers?",
         "related": "Guías relacionadas",
         "home": "Calculadora FIFO",
@@ -148,8 +158,18 @@ _COPY: dict[str, dict[str, Any]] = {
                              "when you sell the shares you bought again.",
             "deferred_row": "Two months: {amount} set aside",
             "cols": ["Sale", "Security", "Qty", "Bought", "Cost", "Sale value",
-                     "Result", ""],
+                     "Result"],
+            "empty_h": "No trades yet",
+            "empty_p": "Paste one per line, or load the example to see how it works.",
+            "no_sales_p": "Change the year or add a sale.",
+            "card_title": "{ticker} · {qty} sh.",
+            "card_dates": "Sold {sale} · bought {bought}",
         },
+        "reviewed": "Reviewed",
+        "local": "Never leaves your browser",
+        "result_h": "Result",
+        "sales_h": "Sale by sale",
+        "sales_p": "Which purchase each sale uses up, by FIFO",
         "cta_note": "Dozens of trades or several brokers?",
         "related": "Related guides",
         "home": "FIFO calculator",
@@ -207,48 +227,182 @@ _COPY: dict[str, dict[str, Any]] = {
                              "applicano quando vendi le azioni riacquistate.",
             "deferred_row": "Due mesi: {amount} da parte",
             "cols": ["Vendita", "Titolo", "Quant.", "Acquisto", "Costo",
-                     "Valore vendita", "Risultato", ""],
+                     "Valore vendita", "Risultato"],
+            "empty_h": "Ancora nessuna operazione",
+            "empty_p": "Incollane una per riga o carica l'esempio per vedere come "
+                       "funziona.",
+            "no_sales_p": "Cambia anno o aggiungi una vendita.",
+            "card_title": "{ticker} · {qty} az.",
+            "card_dates": "Vendute il {sale} · acquistate il {bought}",
         },
+        "reviewed": "Rivisto",
+        "local": "Non lascia il tuo browser",
+        "result_h": "Risultato",
+        "sales_h": "Vendita per vendita",
+        "sales_p": "Quale acquisto consuma ogni vendita, con FIFO",
         "cta_note": "Decine di operazioni o più broker?",
         "related": "Guide correlate",
         "home": "Calcolatore FIFO",
     },
 }
 
+_ICON_LOAD = (
+    '<svg viewBox="0 0 24 24" aria-hidden="true">'
+    '<path d="M4 6h16M4 12h10M4 18h7"/></svg>'
+)
+_ICON_LOCK = (
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14"'
+    ' height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
+)
+
+# The tool inside the guides' brand (`guides._INDEX_CSS`, `_LESSON_CSS`): input
+# and result side by side where there is room, the result following the reader
+# down the input; each sale as a table, or as cards on a phone.
 _CSS = """
-.calc { margin: 1.5rem 0; display: grid; gap: 0.75rem; }
-.calc label { font-weight: 600; color: #E8E5EF; }
-.calc .hint { margin: 0; font-size: 0.85rem; color: #8E88A0; }
-.calc textarea { width: 100%; box-sizing: border-box; min-height: 12rem;
-  padding: 0.75rem; background: #201E26; color: #E8E5EF;
-  border: 1px solid #2C2933; border-radius: 10px; resize: vertical;
-  font: 0.9rem/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
-.calc select { background: #201E26; color: #E8E5EF; border: 1px solid #2C2933;
-  border-radius: 8px; padding: 0.4rem 0.6rem; font: inherit; }
-.calc textarea:focus-visible, .calc select:focus-visible, .calc button:focus-visible
-  { outline: 2px solid #9AD1FF; outline-offset: 2px; }
-.calc .bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
-.calc button { background: transparent; color: #9AD1FF; border: 1px solid #2C2933;
-  border-radius: 8px; padding: 0.45rem 0.8rem; font: inherit; cursor: pointer; }
-.calc-err { color: #FFB4A8; margin: 0; padding-left: 1.2rem; }
-.calc-err li { color: #FFB4A8; }
-.calc-sum { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem 1rem;
-  margin: 1rem 0; padding: 1rem; background: #201E26; border: 1px solid #2C2933;
-  border-radius: 12px; }
-.calc-sum dt { color: #C9C4D4; }
-.calc-sum dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums;
-  color: #E8E5EF; }
-.calc-sum dd.big { font-weight: 700; font-size: 1.25rem; }
-.calc-note { font-size: 0.9rem; color: #8E88A0; }
-.calc-scroll { overflow-x: auto; }
-.calc-scroll table { border-collapse: collapse; width: 100%; font-size: 0.85rem;
-  min-width: 44rem; }
-.calc-scroll th, .calc-scroll td { padding: 0.4rem 0.6rem; text-align: left;
-  border-bottom: 1px solid #2C2933; color: #C9C4D4; white-space: nowrap; }
-.calc-scroll th { color: #8E88A0; font-weight: 600; }
-.calc-scroll .n { text-align: right; font-variant-numeric: tabular-nums; }
-.calc-scroll .gain { color: #8EE0B0; }
-.calc-scroll .loss { color: #FFB4A8; }
+:root { --down: #FFD2CB; --down-fill: #8C1F00; --down-band: rgba(204,64,47,.22);
+  --warn: #F4C600; --warn-edge: #6B5C00; --warn-wash: rgba(61,48,0,.35); }
+.calc-page { padding-block: 40px 56px; }
+.calc-page .l-head { padding-bottom: 24px; }
+/* the dot sits in the gap and is clipped when the date wraps: no line ends on it */
+.calc-page .l-meta { gap: 4px 20px; overflow: hidden; }
+.calc-page .l-meta .dot::before { content: "·" / ""; display: inline-block; width: 20px;
+  margin-left: -20px; text-align: center; }
+.calc-tool { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px;
+  align-items: start; }
+.calc-in, .calc-res { display: flex; flex-direction: column; gap: 12px; min-width: 0;
+  padding: 20px; border-radius: 16px; border: 1px solid var(--border);
+  background: var(--raised); }
+.calc-in label { font-weight: 600; }
+.calc-hint { color: var(--muted); font-size: 0.8125rem; line-height: 1.45;
+  max-width: 70ch; }
+.calc-in textarea { box-sizing: border-box; width: 100%; min-height: 220px; margin: 0;
+  resize: vertical; padding: 12px 14px; border-radius: 12px;
+  border: 1px solid var(--border-2); background: var(--page); color: var(--text);
+  font: 0.8125rem/1.7 var(--f-mono); tab-size: 4; outline: 0;
+  white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+.calc-in textarea:focus-visible { border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(169,142,247,.25); }
+.calc-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.calc-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px;
+  padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-2);
+  background: transparent; color: var(--text); font: 600 0.8125rem/1 var(--f-body);
+  cursor: pointer; }
+.calc-btn svg { width: 15px; height: 15px; }
+.calc-btn.q { border-color: transparent; color: var(--text-2); }
+.calc-btn:active { transform: scale(0.97); transition: transform 100ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .calc-btn:active { transform: none; } }
+.calc-btn:focus-visible, .calc-res select:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; }
+.calc-local { margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+  color: var(--muted); font-size: 0.75rem; }
+.calc-local svg { width: 14px; height: 14px; color: var(--up); }
+.calc-res { border-color: var(--accent-edge);
+  background: linear-gradient(160deg, rgba(169,142,247,.12), rgba(169,142,247,0) 60%),
+    var(--raised); }
+.calc-res-h { display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; }
+.calc-res-h h2 { font-size: 1rem; font-weight: 600; }
+.calc-year { display: inline-flex; align-items: center; gap: 8px; color: var(--muted);
+  font-size: 0.8125rem; }
+.calc-year[hidden] { display: none; }
+.calc-res select { height: 34px; padding: 0 30px 0 12px; border-radius: 999px;
+  border: 1px solid var(--border-2); background-color: var(--page); color: var(--text);
+  font: 600 0.875rem var(--f-body); appearance: none; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: right 14px center, right 9px center;
+  background-size: 5px 5px; background-repeat: no-repeat; }
+.calc-big { display: flex; flex-direction: column; gap: 2px; padding-block: 4px 2px; }
+.calc-big span { color: var(--text-2); font-size: 0.875rem; }
+.calc-big b { font-family: var(--f-display); font-size: clamp(2.25rem, 4.4vw, 3rem);
+  font-weight: 700; letter-spacing: -0.02em; line-height: 1.05;
+  font-variant-numeric: tabular-nums; }
+.calc-sum { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin: 0;
+  border-top: 1px solid var(--border); }
+.calc-sum dt, .calc-sum dd { padding: 10px 0; border-bottom: 1px solid var(--border);
+  font-size: 0.875rem; }
+.calc-sum dt { color: var(--text-2); padding-right: 12px; }
+.calc-sum dd { margin: 0; text-align: right; white-space: nowrap; color: var(--text);
+  font-family: var(--f-mono); font-size: 0.8125rem; }
+.calc-page .gain { color: var(--up); }
+.calc-page .loss { color: var(--down); }
+.calc-sum .held { color: var(--warn); }
+.calc-note { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px;
+  border-radius: 12px; border: 1px solid var(--warn-edge); background: var(--warn-wash);
+  color: var(--text-2); font-size: 0.8125rem; line-height: 1.45; }
+.calc-note::before { content: "!"; flex: none; box-sizing: border-box; width: 16px;
+  height: 16px; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--warn);
+  color: var(--warn); font: 700 11px/13px var(--f-body); text-align: center; }
+.calc-err { list-style: none; margin: 0; padding: 10px 12px; display: grid; gap: 4px;
+  border-radius: 12px; border: 1px solid var(--down-fill); background: var(--down-band);
+  color: var(--down); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.calc-empty { color: var(--muted); font-size: 0.875rem; padding: 18px 0 6px; }
+.calc-empty b { display: block; color: var(--text); font-weight: 600;
+  margin-bottom: 4px; }
+.calc-sales { display: flex; flex-direction: column; gap: 12px; padding-top: 28px; }
+.calc-sales[hidden] { display: none; }
+.calc-tbl { border-radius: 16px; border: 1px solid var(--border);
+  background: var(--raised); overflow-x: auto; }
+.calc-tbl table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.calc-tbl th, .calc-tbl td { padding: 11px 14px; text-align: left; white-space: nowrap;
+  border-bottom: 1px solid var(--border); }
+.calc-tbl th { padding-block: 10px; color: var(--muted); font-weight: 600;
+  font-size: 0.8125rem; }
+.calc-tbl td { color: var(--text-2); }
+.calc-tbl tbody tr:last-child td { border-bottom: 0; }
+.calc-tbl .n { text-align: right; font-variant-numeric: tabular-nums; }
+.calc-tbl td.n { font-family: var(--f-mono); font-size: 0.8125rem; }
+.calc-tbl td.gain { color: var(--up); }
+.calc-tbl td.loss { color: var(--down); }
+.calc-tbl b { color: var(--text); font-weight: 600; }
+.calc-tbl small { display: block; color: var(--warn); font: 0.75rem var(--f-body);
+  white-space: normal; }
+.calc-cards { display: none; list-style: none; margin: 0; padding: 0; gap: 10px; }
+.calc-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px;
+  padding: 14px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--raised); }
+.calc-card .t { font-weight: 600; }
+.calc-card .g { font-family: var(--f-mono); font-size: 0.875rem; text-align: right; }
+.calc-card .s { grid-column: 1 / -1; color: var(--muted); font-size: 0.8125rem; }
+.calc-card dl { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr;
+  gap: 8px; margin: 6px 0 0; padding-top: 8px; border-top: 1px solid var(--border); }
+.calc-card dt { color: var(--muted); font-size: 0.75rem; }
+.calc-card dd { margin: 0; font-family: var(--f-mono); font-size: 0.8125rem; }
+.calc-card .h { grid-column: 1 / -1; color: var(--warn); font-size: 0.8125rem; }
+.calc-info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px 48px;
+  padding-top: 44px; }
+.calc-info h2 { font-size: 1.25rem; font-weight: 700; margin-bottom: 12px; }
+.calc-info ul { list-style: none; padding: 0; display: grid; gap: 12px; }
+.calc-info li { position: relative; padding-left: 1.35em; max-width: 68ch;
+  color: var(--text-2); font-size: 0.9375rem; line-height: 1.6; }
+.calc-info li::before { content: ""; position: absolute; left: 0.3em; top: 0.62em;
+  width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.calc-info .off li::before { background: var(--muted); }
+.calc-info strong { color: var(--text); font-weight: 600; }
+.calc-page .cta { margin-top: 44px; }
+.calc-page .cta p { max-width: 62ch; }
+.calc-eye { font-family: var(--f-mono); font-size: 0.6875rem; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--accent); }
+@media (min-width: 900px) {
+  .calc-tool { grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr);
+    gap: 20px; }
+  .calc-res { position: sticky; top: 76px; }
+  .calc-info { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } }
+@media (max-width: 760px) { .calc-tbl { display: none; } .calc-cards { display: grid; } }
+@media (max-width: 640px) {
+  .calc-page { padding-block: 24px 32px; }
+  .calc-in, .calc-res { padding: 16px; }
+  .calc-in textarea { min-height: 180px; padding: 10px 12px; font-size: 0.75rem; }
+  .calc-local { margin-left: 0; width: 100%; } }
+@media (hover: hover) {
+  .calc-btn:hover { border-color: var(--accent); }
+  .calc-btn.q:hover { color: var(--text); border-color: var(--border-2); }
+  .calc-tbl tbody tr:hover td { background: var(--card); } }
+@media (pointer: coarse) {
+  .calc-btn { height: 44px; }
+  .calc-res select { min-height: 44px; }
+  /* iOS zooms into any field under 16px on focus */
+  .calc-in textarea, .calc-res select { font-size: 1rem; } }
 """
 
 
@@ -284,49 +438,81 @@ def _config(lang: str) -> str:
     ).replace("<", "\\u003c")
 
 
-def _list(items: list[str]) -> str:
-    return "<ul>" + "".join(f"<li>{guides._inline(i)}</li>" for i in items) + "</ul>"
+def _list(items: list[str], cls: str = "") -> str:
+    attr = f' class="{cls}"' if cls else ""
+    return (f"<ul{attr}>"
+            + "".join(f"<li>{guides._inline(i)}</li>" for i in items) + "</ul>")
+
+
+def _main(lang: str, crumbs: str) -> str:
+    c, base, ui = _COPY[lang], guides._UI[lang], guides._INDEX_UI[lang]
+    recent_from = guides._recent_from()
+    related = "".join(
+        guides._card(x, lang, recent_from) for i in TOOL_LESSONS
+        if (x := guides.learn.lesson(i, lang)) is not None
+    )
+    cols = c["t"]["cols"]
+    head = "".join(
+        f'<th scope="col" class="n">{esc(x)}</th>' if i in (2, 4, 5, 6)
+        else f'<th scope="col">{esc(x)}</th>'
+        for i, x in enumerate(cols)
+    )
+    return (
+        '<div class="wrap calc-page"><header class="l-head">'
+        f"{crumbs}<h1>{esc(c['h1'])}</h1>"
+        f'<p class="lede">{esc(c["lede"])}</p>'
+        f'<p class="l-meta"><span>{esc(ui["calc_tag"])}</span>'
+        f'<span class="dot">{esc(c["reviewed"])} <time datetime="{AS_OF}">'
+        f"{esc(guides._when(AS_OF, lang))}</time></span></p></header>"
+        '<section class="calc-tool">'
+        '<div class="calc-in">'
+        f'<label for="calc-input">{esc(c["label"])}</label>'
+        f'<p class="calc-hint" id="calc-hint">{esc(c["format"])}</p>'
+        '<textarea id="calc-input" aria-describedby="calc-hint" spellcheck="false"'
+        ' autocomplete="off"></textarea>'
+        '<div class="calc-acts">'
+        f'<button type="button" class="calc-btn" id="calc-example">{_ICON_LOAD}'
+        f'{esc(c["example"])}</button>'
+        f'<button type="button" class="calc-btn q" id="calc-clear">{esc(c["clear"])}'
+        "</button>"
+        f'<span class="calc-local">{_ICON_LOCK}{esc(c["local"])}</span></div></div>'
+        '<div class="calc-res">'
+        f'<div class="calc-res-h"><h2>{esc(c["result_h"])}</h2>'
+        f'<label class="calc-year" id="calc-year-w" hidden>{esc(c["year"])}'
+        '<select id="calc-year"></select></label></div>'
+        '<div id="calc-out" aria-live="polite"></div></div></section>'
+        '<section class="calc-sales" id="calc-sales" aria-labelledby="calc-sales-h"'
+        " hidden>"
+        f'<div class="group-h"><h2 id="calc-sales-h">{esc(c["sales_h"])}</h2>'
+        f'<p>{esc(c["sales_p"])}</p></div>'
+        f'<div class="calc-tbl"><table><thead><tr>{head}</tr></thead>'
+        '<tbody id="calc-rows"></tbody></table></div>'
+        '<ul class="calc-cards" id="calc-cards"></ul></section>'
+        '<div class="calc-info">'
+        f'<section><h2>{esc(c["how_h"])}</h2>{_list(c["how"])}</section>'
+        f'<section><h2>{esc(c["limits_h"])}</h2>{_list(c["limits"], "off")}</section>'
+        "</div>"
+        '<aside class="cta">'
+        f'<span class="calc-eye">{esc(c["cta_note"])}</span>'
+        f"<h2>{esc(base['cta_title'])}</h2><p>{esc(base['cta_body'])}</p>"
+        '<div class="row">'
+        f'<a class="cta-btn" href="{esc(guides._signin_href(lang, "tool-fifo"))}">'
+        f'{guides._ICON_G}{esc(base["cta_signin"])}</a></div></aside></div>'
+        '<section class="wrap l-more" aria-labelledby="more-h">'
+        f'<div class="group-h"><h2 id="more-h">{esc(c["related"])}</h2></div>'
+        f'<ul class="cards">{related}</ul>'
+        f'<a class="all" href="{esc(guides.PATHS[lang])}">{esc(ui["all"])}'
+        f"{guides._ICON_ARROW}</a></section>"
+    )
 
 
 @lru_cache(maxsize=8)
 def page(lang: str, base_url: str) -> str:
-    """The calculator's page in `lang`."""
+    """The calculator's page in `lang`, in the guides' bar, faces and footer."""
     lang = guides._lang(lang)
     c = _COPY[lang]
-    ui = guides._UI[lang]
     crumbs, crumbs_ld = guides._crumbs_for(lang, base_url, (c["home"], path(lang)))
-    related = [
-        x for i in TOOL_LESSONS
-        if (x := guides.learn.lesson(i, lang)) is not None
-    ]
-    main = (
-        f"{crumbs}<h1>{esc(c['h1'])}</h1>"
-        f'<p class="meta">{esc(ui["reviewed"])}: '
-        f'<time datetime="{AS_OF}">{AS_OF}</time></p>'
-        f"<p>{esc(c['lede'])}</p>"
-        '<div class="calc">'
-        f'<label for="calc-input">{esc(c["label"])}</label>'
-        f'<p class="hint">{esc(c["format"])}</p>'
-        '<textarea id="calc-input" spellcheck="false" autocomplete="off"></textarea>'
-        '<div class="bar">'
-        f'<label for="calc-year">{esc(c["year"])}</label>'
-        '<select id="calc-year"></select>'
-        f'<button type="button" id="calc-example">{esc(c["example"])}</button>'
-        f'<button type="button" id="calc-clear">{esc(c["clear"])}</button>'
-        "</div>"
-        '<div id="calc-out" aria-live="polite"></div>'
-        "</div>"
-        f"<h2>{esc(c['how_h'])}</h2>{_list(c['how'])}"
-        f"<h2>{esc(c['limits_h'])}</h2>{_list(c['limits'])}"
-        f"{guides._cta(lang, 'import', 'tool-fifo')}"
-        f"<h2>{esc(c['related'])}</h2>"
-        '<ul class="list">'
-        + "".join(
-            f'<li><a href="{esc(guides.href(x.id, lang))}">{esc(x.title)}</a></li>'
-            for x in related
-        )
-        + "</ul>"
-    )
+    alternates = _alternates()
     app = {
         "@context": "https://schema.org",
         "@type": "WebApplication",
@@ -339,14 +525,17 @@ def page(lang: str, base_url: str) -> str:
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
         "publisher": {"@type": "Organization", "name": "MyBrainStock"},
     }
-    scripts = (
+    return (
+        guides._head(lang, base_url, title=c["title"], desc=c["desc"],
+                     alternates=alternates, og_type="website", ld=[app, crumbs_ld])
+        + f"<style>{guides._INDEX_CSS}{guides._LESSON_CSS}{_CSS}</style>"
+        f"{guides._FONT_LINKS}"
+        '</head><body class="gu">'
+        f'{guides._index_bar(lang, alternates, src="tool-fifo", on="calculator")}'
+        f"<main>{_main(lang, crumbs)}</main>"
+        f"{guides._index_footer(lang, alternates)}"
         f'<script type="application/json" id="calc-cfg">{_config(lang)}</script>'
-        f"<script>{_JS}</script>"
-    )
-    return guides._document(
-        lang, base_url, title=c["title"], desc=c["desc"], main=main,
-        alternates=_alternates(), og_type="website", ld=[app, crumbs_ld],
-        extra_css=_CSS, scripts=scripts,
+        f"<script>{_JS}</script></body></html>"
     )
 
 

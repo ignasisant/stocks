@@ -12,7 +12,7 @@ description: Dates and steps to sell at a loss before the 2026 Spanish tax year 
 The tax year ends on 31 December. Whatever you sell up to that day counts for your 2026 return, filed in the April to June 2027 campaign. If you want to use a loss this year, decide now, not in the last week.
 
 ## The dates
-- **Mid-December:** the comfortable margin. Markets are thinner, but there is still time if something goes wrong.
+- **By mid-December:** the comfortable margin. Markets are thinner, but there is still time if something goes wrong.
 - **31 December 2026 (Thursday):** the last day. The trade date counts, not the settlement date. Some exchanges close early or that very day: check their calendar and do not leave it to the end.
 - **The two-month window:** if you sell at a loss on 10 December, you should not have bought the same security since 10 October and cannot do so until 10 February 2027. Each sale date has its own window.
 - **April to June 2027:** the tax return campaign. **31 March 2027:** deadline for forms 720 and 721.

@@ -12,7 +12,7 @@ description: Date e passi per vendere in perdita prima della fine dell'anno fisc
 L'anno fiscale finisce il 31 dicembre. Ciò che vendi fino a quel giorno conta per la dichiarazione del 2026, presentata nella campagna da aprile a giugno 2027. Se vuoi usare una perdita quest'anno, decidi adesso, non nell'ultima settimana.
 
 ## Le date
-- **Metà dicembre:** il margine comodo. Ci sono meno scambi, ma resta tempo se qualcosa va storto.
+- **Entro metà dicembre:** il margine comodo. Ci sono meno scambi, ma resta tempo se qualcosa va storto.
 - **31 dicembre 2026 (giovedì):** ultimo giorno. Conta la data dell'operazione, non quella di regolamento. Alcune borse chiudono prima o proprio quel giorno: controlla il loro calendario e non aspettare la fine.
 - **La finestra dei due mesi:** se vendi in perdita il 10 dicembre, non dovevi aver comprato lo stesso titolo dal 10 ottobre e non puoi farlo fino al 10 febbraio 2027. Ogni data di vendita ha la sua finestra.
 - **Da aprile a giugno 2027:** campagna della dichiarazione. **31 marzo 2027:** scadenza dei modelli 720 e 721.
