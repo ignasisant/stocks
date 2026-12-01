@@ -193,6 +193,11 @@ async def _stale_since(request: Request, call_next):
             response.headers[UPDATING_HEADER] = _iso(old)
         if holder.get("refreshing"):
             response.headers[REFRESHING_HEADER] = "1"
+        # An answer here is one account's book unless its route says
+        # otherwise (the string catalog's ETag lease): no proxy keeps it and
+        # no browser cache outlives a sign-out with it. The shell keeps what
+        # it wants to show at once in its own shelf (`keptAnswers`).
+        response.headers.setdefault("Cache-Control", "private, no-store")
         return response
     finally:
         cpu_hold.BASE.reset(hold)

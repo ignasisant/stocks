@@ -1041,3 +1041,13 @@ def test_reading_does_not_leave_a_sqlite_journal_behind(client, token, account):
     assert not list(account.root.glob("*.db-journal"))
     with sqlite3.connect(account.db) as conn:
         assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 3
+
+
+def test_a_private_answer_is_never_kept_by_a_cache(client, account, token):
+    r = client.get("/v1/portfolio/transactions", params={"account": EMAIL},
+                   headers=AUTH)
+    assert r.status_code == 200, r.text
+    assert r.headers["cache-control"] == "private, no-store"
+    # A route with its own lease keeps it.
+    catalog = client.get("/v1/i18n/es")
+    assert "no-store" not in catalog.headers["cache-control"]
