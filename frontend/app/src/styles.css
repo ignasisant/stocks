@@ -9,7 +9,8 @@
  */
 
 :root {
-  color-scheme: dark;
+  /* `color-scheme` comes with the tokens (`ds.ds_vars_text`): dark by
+     default, light under the reader's Apariencia choice. */
   /* iOS inflates text when a phone turns sideways; the layout already sizes
      itself, so the type stays the size the design system set. */
   -webkit-text-size-adjust: 100%;
@@ -18,6 +19,23 @@
 
 * {
   box-sizing: border-box;
+}
+
+/* A field's edge is what says "type here", so it is drawn at 3:1 against the
+   card (WCAG 1.4.11) where every other border is a quiet seam. Components
+   draw their fields with `var(--ag-border)` like any box; inside a field that
+   name means the field edge. A focus or error colour set by name still wins. */
+input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+textarea,
+select {
+  --ag-border: var(--ag-border-field);
+}
+
+/* A link no component colours was the browser's own: a lavender that passed
+   for the accent while the app was only dark, and 1990s blue on the light
+   theme. Zero specificity, so any component's colour still wins. */
+:where(a) {
+  color: var(--ag-brand-accent);
 }
 
 /* A field under 16px makes iOS Safari zoom the page in on focus, and it stays
@@ -665,7 +683,7 @@ body {
   border: 1px solid var(--ag-border);
   border-radius: 10px;
   background: var(--ag-surface-card);
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+  box-shadow: 0 6px 24px var(--ag-shadow-color);
   font-size: 13px;
   color: var(--ag-text-secondary);
   /* In from below and out the same way (shell/Loading.tsx, usePresence). */
@@ -1806,7 +1824,7 @@ body {
 }
 
 img.ag-search-logo {
-  background: var(--ag-text-primary);
+  background: var(--ag-logo-plate);
 }
 
 /* A floor wide enough for the usual "109,12 +10,85 %", flushed right, so
@@ -1864,9 +1882,9 @@ img.ag-search-logo {
    still set by its text — a logo that grew the row would relayout a table as
    the marks arrived.
 
-   On a light plate (ds.py: the primary text neutral is "also the logo
-   plate"): most marks are drawn for a white page, and a dark-blue or black
-   one straight on this dark surface all but disappears. The padding keeps the
+   On a light plate (ds.py `LOGO_PLATE`: the primary text neutral in the dark
+   theme, white in the light one): most marks are drawn for a white page, and
+   a dark-blue or black one straight on a dark surface all but disappears. The padding keeps the
    mark off the plate's edge, so the rounded corner does not clip it. */
 .ag-tick-logo {
   box-sizing: border-box;
@@ -1874,7 +1892,7 @@ img.ag-search-logo {
   height: 1.2em;
   padding: 1px;
   border-radius: var(--ag-radius-xs);
-  background: var(--ag-text-primary);
+  background: var(--ag-logo-plate);
   margin-right: 0.35em;
   object-fit: contain;
   vertical-align: -0.25em;

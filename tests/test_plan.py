@@ -173,6 +173,32 @@ def test_the_persona_carries_the_plan_with_or_without_a_profile():
     )
 
 
+def test_the_goal_is_read_apart_and_said_to_the_assistant():
+    """A goal needs a positive amount; a year past or beyond what the
+    projection draws is dropped, the goal kept. The persona says it, with or
+    without a plan saved."""
+    from stocks import userprefs
+    from stocks.chat.engine import persona
+
+    today = date(2026, 6, 1)
+    assert P.parse_goal(None) is None
+    assert P.parse_goal({"amount": 0}) is None
+    assert P.parse_goal({"amount": "x"}) is None
+    assert P.parse_goal({"amount": 1000, "year": 2034}, today) == P.Goal(1000.0, 2034)
+    assert P.parse_goal({"amount": 1000, "year": 2026}, today) == P.Goal(1000.0, None)
+    assert P.parse_goal({"amount": 1000, "year": 2099}, today) == P.Goal(1000.0, None)
+    assert P.stored_goal(P.Goal(1000.0, 2034)) == {"amount": 1000.0, "year": 2034}
+    assert P.stored_goal(None) is None
+    assert P.describe_goal(None) == ""
+
+    year = date.today().year + 5
+    said = persona(
+        userprefs.load_profile({"investor_goal": {"amount": 250000, "year": year}})
+    )
+    assert f"worth 250,000 in their reporting currency by {year}" in said
+    assert "goal" not in persona(userprefs.load_profile({"investor_goal": None}))
+
+
 # ------------------------------------------------------------------ drafting
 
 _RISKS = ("conservative", "balanced", "aggressive", "very_aggressive")

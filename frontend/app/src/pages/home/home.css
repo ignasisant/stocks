@@ -515,7 +515,7 @@
   height: 1.2em;
   padding: 1px;
   border-radius: var(--ag-radius-xs);
-  background: var(--ag-text-primary);
+  background: var(--ag-logo-plate);
   box-shadow: 0 0 0 2px var(--ag-surface-card);
   object-fit: contain;
 }
@@ -1837,12 +1837,12 @@ a.hm-step {
 
 /* Primary text, not the gain green: that one sits at 4.48:1 on this fill. */
 .hm-regime-up {
-  background: var(--ag-success-fill);
+  background: var(--ag-up-tint);
   color: var(--ag-text-primary);
 }
 
 .hm-regime-down {
-  background: var(--ag-down-fill);
+  background: var(--ag-down-tint);
   color: var(--ag-down);
 }
 

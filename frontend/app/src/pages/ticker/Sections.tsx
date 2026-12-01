@@ -252,7 +252,7 @@ function EntryFitLine({ ticker }: { ticker: string }) {
               </li>
             ))}
           </ul>
-          <Link className="tk-entry-edit" page="profile" params={{ tab: "plan" }}>
+          <Link className="tk-entry-edit" page="plan" params={{ tab: "rules" }}>
             {t("ticker.entry_link")}
           </Link>
         </div>

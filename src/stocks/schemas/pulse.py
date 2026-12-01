@@ -28,6 +28,25 @@ class PulseComponent(BaseModel):
     )
 
 
+class ComponentPercentile(BaseModel):
+    key: str
+    percentile: int | None = Field(
+        default=None,
+        description="Where today's raw value sits in its own history, 0-100.",
+    )
+    years: float | None = Field(
+        default=None,
+        description="Span of history ranked against; under 5 when the series is short.",
+    )
+
+
+class PulsePercentiles(BaseModel):
+    components: list[ComponentPercentile] = Field(default_factory=list)
+    unavailable: str | None = Field(
+        default=None, description="rate_limited | offline | no_data."
+    )
+
+
 class PulsePoint(BaseModel):
     date: str
     score: float
@@ -124,6 +143,22 @@ class Pulse(BaseModel):
     )
 
 
+class BetaDriver(BaseModel):
+    """One holding's part of a beta: what weight times its own beta comes to.
+
+    `contribution` is exact, not an estimate: the book's return is the sum of
+    each name's weighted return, so these add up to the beta they sit under,
+    and what the listed few leave out is `beta` minus their sum.
+    """
+
+    ticker: str
+    weight: float = Field(description="Share of the book, 0 to 1, in its currency.")
+    beta: float | None = Field(
+        default=None, description="The holding's own beta to the same benchmark."
+    )
+    contribution: float = Field(description="Its share of the book's beta.")
+
+
 class BookBeta(BaseModel):
     """One of the book's secondary betas: to duration, credit or EM.
 
@@ -138,6 +173,10 @@ class BookBeta(BaseModel):
     beta: float | None = None
     rolling: float | None = None
     rolling_then: float | None = None
+    drivers: list[BetaDriver] = Field(
+        default_factory=list,
+        description="The holdings contributing most to `beta`, largest first.",
+    )
 
 
 class PulseBook(BaseModel):
@@ -201,6 +240,10 @@ class PulseBook(BaseModel):
             "on the same EUR-rebased returns as `beta`. A benchmark whose "
             "series did not load keeps its entry with nulls."
         ),
+    )
+    beta_drivers: list[BetaDriver] = Field(
+        default_factory=list,
+        description="The holdings contributing most to the S&P `beta`, largest first.",
     )
     sector_weights: dict[str, float] = Field(
         default_factory=dict,

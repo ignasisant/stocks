@@ -3,11 +3,18 @@ import { target } from "./Go";
 
 describe("target", () => {
   it("splits a path with its tab", () => {
-    expect(target("/profile?tab=plan")).toEqual({
-      page: "profile",
-      params: { tab: "plan" },
+    expect(target("/plan?tab=goals")).toEqual({
+      page: "plan",
+      params: { tab: "goals" },
       name: "home.daily_go_plan",
     });
+    expect(target("/plan?tab=rules")?.name).toBe("home.daily_go_rules");
+  });
+
+  it("still names a card written before Mi plan was a page", () => {
+    expect(target("/profile?tab=plan")?.name).toBe("home.daily_go_plan");
+    expect(target("/profile?tab=journal")?.name).toBe("home.daily_go_journal");
+    expect(target("/review?tab=journal")?.params).toEqual({ tab: "journal" });
   });
 
   it("keeps a bare page bare", () => {

@@ -147,6 +147,7 @@ export function Plan({
               }
             />
           </dl>
+          <FlowBar plan={plan} base={data.base} />
         </div>
       ) : null}
     </section>
@@ -218,6 +219,53 @@ export function Plan({
         {beside}
       </div>
     </>
+  );
+}
+
+/**
+ * Where the sales' money goes, on one bar: the tax, the adds it pays for,
+ * and what waits for new money. Gone when there are no sales, or when the tax
+ * is in another currency (the segments could not be added).
+ */
+function FlowBar({ plan, base }: { plan: Review["plan"]; base: string }) {
+  const t = useT();
+  const lang = useLang();
+  const sells = plan.sells;
+  const sameMoney = !plan.tax_currency || plan.tax_currency === base;
+  if (sells < 1 || !sameMoney) return null;
+  const tax = Math.min(plan.tax ?? 0, sells);
+  const funded = Math.min(plan.buys, sells - tax);
+  const waits = plan.new_money ?? 0;
+  const total = Math.max(sells, tax + plan.buys) + waits;
+  const parts = [
+    { key: "tax", amount: tax },
+    { key: "funded", amount: funded },
+    { key: "waits", amount: waits },
+  ];
+  const fmt = (n: number) => money(n, { currency: base, lang }) ?? "";
+  return (
+    <div className="ag-rev-flow">
+      <div className="ag-rev-flow-bar" aria-hidden="true">
+        {parts.map((p) =>
+          p.amount > 0 ? (
+            <i
+              key={p.key}
+              className={`ag-rev-flow-${p.key}`}
+              style={{ width: `${(p.amount / total) * 100}%` }}
+            />
+          ) : null,
+        )}
+      </div>
+      <ul className="ag-rev-flow-leg">
+        {parts.map((p) =>
+          p.amount > 0 ? (
+            <li key={p.key} className={`ag-rev-flow-${p.key}`}>
+              {t(`review.flow_${p.key}`, { amount: fmt(p.amount) })}
+            </li>
+          ) : null,
+        )}
+      </ul>
+    </div>
   );
 }
 

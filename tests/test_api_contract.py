@@ -55,7 +55,8 @@ def test_paths_are_lowercase_kebab_with_snake_params():
             if seg.startswith("{"):
                 assert re.fullmatch(r"\{[a-z][a-z0-9_]*\}", seg), path
             else:
-                assert re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*(\.(md|csv|zip))?", seg), path
+                name = r"[a-z0-9]+(-[a-z0-9]+)*(\.(md|csv|zip|ics))?"
+                assert re.fullmatch(name, seg), path
 
 
 def test_query_params_and_fields_are_snake_case():

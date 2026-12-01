@@ -307,3 +307,108 @@ def test_a_row_that_already_carries_its_withholding_is_not_read_again():
     booked = Transaction(date="2024-04-01", ticker="KO", action="dividend",
                          price=48.0, fee=7.2, currency="USD", id=5)
     assert dv.withheld_at_source(book, {"KO": KO}, [booked]) == []
+
+
+# ------------------------------------------------------------------ calendar
+
+KO_YEAR = DividendHistory(
+    "KO",
+    (
+        ("2025-09-12", 0.51),
+        ("2025-12-12", 0.51),
+        ("2026-03-13", 0.53),
+        ("2026-06-12", 0.53),
+    ),
+    "USD",
+)
+SCHEDULE_BOOK = [tx("2023-01-02", "KO", "buy", 100, tid=1)]
+
+
+def _calendar(declared=None, to_base=HALF):
+    forward = dv.forward_income(SCHEDULE_BOOK, {"KO": KO_YEAR}, ref="2026-09-01")
+    totals = dv.forward_totals(forward, to_base=to_base, ref="2026-09-01")
+    months = dv.forward_calendar(forward, totals, declared, ref="2026-09-01")
+    return forward, totals, months
+
+
+def test_the_calendar_months_add_up_to_the_twelve_month_estimate():
+    _, totals, months = _calendar()
+    assert sum(m.total for m in months) == pytest.approx(totals["KO"])
+    assert sum(m.total for m in months) == pytest.approx(104.0)
+
+
+def test_each_payment_lands_a_year_on_and_the_empty_months_stay():
+    _, _, months = _calendar()
+    assert [m.month for m in months] == [
+        "2026-09", "2026-10", "2026-11", "2026-12", "2027-01", "2027-02",
+        "2027-03", "2027-04", "2027-05", "2027-06",
+    ]
+    by = {m.month: m for m in months}
+    assert by["2026-10"].payers == ()
+    assert by["2026-12"].total == pytest.approx(100 * 0.51 * 0.5)
+    assert by["2027-06"].total == pytest.approx(100 * 0.53 * 0.5)
+    assert all(m.estimated for m in months if m.payers)
+
+
+def test_a_declared_ex_date_replaces_the_nearest_payment_and_adds_none():
+    _, totals, months = _calendar({"KO": "2026-12-18"})
+    by = {m.month: m for m in months}
+    (payer,) = by["2026-12"].payers
+    assert payer.declared and by["2026-12"].estimated is False
+    assert by["2027-03"].estimated
+    assert sum(m.total for m in months) == pytest.approx(totals["KO"])
+
+
+def test_a_declared_date_beyond_reach_of_the_schedule_is_ignored():
+    # Past the window's end (a year on from the ref), however near a slot.
+    _, _, months = _calendar({"KO": "2027-09-20"})
+    assert not any(p.declared for m in months for p in m.payers)
+    _, _, months = _calendar({"KO": "2026-09-30"})
+    assert sum(1 for m in months for p in m.payers if p.declared) == 1
+
+
+def test_a_name_with_no_rate_is_left_out_not_guessed():
+    forward = dv.forward_income(SCHEDULE_BOOK, {"KO": KO_YEAR}, ref="2026-09-01")
+    assert dv.forward_calendar(forward, {}, ref="2026-09-01") == []
+
+
+def test_the_ledger_calendar_repeats_receipts_on_shares_still_held():
+    book = SCHEDULE_BOOK + [
+        tx("2025-11-20", "KO", "dividend", 0, 40.0, tid=2),
+        tx("2026-02-20", "KO", "dividend", 0, 41.0, tid=3),
+        tx("2024-02-20", "KO", "dividend", 0, 99.0, tid=4),  # outside the year
+        tx("2026-01-05", "OLD", "buy", 5, tid=5),
+        tx("2026-01-06", "OLD", "sell", 5, tid=6),
+        tx("2026-02-01", "OLD", "dividend", 0, 7.0, tid=7),  # no longer held
+    ]
+    months = dv.ledger_calendar(book, to_base=SAME, ref="2026-09-01")
+    assert [(m.month, m.total) for m in months if m.payers] == [
+        ("2026-11", 40.0),
+        ("2027-02", 41.0),
+    ]
+    assert all(p.ticker == "KO" for m in months for p in m.payers)
+
+
+def test_no_history_for_a_book_that_was_paid_is_a_failed_download_not_no_payers(
+    monkeypatch,
+):
+    from types import SimpleNamespace
+
+    from yfinance.exceptions import YFRateLimitError
+
+    from stocks.loaders import dividends as loader
+
+    buy = tx("2023-01-02", "KO", "buy", 10, tid=1)
+    paid = [buy, tx("2024-03-01", "KO", "dividend", 0, 5.0, tid=2)]
+    quiet = [buy]
+    monkeypatch.setattr(loader, "dividend_histories", lambda tickers: {})
+    monkeypatch.setattr("stocks.data.dividends.histories", lambda tickers: {})
+    monkeypatch.setattr("stocks.data.fetch.throttle_remaining", lambda: 0)
+    for book, raises in ((paid, True), (quiet, False)):
+        state = SimpleNamespace(txs=book)
+        monkeypatch.setattr(loader, "ledger_state", lambda *a, s=state: s)
+        if raises:
+            with pytest.raises(YFRateLimitError):
+                loader._entitled("db", 0.0, "EUR")
+        else:
+            assert loader._entitled("db", 0.0, "EUR")[2] == []

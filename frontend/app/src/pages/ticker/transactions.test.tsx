@@ -327,3 +327,38 @@ describe("TransactionsSection", () => {
     expect(render([])).toContain("ticker.tx_empty");
   });
 });
+
+describe("splitFactors", () => {
+  it("restates a buy by the splits dated after it", async () => {
+    const { splitFactors } = await import("./Transactions");
+    const rows = [
+      {
+        date: "2024-01-01",
+        action: "buy",
+        quantity: 1,
+        price: 100,
+        fee: 0,
+        currency: "USD",
+      },
+      {
+        date: "2024-06-01",
+        action: "split",
+        quantity: 10,
+        price: 0,
+        fee: 0,
+        currency: "USD",
+      },
+      {
+        date: "2025-01-01",
+        action: "buy",
+        quantity: 1,
+        price: 20,
+        fee: 0,
+        currency: "USD",
+      },
+    ] as never;
+    const got = splitFactors(rows);
+    expect(got.get(0)).toBe(10);
+    expect(got.get(2)).toBe(1);
+  });
+});

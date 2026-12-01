@@ -50,11 +50,17 @@ const TAB_LABELS: Record<string, Record<string, string>> = {
     paths: "learn.tab_paths",
     glossary: "learn.tab_glossary",
   },
+  review: {
+    read: "review.tab_read",
+    journal: "review.tab_journal",
+  },
+  plan: {
+    profile: "profile.plan_tab_profile",
+    goals: "profile.plan_tab_goals",
+    rules: "profile.plan_tab_rules",
+  },
   profile: {
     prefs: "profile.preferences",
-    iv: "profile.iv_section",
-    plan: "profile.plan_section",
-    watch: "profile.watchlist",
     notify: "profile.notifications",
     mcp: "profile.connector_tab",
   },

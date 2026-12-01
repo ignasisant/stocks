@@ -234,7 +234,7 @@ def cmd_notify_test(args: argparse.Namespace) -> None:
         reached = [(u, webpush.devices(u.push_path)) for u in users]
         reached = [(u, n) for u, n in reached if n]
         if not reached:
-            print("no accounts with push on (Profile → Notifications)")
+            print("no accounts with push on (Settings → Notifications)")
             return
         for user, devices in reached:
             message = {

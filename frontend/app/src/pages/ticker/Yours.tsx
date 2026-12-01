@@ -237,8 +237,8 @@ function FitLink({ fit }: { fit: NonNullable<ReturnType<typeof useFit>> }) {
             ? "tk-yours-item tk-is-up"
             : "tk-yours-item"
       }
-      page="profile"
-      params={{ tab: "plan" }}
+      page="plan"
+      params={{ tab: "rules" }}
     >
       {t("ticker.entry_met", { met: fit.met, total: fit.total })}
     </Link>

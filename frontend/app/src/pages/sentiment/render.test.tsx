@@ -66,6 +66,61 @@ describe("why rows", () => {
   });
 });
 
+describe("percentile beside the raw reading", () => {
+  it("prints it, with the span only when the history is short", () => {
+    const html = renderToStaticMarkup(
+      <Why
+        pulse={pulse}
+        percentiles={[
+          { key: "momentum", percentile: 62, years: 5 },
+          { key: "volatility", percentile: 40, years: 3.04 },
+        ]}
+      />,
+    );
+    expect(html).toContain("sentiment.comp_pct<");
+    expect(html).toContain("sentiment.comp_pct_span<");
+  });
+
+  it("prints nothing for an input the server could not rank", () => {
+    const html = renderToStaticMarkup(
+      <Why
+        pulse={pulse}
+        percentiles={[{ key: "momentum", percentile: null, years: null }]}
+      />,
+    );
+    expect(html).not.toContain("sn-comp-pct");
+  });
+});
+
+describe("holdings under a beta", () => {
+  const withDrivers: PulseBook = {
+    ...book,
+    beta_drivers: [{ ticker: "AAPL", weight: 0.4, beta: 1.5, contribution: 0.6 }],
+    betas: [
+      {
+        key: "em",
+        ticker: "EEM",
+        beta: 0.9,
+        rolling: 0.9,
+        rolling_then: 0.8,
+        drivers: [
+          { ticker: "BABA", weight: 0.1, beta: 1.2, contribution: 0.4 },
+          { ticker: "JD", weight: 0.1, beta: 1.0, contribution: 0.3 },
+        ],
+      },
+    ],
+  };
+
+  it("lists each as a ticker link with its share, and the rest", () => {
+    const html = renderToStaticMarkup(<Book book={withDrivers} rotation={null} />);
+    expect(html).toContain('href="/ticker?ticker=BABA"');
+    expect(html).toContain("+0.40");
+    // 0.9 - (0.4 + 0.3) = +0.20 left to the names not listed.
+    expect(html).toContain("sentiment.drivers_rest");
+    expect(html).toContain("+0.20");
+  });
+});
+
 describe("book card", () => {
   it("carries every beta tile the Streamlit card does", () => {
     const html = renderToStaticMarkup(<Book book={book} rotation={null} />);

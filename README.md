@@ -22,7 +22,7 @@ Market pages (Home, Ticker, Screener, Earnings, Valuation) work signed-out
 with a starter watchlist; **sign in with Google** for everything personal.
 Then:
 
-4. **Profile** page — add the tickers you follow (new accounts start with
+4. **Watchlist** page — add the tickers you follow (new accounts start with
    Apple + Microsoft as examples). Home, Ticker, Screener and Earnings work
    from the watchlist alone.
 5. **Import** page — drop a Revolut account-statement CSV to fill the
@@ -476,7 +476,7 @@ Positions and tax derive from one source of truth: a transaction ledger in
 SQLite (`data/portfolio.db`, gitignored — it's your private book). Record
 `buy | sell | dividend | fee | split` events; everything else is computed.
 
-**Reporting currency.** Profile → *Reporting currency* (EUR, USD, GBP, CHF,
+**Reporting currency.** Settings → *Reporting currency* (EUR, USD, GBP, CHF,
 SEK, NOK, DKK, PLN, CZK, CAD, AUD) is
 not a display setting: the ledger is replayed *in* it, every leg at the rate for
 its own trade date, so positions, P/L, the TWR series, dividends and fees are
@@ -505,7 +505,7 @@ professional-dealer test. A jurisdiction also owns two things beyond its rates:
   elsewhere — so the year selector, the period filter and the year label
   ("2025", "2025/26", "2025-26") follow the country rather than the calendar.
 
-Pick yours on the Profile page — *Tax residence*, defaulting to your browser's
+Pick yours on the Settings page — *Tax residence*, defaulting to your browser's
 region and falling back to Spain — or pass
 `-j ES|US|UK|DE|FR|IT|IE|PT|CA|AU|AE|CH` to `stocks tax`. That fallback is not
 silent: when the browser names a country the app does not model, the tab says
@@ -518,7 +518,7 @@ Canada), because a cost basis is a per-transaction conversion and not something
 you can convert once at the end. The ECB publishes no dirham series, so AED
 resolves through its fixed 3.6725 peg to the dollar (`fx.PEGS`) rather than a
 fetch. Jurisdictions that read your other income or a
-sub-national rate ask for it on the Profile page, and only there — an ES
+sub-national rate ask for it on the Settings page, and only there — an ES
 account never sees a bracket input. Adding a country means one module plus its
 `portfolio.<code>_*` catalog keys — no page edits.
 
@@ -548,7 +548,7 @@ in-page toggles switch one axis at a time.
 
 - **Short vs long term**: long-term needs *more* than a year of holding (the
   anniversary itself is still short). Ordinary rates on the net short-term
-  gain, stacked on the other taxable income you set in Profile; 0/15/20% on the
+  gain, stacked on the other taxable income you set in Settings; 0/15/20% on the
   net long-term gain; optional 3.8% NIIT above the MAGI threshold.
 - **Wash sale** (IRC 1091): a loss is disallowed when the same security is
   bought back within 30 days either side, and is restored — with its original
@@ -657,7 +657,7 @@ in-page toggles switch one axis at a time.
 - **50% inclusion rate** — half the net gain is taxable income (the 2024
   two-thirds proposal was cancelled in March 2025) — taxed at the federal
   brackets stacked on your other income, plus a flat **provincial rate** you
-  set in Profile. Provincial tax is roughly half the bill, so a federal-only
+  set in Settings. Provincial tax is roughly half the bill, so a federal-only
   estimate says so instead of pretending to be the answer.
 - **Superficial loss** (s.40(2)(g)(i)): denied when the same security is bought
   within 30 days either side, and restored as the replacement shares are sold
@@ -1057,7 +1057,7 @@ Restore never deletes: keys the snapshot lacks are left alone. After a restore,
 **restart/redeploy the app** — a running container treats its local files as
 authoritative and would re-push them over what you just restored. Verify with
 `stocks backup list` + a spot-check (`stocks positions` for the owner book, or
-the account's Profile page) before deleting anything.
+the account's Settings page) before deleting anything.
 
 ## Schema migrations
 
@@ -1131,15 +1131,15 @@ rollback, restore, secrets rotation.
   daily cap.
 - `/legal/privacy` and `/legal/terms` (EN/ES, linked from the landing footer)
   state the data handling and the "not investment advice" disclaimer; account
-  deletion is self-serve on the Profile page and erases disk + bucket copies.
+  deletion is self-serve on the Settings page and erases disk + bucket copies.
 
 ## Push notifications
 
-Every account that turns notifications on from a device (Profile →
+Every account that turns notifications on from a device (Settings →
 Notifications, which subscribes it to Web Push) gets these streams on that
 device, each a short notification whose tap opens one page. The first three
 are **scheduled runs**: each goes out at the account's own time and days in
-its own zone (chat → *Scheduled*, or Profile → Notifications), and is filed
+its own zone (chat → *Scheduled*, or Settings → Notifications), and is filed
 as a chat thread of its own, which is what the tap opens:
 
 - **AI briefing** (weekdays 08:30 by default): the Home card's daily action,
@@ -1195,7 +1195,7 @@ Setup (one-time):
 
 Testing delivery, cheapest first:
 
-- **In the app**: Profile → Notifications → *Send a test* — one push to this
+- **In the app**: Settings → Notifications → *Send a test* — one push to this
   device, straight from the app deploy.
 - **Locally**: `uv run stocks notify-test --all-users` walks the per-account
   fan-out the crons use (add `--user owner` for one account, `--dry-run` to

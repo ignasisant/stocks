@@ -724,6 +724,8 @@ WRITES = {
     ("/v1/plan", "put"),
     # Only the contribution block: the Projection tab's "use in my plan".
     ("/v1/plan/contribution", "put"),
+    # Only the goal: Mi plan's goal card and the projection's "save as goal".
+    ("/v1/plan/goal", "put"),
     # The entry checklist, replaced whole: Review and the ticker page read it.
     ("/v1/plan/entry", "put"),
     ("/v1/watchlist", "post"),
@@ -825,6 +827,11 @@ WRITES = {
     # invented lots must only ever be invited in by the account itself.
     ("/v1/portfolio/demo", "post"),
     ("/v1/portfolio/demo", "delete"),
+    # The calendar feed's secret link. Minting or rotating one is stored state,
+    # and the link reads the account's dates with no cookie at all, so only the
+    # account itself may make one — never a token naming it.
+    ("/v1/earnings/feed", "post"),
+    ("/v1/earnings/feed/rotate", "post"),
     # Changes nothing — it parses and validates and throws the answer away.
     # It is here because "every non-GET needs a session" is a rule that can be
     # checked, and "every non-GET except the ones that happen not to write" is

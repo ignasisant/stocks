@@ -22,6 +22,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, HTTPException, Path, status
 from pydantic import BaseModel, Field
 
+from stocks import userstore
 from stocks import watchlist as wl
 from stocks.api.deps import Account, Writer
 from stocks.config import load_watchlist
@@ -207,9 +208,12 @@ def add(account: Writer, body: NewEntry) -> WatchlistEntry:
     should not have to ask first.
     """
     ticker = body.ticker.strip().upper()
-    wl.add_entry(account.watchlist, ticker)
-    _apply(account.watchlist, ticker, body)
-    entry = _entry(account.watchlist, ticker)
+    # One request, one edit: another tab's PATCH lands before or after it,
+    # never between the add and the fields (re-entrant: each write locks too).
+    with userstore.lock(account.watchlist):
+        wl.add_entry(account.watchlist, ticker)
+        _apply(account.watchlist, ticker, body)
+        entry = _entry(account.watchlist, ticker)
     assert entry is not None  # it was just written
     return entry
 
@@ -222,13 +226,14 @@ def edit(account: Writer, ticker: Symbol, body: EntryBody) -> WatchlistEntry:
     that is a person pointing at something on screen. A PATCH is a client naming
     a string, and the string is as likely to be a typo as an intention.
     """
-    if _entry(account.watchlist, ticker) is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"{ticker.upper()} is not on this watchlist",
-        )
-    _apply(account.watchlist, ticker, body)
-    entry = _entry(account.watchlist, ticker)
+    with userstore.lock(account.watchlist):  # see `add`
+        if _entry(account.watchlist, ticker) is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"{ticker.upper()} is not on this watchlist",
+            )
+        _apply(account.watchlist, ticker, body)
+        entry = _entry(account.watchlist, ticker)
     assert entry is not None
     return entry
 
@@ -295,19 +300,22 @@ def set_alerts(account: Writer, ticker: Symbol, body: AlertsBody) -> Alerts:
     have no identity of their own, so "change the second one" is not a request
     anything here could honour. Send the set you want.
     """
-    if _entry(account.watchlist, ticker) is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"{ticker.upper()} is not on this watchlist",
-        )
-    try:
-        rules = wl.replace_alerts(
-            [rule.model_dump(exclude_none=True) for rule in body.alerts]
-        )
-    except wl.AlertError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
-        ) from exc
-    wl.set_alerts(account.watchlist, ticker, rules)
     symbol = ticker.strip().upper()
-    return Alerts(ticker=symbol, alerts=_alerts(account.watchlist, symbol))
+    # Checked and written as one: a DELETE landing in between would otherwise
+    # see its ticker listed again, carrying only these rules (see `add`).
+    with userstore.lock(account.watchlist):
+        if _entry(account.watchlist, ticker) is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"{ticker.upper()} is not on this watchlist",
+            )
+        try:
+            rules = wl.replace_alerts(
+                [rule.model_dump(exclude_none=True) for rule in body.alerts]
+            )
+        except wl.AlertError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+            ) from exc
+        wl.set_alerts(account.watchlist, ticker, rules)
+        return Alerts(ticker=symbol, alerts=_alerts(account.watchlist, symbol))

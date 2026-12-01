@@ -27,6 +27,7 @@ from yfinance.exceptions import YFRateLimitError
 
 from stocks import accounts, loaders
 from stocks.api.app import app as fastapi_app
+from stocks.data.dividends import DividendHistory
 from stocks.portfolio import ledger
 from stocks.portfolio.ledger import Transaction
 from tests.patching import patch_loaders
@@ -1023,6 +1024,178 @@ def test_risk_since_inception_starts_at_the_first_trade(client, book, monkeypatc
     assert len(full.returns) == 3  # the shared report is untouched
 
 
+def _indices(client, book, monkeypatch, txs, values, index_returns):
+    """/portfolio/indices over a hand-made book: `values` is the book's worth on
+    2024-01-02..04 (price flat at 100, so only deposits move it) and
+    `index_returns` the one index's daily return on the days after the first."""
+    book(txs)
+    days = pd.to_datetime(["2024-01-02", "2024-01-03", "2024-01-04"])
+    hist = pd.DataFrame({"value": values}, index=days)
+    twr = pd.Series([0.0, 0.0, 0.0], index=days)
+    rep = report()
+    rep.returns = pd.DataFrame({"AAPL": [0.0, 0.0, 0.0]}, index=days)
+    rep.bench_returns = {"^GSPC": pd.Series([0.0, *index_returns], index=days)}
+    patch_loaders(monkeypatch, "basket_report_since", lambda db, mtime, base: rep)
+    patch_loaders(
+        monkeypatch, "history",
+        lambda db, mtime, base="EUR": (hist, twr, []),
+    )
+    return client.get(
+        "/v1/portfolio/indices", params={"account": EMAIL}, headers=AUTH
+    ).json()
+
+
+def _buy(day: str) -> Transaction:
+    return Transaction(day, "AAPL", "buy", 10, 100.0, "EUR", 0.0)
+
+
+def test_indices_a_flat_index_gains_nothing(client, book, monkeypatch):
+    body = _indices(
+        client, book, monkeypatch, [_buy("2024-01-02")], [1000.0] * 3, [0.0, 0.0]
+    )
+    inception = body["windows"][0]
+    assert inception["window"] == "inception"
+    assert inception["start"] == "2024-01-02" and inception["end"] == "2024-01-04"
+    # Two days is not a year: the figures are what the window made, not a pace.
+    assert inception["annual"] is False
+    idx = inception["indices"][0]
+    assert idx["bench"] == "^GSPC"
+    assert idx["gain"] == pytest.approx(0.0)
+    assert idx["irr"] == pytest.approx(0.0, abs=1e-9)
+    assert idx["twr"] == pytest.approx(0.0)
+    # Only the book's whole life is on offer: the 1y and 6m windows end in 2024
+    # but count back from today.
+    assert [w["window"] for w in body["windows"]] == ["inception"]
+
+
+def test_indices_one_deposit_that_doubles(client, book, monkeypatch):
+    """1000 in, the index doubles: the same money is worth 2000 — gain 1000,
+    and with one deposit the money-weighted and time-weighted return agree."""
+    body = _indices(
+        client, book, monkeypatch, [_buy("2024-01-02")], [1000.0] * 3, [0.0, 1.0]
+    )
+    idx = body["windows"][0]["indices"][0]
+    assert idx["gain"] == pytest.approx(1000.0)
+    assert idx["irr"] == pytest.approx(1.0, abs=1e-6)
+    assert idx["twr"] == pytest.approx(1.0)
+    book_row = body["windows"][0]["book"]
+    assert book_row["gain"] == pytest.approx(0.0)
+    assert book_row["twr"] == pytest.approx(0.0)
+
+
+def test_indices_a_second_deposit_splits_irr_from_twr(client, book, monkeypatch):
+    """1000 on day one, 1000 more on day two, the index +50 % on day three.
+    The shadow holds 1000, then 2000, then 3000: gain 3000 - 2000 = 1000 and
+    TWR 50 %. The IRR prices the second 1000 as having sat there for half the
+    window: 3x^2 - x - 1 = 0 with x = (1+r)^-0.5, so 1 + r = 36/(1+sqrt 13)^2
+    and r = 69.7 %, not 50 %."""
+    body = _indices(
+        client,
+        book,
+        monkeypatch,
+        [_buy("2024-01-02"), _buy("2024-01-03")],
+        [1000.0, 2000.0, 2000.0],
+        [0.0, 0.5],
+    )
+    idx = body["windows"][0]["indices"][0]
+    assert idx["gain"] == pytest.approx(1000.0)
+    assert idx["twr"] == pytest.approx(0.5)
+    assert idx["irr"] == pytest.approx(36 / (1 + 13**0.5) ** 2 - 1, abs=1e-6)
+    assert idx["irr"] != pytest.approx(idx["twr"], abs=0.1)
+
+
+def test_indices_the_book_row_is_the_books_own_twr(client, book, monkeypatch):
+    """The "you" row takes the TWR the performance card does, not a rebuild."""
+    book([_buy("2024-01-02")])
+    days = pd.to_datetime(["2024-01-02", "2024-01-03", "2024-01-04"])
+    hist = pd.DataFrame({"value": [1000.0, 1100.0, 1210.0]}, index=days)
+    twr = pd.Series([0.0, 0.1, 0.1], index=days)
+    rep = report()
+    rep.returns = pd.DataFrame({"AAPL": [0.0, 0.1, 0.1]}, index=days)
+    rep.bench_returns = {"^GSPC": pd.Series([0.0, 0.0, 0.0], index=days)}
+    patch_loaders(monkeypatch, "basket_report_since", lambda db, mtime, base: rep)
+    patch_loaders(
+        monkeypatch, "history", lambda db, mtime, base="EUR": (hist, twr, [])
+    )
+    body = client.get(
+        "/v1/portfolio/indices", params={"account": EMAIL}, headers=AUTH
+    ).json()
+    row = body["windows"][0]["book"]
+    assert row["twr"] == pytest.approx(1.1 * 1.1 - 1)
+    assert row["gain"] == pytest.approx(210.0)
+    assert row["irr"] == pytest.approx(0.21, abs=1e-6)
+
+
+def test_indices_without_an_index_in_the_readers_currency_has_none(
+    client, book, monkeypatch
+):
+    """A dollar index the book's currency cannot be converted to is absent."""
+    book([_buy("2024-01-02")])
+    rep = report()
+    rep.bench_returns = {}
+    patch_loaders(monkeypatch, "basket_report_since", lambda db, mtime, base: rep)
+    patch_loaders(
+        monkeypatch, "history",
+        lambda db, mtime, base="EUR": (
+            pd.DataFrame({"value": [1000.0]}, index=pd.to_datetime(["2024-01-02"])),
+            pd.Series(dtype=float),
+            [],
+        ),
+    )
+    response = client.get(
+        "/v1/portfolio/indices", params={"account": EMAIL}, headers=AUTH
+    )
+    assert response.status_code == 200
+    assert response.json()["windows"] == []
+
+
+def test_indices_of_an_empty_book(client, book, monkeypatch):
+    book([])
+    patch_loaders(monkeypatch, "basket_report_since", lambda db, mtime, base: None)
+    patch_loaders(
+        monkeypatch, "history",
+        lambda db, mtime, base="EUR": (pd.DataFrame(), pd.Series(dtype=float), []),
+    )
+    response = client.get(
+        "/v1/portfolio/indices", params={"account": EMAIL}, headers=AUTH
+    )
+    assert response.status_code == 200
+    assert response.json()["windows"] == []
+
+
+def test_a_dollar_index_with_no_rate_is_dropped_not_passed_through(monkeypatch):
+    """`rebase_report`: no USD rate into a euro reader leaves no index — never
+    the dollar series labelled as euros."""
+    from types import SimpleNamespace
+
+    from stocks.analysis import portfolio
+
+    days = pd.to_datetime(["2024-01-02", "2024-01-03"])
+    values = pd.DataFrame({"AAPL": [100.0, 110.0]}, index=days)
+    monkeypatch.setattr(
+        portfolio, "position_value_frames", lambda *a, **k: (values, values)
+    )
+    monkeypatch.setattr(portfolio, "fx_frame", lambda *a, **k: {})
+    monkeypatch.setattr(
+        portfolio, "market_value_weights_base", lambda *a, **k: {"AAPL": 1.0}
+    )
+    rep = SimpleNamespace(
+        closes={},
+        returns=pd.DataFrame(),
+        bench_returns={"^GSPC": pd.Series([0.0, 0.01], index=days)},
+        prices={},
+        meta={},
+        weights={},
+        port_returns=pd.Series(dtype=float),
+    )
+    out = portfolio.rebase_report(rep, [], base="EUR")  # ty: ignore[invalid-argument-type]
+    assert out.bench_returns == {}
+    # A dollar reader needs no conversion and keeps it.
+    rep.bench_returns = {"^GSPC": pd.Series([0.0, 0.01], index=days)}
+    kept = portfolio.rebase_report(rep, [], base="USD")  # ty: ignore[invalid-argument-type]
+    assert set(kept.bench_returns) == {"^GSPC"}
+
+
 def test_positions_carry_todays_move_and_their_custody(client, book, monkeypatch):
     """The Hoy and Bróker columns: the basket's last two closes while the
     exchange is open, the session quote once it shuts — and which accounts
@@ -1304,6 +1477,7 @@ def test_projection_starts_from_the_plan_when_asked(client, book, monkeypatch):
     assert bare["plan"] == {
         "currency": "EUR", "monthly": None, "amount": None, "every": None,
         "day": None, "crypto_share": None, "years": None,
+        "goal_amount": None, "goal_year": None,
     }
 
     book(
@@ -1341,6 +1515,47 @@ def test_projection_starts_from_the_plan_when_asked(client, book, monkeypatch):
     monkeypatch.setattr(fx, "spot", down)
     offline = ask(from_plan="true", base="USD")
     assert offline["monthly"] == 0 and offline["plan"]["amount"] == 600
+
+
+def test_projection_aims_at_the_plan_goal(client, book, monkeypatch):
+    """The goal stored in Mi plan is the target `from_plan` measures, and its
+    year the span; a typed target or span still wins, and without the flag
+    the goal is only echoed."""
+    month = pd.Timestamp(date.today()).replace(day=1)
+    index = pd.date_range(end=month - pd.Timedelta(days=1), periods=24, freq="ME")
+    hist = pd.DataFrame({"value": [1000.0] * 24, "injected": [1000.0] * 24}, index=index)
+    empty = pd.Series(dtype=float)
+    patch_loaders(
+        monkeypatch, "history", lambda db, mtime, base="EUR": (hist, empty, [])
+    )
+    patch_loaders(
+        monkeypatch, "basket_report", lambda db, mtime, base, period: report()
+    )
+
+    def ask(**params):
+        return client.get(
+            "/v1/portfolio/projection",
+            params={"account": EMAIL, **params},
+            headers=AUTH,
+        ).json()
+
+    year = date.today().year
+    book(
+        trades(),
+        prefs={
+            "currency": "EUR",
+            "investor_goal": {"amount": 50000, "year": year + 8},
+        },
+    )
+    aimed = ask(from_plan="true")
+    assert aimed["target"] == 50000 and aimed["years"] == 8
+    assert aimed["plan"]["goal_amount"] == 50000
+    assert aimed["plan"]["goal_year"] == year + 8
+    assert aimed["target_probability"] is not None
+    typed = ask(from_plan="true", target=1000, years=2)
+    assert typed["target"] == 1000 and typed["years"] == 2
+    plain = ask()
+    assert plain["target"] is None and plain["plan"]["goal_amount"] == 50000
 
 
 def test_unpriced_positions_answer_from_the_ledger_alone(client, book, monkeypatch):
@@ -1511,6 +1726,109 @@ def test_attribution_splits_the_window_and_adds_up(client, book, monkeypatch):
     assert body["detractors"] == []
 
 
+def test_summary_carries_what_the_tab_badges_read(client, book):
+    """Fees: 2 + 1 + 1.5 = 4.5 over the ledger. Realized is net of them: the
+    buy's 2 spreads over 20 shares at 0.10 each. The 2024 sale of 4 is 519 -
+    400.4 = 118.6; this year's sale of 10 is 1298.5 - 1001 = 297.5, and only
+    that one is `realized_ytd`."""
+    year = date.today().year
+    book(
+        [
+            Transaction("2024-01-02", "AAPL", "buy", 20, 100.0, "EUR", 2.0),
+            Transaction("2024-03-01", "AAPL", "sell", 4, 130.0, "EUR", 1.0),
+            Transaction(f"{year}-01-02", "AAPL", "sell", 10, 130.0, "EUR", 1.5),
+        ]
+    )
+    body = client.get(
+        "/v1/portfolio/summary", params={"account": EMAIL}, headers=AUTH
+    ).json()
+    assert body["fees_total"] == pytest.approx(4.5)
+    assert body["realized"] == pytest.approx(118.6 + 297.5)
+    assert body["realized_ytd"] == pytest.approx(297.5)
+
+
+def test_summary_badges_are_null_when_there_is_nothing_to_say(client, book):
+    book([Transaction("2024-01-02", "AAPL", "buy", 10, 100.0, "EUR", 0.0)])
+    body = client.get(
+        "/v1/portfolio/summary", params={"account": EMAIL}, headers=AUTH
+    ).json()
+    assert body["fees_total"] is None
+    assert body["realized_ytd"] is None
+
+
+def _attribution_book(client, book, monkeypatch, moves: dict[str, float]):
+    """Ten shares of each name at 100, each ending at 100 + move/10 — so a name's
+    contribution is exactly its `move`, whatever the others do."""
+    from stocks.analysis.portfolio import injected_vs_value
+
+    txs = [
+        Transaction("2024-01-02", t, "buy", 10, 100.0, "EUR", 0.0) for t in moves
+    ]
+    book(txs)
+    idx = pd.to_datetime(["2024-01-02", "2024-01-03"])
+    closes = {t: pd.Series([100.0, 100.0 + m / 10], index=idx) for t, m in moves.items()}
+    hist = injected_vs_value(txs, closes, to_base=lambda a, c, d: a)
+    patch_loaders(
+        monkeypatch, "history",
+        lambda db, mtime, base="EUR": (hist, pd.Series(dtype=float), []),
+    )
+    return client.get(
+        "/v1/portfolio/attribution", params={"account": EMAIL}, headers=AUTH
+    ).json()
+
+
+def test_attribution_lists_every_name_with_its_share_of_the_result(
+    client, book, monkeypatch
+):
+    """AAPL +100, MSFT -50: the result is 50, so AAPL carries 200 % of it and
+    MSFT -100 % — the shares add to the whole result."""
+    body = _attribution_book(
+        client, book, monkeypatch, {"AAPL": 100.0, "MSFT": -50.0}
+    )
+    assert body["result"] == pytest.approx(50.0)
+    movers = {m["ticker"]: m for m in body["movers"]}
+    assert movers["AAPL"]["amount"] == pytest.approx(100.0)
+    assert movers["AAPL"]["share"] == pytest.approx(2.0)
+    assert movers["MSFT"]["amount"] == pytest.approx(-50.0)
+    assert movers["MSFT"]["share"] == pytest.approx(-1.0)
+    assert sum(m["share"] for m in body["movers"]) == pytest.approx(1.0)
+    # Best first, so the panel reads top to bottom.
+    assert [m["ticker"] for m in body["movers"]] == ["AAPL", "MSFT"]
+
+
+def test_attribution_keeps_three_a_side_but_lists_all(client, book, monkeypatch):
+    body = _attribution_book(
+        client,
+        book,
+        monkeypatch,
+        {"AAPL": 100.0, "MSFT": 40.0, "NVDA": 30.0, "TSLA": 10.0, "KO": -20.0},
+    )
+    assert [m["ticker"] for m in body["contributors"]] == ["AAPL", "MSFT", "NVDA"]
+    assert [m["ticker"] for m in body["detractors"]] == ["KO"]
+    assert [m["ticker"] for m in body["movers"]] == [
+        "AAPL", "MSFT", "NVDA", "TSLA", "KO",
+    ]
+    assert body["result"] == pytest.approx(160.0)
+    assert body["movers"][3]["share"] == pytest.approx(10.0 / 160.0)
+
+
+def test_attribution_has_no_share_when_the_result_is_nothing(
+    client, book, monkeypatch
+):
+    """+10 and -10 net to zero: a share of nothing is not a number."""
+    body = _attribution_book(client, book, monkeypatch, {"AAPL": 10.0, "MSFT": -10.0})
+    assert body["result"] == pytest.approx(0.0)
+    assert [m["share"] for m in body["movers"]] == [None, None]
+
+
+def test_attribution_shares_of_a_losing_window_add_to_one(client, book, monkeypatch):
+    """Result -30: the loser MSFT (-40) carries 133 %, the winner (+10) -33 %."""
+    body = _attribution_book(client, book, monkeypatch, {"AAPL": 10.0, "MSFT": -40.0})
+    movers = {m["ticker"]: m["share"] for m in body["movers"]}
+    assert movers["MSFT"] == pytest.approx(40.0 / 30.0)
+    assert movers["AAPL"] == pytest.approx(-10.0 / 30.0)
+
+
 def test_an_attribution_window_nobody_defined_is_refused(client, book):
     book(trades())
     response = client.get(
@@ -1544,3 +1862,93 @@ def test_tax_harvest_serves_the_chats_harvest(client, book, monkeypatch):
     assert body["saving"] == pytest.approx(95.0)
     assert body["candidates"][0]["ticker"] == "AAPL"
     assert body["clear"] == "2025-01-01"
+
+
+def test_projection_goal_odds_are_read_off_the_fan_it_draws(client, book, monkeypatch):
+    book(trades())
+    month = pd.Timestamp(date.today()).replace(day=1)
+    index = pd.date_range(end=month - pd.Timedelta(days=1), periods=24, freq="ME")
+    hist = pd.DataFrame(
+        {"value": [1000.0] * 23 + [1200.0], "injected": [1000.0] * 24}, index=index
+    )
+    patch_loaders(
+        monkeypatch,
+        "history",
+        lambda db, mtime, base="EUR": (hist, pd.Series(dtype=float), []),
+    )
+    patch_loaders(
+        monkeypatch, "basket_report", lambda db, mtime, base, period: report()
+    )
+
+    def ask(**params):
+        return client.get(
+            "/v1/portfolio/projection",
+            params={"account": EMAIL, "monthly": 100, **params},
+            headers=AUTH,
+        ).json()
+
+    fan = ask()
+    assert fan["target"] is None and fan["target_probability"] is None
+    odds = ask(target=fan["p10"][-1])["target_probability"]
+    assert odds == pytest.approx(0.9, abs=0.01)
+    odds = ask(target=fan["p50"][-1])["target_probability"]
+    assert odds == pytest.approx(0.5, abs=0.01)
+    odds = ask(target=fan["p90"][-1])["target_probability"]
+    assert odds == pytest.approx(0.1, abs=0.01)
+    # The what-if moves the answer and stores nothing: a plan never changes.
+    more = ask(target=fan["p50"][-1], monthly=400)
+    assert more["target_probability"] > 0.5
+    assert more["plan"]["monthly"] == fan["plan"]["monthly"]
+
+
+def test_dividends_calendar_comes_from_the_estimate_and_sums_to_it(
+    client, book, monkeypatch
+):
+    from stocks.portfolio import dividends as dv
+
+    txs = [Transaction("2024-01-02", "KO", "buy", 100, 50.0, "EUR", 1.0, id=1)]
+    book(txs)
+    today = date.today()
+    ex = [(today - pd.Timedelta(days=d)).isoformat() for d in (250, 160, 70)]
+    history = DividendHistory("KO", tuple((d, 0.5) for d in ex), "EUR")
+    forward = dv.forward_income(txs, {"KO": history})
+    totals = {"KO": forward[0].gross}
+    patch_loaders(
+        monkeypatch,
+        "dividend_estimates",
+        lambda db, mtime, base: ({}, forward, totals, {}),
+    )
+    patch_loaders(monkeypatch, "ex_dividends", lambda tickers: [])
+    payload = client.get(
+        "/v1/portfolio/dividends", params={"account": EMAIL}, headers=AUTH
+    ).json()
+    assert payload["calendar_source"] == "estimate"
+    months = payload["calendar"]
+    assert sum(m["total"] for m in months) == pytest.approx(payload["forward_annual"])
+    assert all(m["estimated"] for m in months if m["payers"])
+    assert {p["ticker"] for m in months for p in m["payers"]} == {"KO"}
+
+
+def test_dividends_calendar_falls_back_to_the_receipts_when_nothing_was_checked(
+    client, book, monkeypatch
+):
+    paid = (date.today() - pd.Timedelta(days=60)).isoformat()
+    book(
+        [
+            Transaction("2023-01-02", "KO", "buy", 10, 100.0, "EUR", 1.0, id=1),
+            Transaction(paid, "KO", "dividend", 0, 20.0, "EUR", 0.0, id=2),
+        ]
+    )
+
+    def offline(db, mtime, base):
+        raise YFRateLimitError
+
+    patch_loaders(monkeypatch, "dividend_estimates", offline)
+    payload = client.get(
+        "/v1/portfolio/dividends", params={"account": EMAIL}, headers=AUTH
+    ).json()
+    assert payload["estimates_available"] is False
+    assert payload["calendar_source"] == "ledger"
+    (month,) = [m for m in payload["calendar"] if m["payers"]]
+    assert month["total"] == pytest.approx(20.0) and month["estimated"] is True
+    assert month["month"][5:] == paid[5:7]

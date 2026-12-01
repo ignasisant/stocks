@@ -132,6 +132,45 @@ def pulse_closes() -> dict[str, pd.Series]:
     return load_closes(all_tickers(), period=_PULSE_HISTORY)
 
 
+# The five-year percentile beside each input needs more memory than the
+# composite's two years. Its own load, so the page's critical path never waits
+# on it (`/pulse/percentiles`). Seven years: five to rank against plus the
+# longest rolling window an input is built from.
+_PULSE_LONG_HISTORY = "7y"
+
+
+@ttl_cache(
+    6 * 3600.0,
+    max_entries=1,
+    stale_s=_HELD_STALE,
+    quiet_s=_HELD_STALE,
+    persist="pulse_percentiles",
+)
+def pulse_percentiles() -> dict[str, tuple[float, float]]:
+    """{input key: (percentile, years)} for the composite's inputs.
+
+    One bulk request for the closes and one FRED series for the credit
+    spread, both only when the composite itself read the spread (otherwise its
+    credit input is the HYG/IEF ratio, and ranking the spread would not be
+    the number the row prints). The answer is a handful of floats: the memo
+    keeps those, not seven years of eight series.
+    """
+    from stocks.analysis.portfolio import load_closes
+    from stocks.analysis.sentiment import PULSE_TICKERS, long_percentiles
+    from stocks.data import macro
+
+    spread = None
+    if not pulse_rates().get("BAMLH0A0HYM2", pd.Series(dtype=float)).dropna().empty:
+        spread = macro.fred("BAMLH0A0HYM2", years=7)
+    closes = load_closes(list(PULSE_TICKERS), period=_PULSE_LONG_HISTORY)
+    found = long_percentiles(closes, spread)
+    # An empty answer is a download that failed, not a market with no history:
+    # raised so the memo does not keep it for six hours.
+    if not found:
+        raise LookupError("no long history for the pulse inputs")
+    return found
+
+
 @ttl_cache(
     21600.0, max_entries=1, stale_s=_HELD_STALE, quiet_s=21600.0, persist="pulse_rates"
 )

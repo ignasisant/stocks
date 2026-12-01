@@ -26,10 +26,25 @@ class Tokens(BaseModel):
             "`tokens.border` are the same thing."
         )
     )
+    light: dict[str, str] = Field(
+        description=(
+            "Every token as the light theme paints it. The app wears it under "
+            '`data-ag-theme="light"` (or "system" on a light OS); the dark '
+            "`tokens` stay the default."
+        )
+    )
+    css: str = Field(
+        description=(
+            "The ready rule the app's document inlines: the dark `:root` "
+            "block plus both light overrides."
+        )
+    )
 
 
 @router.get("/tokens", response_model=Tokens, summary="Design-system tokens")
 def design_tokens() -> Tokens:
-    from stocks.web.ds import tokens
+    from stocks.web.ds import ds_vars_text, light_tokens, tokens
 
-    return Tokens(tokens=tokens())
+    return Tokens(
+        tokens=tokens(), light=light_tokens(), css=ds_vars_text(themed=True)
+    )

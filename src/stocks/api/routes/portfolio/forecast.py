@@ -111,8 +111,9 @@ def projection(
         Query(
             description=(
                 "Fill what is not given from the investor plan: `monthly` is its "
-                "contribution per month (0 without one), `years` the profile's "
-                "horizon. The plan itself is echoed under `plan` either way."
+                "contribution per month (0 without one), `target` its goal, "
+                "`years` up to the goal's year or else the profile's horizon. "
+                "The plan itself is echoed under `plan` either way."
             )
         ),
     ] = False,
@@ -232,6 +233,11 @@ def projection(
         per_month = (stated.monthly if stated else None) or 0.0
     else:
         per_month = suggested
+    if from_plan and stated:
+        if target is None:
+            target = stated.goal_amount
+        if years is None and stated.goal_year:
+            years = min(30, max(1, stated.goal_year - date.today().year))
     if years is None:
         years = (stated.years if from_plan and stated else None) or 5
     echo = [
@@ -319,6 +325,13 @@ def _projection_plan(paths: UserPaths, ccy: str) -> ProjectionPlan:
         except Exception:  # noqa: BLE001 — the page stands without it
             obs.event("projection.fx_missing", source=home, target=ccy)
             monthly = None
+    goal = plans.load_goal(prefs)
+    goal_amount = goal.amount if goal else None
+    if goal_amount is not None and home != ccy:
+        try:
+            goal_amount *= fx.spot(home, ccy)[0]
+        except Exception:  # noqa: BLE001 — the page stands without it
+            goal_amount = None
     mix = investor.mix
     return ProjectionPlan(
         currency=home,
@@ -328,4 +341,6 @@ def _projection_plan(paths: UserPaths, ccy: str) -> ProjectionPlan:
         day=c.day if c else None,
         crypto_share=mix.targets.get(plans.CRYPTO, 0.0) / 100 if mix else None,
         years=_HORIZON_YEARS.get(profile["horizon"]) if profile["set"] else None,
+        goal_amount=None if goal_amount is None else round(goal_amount, 2),
+        goal_year=goal.year if goal else None,
     )

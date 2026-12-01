@@ -17,7 +17,7 @@ as it was.
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
@@ -93,6 +93,8 @@ class PrefsPatch(BaseModel):
     onboarding_dismissed: bool | None = None
     profile_prompt_off: bool | None = None
     rate_prompt_done: bool | None = None
+    # Per account, so the phone wears what the laptop picked. null is dark.
+    theme: Literal["dark", "light", "system"] | None = None
     # The whole list every time: a PATCH replaces the key, it does not merge
     # into it. null puts the default layout back.
     home_layout: list[HomeSlot] | None = None
@@ -200,11 +202,23 @@ def _view(stored: dict) -> Prefs:
         page_tips=onboarding.owed_tips(stored),
         notify_alerts=bool(stored.get("notify_alerts")),
         chat_panel_open=bool(stored.get("chat_panel_open")),
+        theme=_theme(stored.get("theme")),
         home_layout=_layout(stored.get("home_layout")),
         notify_briefing=bool(stored.get("notify_briefing", True)),
         timezone=stored.get("timezone") if valid_zone(stored.get("timezone")) else None,
         schedules={job: ScheduleSlot(**s) for job, s in slots(stored).items()},
     )
+
+
+def _theme(stored: object) -> Literal["dark", "light", "system"] | None:
+    """The stored theme, or None (dark) for anything that is not one."""
+    if stored == "dark":
+        return "dark"
+    if stored == "light":
+        return "light"
+    if stored == "system":
+        return "system"
+    return None
 
 
 def _layout(stored: object) -> list[HomeSlot] | None:
@@ -278,12 +292,15 @@ def save_schedule(account: Writer, job: str, body: ScheduleSlot) -> Prefs:
     """
     if job not in JOBS:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"no scheduled run {job!r}")
-    stored = accounts.load_prefs(account.prefs).get(PREFS_KEY)
-    merged = dict(stored) if isinstance(stored, dict) else {}
-    merged[job] = {"time": body.time, "days": body.days, "close": body.close}
-    return _view(accounts.update_prefs(
-        account.prefs, {f"notify_{job}": body.on, PREFS_KEY: merged},
-    ))
+    # Read and written under one lock: two jobs timed at once (two tabs, the
+    # chat) each merge into `schedules`, and the later must not drop the other.
+    with accounts.prefs_lock(account.prefs):
+        stored = accounts.load_prefs(account.prefs).get(PREFS_KEY)
+        merged = dict(stored) if isinstance(stored, dict) else {}
+        merged[job] = {"time": body.time, "days": body.days, "close": body.close}
+        return _view(accounts.update_prefs(
+            account.prefs, {f"notify_{job}": body.on, PREFS_KEY: merged},
+        ))
 
 
 # --------------------------------------------------------- the investor profile
@@ -591,8 +608,35 @@ class PlanWrite(BaseModel):
     cash: PlanCash | None = None
 
 
+class PlanGoal(BaseModel):
+    """The value the reader wants the book to reach, and by when. Kept apart
+    from the plan (`plan.GOAL_KEY`): a plan replaced whole keeps it."""
+
+    model_config = {"extra": "forbid"}
+
+    amount: float | None = Field(
+        default=None,
+        gt=0,
+        le=1e12,
+        description="In the reporting currency; null clears the goal.",
+    )
+    year: int | None = Field(
+        default=None,
+        description=(
+            "The year it should be reached by; null leaves it to the profile's "
+            "horizon. A year past, or more than `plan.GOAL_MAX_YEARS` out, is "
+            "dropped."
+        ),
+    )
+
+
 class InvestorPlan(PlanWrite):
     model_config = {"extra": "ignore"}
+
+    goal: PlanGoal | None = Field(
+        default=None,
+        description="The stated goal (`PUT /plan/goal`); null when none is set.",
+    )
 
     set: bool = Field(description="Whether this account has ever saved its plan.")
     actual: dict[str, float] = Field(
@@ -647,8 +691,10 @@ def _plan_out(paths: UserPaths, prefs: dict) -> InvestorPlan:
     investor = plans.load(prefs)
     today = date.today()
     upcoming = plans.next_contribution(investor, today)
+    goal = plans.stored_goal(plans.load_goal(prefs, today))
     return InvestorPlan(
         **investor.to_dict(),
+        goal=PlanGoal(**goal) if goal else None,
         actual=_actual(paths, investor.investable),
         currency=reporting_currency(paths),
         next_contribution=upcoming.isoformat() if upcoming else None,
@@ -698,6 +744,18 @@ def save_plan_contribution(account: Writer, body: PlanContribution) -> InvestorP
     raw = dict(stored) if isinstance(stored, dict) else {}
     raw["contribution"] = body.model_dump()
     stored = accounts.update_prefs(account.prefs, {plans.PREFS_KEY: {**raw, "set": True}})
+    return _plan_out(account, stored)
+
+
+@router.put("/plan/goal", response_model=InvestorPlan, summary="Set only its goal")
+def save_plan_goal(account: Writer, body: PlanGoal) -> InvestorPlan:
+    """Store the goal under its own key, the plan beside it untouched — the
+    form's goal card, and the projection's "save as my goal". A null amount
+    clears it; a year the app would not draw to is dropped (`parse_goal`)."""
+    from stocks.portfolio import plan as plans
+
+    kept = plans.stored_goal(plans.parse_goal(body.model_dump()))
+    stored = accounts.update_prefs(account.prefs, {plans.GOAL_KEY: kept})
     return _plan_out(account, stored)
 
 

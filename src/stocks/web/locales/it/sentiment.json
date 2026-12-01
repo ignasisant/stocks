@@ -1,7 +1,7 @@
 {
   "sentiment.title": "Polso del mercato",
   "sentiment.pulse_title": "Propensione al rischio",
-  "sentiment.pulse_help": "L'ago bianco è oggi; quello grigio un mese fa. Ogni componente è valutato sulle proprie ultime 252 sedute: si legge «per quest'anno».",
+  "sentiment.pulse_help": "L'ago spesso è oggi; quello sottile un mese fa. Ogni componente è valutato sulle proprie ultime 252 sedute: si legge «per quest'anno».",
   "sentiment.pulse_missing": "Al momento non incluso: {names}. Il punteggio è calcolato su {live} componenti su {total}; sotto {floor} l'ago si ferma a metà scala con «n/d».",
   "sentiment.regime_stress": "Tensione",
   "sentiment.regime_caution": "Cautela",
@@ -328,5 +328,11 @@
   "sentiment.fg_fear": "paura",
   "sentiment.fg_neutral": "neutrale",
   "sentiment.fg_greed": "avidità",
-  "sentiment.fg_extreme_greed": "avidità estrema"
+  "sentiment.fg_extreme_greed": "avidità estrema",
+  "sentiment.comp_pct": "percentile {value}",
+  "sentiment.comp_pct_span": "percentile {value} · {years} anni",
+  "sentiment.comp_pct_span_one": "percentile {value} · 1 anno",
+  "sentiment.comp_pct_help": "Dove si colloca la lettura di oggi nella sua storia, da 0 (la più bassa) a 100.",
+  "sentiment.drivers": "Soprattutto per",
+  "sentiment.drivers_rest": "resto"
 }

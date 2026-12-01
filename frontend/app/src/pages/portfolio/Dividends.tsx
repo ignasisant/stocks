@@ -23,6 +23,7 @@ import { Caption, Card, Empty, Figure, Hero, Info, ShareBar, Table, Warn } from 
 import type { Column, FactItem } from "./ui";
 import { moneyIn, percent, shares as formatShares } from "../../shell/format";
 import { TickerCell } from "../../shell/tickers";
+import DividendCalendar from "./DividendCalendar";
 
 /** Next twelve months' dividends over what the position cost, or null unknown. */
 export function yieldOnCost(
@@ -269,6 +270,13 @@ export default function Dividends() {
           <>
             {unavailable}
             <Card>{hero}</Card>
+
+            <DividendCalendar
+              calendar={dividends.calendar}
+              source={dividends.calendar_source}
+              unavailable={!dividends.estimates_available}
+              base={base}
+            />
 
             {booked.length ? null : (
               // No dividend row was ever imported, yet the shares were paid:

@@ -1,32 +1,8 @@
 /*
- This page's stylesheet, as the canvas draws it: setting rows inside cards,
- and a sticky rail beside them.
-
- Every colour and every size is an `--ag-*` custom property the server
- inlines — a hex written here is a colour the design system does not know
- about, and it would be wrong in one of the two themes. Class names are all
- `pr-`: a page owns its directory, so it owns its prefix too — and not `pf-`,
- which Portfolio took first: both stylesheets stay loaded once visited, so
- two pages sharing a prefix restyle each other's cards, tabs and warnings.
+ Settings' own: the identity card, the jurisdiction facts, the connector,
+ and the deletion dialog. The cards and rows they sit
+ in are the kit's (`ui/settings.css`).
  */
-
-.pr-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.pr-title {
-  font-size: var(--ag-fs-2xl);
-  letter-spacing: var(--ag-track-2xl);
-  font-weight: 600;
-  margin: 0;
-}
-.pr-savehint {
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-muted);
-}
 
 /* ------------------------------------------------------------- identity */
 .pr-ident {
@@ -36,6 +12,7 @@
   flex-wrap: wrap;
   padding: 18px 24px;
 }
+
 .pr-avatar {
   width: 52px;
   height: 52px;
@@ -50,39 +27,46 @@
   font-size: var(--ag-fs-lg);
   color: var(--ag-purple-400);
 }
+
 .pr-ident-t {
   display: flex;
   flex-direction: column;
   gap: 3px;
   min-width: 0;
 }
+
 .pr-ident-e {
   font-size: var(--ag-fs-lg);
   font-weight: 600;
   color: var(--ag-text-primary);
   overflow-wrap: anywhere;
 }
+
 .pr-ident-note {
   font-size: var(--ag-fs-sm);
   color: var(--ag-text-muted);
 }
+
 .pr-avatar img {
   width: 100%;
   height: 100%;
   border-radius: var(--ag-radius-pill);
   object-fit: cover;
 }
+
 .pr-ident-n {
   font-size: var(--ag-fs-lg);
   font-weight: 600;
   color: var(--ag-text-primary);
   overflow-wrap: anywhere;
 }
+
 .pr-ident-n + .pr-ident-e {
   font-size: var(--ag-fs-sm);
   font-weight: 400;
   color: var(--ag-text-secondary);
 }
+
 /* Where the files live, and what that scope means: the right-hand column of
    the card, beside the way out. */
 .pr-ident-r {
@@ -93,180 +77,14 @@
   align-items: flex-end;
   min-width: 0;
 }
+
 .pr-morehint {
   display: block;
   margin-top: 8px;
   font-size: var(--ag-fs-sm);
   color: var(--ag-text-muted);
 }
-/* The setup progress under the tour button: capabilities on, of all of them. */
-.pr-prog {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.pr-prog-track {
-  flex: 1;
-  height: 4px;
-  border-radius: var(--ag-radius-pill);
-  background: var(--ag-purple-800);
-  overflow: hidden;
-}
-.pr-prog-fill {
-  height: 100%;
-  background: var(--ag-purple-400);
-}
-.pr-prog-n {
-  font-family: var(--ag-font-mono, "Martian Mono", ui-monospace, monospace);
-  font-size: var(--ag-fs-2xs);
-  font-weight: 500;
-  color: var(--ag-purple-400);
-}
 
-/* ----------------------------------------------------------------- tabs */
-.pr-tabs {
-  margin: 20px 0 16px;
-}
-
-/* ------------------------------------------------- the body and its rail */
-.pr-body {
-  display: flex;
-  align-items: flex-start;
-  gap: 20px;
-}
-.pr-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-.pr-rail {
-  flex: 0 0 320px;
-  position: sticky;
-  top: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-/* ---------------------------------------------------------------- cards */
-.pr-card {
-  background: var(--ag-surface-raised);
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-lg);
-  overflow: hidden;
-}
-.pr-cardhead {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 16px 24px 14px;
-}
-.pr-cardtitle {
-  font-size: var(--ag-fs-lg);
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--ag-text-primary);
-}
-.pr-cardsub {
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-muted);
-}
-.pr-cardnote {
-  border-radius: var(--ag-radius-pill);
-  padding: 2px 9px;
-  font-size: var(--ag-fs-xs);
-  font-weight: 600;
-  background: var(--ag-warn-fill);
-  color: var(--ag-warn);
-}
-.pr-cardbody {
-  padding: 0 24px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-/* --------------------------------------------------------- setting rows */
-/* The divider is the row's own top border, inset like the canvas's rule. */
-.pr-row {
-  display: flex;
-  gap: 20px;
-  padding: 20px 24px;
-  position: relative;
-}
-.pr-row::before {
-  content: "";
-  position: absolute;
-  left: 24px;
-  right: 24px;
-  top: 0;
-  height: 1px;
-  background: var(--ag-border);
-}
-.pr-row-mid {
-  align-items: center;
-}
-/* Fixed label gutter, as in the canvas: the help text must not reflow with
-   the viewport, and the control takes whatever is left — until what is left
-   is too little to draw a control in, where the row stacks (see the
-   container queries at the bottom). */
-.pr-row-l {
-  flex: 0 0 260px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.pr-row-lab {
-  font-weight: 600;
-  font-size: var(--ag-fs-md);
-}
-.pr-row-help {
-  font-size: var(--ag-fs-sm);
-  line-height: 1.55;
-  color: var(--ag-text-muted);
-}
-.pr-row-ctl {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* -------------------------------------------------------------- controls */
-.pr-select,
-.pr-input {
-  font: inherit;
-  font-size: var(--ag-fs-md);
-  color: var(--ag-text-primary);
-  background: var(--ag-surface-page);
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-xs);
-  padding: 7px 10px;
-  max-width: min(340px, 100%);
-}
-.pr-input-sm {
-  padding: 4px 8px;
-  font-size: var(--ag-fs-sm);
-  max-width: 100%;
-}
-.pr-input-wide {
-  max-width: 100%;
-  width: 100%;
-}
-.pr-select:focus,
-.pr-input:focus {
-  outline: 2px solid var(--ag-brand-accent);
-}
-.pr-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
 /* An app's mark on its chip, drawn as the import page's platform chips draw
    one: the initial underneath, the logo over it on the same tile. */
 .pr-chip-mark {
@@ -284,6 +102,7 @@
   font-size: var(--ag-fs-2xs);
   font-weight: 600;
 }
+
 .pr-chip-mark img {
   position: absolute;
   inset: 0;
@@ -291,202 +110,15 @@
   width: 100%;
   height: 100%;
   padding: 1px;
-  background: var(--ag-text-primary);
+  background: var(--ag-logo-plate);
   object-fit: contain;
 }
-/* Free text for the assistant. Resizes vertically only: a textarea a reader
-   can drag wider than its card is a layout bug they caused themselves. */
-.pr-notes {
-  width: 100%;
-  min-height: 90px;
-  resize: vertical;
-  font: inherit;
-  font-size: var(--ag-fs-sm);
-  padding: 8px 10px;
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-sm);
-  background: var(--ag-surface-page);
-  color: var(--ag-text-primary);
-}
-.pr-notes:focus {
-  outline: 2px solid var(--ag-brand-accent);
-}
-/* The way in for someone with months of context in another AI: tinted with
-   the accent so it reads as an offer, not one more help line. Two numbered
-   steps because it is a sequence (copy there, paste back); each step's button
-   sits under its text, and only the next step's button is filled.
-   Once the note has text it shrinks to one line in the same place. */
-.pr-import {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 16px;
-  border: 1px solid color-mix(in srgb, var(--ag-brand-accent) 35%, transparent);
-  border-radius: var(--ag-radius-sm);
-  background: color-mix(in srgb, var(--ag-brand-accent) 8%, var(--ag-surface-card));
-}
-.pr-import-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-.pr-import-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  color: var(--ag-brand-accent);
-  background: color-mix(in srgb, var(--ag-brand-accent) 16%, transparent);
-}
-.pr-import-text {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: var(--ag-fs-sm);
-  line-height: 1.45;
-  color: var(--ag-text-secondary);
-}
-.pr-import-text b {
-  color: var(--ag-text-primary);
-  font-size: var(--ag-fs-md);
-  text-wrap: balance;
-}
-.pr-import-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-.pr-import-steps li {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px 12px;
-  padding: 12px 0;
-  border-top: 1px solid color-mix(in srgb, var(--ag-brand-accent) 18%, transparent);
-}
-.pr-import-steps li > .pr-import-btn {
-  grid-column: 2;
-  justify-self: start;
-}
-.pr-import-steps li:last-child {
-  padding-bottom: 0;
-}
-.pr-import-n {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  font-size: var(--ag-fs-xs);
-  font-weight: 700;
-  color: var(--ag-brand-accent);
-  border: 1px solid color-mix(in srgb, var(--ag-brand-accent) 55%, transparent);
-}
-.pr-import-steps li[data-done] .pr-import-n {
-  color: var(--ag-surface-card);
-  background: var(--ag-brand-accent);
-  border-color: transparent;
-}
-.pr-import-step {
-  min-width: 0;
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-primary);
-}
-.pr-import-btn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  font-weight: 600;
-  color: var(--ag-text-primary);
-  border-color: color-mix(in srgb, var(--ag-brand-accent) 55%, transparent);
-  background: color-mix(in srgb, var(--ag-brand-accent) 14%, var(--ag-surface-card));
-}
-.pr-import-btn.pr-btn-p {
-  background: var(--ag-purple-900);
-  border-color: var(--ag-purple-800);
-}
-.pr-import-btn[data-on] {
-  color: var(--ag-brand-accent);
-}
-@media (hover: hover) {
-  .pr-import-btn:hover:enabled {
-    border-color: var(--ag-brand-accent);
-  }
-}
-.pr-import-min {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 8px 8px 8px 12px;
-}
-.pr-import-min .pr-import-icon {
-  width: 24px;
-  height: 24px;
-}
-.pr-import-min-t {
-  flex: 1 1 180px;
-  min-width: 0;
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-secondary);
-}
-.pr-import-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.pr-import-min .pr-import-btn {
-  min-height: 32px;
-}
-@media (pointer: coarse) {
-  .pr-import-btn,
-  .pr-import-min .pr-import-btn {
-    min-height: 44px;
-  }
-}
-.pr-examples {
-  list-style: none;
-  margin: 8px 0;
-  padding: 0;
-}
-.pr-examples li {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 4px 0;
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-secondary);
-}
-.pr-download {
-  display: inline-block;
-  align-self: flex-start;
-  white-space: nowrap;
-  font-size: var(--ag-fs-sm);
-  text-decoration: none;
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-pill);
-  padding: 5px 12px;
-  color: var(--ag-text-primary);
-  background: var(--ag-surface-page);
-}
-@media (hover: hover) {
-  .pr-download:hover {
-    border-color: var(--ag-border-focus);
-  }
-}
+
 .pr-muted {
   color: var(--ag-text-muted);
   font-size: var(--ag-fs-sm);
 }
+
 .pr-signout {
   margin-left: auto;
   align-self: center;
@@ -498,31 +130,14 @@
   padding: 5px 12px;
   text-decoration: none;
 }
+
 @media (hover: hover) {
   .pr-signout:hover {
     border-color: var(--ag-border-focus);
     color: var(--ag-text-primary);
   }
 }
-.pr-more {
-  margin-top: 4px;
-}
-.pr-more > summary {
-  cursor: pointer;
-  list-style: none;
-  display: inline-block;
-  border: 1px dashed var(--ag-border-focus);
-  border-radius: var(--ag-radius-pill);
-  padding: 5px 12px;
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-secondary);
-}
-.pr-more > summary::-webkit-details-marker {
-  display: none;
-}
-.pr-more > div {
-  margin-top: 10px;
-}
+
 @media (pointer: coarse) {
   .pr-signout,
   .pr-more > summary {
@@ -531,55 +146,8 @@
     min-height: 44px;
     box-sizing: border-box;
   }
-  .pr-btn {
-    min-height: 44px;
-  }
-  .pr-input,
-  .pr-select {
-    min-height: 44px;
-  }
-  .pr-star,
-  .pr-switch {
-    min-height: 44px;
-    min-width: 44px;
-  }
-  .pr-switch input {
-    width: 22px;
-    height: 22px;
-  }
-  .pr-download,
-  .pr-linkbtn {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    box-sizing: border-box;
-  }
 }
-.pr-btn {
-  appearance: none;
-  font: inherit;
-  font-size: var(--ag-fs-sm);
-  cursor: pointer;
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-xs);
-  background: var(--ag-surface-sunken);
-  color: var(--ag-text-primary);
-  padding: 6px 12px;
-}
-@media (hover: hover) {
-  .pr-btn:hover:enabled {
-    border-color: var(--ag-border-focus);
-  }
-}
-.pr-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.pr-btn-p {
-  background: var(--ag-purple-900);
-  border-color: var(--ag-purple-800);
-  color: var(--ag-text-primary);
-}
+
 /* The one control on this page that destroys something, coloured like it. */
 .pr-btn-danger {
   background: var(--ag-loss-band);
@@ -587,79 +155,12 @@
   color: var(--ag-critical-fill);
   font-weight: 600;
 }
-/* A link the reader presses like a button — leaving the app is a navigation,
-   so it stays an anchor with an href they can copy. */
-.pr-linkbtn {
-  align-self: flex-start;
-  text-decoration: none;
-  font-size: var(--ag-fs-sm);
-  padding: 6px 12px;
-  border: 1px solid var(--ag-purple-800);
-  border-radius: var(--ag-radius-xs);
-  background: var(--ag-purple-900);
-  color: var(--ag-text-primary);
-}
-@media (hover: hover) {
-  .pr-linkbtn:hover {
-    border-color: var(--ag-border-focus);
-  }
-}
-/* In a column that stretches its children, a button that should not. */
-.pr-selfstart {
-  align-self: flex-start;
-}
+
 /* Buttons side by side in a card body, wrapping on a phone. */
 .pr-btnrow {
   flex-direction: row;
   flex-wrap: wrap;
   gap: 8px;
-}
-/* The same for a lone button as a row's control: a Delete bar the width of
-   the card reads as a banner, not a button. */
-.pr-row-ctl > .pr-btn {
-  align-self: flex-start;
-}
-.pr-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  cursor: pointer;
-}
-.pr-switch input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--ag-purple-400);
-}
-.pr-switch span {
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-secondary);
-}
-.pr-err {
-  font-size: var(--ag-fs-sm);
-  line-height: 1.5;
-  color: var(--ag-critical-fill);
-}
-.pr-busy {
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-muted);
-}
-.pr-warn {
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-warn);
-}
-.pr-hint {
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-muted);
-  line-height: 1.55;
-}
-.pr-badge {
-  display: inline-block;
-  border-radius: var(--ag-radius-pill);
-  padding: 2px 10px;
-  font-size: var(--ag-fs-xs);
-  font-weight: 600;
-  background: var(--ag-surface-sunken);
-  color: var(--ag-success-fill);
 }
 
 /* ------------------------------------ what the jurisdiction decides, as facts */
@@ -673,6 +174,7 @@
   border-radius: var(--ag-radius-md);
   padding: 12px 16px;
 }
+
 /* A basis, so a narrow box wraps a whole fact onto the next line instead of
    squeezing all three until every word sits on a line of its own. */
 .pr-rule {
@@ -682,308 +184,17 @@
   flex: 1 1 9rem;
   min-width: 0;
 }
+
 .pr-rule-k {
   font-size: var(--ag-fs-xs);
   font-weight: 500;
   color: var(--ag-text-muted);
 }
+
 .pr-rule-v {
   font-size: var(--ag-fs-md);
   font-weight: 600;
   color: var(--ag-text-primary);
-}
-
-/* ------------------------------------------------------------- the plan */
-/* The AI press above the form: a line of why on the left, the press on the
-   right; on a narrow column the press goes under the line, full width. */
-.pl-ask {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 20px;
-  margin-bottom: 20px;
-}
-/* Inside the checklist card it sits under the head, on the rows' gutter; the
-   first row's hairline sets it off from the lines. */
-.pl-ask-entry {
-  margin: 0;
-  padding: 0 24px 16px;
-}
-.pl-ask-sub {
-  margin: 0;
-  max-width: 60ch;
-  color: var(--ag-text-secondary);
-  font-size: var(--ag-fs-md);
-}
-.pl-ask-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  flex: none;
-  min-height: 44px;
-}
-@container ag-main (max-width: 40rem) {
-  .pl-ask {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .pl-ask-btn {
-    justify-content: center;
-  }
-}
-
-/* A target field and, beside it, today's share as a fill with the target as
-   a tick across it. The bar takes the rest of the line and wraps under the
-   field when there is no room, never squeezing the figure. */
-.pl-num {
-  width: 5.5rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-/* A figure and, under it, why the text typed is not one. The reason only
-   takes room while there is one. */
-.pl-field {
-  display: inline-flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.pl-num[aria-invalid="true"] {
-  border-color: var(--ag-down);
-}
-.pl-err {
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-down);
-  line-height: 1.4;
-}
-.pl-err:empty {
-  display: none;
-}
-.pl-mix {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  width: 100%;
-}
-.pl-sum {
-  margin: 0;
-  padding: 12px 20px 16px;
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-muted);
-}
-.pl-sum-off,
-.pl-warn {
-  color: var(--ag-warn);
-}
-
-/* The plan's rail is its index: one line per card, where it stands, pressed
-   to land on it. The line being read is marked, so the rail also says where
-   on the page the reader is. Rows bleed to the card's edge so the mark and the
-   pressed state read as the row, not as a pill inside it. */
-.pl-idx {
-  list-style: none;
-  margin: 0 -12px;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.pl-idx-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  min-height: 36px;
-  padding: 8px 12px;
-  border: 0;
-  border-radius: var(--ag-radius-sm);
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: var(--ag-fs-md);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--ag-dur-press) var(--ag-ease-out);
-}
-.pl-idx-l {
-  color: var(--ag-text-secondary);
-}
-.pl-idx-v {
-  color: var(--ag-text-primary);
-  font-weight: 600;
-  text-align: right;
-}
-.pl-idx-v.pl-warn {
-  color: var(--ag-warn);
-}
-.pl-idx-row[aria-current] {
-  background: var(--ag-surface-sunken);
-}
-.pl-idx-row[aria-current] .pl-idx-l {
-  color: var(--ag-text-primary);
-  font-weight: 600;
-}
-.pl-idx-row:active {
-  background: var(--ag-surface-hover);
-}
-@media (hover: hover) {
-  .pl-idx-row:hover {
-    background: var(--ag-surface-hover);
-  }
-}
-@media (pointer: coarse) {
-  .pl-idx-row {
-    min-height: 44px;
-    align-items: center;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pl-idx-row {
-    transition: none;
-  }
-}
-/* A card the index lands on clears the top bar, and takes focus without a
-   ring after a press: the reader sent it there. A keyboard keeps the global
-   ring. */
-.pr-card[id] {
-  scroll-margin-top: 4rem;
-}
-.pr-card[id]:focus:not(:focus-visible) {
-  outline: none;
-}
-/* Where the contribution leads, and the way to the tab that draws it. On a
-   finger the link is a full-height target of its own line. */
-.pl-leads-link {
-  color: var(--ag-brand-accent);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.pl-leads-link:focus-visible {
-  outline: 2px solid var(--ag-brand-accent);
-  outline-offset: 2px;
-}
-@media (hover: hover) {
-  .pl-leads-link:hover {
-    text-decoration: underline;
-  }
-}
-@media (pointer: coarse) {
-  .pl-leads-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-  }
-}
-
-/* ------------------------------------------------------------- the rail */
-.pr-sum {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px 20px;
-}
-.pr-sum-t {
-  font-size: var(--ag-fs-lg);
-  font-weight: 600;
-}
-.pr-sum-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: var(--ag-fs-md);
-}
-.pr-sum-row span {
-  color: var(--ag-text-secondary);
-}
-.pr-sum-row b {
-  color: var(--ag-text-primary);
-  font-weight: 600;
-  text-align: right;
-}
-.pr-sum-rule {
-  height: 1px;
-  background: var(--ag-border);
-}
-.pr-sum-note {
-  font-size: var(--ag-fs-sm);
-  line-height: 1.6;
-  color: var(--ag-text-muted);
-}
-
-/* The persona, folded under the summary it is built from. Body font, not
-   mono: it is one sentence of prose, and a wall of code on a phone buried the
-   card. Read-only, wrapped as it arrives. */
-.pr-persona {
-  padding: 0 20px 16px;
-  border-top: 1px solid var(--ag-border);
-}
-.pr-persona > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 48px;
-  cursor: pointer;
-  list-style: none;
-  font-size: var(--ag-fs-sm);
-  font-weight: 600;
-  color: var(--ag-text-secondary);
-}
-.pr-persona > summary::-webkit-details-marker {
-  display: none;
-}
-.pr-persona > summary svg {
-  flex: none;
-  transition: transform 0.15s;
-}
-.pr-persona[open] > summary svg {
-  transform: rotate(180deg);
-}
-@media (hover: hover) {
-  .pr-persona > summary:hover {
-    color: var(--ag-text-primary);
-  }
-}
-@media (pointer: coarse) {
-  .pr-persona > summary {
-    min-height: 44px;
-  }
-}
-.pr-persona > :not(summary) {
-  margin: 0 0 8px;
-}
-.pr-persona-text {
-  padding: 10px 12px;
-  border-left: 3px solid var(--ag-border);
-  border-radius: 0 var(--ag-radius-sm) var(--ag-radius-sm) 0;
-  background: var(--ag-surface-sunken);
-  color: var(--ag-text-primary);
-  font-size: var(--ag-fs-sm);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.pr-prose {
-  font-size: var(--ag-fs-sm);
-  line-height: 1.6;
-  color: var(--ag-text-secondary);
-}
-.pr-prose p {
-  margin: 0 0 8px;
-}
-.pr-prose ul {
-  margin: 0;
-  padding-left: 18px;
-}
-.pr-prose li {
-  margin-bottom: 6px;
-}
-.pr-prose code {
-  font-family: var(--ag-font-mono);
-  font-size: var(--ag-fs-xs);
 }
 
 /* ------------------------------------------------- the Claude connector */
@@ -996,6 +207,7 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+
 .pr-code {
   flex: 1 1 16rem;
   min-width: 0;
@@ -1008,13 +220,16 @@
   background: var(--ag-surface-sunken);
   color: var(--ag-text-primary);
 }
+
 /* A config file's JSON keeps its lines; a command still wraps where it must. */
 .pr-code-block {
   white-space: pre-wrap;
 }
+
 .pr-copyline > .pr-btn {
   flex: 0 0 auto;
 }
+
 .pr-conns {
   list-style: none;
   margin: 0;
@@ -1022,6 +237,7 @@
   display: flex;
   flex-direction: column;
 }
+
 .pr-conn {
   display: flex;
   align-items: center;
@@ -1029,10 +245,12 @@
   padding: 10px 0;
   border-top: 1px solid var(--ag-border);
 }
+
 .pr-conn:first-child {
   border-top: 0;
   padding-top: 0;
 }
+
 .pr-conn-l {
   flex: 1 1 auto;
   min-width: 0;
@@ -1040,6 +258,7 @@
   flex-direction: column;
   gap: 3px;
 }
+
 .pr-conn-name {
   display: flex;
   align-items: center;
@@ -1049,11 +268,13 @@
   font-size: var(--ag-fs-md);
   overflow-wrap: anywhere;
 }
+
 .pr-conn-meta {
   font-size: var(--ag-fs-sm);
   color: var(--ag-text-muted);
   overflow-wrap: anywhere;
 }
+
 /* In the rows' gutter, so it starts where their labels do. */
 .pr-conn-ok {
   margin: 0;
@@ -1061,38 +282,15 @@
   font-size: var(--ag-fs-sm);
   color: var(--ag-up);
 }
+
 .pr-conn-wait {
   color: var(--ag-text-secondary);
 }
+
 .pr-conn > .pr-btn {
   flex: 0 0 auto;
 }
-/* Share the list (`WatchlistShare`): the button sits in the card's foot; the
-   sheet holds a name field, a note, and the reader's view of the list,
-   scrolled inside the sheet once it is long. */
-.pr-wshare {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.pr-wshare-name {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.pr-wshare-preview {
-  max-height: min(40vh, 320px);
-  overflow-y: auto;
-  padding: 4px 12px;
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-xs);
-}
-.pr-wshare-foot {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
+
 /* A shared answer's question: the row's name, and the link it went out as.
    Two lines at most, the full text is one tap away. */
 .pr-share-q {
@@ -1107,161 +305,18 @@
   text-decoration: none;
   overflow-wrap: anywhere;
 }
+
 @media (hover: hover) {
   .pr-share-q:hover {
     text-decoration: underline;
   }
 }
+
 .pr-share-meta {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-/* --------------------------------------------------------- the watchlist */
-.pr-ticks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.pr-tick {
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-pill);
-  background: var(--ag-surface-page);
-  padding: 3px 11px;
-  font-family: var(--ag-font-mono);
-  font-size: var(--ag-fs-xs);
-  color: var(--ag-text-primary);
-  text-decoration: none;
-}
-@media (hover: hover) {
-  .pr-tick:hover {
-    border-color: var(--ag-border-focus);
-  }
-}
-.pr-res {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.pr-resrow {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  width: 100%;
-  text-align: left;
-  padding: 8px 12px;
-}
-.pr-resrow-t {
-  font-family: var(--ag-font-mono);
-  font-weight: 600;
-  font-size: var(--ag-fs-sm);
-}
-.pr-resrow-n {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ag-text-secondary);
-}
-.pr-resrow-k {
-  font-size: var(--ag-fs-xs);
-  color: var(--ag-text-muted);
-}
-.pr-ghead {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 16px 0 6px;
-}
-.pr-gt {
-  font-size: var(--ag-fs-md);
-  font-weight: 600;
-}
-.pr-gc {
-  border-radius: var(--ag-radius-pill);
-  padding: 1px 8px;
-  background: var(--ag-surface-page);
-  border: 1px solid var(--ag-border);
-  font-size: var(--ag-fs-xs);
-  font-weight: 600;
-  color: var(--ag-text-muted);
-}
-.pr-wrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 10px 0;
-  border-top: 1px solid var(--ag-border);
-}
-.pr-wsym {
-  flex: 0 0 8.5rem;
-  font-family: var(--ag-font-mono);
-  font-size: var(--ag-fs-sm);
-  font-weight: 600;
-  color: var(--ag-text-primary);
-  text-decoration: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-@media (hover: hover) {
-  .pr-wsym:hover {
-    color: var(--ag-purple-400);
-  }
-}
-.pr-wname {
-  flex: 1 1 12rem;
-  min-width: 8rem;
-}
-.pr-wnum {
-  flex: 0 1 6.5rem;
-  min-width: 5rem;
-  text-align: right;
-}
-.pr-wnum {
-  flex: 0 0 7rem;
-}
-.pr-star {
-  appearance: none;
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: var(--ag-fs-lg);
-  line-height: 1;
-  padding: 2px 4px;
-  color: var(--ag-text-muted);
-}
-.pr-star-on {
-  color: var(--ag-warn);
-}
-.pr-wtags {
-  flex: 1 1 100%;
-}
-.pr-wtags > summary {
-  cursor: pointer;
-  list-style: none;
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-muted);
-}
-.pr-wtags > summary::-webkit-details-marker {
-  display: none;
-}
-.pr-wtags > div {
-  padding: 10px 0 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.pr-foot {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding-top: 14px;
-  border-top: 1px solid var(--ag-border);
 }
 
 /* ------------------------------------------------- the deletion dialog */
@@ -1278,6 +333,7 @@
   justify-content: center;
   background: var(--ag-scrim);
 }
+
 /* The app's one dialog shell (`.ag-tour` in styles.css). */
 .pr-modal-card {
   width: min(400px, 100%);
@@ -1293,6 +349,7 @@
   background: var(--ag-surface-raised);
   box-shadow: var(--ag-shadow-dialog);
 }
+
 .pr-modal-t {
   margin: 0;
   font-family: var(--ag-font-display);
@@ -1300,11 +357,13 @@
   letter-spacing: -0.02em;
   font-weight: 700;
 }
+
 .pr-modal-confirm {
   display: flex;
   flex-direction: column;
   gap: 7px;
 }
+
 .pr-modal-foot {
   display: flex;
   justify-content: flex-end;
@@ -1312,6 +371,7 @@
   flex-wrap: wrap;
   margin-top: 4px;
 }
+
 /* A dialog's buttons are the dialog's 40px, not the settings rows'. */
 .pr-modal-foot .pr-btn {
   min-height: 40px;
@@ -1320,70 +380,18 @@
   font-size: var(--ag-fs-md);
   font-weight: 600;
 }
+
 @media (pointer: coarse) {
   .pr-modal-foot .pr-btn {
     min-height: 44px;
   }
 }
 
-/* Laid out by the room the page has, not the viewport's: `.ag-main` is the
-   `ag-main` size container, and a viewport query cannot see the chat drawer
-   — at 1440px with the drawer open wide the page gets ~480px while
-   `@media` still believes it is on a desktop.
-
-   First the rail goes: a 320px column beside the cards is what leaves a
-   setting row too little room to draw its control in. It follows the cards
-   instead of floating beside them, and stops being sticky — a sticky block
-   under the content would only cover it. */
-@container ag-main (max-width: 60rem) {
-  .pr-body {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .pr-rail {
-    position: static;
-    flex: 1 1 auto;
-    width: 100%;
-  }
-  /* Except the plan's: an index under the six cards it indexes is no use, so
-     it leads, as a grouped list of settings does. */
-  .pl-rail {
-    order: -1;
-  }
-}
-
 /* Then the rows stack — control under its label — with a narrower gutter,
    down to a phone or a page beside the drawer. */
 @container ag-main (max-width: 44rem) {
-  .pr-row {
-    flex-direction: column;
-    gap: 10px;
-    padding: 14px 12px;
-  }
-  .pr-row-mid {
-    align-items: stretch;
-  }
-  .pr-row::before {
-    left: 12px;
-    right: 12px;
-  }
-  .pl-ask-entry {
-    padding: 0 12px 14px;
-  }
   .pr-conn-ok {
     padding: 0 12px;
-  }
-  .pr-row-l {
-    flex: 1 1 auto;
-  }
-  .pr-cardhead {
-    padding: 14px 12px 12px;
-  }
-  .pr-cardbody {
-    padding: 0 12px 16px;
-  }
-  .pl-sum {
-    padding: 12px 12px 14px;
   }
   .pr-ident {
     padding: 14px 12px;
@@ -1392,49 +400,6 @@
     margin-left: 0;
     align-items: flex-start;
     width: 100%;
-  }
-  .pr-savehint {
-    display: none;
-  }
-  /* The symbol takes the rest of the star's line, so the star is not left on
-     a line of its own above it. */
-  .pr-wsym {
-    flex: 1 1 calc(100% - 3rem);
-  }
-}
-
-/* ------------------------------------- the tab strip, pinned under the top */
-/* Transparent at rest so the page's backdrop runs behind it; frosted once it
-   sticks. It runs over `.ag-main`'s gutter so the glass has no gaps, and the
-   gutter is put back as padding. */
-.pr-tabsbar {
-  position: sticky;
-  top: env(safe-area-inset-top, 0px);
-  /* Under the phone's tab bar and its More sheet (`.ag-nav`, 20) and under a
-     popover hung from the page (20): pinned page bars sit on their own layer. */
-  z-index: 10;
-  margin: 20px -1.5rem 16px;
-  padding-inline: 1.5rem;
-  background: transparent;
-}
-.pr-tabsbar .pr-tabs {
-  margin: 0;
-}
-.pr-tabsbar[data-stuck] {
-  background: var(--ag-surface-page-veil);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: 0 1px 0 var(--ag-border);
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .pr-tabsbar[data-stuck] {
-    background: var(--ag-surface-page);
-  }
-}
-@media (max-width: 640px) {
-  .pr-tabsbar {
-    margin-inline: -1rem;
-    padding-inline: 1rem;
   }
 }
 
@@ -1446,11 +411,13 @@
   font-size: var(--ag-fs-sm);
   color: var(--ag-text-muted);
 }
+
 .pr-ident-next {
   color: var(--ag-purple-400);
   font-weight: 600;
   text-decoration: none;
 }
+
 @media (pointer: coarse) {
   .pr-ident-next {
     display: inline-flex;
@@ -1458,6 +425,7 @@
     min-height: 44px;
   }
 }
+
 @media (hover: hover) {
   .pr-ident-next:hover {
     text-decoration: underline;
@@ -1478,44 +446,4 @@
   border: 1px solid var(--ag-down-fill);
   border-radius: var(--ag-radius-sm);
   background: color-mix(in srgb, var(--ag-down-fill) 14%, transparent);
-}
-
-/* The journal: a toggle for the quiet entries and the two lists' headings. */
-.pr-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 0;
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-secondary);
-  cursor: pointer;
-}
-.pr-check input {
-  accent-color: var(--ag-purple-400);
-}
-@media (pointer: coarse) {
-  .pr-check {
-    min-height: 44px;
-  }
-}
-.pr-subhead {
-  margin: 16px 0 4px;
-  font-size: var(--ag-fs-sm);
-  font-weight: 600;
-  color: var(--ag-text-primary);
-}
-
-/* "Removed X · Undo", under the list. */
-.pr-undo {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 12px 24px 0;
-  padding: 8px 12px;
-  border-radius: var(--ag-radius-md, 12px);
-  background: var(--ag-surface-sunken, var(--ag-surface-page));
-  border: 1px solid var(--ag-border);
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-secondary);
 }

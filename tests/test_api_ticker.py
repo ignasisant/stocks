@@ -285,6 +285,24 @@ def test_the_quote_says_whether_the_market_is_open(client, monkeypatch):
     assert body["session"] == "post" and body["pct"] == 0.012
 
 
+def test_the_quote_says_which_close_its_move_starts_from(client, monkeypatch):
+    monkeypatch.setattr("stocks.views.ticker.market_live", lambda t: False)
+    monkeypatch.setattr(
+        "stocks.views.ticker.session_quote",
+        lambda t: {"price": 167.82, "pct": 0.337, "session": None,
+                   "as_of": "2026-11-27", "ref_close": "2026-11-25",
+                   "ref_close_note": True},
+    )
+    body = client.get("/v1/ticker/NVDA/quote", headers=AUTH).json()
+    assert (body["ref_close"], body["ref_close_note"]) == ("2026-11-25", True)
+    monkeypatch.setattr(
+        "stocks.views.ticker.session_quote",
+        lambda t: {"price": 1.0, "pct": 0.0, "session": None, "as_of": None},
+    )
+    body = client.get("/v1/ticker/NVDA/quote", headers=AUTH).json()
+    assert (body["ref_close"], body["ref_close_note"]) == (None, False)
+
+
 def test_the_quote_carries_the_years_range_when_the_feed_has_one(client, monkeypatch):
     """The price card's range tile reads the year off the quote row already
     fetched — no second request — and a fallback row without one leaves it
@@ -1239,6 +1257,23 @@ def test_entry_fit_reads_the_checklist_on_the_company(client, account, monkeypat
     # The catalog's order, whatever order they were written in.
     assert [(line["rule"], line["state"]) for line in body["lines"]] == [
         ("op_margin_min", "pass"), ("fcf_yield_min", "unknown"), ("pe_fwd_max", "fail")]
+
+
+def test_entry_fit_reads_the_multiples_at_the_headers_price(
+    client, account, monkeypatch
+):
+    """A forward P/E of 25 at last night's 100 is 27.5 at the 110 the header
+    prints: the checklist fails on the price the reader sees."""
+    monkeypatch.setattr("stocks.api.routes.ticker.is_fund", lambda t: False)
+    patch_loaders(monkeypatch, "review_metrics",
+                  lambda t: {"price": 100.0, "pe_fwd": 25.0})
+    patch_loaders(monkeypatch, "quotes", lambda tickers: {"AAPL": {"price": 110.0}})
+    _entry(account, [{"rule": "pe_fwd_max", "level": 26}])
+    body = client.get("/v1/ticker/aapl/entry", params={"account": EMAIL},
+                      headers=AUTH).json()
+    assert [(line["rule"], line["state"]) for line in body["lines"]] == [
+        ("pe_fwd_max", "fail")]
+    assert body["lines"][0]["value"] == pytest.approx(27.5)
 
 
 def test_entry_fit_is_unset_without_a_checklist(client, account):

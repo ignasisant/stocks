@@ -31,7 +31,7 @@ import { ReturnLines, type ReturnSeries } from "./charts";
 import { Caption, Chip, Empty, Segmented } from "./ui";
 import { Help } from "../../ui/Kpi";
 import { num } from "../../shell/numbers";
-import { compactMoneyIn, moneyIn, percent } from "../../shell/format";
+import { compactMoneyIn, moneyIn, oddsLabel, percent } from "../../shell/format";
 
 type StockPreset = keyof typeof STOCK_PRESETS | typeof OWN_GROWTH;
 type CryptoGrowth = (typeof CRYPTO_GROWTH)[number] | typeof OWN_GROWTH;
@@ -87,6 +87,7 @@ export default function Projection() {
   // Bumped by "use in my plan", so the answer reads the plan just stored.
   const [stored, setStored] = useState(0);
   const [save, setSave] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const [aim, setAim] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [last, setLast] = useState<ProjectionData | null>(null);
 
   const query = useApi(
@@ -163,6 +164,17 @@ export default function Projection() {
       })
       .catch(() => setSave("failed"));
   };
+  const goal = goalOffer(data);
+  const storeGoal = () => {
+    if (!goal) return;
+    setAim("saving");
+    send("PUT", "/plan/goal", goal)
+      .then(() => {
+        setAim("saved");
+        setStored((n) => n + 1);
+      })
+      .catch(() => setAim("failed"));
+  };
   const shares: readonly CryptoShare[] =
     plan?.crypto_share === null || plan?.crypto_share === undefined
       ? CRYPTO_SHARES
@@ -234,13 +246,44 @@ export default function Projection() {
             setSave("idle");
           }}
         />
+        {/* Blank, the plan's goal is drawn (`from_plan`) and shown here;
+            emptying a typed one goes back to it. A typed figure the plan
+            already holds (just saved) reads as the plan's, not as a trial. */}
         <AmountField
           label={t("portfolio.projection_target")}
-          value={target}
+          value={target ?? plan?.goal_amount ?? null}
           suffix="€"
           placeholder={t("portfolio.projection_target_placeholder")}
-          onCommit={setTarget}
+          hint={
+            plan?.goal_amount &&
+            (target === null || Math.round(target) === Math.round(plan.goal_amount))
+              ? t("portfolio.projection_goal_hint_plan")
+              : t("portfolio.projection_goal_hint")
+          }
+          onCommit={(value) => {
+            setTarget(value);
+            setAim("idle");
+          }}
         />
+        {/* As the contribution: stored only on the press, gone once the
+            plan says the same amount for the same year. */}
+        {goal ? (
+          <button
+            type="button"
+            className="ag-btn pf-proj-use"
+            disabled={aim === "saving"}
+            onClick={storeGoal}
+          >
+            {t("portfolio.projection_save_goal", { year: goal.year })}
+          </button>
+        ) : null}
+        {(aim === "saved" && !goal) || aim === "failed" ? (
+          <span className="pf-proj-hint" role="status">
+            {aim === "failed"
+              ? t("common.offline")
+              : t("portfolio.projection_goal_saved")}
+          </span>
+        ) : null}
       </PanelGroup>
       <PanelGroup title={t("portfolio.projection_assumptions")}>
         <Segmented
@@ -375,15 +418,6 @@ export default function Projection() {
                   label={t("portfolio.projection_today")}
                   value={money(data.start_value) ?? t("portfolio.na")}
                 />
-                {data.target !== null && data.target_probability !== null ? (
-                  <Fact
-                    label={t("portfolio.projection_target_kpi", {
-                      target: compact(data.target) ?? "",
-                    })}
-                    help={t("portfolio.projection_target_help")}
-                    value={pct(data.target_probability)}
-                  />
-                ) : null}
               </dl>
             </div>
             {median !== null && low !== null ? (
@@ -395,6 +429,36 @@ export default function Projection() {
                 })}
               </p>
             ) : null}
+            {/* The odds come from the very paths the fan draws, so the sentence
+                and the chart can never disagree. A typed goal is a what-if kept
+                in this browser; only "save as my goal" writes it to the plan. */}
+            <div className="pf-goal" aria-live="polite">
+              {data.target !== null && data.target_probability !== null ? (
+                <>
+                  <p className="pf-goal-line">
+                    {t(
+                      data.real
+                        ? "portfolio.projection_goal_answer_real"
+                        : "portfolio.projection_goal_answer",
+                      {
+                        target: money(data.target) ?? "",
+                        year: end ? end.slice(0, 4) : "",
+                        odds: oddsLabel(data.target_probability, (fraction) =>
+                          pct(fraction),
+                        ),
+                      },
+                    )}
+                  </p>
+                  <span className="pf-proj-hint">
+                    {t("portfolio.projection_goal_note")}
+                  </span>
+                </>
+              ) : (
+                <p className="pf-goal-prompt">
+                  {t("portfolio.projection_goal_prompt")}
+                </p>
+              )}
+            </div>
             {/* The road so far, then the fan: past month ends carry the
                 book's real value and the money put in, the future carries
                 the spread. The two meet at "today". */}
@@ -548,6 +612,26 @@ export function planOffer(
   const every = plan.every ?? "monthly";
   const amount = data.monthly * (every === "quarterly" ? 3 : 1);
   return { amount: Math.round(amount * 100) / 100, every, day: plan.day ?? 1 };
+}
+
+/**
+ * The goal to store when the one drawn is not the plan's: the target on
+ * screen and the year the fan ends, or null. Only in the plan's currency,
+ * where the amount drawn is the amount stored.
+ */
+export function goalOffer(
+  data: ProjectionData,
+): { amount: number; year: number } | null {
+  const plan = data.plan;
+  const end = data.dates.at(-1);
+  if (!plan || data.target === null || !end || data.base !== plan.currency) return null;
+  const year = Number(end.slice(0, 4));
+  if (
+    Math.round(data.target) === Math.round(plan.goal_amount ?? -1) &&
+    year === plan.goal_year
+  )
+    return null;
+  return { amount: Math.round(data.target * 100) / 100, year };
 }
 
 /**

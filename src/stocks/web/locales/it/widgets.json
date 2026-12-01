@@ -18,7 +18,7 @@
   "widgets.tags_placeholder": "Scegli o scrivi un nuovo tag…",
   "widgets.tags_help": "Gruppi liberi, salvati nella tua watchlist mentre li modifichi. Cerca nell'elenco dei ticker per tag per filtrare un gruppo.",
   "widgets.alerts": "Alert",
-  "widgets.alerts_caption": "Controllati ogni ora nei giorni di mercato e inviati come notifica — attivala nel tuo Profilo.",
+  "widgets.alerts_caption": "Controllati ogni ora nei giorni di mercato e inviati come notifica — attivala nelle tue Impostazioni.",
   "widgets.alert_none": "Ancora nessun alert su {ticker}.",
   "widgets.alert_type": "Condizione",
   "widgets.alert_price": "Prezzo",

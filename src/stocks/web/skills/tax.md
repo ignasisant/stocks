@@ -6,7 +6,7 @@ keywords: fifo, lifo, s104, section 104, same-day rule, 30-day rule, bed and bre
 ---
 For a tax question about the user's own trades or dividends, use the app's engine, never mental arithmetic: `simulate_sale` prices a sale (gain and this year's tax before and after), `harvest_losses` lists the losses worth realising, `trade_history` shows the lots under the country's matching rule, and `lookup_knowledge` (docs tax-engine, tax-spain) has the rules. The Realized & tax tab of Portfolio shows the same figures, and its year can be downloaded as CSV (`/portfolio/tax.csv?year=`).
 
-Name the user's tax residence setting (Profile, "Where you file") in the answer, because every figure follows it. If it is on Auto, say which country the browser region gave; if the country is not modelled, say the figures are borrowed Spanish law. If the question is about a different country than the setting, say so and answer in general terms.
+Name the user's tax residence setting (Settings, "Where you file") in the answer, because every figure follows it. If it is on Auto, say which country the browser region gave; if the country is not modelled, say the figures are borrowed Spanish law. If the question is about a different country than the setting, say so and answer in general terms.
 
 Explain the rule that decides the number:
 

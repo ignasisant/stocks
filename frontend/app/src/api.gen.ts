@@ -208,14 +208,17 @@ export type Attribution = {
   "fees": number;
   "other": number;
   "end_value": number | null;
+  "result": number | null;
   "contributors": AttributionMover[];
   "detractors": AttributionMover[];
+  "movers": AttributionMover[];
   "missing": string[];
 };
 
 export type AttributionMover = {
   "ticker": string;
   "amount": number;
+  "share": number | null;
 };
 
 export type AudioPart = {
@@ -295,6 +298,13 @@ export type Bars = {
   "ranges": string[];
 };
 
+export type BetaDriver = {
+  "ticker": string;
+  "weight": number;
+  "beta": number | null;
+  "contribution": number;
+};
+
 export type Body_remember_v1_search_recent_post = {
   "ticker": string;
   "name"?: string;
@@ -310,6 +320,7 @@ export type BookBeta = {
   "beta": number | null;
   "rolling": number | null;
   "rolling_then": number | null;
+  "drivers": BetaDriver[];
 };
 
 export type BookCompare = {
@@ -435,6 +446,10 @@ export type CalendarEvent = {
   "ticker": string;
   "date": string | null;
   "days_until": number | null;
+};
+
+export type CalendarLink = {
+  "path": string;
 };
 
 export type CalendarPayment = {
@@ -675,6 +690,12 @@ export type Comparison = {
   "lines": CompareLine[];
   "offered": CompareOffer[];
   "missing": string[];
+};
+
+export type ComponentPercentile = {
+  "key": string;
+  "percentile": number | null;
+  "years": number | null;
 };
 
 export type Connection = {
@@ -1064,6 +1085,19 @@ export type Dismiss = {
   "key": string;
 };
 
+export type DividendMonth = {
+  "month": string;
+  "total": number;
+  "estimated": boolean;
+  "payers": DividendPayer[];
+};
+
+export type DividendPayer = {
+  "ticker": string;
+  "amount": number;
+  "declared": boolean;
+};
+
 export type DividendYear = {
   "year": number;
   "gross": number;
@@ -1085,6 +1119,8 @@ export type Dividends = {
   "forward_annual": number | null;
   "forward": ForwardHolding[];
   "estimates_available": boolean;
+  "calendar": DividendMonth[];
+  "calendar_source": string | null;
 };
 
 export type DocumentPart = {
@@ -1685,6 +1721,28 @@ export type ImportRow = {
   "gain"?: number | null;
 };
 
+export type IndexResult = {
+  "bench": string;
+  "gain": number | null;
+  "irr": number | null;
+  "twr": number | null;
+};
+
+export type IndexWindow = {
+  "window": string;
+  "start": string | null;
+  "end": string | null;
+  "annual": boolean;
+  "book": IndexResult | null;
+  "indices": IndexResult[];
+};
+
+export type Indices = {
+  "base": string;
+  "windows": IndexWindow[];
+  "missing": string[];
+};
+
 export type InsiderSummary = {
   "window_days": number;
   "buy_count": number;
@@ -1731,6 +1789,7 @@ export type InvestorPlan = {
   "contribution": PlanContribution | null;
   "reserve": PlanReserve | null;
   "cash": PlanCash | null;
+  "goal": PlanGoal | null;
   "set": boolean;
   "actual": {
     [key: string]: number;
@@ -2379,6 +2438,11 @@ export type PlanContribution = {
   "day": number;
 };
 
+export type PlanGoal = {
+  "amount": number | null;
+  "year": number | null;
+};
+
 export type PlanLimits = {
   "max_position_pct": number | null;
   "max_sector_pct": number | null;
@@ -2455,6 +2519,7 @@ export type Prefs = {
   "page_tips": string[];
   "home_layout": HomeSlot[] | null;
   "chat_panel_open": boolean;
+  "theme": "dark" | "light" | "system" | null;
   "notify_briefing": boolean;
   "timezone": string | null;
   "schedules": {
@@ -2481,6 +2546,7 @@ export type PrefsPatch = {
   "onboarding_dismissed"?: boolean | null;
   "profile_prompt_off"?: boolean | null;
   "rate_prompt_done"?: boolean | null;
+  "theme"?: "dark" | "light" | "system" | null;
   "home_layout"?: HomeSlot[] | null;
 };
 
@@ -2600,6 +2666,8 @@ export type ProjectionPlan = {
   "day": number | null;
   "crypto_share": number | null;
   "years": number | null;
+  "goal_amount": number | null;
+  "goal_year": number | null;
 };
 
 export type ProjectionSleeve = {
@@ -2692,6 +2760,7 @@ export type PulseBook = {
     [key: string]: number;
   };
   "betas": BookBeta[];
+  "beta_drivers": BetaDriver[];
   "sector_weights": {
     [key: string]: number;
   };
@@ -2709,6 +2778,11 @@ export type PulseComponent = {
   "raw": number | null;
   "text": string | null;
   "then": number | null;
+};
+
+export type PulsePercentiles = {
+  "components": ComponentPercentile[];
+  "unavailable": string | null;
 };
 
 export type PulsePoint = {
@@ -2767,6 +2841,8 @@ export type Quote = {
   "pct": number | null;
   "session": string | null;
   "as_of": string | null;
+  "ref_close": string | null;
+  "ref_close_note": boolean;
   "market_open": boolean | null;
   "currency": string | null;
   "price_base": number | null;
@@ -3547,6 +3623,8 @@ export type SummaryOutput = {
   "unlisted": string[];
   "realized": number | null;
   "realized_cost": number | null;
+  "realized_ytd": number | null;
+  "fees_total": number | null;
   "demo": boolean;
 };
 
@@ -3838,6 +3916,10 @@ export type Tokens = {
   "tokens": {
     [key: string]: string;
   };
+  "light": {
+    [key: string]: string;
+  };
+  "css": string;
 };
 
 export type Tool = {
@@ -4258,6 +4340,7 @@ export interface Responses {
   "/portfolio/fees": Fees;
   "/portfolio/health": BookHealth;
   "/portfolio/history": History;
+  "/portfolio/indices": Indices;
   "/portfolio/monthly": Monthly;
   "/portfolio/performance": Performance;
   "/portfolio/positions": Positions;
@@ -4275,6 +4358,7 @@ export interface Responses {
   "/progress": ProgressOutput;
   "/pulse": Pulse;
   "/pulse/book": PulseBook;
+  "/pulse/percentiles": PulsePercentiles;
   "/pulse/tables": TrendTables;
   "/push": Push;
   "/review": Review;

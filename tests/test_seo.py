@@ -162,6 +162,25 @@ def test_faq_structured_data_matches_the_visible_section(lang):
     assert first["acceptedAnswer"]["text"] == translate("landing.faq_a1", lang)
 
 
+# What the retired guest mode let a visitor do, per language. The app has been
+# account-only since then (#300): signed out, every page is the landing.
+_GUEST_CLAIMS = {
+    "en": ("signed out", "without signing in", "work without"),
+    "es": ("sin sesión", "sin identificarte", "sin iniciar"),
+    "it": ("senza accedere", "senza account", "senza effettuare"),
+}
+
+
+@pytest.mark.parametrize("lang", sorted(LANGUAGES))
+def test_the_faq_does_not_promise_pages_without_a_sign_in(lang):
+    """A rich result answering "yes, try it without an account" sent people to
+    a sign-in wall; the FAQ and its structured data say what is true."""
+    faq = next(n for n in _graph(lang) if n["@type"] == "FAQPage")
+    answers = " ".join(q["acceptedAnswer"]["text"].lower() for q in faq["mainEntity"])
+    for claim in _GUEST_CLAIMS[lang]:
+        assert claim not in answers, claim
+
+
 def test_the_app_is_declared_free():
     app = next(n for n in _graph("en") if n["@type"] == "SoftwareApplication")
     assert app["isAccessibleForFree"] is True

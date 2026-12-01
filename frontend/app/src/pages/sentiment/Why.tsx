@@ -10,8 +10,9 @@
 import { useT } from "../../shell/i18n";
 import { DownBody } from "./Down";
 import { NA } from "./format";
+import { TickerText } from "./TickerText";
 import { fromMiddle } from "./logic";
-import type { Pulse } from "./types";
+import type { ComponentPercentile, Pulse } from "./types";
 
 /**
  * The eight inputs in reading order. The API sends the ones it built and names
@@ -36,7 +37,16 @@ const ORDER = [
  */
 const FLOOR = 4;
 
-export function Why({ pulse, onRetry }: { pulse: Pulse; onRetry?: () => void }) {
+export function Why({
+  pulse,
+  percentiles = [],
+  onRetry,
+}: {
+  pulse: Pulse;
+  /** Each input's place in its own history; absent until the request lands. */
+  percentiles?: ComponentPercentile[];
+  onRetry?: () => void;
+}) {
   const t = useT();
   const head = (
     <div className="sn-sec-head">
@@ -70,6 +80,7 @@ export function Why({ pulse, onRetry }: { pulse: Pulse; onRetry?: () => void }) 
       </>
     );
   }
+  const ranked = new Map(percentiles.map((p) => [p.key, p]));
   const built = new Map(pulse.components.map((c) => [c.key, c]));
   const extras = [...built.keys(), ...pulse.missing].filter(
     (key) => !ORDER.includes(key),
@@ -97,7 +108,9 @@ export function Why({ pulse, onRetry }: { pulse: Pulse; onRetry?: () => void }) 
             >
               <span className="sn-comp-l">
                 <span>{t(`sentiment.comp_${key}`)}</span>
-                <span className="sn-comp-sub">{t(`sentiment.comp_${key}_sub`)}</span>
+                <span className="sn-comp-sub">
+                  <TickerText text={t(`sentiment.comp_${key}_sub`)} />
+                </span>
               </span>
               {score === null ? (
                 <span className="sn-comp-track sn-comp-empty">
@@ -143,7 +156,10 @@ export function Why({ pulse, onRetry }: { pulse: Pulse; onRetry?: () => void }) 
                   already encodes the 0-100 score; the number beside it is what
                   the input actually read, formatted server-side by the registry
                   that knows whether it is a percent, a ratio or a spread. */}
-              <span className="sn-comp-v">{comp?.text ?? NA}</span>
+              <span className="sn-comp-v">
+                {comp?.text ?? NA}
+                {comp && <PercentLine rank={ranked.get(key)} />}
+              </span>
             </div>
           );
         })}
@@ -165,5 +181,28 @@ export function Why({ pulse, onRetry }: { pulse: Pulse; onRetry?: () => void }) 
         </span>
       </div>
     </>
+  );
+}
+
+/**
+ * "percentile 62" under the raw reading, with the span when the series holds
+ * less than the five years the rank is meant against ("· 3 years"). Nothing
+ * at all when the server could not rank it: a missing percentile is not 0.
+ */
+function PercentLine({ rank }: { rank: ComponentPercentile | undefined }) {
+  const t = useT();
+  if (!rank || rank.percentile === null) return null;
+  const years = rank.years === null ? 5 : Math.round(rank.years);
+  const text =
+    years >= 5
+      ? t("sentiment.comp_pct", { value: rank.percentile })
+      : t(years <= 1 ? "sentiment.comp_pct_span_one" : "sentiment.comp_pct_span", {
+          value: rank.percentile,
+          years,
+        });
+  return (
+    <span className="sn-comp-pct" title={t("sentiment.comp_pct_help")}>
+      {text}
+    </span>
   );
 }

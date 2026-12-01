@@ -130,7 +130,7 @@
 /* Regime bands. Euphoria takes the caution amber rather than a deeper green:
    the top of the scale is a risk reading, not a better version of appetite. */
 .sn-regime-stress {
-  background: var(--ag-down-fill);
+  background: var(--ag-down-tint);
   color: var(--ag-down);
 }
 
@@ -146,7 +146,7 @@
 }
 
 .sn-regime-appetite {
-  background: var(--ag-success-fill);
+  background: var(--ag-up-tint);
   color: var(--ag-up);
 }
 
@@ -426,6 +426,12 @@
   stroke-linejoin: round;
 }
 
+.sn-hero-spark .sn-hero-area {
+  fill: var(--ag-brand-accent);
+  fill-opacity: 0.14;
+  stroke: none;
+}
+
 .sn-hero-spark line {
   vector-effect: non-scaling-stroke;
   stroke: var(--ag-border);
@@ -504,7 +510,7 @@
 
 .sn-comp-row {
   display: grid;
-  grid-template-columns: 13rem minmax(0, 1fr) 4.4rem;
+  grid-template-columns: 13rem minmax(0, 1fr) 7.4rem;
   align-items: center;
   gap: 0.85rem;
 }
@@ -648,6 +654,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Where the raw reading sits in its own five years: quieter than the value
+   it hangs under, and never below the 11px floor. */
+.sn-comp-pct {
+  display: block;
+  font-family: var(--ag-font-body);
+  font-weight: 400;
+  font-size: var(--ag-fs-xs, 0.6875rem);
+  line-height: 1.35;
+  color: var(--ag-text-muted);
+  white-space: nowrap;
+}
+
 .sn-strip {
   display: flex;
   gap: 0.5rem;
@@ -674,9 +692,13 @@
 }
 
 .sn-tilt-rows {
+  /* Two columns read top to bottom, biggest overweight first, so the
+     longest bars gather in the top left. */
   display: grid;
-  gap: 0.2rem 1.2rem;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.2rem 2rem;
+  grid-auto-flow: column;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--sn-tilt-rows, 6), auto);
 }
 
 .sn-tilt-row {
@@ -716,7 +738,8 @@
   background: var(--ag-text-secondary);
 }
 
-.sn-tilt-pos {
+.sn-tilt-bar i.sn-tilt-pos {
+  background: var(--ag-brand-accent);
   left: 50%;
   border-radius: 0 3px 3px 0;
 }
@@ -931,12 +954,12 @@
    solid when a rally is losing its footing, dashed when a downtrend recovers. */
 /* The gain green on its own fill measured 4.48:1; the primary text clears 4.5. */
 .sn-st-up {
-  background: var(--ag-success-fill);
+  background: var(--ag-up-tint);
   color: var(--ag-text-primary);
 }
 
 .sn-st-down {
-  background: var(--ag-down-fill);
+  background: var(--ag-down-tint);
   color: var(--ag-down);
 }
 
@@ -1060,6 +1083,11 @@
    two lines. Measured on the page, like the hero above, so a desktop page
    squeezed by the chat drawer folds too instead of running under it. */
 @container ag-main (max-width: 760px) {
+  .sn-tilt-rows {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
   .sn-jump {
     display: flex;
   }
@@ -1070,7 +1098,7 @@
     display: none;
   }
   .sn-comp-row {
-    grid-template-columns: minmax(0, 1fr) 4rem;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 0.3rem 0.6rem;
   }
   .sn-comp-track {
@@ -1242,5 +1270,52 @@
 @media (prefers-reduced-motion: reduce) {
   .sn-chip-fig {
     transition: none;
+  }
+}
+
+/* The holdings under a beta tile: a label and a wrapping row of chips. */
+.sn-drivers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.5rem;
+}
+
+.sn-drivers-l {
+  font-size: var(--ag-fs-xs, 0.6875rem);
+  color: var(--ag-text-muted);
+}
+
+.sn-drivers-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sn-driver {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--ag-fs-xs, 0.6875rem);
+  color: var(--ag-text-secondary);
+}
+
+.sn-driver b {
+  font-family: var(--ag-font-mono);
+  font-weight: 500;
+  color: var(--ag-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sn-driver-rest {
+  color: var(--ag-text-muted);
+}
+
+@media (pointer: coarse) {
+  .sn-driver .ag-tick {
+    min-height: 44px;
   }
 }

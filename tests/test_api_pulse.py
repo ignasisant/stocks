@@ -1054,3 +1054,43 @@ def test_the_conditions_index_is_published_not_discarded(
     # tighten.
     assert nfci["welcome"] == -1
     assert nfci["as_of"], "a row says which observation it quotes"
+
+
+def test_each_beta_names_the_holdings_that_drive_it(client, account, basket):
+    """The shares are exact parts of the beta shown, so they sum to it (all
+    two names are listed here, so there is no remainder)."""
+    payload = client.get(
+        "/v1/pulse/book", params={"account": EMAIL}, headers=AUTH
+    ).json()
+    drivers = payload["beta_drivers"]
+    assert {d["ticker"] for d in drivers} == {"AAPL", "MSFT"}
+    assert sum(d["contribution"] for d in drivers) == pytest.approx(
+        payload["beta"], abs=1e-6
+    )
+    assert drivers[0]["weight"] in (0.6, 0.4)
+    duration = next(b for b in payload["betas"] if b["key"] == "duration")
+    assert sum(d["contribution"] for d in duration["drivers"]) == pytest.approx(
+        duration["beta"], abs=1e-6
+    )
+    em = next(b for b in payload["betas"] if b["key"] == "em")
+    assert em["drivers"] == []
+
+
+def test_percentiles_are_a_separate_call_and_say_their_span(client, monkeypatch):
+    patch_loaders(
+        monkeypatch,
+        "pulse_percentiles",
+        lambda: {"volatility": (62.4, 3.04), "momentum": (88.6, 5.0)},
+    )
+    payload = client.get("/v1/pulse/percentiles", headers=AUTH).json()
+    assert payload["components"] == [
+        {"key": "momentum", "percentile": 89, "years": 5.0},
+        {"key": "volatility", "percentile": 62, "years": 3.0},
+    ]
+
+
+def test_percentiles_with_no_history_say_so(client, monkeypatch):
+    patch_loaders(monkeypatch, "pulse_percentiles", dict)
+    payload = client.get("/v1/pulse/percentiles", headers=AUTH).json()
+    assert payload["components"] == []
+    assert payload["unavailable"] == "no_data"

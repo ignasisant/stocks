@@ -42,6 +42,20 @@ export function pagePath(pathname: string): string {
 export type Route = { page: string; params: URLSearchParams };
 
 /**
+ * Tabs that left their page to become pages of their own, by page and tab.
+ * Kept for good: `/profile?tab=watch` is in pushes, shared answers and
+ * bookmarks, and has to land on the list rather than on Preferences.
+ */
+const MOVED: Record<string, Record<string, { page: string; tab?: string }>> = {
+  profile: {
+    watch: { page: "watchlist" },
+    iv: { page: "plan", tab: "profile" },
+    plan: { page: "plan", tab: "goals" },
+    journal: { page: "review", tab: "journal" },
+  },
+};
+
+/**
  * The page a URL means — which is not always the one its path names.
  *
  * `?ticker=SYM` on any page opens that ticker's page: the pre-refactor app
@@ -56,6 +70,12 @@ export function routeFor(path: string, search: string): Route {
   // (`/import_transactions`) has to light the same nav entry and load the
   // same chunk as the new one, rather than falling through to Home.
   const page = canonical(path || "home");
+  const moved = MOVED[page]?.[params.get("tab") ?? ""];
+  if (moved) {
+    if (moved.tab) params.set("tab", moved.tab);
+    else params.delete("tab");
+    return { page: moved.page, params };
+  }
   if (page !== "ticker" && (params.get("ticker") ?? "").trim()) {
     return { page: "ticker", params };
   }
@@ -63,11 +83,18 @@ export function routeFor(path: string, search: string): Route {
 }
 
 function read(): Route {
-  const route = routeFor(pagePath(window.location.pathname), window.location.search);
-  if (route.page === "ticker" && pagePath(window.location.pathname) !== "ticker") {
-    // Rewrite the address bar too, so the rail lights Ticker, a reload lands
-    // where the reader is, and the back button skips the page they never saw.
-    window.history.replaceState(null, "", `${BASE}/ticker${window.location.search}`);
+  const path = pagePath(window.location.pathname);
+  const route = routeFor(path, window.location.search);
+  if (route.page !== canonical(path || "home")) {
+    // Rewrite the address bar too, so the rail lights the page on screen, a
+    // reload lands where the reader is, and the back button skips the page
+    // they never saw.
+    const query = route.params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${BASE}/${route.page}${query ? `?${query}` : ""}${window.location.hash}`,
+    );
   }
   return route;
 }
@@ -194,7 +221,9 @@ export function recalled(
   const page = routeFor(pagePath(path), "").page;
   if (page === from) return href;
   const query = saved(page);
-  if (!query) return href;
+  // A view kept from before one of its tabs moved out (`MOVED`) would land
+  // the menu's link on another page: the page's default view instead.
+  if (!query || routeFor(page, query).page !== page) return href;
   return `${path}?${query}${hash ? `#${hash}` : ""}`;
 }
 

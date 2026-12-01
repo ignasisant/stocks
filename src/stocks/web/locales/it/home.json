@@ -237,7 +237,7 @@
   "home.daily_act_reserve_low": "La liquidità è il {cash} del portafoglio, sotto la tua riserva del {min} — rimpinguala prima di comprare ancora.",
   "home.daily_act_reserve_high": "La liquidità è il {cash} del portafoglio, sopra la tua riserva del {max} — denaro fermo che il tuo piano metterebbe al lavoro.",
   "home.daily_act_no_exit_rule": "{ticker} pesa il {weight} del portafoglio senza regola di uscita né alert di prezzo — scrivi ora cosa ti farebbe vendere.",
-  "home.daily_act_plan_missing": "Ancora nessun piano: imposta un mix obiettivo e dei tetti in Profilo → Il mio piano e questa scheda misura il tuo portafoglio rispetto ad essi.",
+  "home.daily_act_plan_missing": "Ancora nessun piano: imposta un mix obiettivo e dei tetti in Il mio piano e questa scheda misura il tuo portafoglio rispetto ad essi.",
   "home.daily_act_cash_stale": "La liquidità indicata nel tuo piano risale a {days} giorni fa — aggiornala perché il mix sia corretto.",
   "home.daily_act_low_52w": "{ticker} (watchlist) è a {gap} dal minimo a 52 settimane a {price} — rivedi le ragioni dell'ingresso.",
   "home.daily_trend_up": "in rialzo",
@@ -440,6 +440,7 @@
   "home.daily_go_review": "Vendere o rafforzare",
   "home.daily_go_tax": "Realizzato e tasse",
   "home.daily_go_earnings": "il calendario",
+  "home.daily_go_rules": "le tue regole",
   "home.daily_go_journal": "il diario",
   "home.daily_go_sector": "Settori",
   "home.daily_an_loading": "Recupero il confronto e scrivo l'analisi…",
@@ -652,7 +653,7 @@
   "home.daily_gap_filings": "filing SEC di {tickers}",
   "home.daily_gap_filings_any": "i filing SEC",
   "home.wl_title": "La tua lista",
-  "home.wl_edit": "Modifica nel Profilo →",
+  "home.wl_edit": "Modifica la lista →",
   "home.wl_now": "Adesso nella tua lista",
   "home.wl_kind_met": "In zona",
   "home.wl_kind_odd": "Strano",
@@ -691,5 +692,5 @@
   "home.wl_gap_pts": "{n} pt",
   "home.wl_today": "oggi",
   "home.wl_tomorrow": "domani",
-  "home.wl_caption": "Chiusura giornaliera rispetto alla precedente; in grigio, il suo mercato è chiuso. Metti ★ o un'etichetta a un titolo nel Profilo per raggrupparlo qui."
+  "home.wl_caption": "Chiusura giornaliera rispetto alla precedente; in grigio, il suo mercato è chiuso. Metti ★ o un'etichetta a un titolo in Watchlist per raggrupparlo qui."
 }

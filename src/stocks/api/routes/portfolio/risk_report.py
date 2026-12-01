@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from typing import Annotated
 
 import pandas as pd
@@ -11,6 +12,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from stocks import loaders
 from stocks.analysis.portfolio import (
     allocation_parts,
+    annualized_return,
     annualized_volatility,
     beta,
     correlation_matrix,
@@ -18,16 +20,22 @@ from stocks.analysis.portfolio import (
     flow_matched_curves,
     flow_series,
     historical_var,
+    money_weighted_return,
     risk_shares,
     top_n_weight,
 )
 from stocks.api.deps import Account, Base, reporting_currency
+from stocks.api.routes.portfolio.returns import _PERFORMANCE_DAYS, _YEAR
 from stocks.cache import carried
+from stocks.frames import naive_dates
 from stocks.jsonsafe import num as _num
 from stocks.portfolio import custody
 from stocks.schemas import (
     AllocationHolding,
     AllocationSlice,
+    IndexResult,
+    IndexWindow,
+    Indices,
     Risk,
     RiskCurves,
     RiskName,
@@ -126,9 +134,7 @@ def risk(
                         AllocationHolding(
                             ticker=ticker, value=amount, cost=paid.get(ticker, 0.0)
                         )
-                        for ticker, amount in sorted(
-                            held.items(), key=lambda kv: -kv[1]
-                        )
+                        for ticker, amount in sorted(held.items(), key=lambda kv: -kv[1])
                     ],
                 )
             )
@@ -270,3 +276,123 @@ def _curves(report, hist: pd.DataFrame, flows: pd.Series) -> RiskCurves | None:
             name: _points(shadows[f"bench:{name}"]) for name in report.bench_returns
         },
     )
+
+
+# ------------------------------------------------------ indices, same money
+# The windows the table offers: the book's whole life first (the default, never
+# replaced), the shorter ones beside it. Counted back from today like
+# `/performance`, so the book row reads the same as its tiles.
+_INDEX_WINDOWS: dict[str, int | None] = {
+    "inception": None,
+    "1y": _PERFORMANCE_DAYS["1y"],
+    "6mo": _PERFORMANCE_DAYS["6mo"],
+}
+
+
+def _daily(returns: pd.Series, axis: pd.DatetimeIndex) -> pd.Series:
+    """`returns` on the naive calendar days of `axis`, after its first day."""
+    r = returns.copy()
+    r.index = naive_dates(r.index)
+    r = r[~r.index.duplicated(keep="last")]
+    return r.reindex(axis).fillna(0.0)[axis > axis[0]]
+
+
+def _index_window(
+    window: str,
+    days: int | None,
+    value: pd.Series,
+    flows: pd.Series,
+    twr: pd.Series,
+    report,
+) -> IndexWindow | None:
+    """One window of the table: the book and each index on the book's money.
+
+    Each index is a shadow account (`flow_matched_curves`) opened with the
+    book's value on the window's first day and fed the book's own flows on
+    their own days; its IRR is `money_weighted_return` over that path and
+    those flows, its TWR the index's own compounded daily return.
+    """
+    axis = pd.DatetimeIndex(report.returns.index)
+    if axis.empty:
+        return None
+    if days is not None:
+        opens = pd.Timestamp(date.today()) - pd.Timedelta(days=days)
+        axis = axis[axis >= opens]
+    if len(axis) < 2:
+        return None
+    names = list(report.bench_returns)
+    invested, book, shadows = flow_matched_curves(
+        value,
+        flows,
+        axis,
+        {f"bench:{name}": report.bench_returns[name] for name in names},
+    )
+    live = invested.dropna()
+    live = live[live > 1e-9]
+    if live.empty:
+        return None
+    annual = (axis[-1] - axis[0]) >= _YEAR
+    stake = float(invested.iloc[-1])
+
+    def result(bench: str, line: pd.Series, returns: pd.Series) -> IndexResult:
+        pct = line.dropna()
+        if pct.empty or not stake > 1e-9:
+            return IndexResult(bench=bench, gain=None, irr=None, twr=None)
+        path = (line + 1) * invested
+        # On the axis the shadow grew on, a missing day a flat one, so the
+        # index's TWR and its gain read the very same path.
+        rets = _daily(returns, axis)
+        growth = float((1 + rets).prod()) if len(rets) else float("nan")
+        return IndexResult(
+            bench=bench,
+            gain=_num(float(path.dropna().iloc[-1]) - stake),
+            irr=_num(money_weighted_return(path, flows, annual=annual)),
+            twr=_num(annualized_return(rets) if annual else growth - 1),
+        )
+
+    # The book's own TWR, as `/performance` takes it: the days it measured,
+    # after the window's first close.
+    own = twr.copy()
+    own.index = naive_dates(own.index)
+    own = own[own.index > axis[0]]
+    flows = flows.copy()
+    flows.index = naive_dates(flows.index)
+    return IndexWindow(
+        window=window,
+        start=f"{axis[0]:%Y-%m-%d}",
+        end=f"{axis[-1]:%Y-%m-%d}",
+        annual=bool(annual),
+        book=result("book", book, own),
+        indices=[
+            result(name, shadows[f"bench:{name}"], report.bench_returns[name])
+            for name in names
+        ],
+    )
+
+
+@router.get("/indices", response_model=Indices, summary="The book against each index")
+def indices(account: Account, base: Base = None) -> Indices:
+    """Gain, IRR and TWR of the book and of each index on the book's own money.
+
+    Over the book's whole life (`inception`, the one to open on), the last
+    year and the last six months, in one answer. Every index is the book's
+    deposits and sales replayed into it on their own days; an index that
+    cannot be put into the reporting currency is absent, not passed through
+    in dollars (`rebase_report`). IRR and TWR are per year once the window is
+    a year long and what the window made as a whole before (`annual`).
+    """
+    ccy = reporting_currency(account, base)
+    db = str(account.db)
+    mtime = loaders.db_mtime(db)
+    hist, twr, missing = loaders.history(db, mtime, ccy)
+    report = loaders.basket_report_since(db, mtime, ccy)
+    if hist.empty or report is None or not report.bench_returns:
+        return Indices(base=ccy, missing=missing)
+    flows = flow_series(loaders.ledger_state(db, mtime, ccy).txs, base=ccy)
+    value = hist["value"]
+    windows = [
+        built
+        for name, days in _INDEX_WINDOWS.items()
+        if (built := _index_window(name, days, value, flows, twr, report)) is not None
+    ]
+    return Indices(base=ccy, windows=windows, missing=missing)

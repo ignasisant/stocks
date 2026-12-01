@@ -22,6 +22,7 @@ import { Tabs } from "../../ui/Tabs";
 import Glossary from "./Glossary";
 import LessonPage from "./Lesson";
 import Paths from "./Paths";
+import { TourCard } from "./TourCard";
 import type { Curriculum } from "./types";
 import { lessonPaths, place } from "./logic";
 import { useProgress } from "./useProgress";
@@ -80,9 +81,18 @@ export default function Page() {
             paths={curriculum.state === "loaded" ? paths.byLesson : undefined}
           />
         ) : (
-          <Loaded query={curriculum} skeleton={<Skeleton rows={8} />}>
-            {(data) => <Paths curriculum={data} done={progress.done ?? new Set()} />}
-          </Loaded>
+          <>
+            {/* The guided tour is a lesson in the app itself; it was Settings'
+                rail card. Accounts only: the tour reads the account's setup. */}
+            {!guest && (
+              <div className="lr-tour">
+                <TourCard />
+              </div>
+            )}
+            <Loaded query={curriculum} skeleton={<Skeleton rows={8} />}>
+              {(data) => <Paths curriculum={data} done={progress.done ?? new Set()} />}
+            </Loaded>
+          </>
         )}
       </div>
     </>

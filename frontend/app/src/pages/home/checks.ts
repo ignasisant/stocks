@@ -87,7 +87,7 @@ export const SETUP: Row[] = [
   },
   // Right after the import, when there is a book to hold to a plan. The chat's
   // plan builder (`chat/plan_builder.py`) asks only what it does not know and
-  // saves the profile with it; the form stays on Profile → My plan.
+  // saves the profile with it; the form stays on My plan, Goals.
   {
     key: "plan",
     label: "home.start_plan",
@@ -162,7 +162,6 @@ export const EXPLORE: Row[] = [
     label: "home.start_watchlist",
     icon: "star",
     step: "watchlist",
-    tab: "watch",
     signedIn: true,
   },
 ];

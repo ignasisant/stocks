@@ -1330,6 +1330,25 @@
   font-size: var(--ag-fs-sm, 0.75rem);
 }
 
+/* The goal's odds, one sentence under the fan's own answer line. */
+.pf-goal {
+  margin-block: 8px 12px;
+  display: grid;
+  gap: 2px;
+}
+
+.pf-goal-line {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.pf-goal-prompt {
+  margin: 0;
+  color: var(--ag-text-muted);
+  font-size: 0.875rem;
+}
+
 .pf-swatch-dashed {
   height: 2px;
   width: 0.9rem;
@@ -1364,6 +1383,7 @@
 
   .pf-proj-input {
     min-height: 44px;
+    font-size: 1rem;
   }
 }
 
@@ -1609,6 +1629,102 @@
   }
 }
 
+/* The twelve-month dividend calendar: one row a month, a bar of who pays it
+   (one hue per payer), the payers listed under it. A month resting on last
+   year's schedule is drawn dashed. */
+.pf-cal {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.pf-cal-row {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--ag-border);
+}
+
+.pf-cal-month {
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.pf-cal-track {
+  display: block;
+  block-size: 0.875rem;
+  min-inline-size: 0;
+}
+
+.pf-cal-bar {
+  display: flex;
+  block-size: 100%;
+  border-radius: 4px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.pf-cal-bar > i {
+  min-inline-size: 2px;
+}
+
+.pf-cal-bar-est {
+  outline: 1px dashed var(--ag-text-faint);
+  outline-offset: 1px;
+}
+
+.pf-cal-total {
+  display: grid;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+}
+
+.pf-cal-total small {
+  font-size: 0.6875rem;
+}
+
+.pf-cal-payers {
+  grid-column: 2 / -1;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-size: 0.8125rem;
+}
+
+.pf-cal-payers li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-block-size: 24px;
+}
+
+.pf-cal-payers li > i {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  flex: none;
+}
+
+@media (pointer: coarse) {
+  .pf-cal-payers li {
+    min-block-size: 44px;
+  }
+}
+
+@container ag-main (max-width: 600px) {
+  .pf-cal-row {
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  }
+}
+
 /* Booked against entitled: the dashed track is what the shares earned, the
    fill what the book recorded, one scale for every year. */
 .pf-years-key {
@@ -1824,6 +1940,28 @@
   }
 }
 
+.pf-attr-figures {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-attr-share {
+  color: var(--ag-text-muted);
+  font-size: max(0.75rem, 11px);
+  min-inline-size: 4ch;
+  text-align: right;
+}
+
+.pf-attr-all-btn {
+  margin-top: 0.6rem;
+}
+
+.pf-attr-all .pf-caption {
+  margin: 0 0 0.4rem;
+}
+
 /* A narrow waterfall lies down: one row per bar, name · floating span ·
    figure, every span on the same scale (charts.tsx WaterfallPlot). */
 .pf-fall-rows {
@@ -1949,6 +2087,30 @@
 
 .pf-heat-all {
   margin-bottom: 0.75rem;
+}
+
+.pf-head-lede {
+  margin: -0.5rem 0 1rem;
+  color: var(--ag-text-muted);
+  font-size: var(--ag-fs-md, 0.8125rem);
+  max-width: 60ch;
+}
+.pf-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+/* As Review's: on a phone the press keeps the search row by dropping its label. */
+@container ag-main (max-width: 40rem) {
+  .pf-ask {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .pf-ask-label {
+    display: none;
+  }
 }
 
 /* Sticky tab strip with a figure per tab, and the unpriced notice under it.
@@ -2113,6 +2275,10 @@
 }
 .pf-idx th:first-child {
   text-align: left;
+}
+.pf-idx-you th,
+.pf-idx-you td {
+  font-weight: 600;
 }
 .pf-idx thead th {
   font-size: 12px;

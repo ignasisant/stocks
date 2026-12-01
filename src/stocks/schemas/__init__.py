@@ -170,6 +170,8 @@ from stocks.schemas.importer import (
 )
 from stocks.schemas.money import (
     BrokerCost,
+    DividendMonth,
+    DividendPayer,
     Dividends,
     DividendYear,
     Fees,
@@ -198,13 +200,16 @@ from stocks.schemas.prefs import (
     Tags,
 )
 from stocks.schemas.pulse import (
+    BetaDriver,
     BookBeta,
     Breadth,
+    ComponentPercentile,
     MarketGlance,
     MarketTile,
     Pulse,
     PulseBook,
     PulseComponent,
+    PulsePercentiles,
     PulsePoint,
 )
 from stocks.schemas.review import (
@@ -224,6 +229,9 @@ from stocks.schemas.review import (
 from stocks.schemas.risk import (
     AllocationHolding,
     AllocationSlice,
+    IndexResult,
+    IndexWindow,
+    Indices,
     Projection,
     ProjectionPlan,
     ProjectionSleeve,
@@ -283,6 +291,7 @@ __all__ = [
     "BankConnection",
     "BankState",
     "Bars",
+    "BetaDriver",
     "BookBeta",
     "BookCompare",
     "BookFinding",
@@ -325,6 +334,8 @@ __all__ = [
     "DailySection",
     "DailySectionChart",
     "Dcf",
+    "DividendMonth",
+    "DividendPayer",
     "Dividends",
     "DividendYear",
     "EarningsCalendar",
@@ -413,6 +424,8 @@ __all__ = [
     "ProjectionSleeve",
     "Pulse",
     "PulseBook",
+    "PulsePercentiles",
+    "ComponentPercentile",
     "PulseComponent",
     "PulsePoint",
     "QuarterBreakdown",
@@ -431,6 +444,9 @@ __all__ = [
     "ReviewReturns",
     "ReviewRow",
     "Risk",
+    "IndexResult",
+    "IndexWindow",
+    "Indices",
     "RiskCurves",
     "RiskName",
     "RowChange",

@@ -48,6 +48,8 @@ export type Prefs = {
   /** The assistant's answers sampled for an automated quality check. */
   review_answers: boolean;
   chat_panel_open: boolean;
+  /** Dark, light or the system's; null (never chosen) is dark (`shell/themeMode`). */
+  theme?: "dark" | "light" | "system" | null;
   /** What is switched on, put away. */
   setup_card_dismissed: boolean;
   /** What to do first, put away — a different card and a different decision. */

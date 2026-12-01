@@ -75,6 +75,10 @@ export type Quote = {
   /** "pre", "post", or null for the regular session. */
   session: string | null;
   as_of: string | null;
+  /** Date of the close `pct` starts from; null for a coin or an undated row. */
+  ref_close?: string | null;
+  /** True when a reader should be told it: a weekend, a holiday, a gap. */
+  ref_close_note?: boolean;
   /** Inside the regular session the bars already track the live price. */
   market_open: boolean | null;
   /** The listing's own quote currency, minor units included (GBp). */

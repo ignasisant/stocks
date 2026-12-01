@@ -1,7 +1,7 @@
 {
   "sentiment.title": "Pulso de mercado",
   "sentiment.pulse_title": "Apetito de riesgo",
-  "sentiment.pulse_help": "La aguja blanca es hoy; la gris, hace un mes. Cada componente se puntúa contra sus últimos 252 días: se lee «para este año».",
+  "sentiment.pulse_help": "La aguja gruesa es hoy; la fina, hace un mes. Cada componente se puntúa contra sus últimos 252 días: se lee «para este año».",
   "sentiment.pulse_missing": "Ahora mismo no se incluye: {names}. La puntuación se cita con {live} de {total} componentes; por debajo de {floor} la aguja se aparca en el centro con «n/a».",
   "sentiment.regime_stress": "Tensión",
   "sentiment.regime_caution": "Cautela",
@@ -328,5 +328,11 @@
   "sentiment.fg_fear": "miedo",
   "sentiment.fg_neutral": "neutral",
   "sentiment.fg_greed": "codicia",
-  "sentiment.fg_extreme_greed": "codicia extrema"
+  "sentiment.fg_extreme_greed": "codicia extrema",
+  "sentiment.comp_pct": "percentil {value}",
+  "sentiment.comp_pct_span": "percentil {value} · {years} años",
+  "sentiment.comp_pct_span_one": "percentil {value} · 1 año",
+  "sentiment.comp_pct_help": "Dónde está la lectura de hoy en su propia historia, de 0 (la más baja) a 100.",
+  "sentiment.drivers": "Sobre todo por",
+  "sentiment.drivers_rest": "resto"
 }

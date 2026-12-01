@@ -28,6 +28,11 @@ plan is where the reader writes those numbers down:
     ledger moves them (`cash_stale`). Neither enters a return or the book's
     value: they are the plan's, not the ledger's.
 
+The reader's goal — the value they want the book to reach, and by when —
+sits apart too (`GOAL_KEY`), for the same reason: the projection writes it
+from the figure it was just tried on, and a plan saved whole next door must
+not drop it.
+
 The reader's entry criteria — what a company has to meet before they buy or
 add to it — sit beside the plan, under their own key (`portfolio.entry`):
 every writer here replaces the plan whole, and a checklist is not one of the
@@ -50,6 +55,7 @@ from typing import Literal
 from stocks.data import asset_kind as kinds
 
 PREFS_KEY = "investor_plan"
+GOAL_KEY = "investor_goal"
 
 STOCKS = "stocks"
 EQUITY_FUNDS = "equity_funds"
@@ -89,6 +95,8 @@ LAST_DAY = 28
 CASH_STALE_DAYS = 60
 # The most an account's stated interest can be, a year: over it is a typo.
 MAX_RATE_PCT = 20.0
+# How far out a goal's year may be: the projection draws at most this many.
+GOAL_MAX_YEARS = 30
 
 
 @dataclass(frozen=True)
@@ -126,6 +134,15 @@ class Cash:
     cushion: float | None = None
     rate_pct: float | None = None
     as_of: str | None = None
+
+
+@dataclass(frozen=True)
+class Goal:
+    """The value the reader wants the book to reach, in the reporting
+    currency, and the year they want it by (None: the profile's horizon)."""
+
+    amount: float
+    year: int | None = None
 
 
 @dataclass(frozen=True)
@@ -290,6 +307,46 @@ def parse(raw) -> Plan:
 
 def load(prefs: Mapping) -> Plan:
     return parse((prefs or {}).get(PREFS_KEY))
+
+
+def parse_goal(raw, today: date | None = None) -> Goal | None:
+    """The stored goal, or None: no amount, or one that is not a positive
+    figure. A year already past, or further out than the projection draws,
+    is dropped and the goal kept on the profile's horizon."""
+    if not isinstance(raw, Mapping):
+        return None
+    amount = _amount(raw.get("amount"))
+    if not amount:
+        return None
+    year = raw.get("year")
+    this = (today or date.today()).year
+    try:
+        year = int(year) if year is not None else None
+    except (TypeError, ValueError):
+        year = None
+    if year is not None and not this < year <= this + GOAL_MAX_YEARS:
+        year = None
+    return Goal(amount, year)
+
+
+def load_goal(prefs: Mapping, today: date | None = None) -> Goal | None:
+    return parse_goal((prefs or {}).get(GOAL_KEY), today)
+
+
+def stored_goal(goal: Goal | None) -> dict | None:
+    """The goal as it is kept in prefs; None clears it."""
+    return None if goal is None else {"amount": goal.amount, "year": goal.year}
+
+
+def describe_goal(goal: Goal | None) -> str:
+    """The goal as the assistant is told it, after the plan; "" without one."""
+    if goal is None:
+        return ""
+    when = f" by {goal.year}" if goal.year else ""
+    return (
+        f"Their goal: the book worth {goal.amount:,.0f} in their reporting "
+        f"currency{when}. "
+    )
 
 
 _BUCKET_EN = {

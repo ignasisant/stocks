@@ -38,6 +38,7 @@ vi.mock("../../shell/i18n", async (original) => ({
       "ticker.results_recent": "**Results {date}**  EPS {eps} vs {est} est.",
       "ticker.results_recent_bare": "**Results {date}**  EPS {eps}",
       "ticker.today_chip": "{amt} today",
+      "ticker.since_close": "day move since the {date} close",
       "ticker.avg_cost_note": "avg buy {avg}",
       "ticker.trend": "Trend",
       "ticker.trend_up": "Uptrend",
@@ -509,5 +510,63 @@ describe("the line/candles toggle", () => {
     expect(traded).toContain("ticker.chart_candles");
     const nav = render(null, quote, ohlc(0));
     expect(nav).not.toContain("ticker.chart_candles");
+  });
+});
+
+describe("one price, and what the day's move starts from", () => {
+  afterEach(() => {
+    column.phone = false;
+  });
+
+  it("prints the quote's price in session too, not the chart's last bar", () => {
+    dom();
+    // In session the last bar used to head the row: a second figure beside
+    // the DCF, the targets and the comps, which are all read at the quote.
+    const open: Quote = { ...quote, session: null, market_open: true, price: 690.1 };
+    const html = render(null, open, bars(260, 560, 697.52));
+    expect(html).toContain("690.10 USD");
+    expect(html).not.toContain("697.52 USD");
+  });
+
+  it("falls back on the last close only when there is no quote", () => {
+    dom();
+    expect(render(null, null, bars(260, 560, 697.52))).toContain("697.52");
+  });
+
+  it("names the close a weekend or holiday move starts from", () => {
+    dom();
+    column.phone = true;
+    const old: Quote = {
+      ...quote,
+      session: null,
+      ref_close: "2026-11-21",
+      ref_close_note: true,
+    };
+    const html = render(null, old);
+    const date = calendarDay("2026-11-21", undefined, false);
+    expect(html).toContain(`day move since the ${date} close`);
+  });
+
+  it("says nothing extra on an ordinary day", () => {
+    dom();
+    column.phone = true;
+    const html = render(null, {
+      ...quote,
+      ref_close: "2026-11-20",
+      ref_close_note: false,
+    });
+    expect(html).not.toContain("since the");
+  });
+
+  it("does not name a close for a move the quote did not give", () => {
+    dom();
+    column.phone = true;
+    const html = render(null, {
+      ...quote,
+      pct: null,
+      ref_close: "2026-11-21",
+      ref_close_note: true,
+    });
+    expect(html).not.toContain("since the");
   });
 });

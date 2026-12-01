@@ -1,6 +1,6 @@
 /**
  * The Preferences tab: interface, tax residence, the data and the account
- * itself, and a rail carrying the guided tour and a summary of what is set.
+ * itself, and a rail carrying the invitation.
  *
  * Every row saves itself the moment it is changed — the tab strip promises it,
  * and a Save button here would be the one place that broke the promise. The
@@ -26,17 +26,12 @@ import { ConnectorCard } from "./ConnectorCard";
 import { Sessions } from "./Sessions";
 import { SharedLinks } from "./SharedLinks";
 import { DeleteAccount } from "./DeleteAccount";
-import { residenceClash } from "./residence";
+import { residenceClash } from "../../shell/residence";
 import { InstallRow } from "./InstallCard";
+import { THEME_MODES, themeMode } from "../../shell/themeMode";
 import type { Settings } from "./prefs";
-import { MemoryCard } from "./MemoryCard";
-import { TourCard } from "./TourCard";
 import { InviteCard } from "./InviteCard";
-import { Card, Chips, Failure, Row, Select, Toggle } from "./ui";
-import { calendarDay } from "../../shell/dates";
-
-/** `GET /import/last` — only the stamp, which is all the rail shows. */
-type LastImport = { imported_on?: string | null };
+import { Card, Chips, Failure, Row, Select, Toggle } from "../../ui/Settings";
 
 /** Enough of `GET /portfolio/transactions` to know whether there is a book. */
 type Ledger = { total: number };
@@ -131,7 +126,6 @@ export function Preferences({
   connector: boolean | null;
 }) {
   const t = useT();
-  const lastImport = useApi(() => get<LastImport>("/import/last"), []);
   // One row is enough: the question is whether the export has anything to
   // write, and the route 404s on an empty book rather than handing back a
   // zero-byte attachment.
@@ -241,6 +235,16 @@ export function Preferences({
                 only, so there is nothing in it to translate. */}
             {rest.length > 0 && <span className="pr-morehint">{rest.join(" · ")}</span>}
             <Failure message={fail("currency")} />
+          </Row>
+
+          <Row label={t("profile.theme")} help={t("profile.theme_caption")}>
+            <Chips
+              value={themeMode(prefs.theme)}
+              options={THEME_MODES}
+              labelOf={(mode) => t(`profile.theme_${mode}`)}
+              onPick={(mode) => mode !== themeMode(prefs.theme) && save("theme", mode)}
+            />
+            <Failure message={fail("theme")} />
           </Row>
           <InstallRow />
         </Card>
@@ -453,50 +457,7 @@ export function Preferences({
       </div>
 
       <aside className="pr-rail">
-        <TourCard />
         <InviteCard />
-        <MemoryCard />
-        <Card>
-          <div className="pr-sum">
-            <span className="pr-sum-t">{t("profile.summary_title")}</span>
-            <div className="pr-sum-row">
-              <span>{t("profile.language")}</span>
-              {/* Short forms on purpose: a 320px rail is a summary, not a
-                  second copy of the controls. */}
-              <b>{(langLabel(prefs.language ?? AUTO).split("(")[0] ?? "").trim()}</b>
-            </div>
-            <div className="pr-sum-row">
-              <span>{t("profile.display_currency")}</span>
-              <b>{prefs.currency}</b>
-            </div>
-            <div className="pr-sum-row">
-              <span>{t("profile.tax_section")}</span>
-              <b>
-                {/* Behind its flag: eleven countries is where a list of names
-                    wants something to scan by, and the flag comes off the row,
-                    not a table. */}
-                {active
-                  ? `${active.flag ? `${active.flag} ` : ""}${(
-                      t(`profile.tax_residence_${active.code.toLowerCase()}`).split(
-                        "—",
-                      )[0] ?? ""
-                    ).trim()} · ${matchLabel}`
-                  : t("common.loading")}
-              </b>
-            </div>
-            <div className="pr-sum-row">
-              <span>{t("profile.summary_last_import")}</span>
-              <b>
-                {lastImport.state === "loaded"
-                  ? calendarDay(lastImport.data.imported_on) ||
-                    t("profile.summary_never")
-                  : t("common.loading")}
-              </b>
-            </div>
-            <div className="pr-sum-rule" />
-            <span className="pr-sum-note">{t("profile.summary_note")}</span>
-          </div>
-        </Card>
       </aside>
     </div>
   );
