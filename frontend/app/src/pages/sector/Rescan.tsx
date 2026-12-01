@@ -11,17 +11,12 @@
  * costs a minute of Yahoo), and as the only way out of the empty card for a
  * sector the nightly job never reached. Both read the same hook, so a scan
  * started from one shows its progress in the other.
- *
- * A guest gets neither. The route is a write — it spends the account's hourly
- * budget and the deployment's standing with Yahoo — and a button that answers
- * 403 is worse than no button.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, get, send } from "../../shell/api";
 import { useT } from "../../shell/i18n";
 import { POLL_MS } from "../../shell/poll";
-import { useGuest } from "../../shell/session";
 
 type Status = {
   sector: string;
@@ -36,8 +31,6 @@ type Status = {
 };
 
 export type Rescan = {
-  /** False for a guest: there is nothing to offer them. */
-  available: boolean;
   running: boolean;
   start: () => void;
   /** The line under the control, or null when there is nothing to say. */
@@ -55,7 +48,6 @@ export type Rescan = {
  */
 export function useRescan(sector: string, label: string, onDone: () => void): Rescan {
   const t = useT();
-  const guest = useGuest();
   const [running, setRunning] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -104,23 +96,21 @@ export function useRescan(sector: string, label: string, onDone: () => void): Re
     live.current = visit;
     setRunning(false);
     setNote(null);
-    if (!guest) {
-      get<Status>(at)
-        .then((status) => {
-          if (!visit.alive || status.state !== "running") return;
-          setRunning(true);
-          setNote(t("sector.refreshing", { sector: label }));
-          poll(() => visit.alive);
-        })
-        .catch(() => {});
-    }
+    get<Status>(at)
+      .then((status) => {
+        if (!visit.alive || status.state !== "running") return;
+        setRunning(true);
+        setNote(t("sector.refreshing", { sector: label }));
+        poll(() => visit.alive);
+      })
+      .catch(() => {});
     return () => {
       visit.alive = false;
       if (timer.current) clearTimeout(timer.current);
     };
     // `label` and `t` change with the language, which is not a new visit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [at, guest]);
+  }, [at]);
 
   const start = useCallback(() => {
     const visit = live.current;
@@ -145,13 +135,12 @@ export function useRescan(sector: string, label: string, onDone: () => void): Re
     );
   }, [at, label, poll, settle, t]);
 
-  return { available: !guest, running, start, note };
+  return { running, start, note };
 }
 
 /** The button itself. Disabled while a scan runs, so a press cannot queue two. */
 export function RescanButton({ rescan }: { rescan: Rescan }) {
   const t = useT();
-  if (!rescan.available) return null;
   return (
     <button
       type="button"

@@ -9,19 +9,11 @@
 
 import { get } from "../../shell/api";
 import { useT } from "../../shell/i18n";
-import { useGuest } from "../../shell/session";
 import { useApi } from "../../shell/useApi";
-import { SignInWall } from "../../shell/guest";
 import { Watchlist } from "./Editor";
 import type { Listing } from "./Editor";
 
-export default function Page() {
-  // A guest has no list to edit; the wall is the offer to make one.
-  if (useGuest()) return <SignInWall text="common.sign_in" />;
-  return <List />;
-}
-
-function List() {
+export default function List() {
   const t = useT();
   const listing = useApi(() => get<Listing>("/watchlist"), []);
   return (

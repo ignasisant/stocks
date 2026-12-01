@@ -28,14 +28,6 @@ export type Row = {
   /** Where to go when no step owns this row at all. */
   page?: string;
   /**
-   * Drawn disabled for a guest, rather than hidden, when its target sits
-   * behind a sign-in — the import page, the assistant, notifications, the
-   * watchlist editor: a guest should see what an account gets, and pressing
-   * into a wall is worse than a control that says plainly it is not theirs
-   * yet. Search is the one that stays live.
-   */
-  signedIn?: boolean;
-  /**
    * Catalog key of a request the row writes into the assistant's field,
    * instead of opening its step's page: the plan is built faster by answering
    * the chat's few questions than by filling the form. Written, never sent:
@@ -67,9 +59,8 @@ export type Row = {
 };
 
 export const SETUP: Row[] = [
-  // Sign-in has no step of its own. Done, it goes to Profile, where the
-  // account settings and the log-out live; pending — a guest — it is the
-  // sign-in link itself, which `Setup.tsx` draws in place of this destination.
+  // Sign-in has no step of its own: it goes to Profile, where the account
+  // settings and the log-out live.
   {
     key: "login",
     label: "home.start_login",
@@ -83,7 +74,6 @@ export const SETUP: Row[] = [
     icon: "upload_file",
     cta: "home.start_go_import",
     step: "import",
-    signedIn: true,
   },
   // Right after the import, when there is a book to hold to a plan. The chat's
   // plan builder (`chat/plan_builder.py`) asks only what it does not know and
@@ -95,7 +85,6 @@ export const SETUP: Row[] = [
     cta: "home.start_go_plan",
     step: "plan",
     ask: "profile.plan_ask_prompt",
-    signedIn: true,
     optional: true,
   },
   // The key is entered in the assistant drawer's settings, which are not a
@@ -108,7 +97,6 @@ export const SETUP: Row[] = [
     cta: "home.start_go_ai",
     step: "assistant",
     view: "settings",
-    signedIn: true,
     optional: true,
   },
   {
@@ -118,7 +106,6 @@ export const SETUP: Row[] = [
     cta: "home.start_go_notify",
     step: "notify",
     tab: "notify",
-    signedIn: true,
     optional: true,
   },
   // Last, and only where this browser can install (`shell/install.ts`): a
@@ -131,7 +118,6 @@ export const SETUP: Row[] = [
     cta: "home.start_go_app",
     step: "prefs",
     tab: "prefs",
-    signedIn: true,
     optional: true,
     device: true,
   },
@@ -155,14 +141,12 @@ export const EXPLORE: Row[] = [
     label: "home.start_ask",
     icon: "forum",
     step: "assistant",
-    signedIn: true,
   },
   {
     key: "watchlist",
     label: "home.start_watchlist",
     icon: "star",
     step: "watchlist",
-    signedIn: true,
   },
 ];
 
@@ -175,7 +159,6 @@ export const EXPLORE: Row[] = [
  */
 /** What this browser knows about installing, which `/onboarding` cannot. */
 export type Device = {
-  guest: boolean;
   /** `shell/install.ts`'s `installWay()`: null where nothing can be installed. */
   way: "prompt" | "ios" | null;
   installed: boolean;
@@ -186,16 +169,14 @@ export type Device = {
  *
  * Server rows read `/onboarding`'s `setup`; the device row reads the browser.
  * It shows only where there is something to do or done — an installed app,
- * or a browser that can install — and never to a guest, as the nudge is not
- * shown to one: the app is for coming back to one's own book.
+ * or a browser that can install.
  */
 export function setupLine(
   setup: Record<string, boolean | undefined>,
   device: Device,
 ): { row: Row; on: boolean }[] {
   return SETUP.filter(
-    (row) =>
-      !row.device || (!device.guest && (device.installed || device.way !== null)),
+    (row) => !row.device || device.installed || device.way !== null,
   ).map((row) => ({
     row,
     on: row.device ? device.installed : setup[row.key] === true,

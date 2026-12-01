@@ -1,13 +1,13 @@
 ---
 id: revolut-tax-return
 path: tax-es
-title: Declaring Revolut shares on your Spanish tax return
+title: Revolut shares on your 2026 Spanish tax return
 minutes: 5
-as_of: 2026-10-31
+as_of: 2026-12-01
 terms: tax_return, fx_conversion, withholding_tax, form_720
 app: import
 slug: revolut-spain-tax-return
-description: What to download from Revolut, how to convert each trade to euros, why dividends arrive net, and when Form 720 applies. For Spanish tax residents.
+description: What to download from Revolut, how to convert each trade to euros, which boxes to use, and when Form 720 applies. For Spanish tax residents.
 ---
 Revolut lets you buy shares in two taps, but the tax return is on you. These are the steps to get your trades into your Spanish return without missing anything.
 
@@ -26,8 +26,14 @@ You buy 10 shares at $150 ($1,500) with the euro at $1.10: they cost you **€1,
 
 In dollars you made 10%. In euros, the gain you declare is only **€11.36**, because the dollar got cheaper while you held the shares. With the wrong rate you would declare far more than you made.
 
+## Where it goes on the return
+Box numbers are from the 2025 return (Renta 2025); check them when the 2026 form comes out.
+- **Sales:** capital gains and losses from selling listed shares. One line per security, with what you received and what you paid, in euros.
+- **Dividends:** box **0029**, the **gross** amount.
+- **Tax withheld abroad:** box **0588**, the international double-taxation deduction, up to the treaty limit.
+
 ## Form 720
-Your shares are held outside Spain. If their value exceeds **€50,000** on 31 December, file **Form 720** by 31 March. If you also hold crypto at Revolut above that threshold, look at Form 721.
+Your shares are held outside Spain. If your **securities block** abroad, adding up all your brokers, exceeds **€50,000** on 31 December, file **Form 720** by 31 March. If you also hold crypto at Revolut above that threshold, look at Form 721.
 
 ## The typical mistake
 Copying the dollar profit the app shows, or the total dividends received. Both figures are wrong for the tax office: the first is not in euros and the second is net.

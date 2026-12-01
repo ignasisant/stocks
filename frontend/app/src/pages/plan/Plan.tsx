@@ -19,8 +19,6 @@
 
 import { useT } from "../../shell/i18n";
 import { useRoute } from "../../shell/router";
-import { useGuest } from "../../shell/session";
-import { SignInWall } from "../../shell/guest";
 import { useStuck } from "../../shell/useStuck";
 import { useAssistantChanges } from "../../shell/assistant";
 import { Card } from "../../ui/Settings";
@@ -36,12 +34,7 @@ const PLAN_TABS = [
   { id: "rules", label: "profile.plan_tab_rules" },
 ] as const;
 
-export default function Page() {
-  if (useGuest()) return <SignInWall text="common.sign_in" />;
-  return <MyPlan />;
-}
-
-function MyPlan() {
+export default function MyPlan() {
   const t = useT();
   const { params, setParams } = useRoute();
   const asked = params.get("tab") ?? "";

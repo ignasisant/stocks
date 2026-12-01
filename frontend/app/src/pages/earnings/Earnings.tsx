@@ -16,7 +16,6 @@ import { get } from "../../shell/api";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useT } from "../../shell/i18n";
 import { Link } from "../../shell/router";
-import { SignedInOnly, SignIn } from "../../shell/guest";
 import { useApi } from "../../shell/useApi";
 import type { EarningsCalendar } from "./data";
 import Views from "./Views";
@@ -37,14 +36,9 @@ function NothingTracked() {
     <div className="earn-empty">
       <h2 className="earn-h2">{t("earnings.empty_title")}</h2>
       <p>{t("earnings.empty_body")}</p>
-      {/* "Add tickers" is a link to the watchlist, which refuses a guest inside —
-          so for a guest the one place to fix an empty watchlist is an account,
-          and saying that is more use than sending them to a locked door. */}
-      <SignedInOnly fallback={<SignIn />}>
-        <Link className="ag-btn" page="watchlist">
-          {t("common.cta_add_tickers")}
-        </Link>
-      </SignedInOnly>
+      <Link className="ag-btn" page="watchlist">
+        {t("common.cta_add_tickers")}
+      </Link>
     </div>
   );
 }
@@ -87,9 +81,7 @@ export default function Page() {
     <>
       <div className="earn-head">
         <h1 className="earn-title">{t("earnings.title")}</h1>
-        <SignedInOnly fallback={null}>
-          <AddToCalendar />
-        </SignedInOnly>
+        <AddToCalendar />
       </div>
       <Loaded query={query} skeleton={<Skeleton rows={8} />}>
         {(data) => <Body data={data} />}

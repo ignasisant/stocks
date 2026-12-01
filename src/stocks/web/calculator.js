@@ -202,19 +202,36 @@
     return n;
   }
 
-  var input = $("calc-input"), yearSel = $("calc-year"), out = $("calc-out");
+  var dayFmt = new Intl.DateTimeFormat(cfg.lang, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  function day(d) { return dayFmt.format(new Date(d * DAY)); }
+  function when(d) { var n = el("time", day(d)); n.dateTime = iso(d); return n; }
+  function add(parent) {
+    for (var i = 1; i < arguments.length; i++) {
+      var c = arguments[i];
+      if (c !== null && c !== undefined) parent.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+    }
+    return parent;
+  }
+
+  var input = $("calc-input"), yearSel = $("calc-year"), yearWrap = $("calc-year-w"), out = $("calc-out");
+  var sales = $("calc-sales"), rowsOut = $("calc-rows"), cardsOut = $("calc-cards");
   var KEY = "mbs-fifo-calc";
 
+  function empty(head, text) { return add(el("p", undefined, "calc-empty"), el("b", head), text); }
+  function tone(v) { return v < 0 ? "loss" : v > 0 ? "gain" : ""; }
+
   function render() {
-    out.textContent = "";
+    out.textContent = ""; rowsOut.textContent = ""; cardsOut.textContent = "";
+    sales.hidden = true;
     var parsed = parseRows(input.value);
     var msgs = [];
     parsed.errors.forEach(function (e) {
       msgs.push(fill(T.err_row, { n: e.line, text: e.text.length > 60 ? e.text.slice(0, 60) + "…" : e.text }));
     });
     if (!parsed.rows.length) {
+      yearSel.textContent = ""; yearWrap.hidden = true;
       if (msgs.length) out.appendChild(listOf(msgs, "calc-err"));
-      yearSel.textContent = "";
+      out.appendChild(empty(T.empty_h, T.empty_p));
       return;
     }
     var year = Number(yearSel.value) || 0;
@@ -228,46 +245,45 @@
       var o = el("option", String(y)); o.value = y; if (y === year) o.selected = true;
       yearSel.appendChild(o);
     });
+    yearWrap.hidden = false;
     var res = compute(parsed.rows, year, cfg.scales);
     res.errors.forEach(function (e) {
-      msgs.push(fill(T.err_oversell, { ticker: e.ticker, date: iso(e.date), qty: plain.format(e.missing) }));
+      msgs.push(fill(T.err_oversell, { ticker: e.ticker, date: day(e.date), qty: plain.format(e.missing) }));
     });
     if (msgs.length) out.appendChild(listOf(msgs, "calc-err"));
-    if (!res.pieces.length) { out.appendChild(el("p", fill(T.no_sales, { year: year }))); return; }
+    if (!res.pieces.length) {
+      out.appendChild(empty(fill(T.no_sales, { year: year }), T.no_sales_p));
+      return;
+    }
 
     var t = res.totals;
+    out.appendChild(add(el("div", undefined, "calc-big"), el("span", T.res_tax), el("b", money.format(t.tax))));
     var sum = el("dl", undefined, "calc-sum");
-    function row(k, v, strong) {
-      sum.appendChild(el("dt", k)); sum.appendChild(el("dd", v, strong ? "big" : ""));
-    }
-    row(T.res_net.replace("{year}", year), money.format(t.net));
-    if (t.deferred < -EPS) row(T.res_deferred, money.format(-t.deferred));
-    row(T.res_tax, money.format(t.tax), true);
+    function row(k, v, cls) { add(sum, el("dt", k), el("dd", v, cls)); }
+    row(fill(T.res_net, { year: year }), money.format(t.net), tone(t.net));
+    if (t.deferred < -EPS) row(T.res_deferred, money.format(-t.deferred), "held");
     if (t.net > 0) row(T.res_rate, pct.format(t.tax / t.net));
     if (t.carry > EPS) row(T.res_carry, money.format(t.carry));
     out.appendChild(sum);
     if (t.deferred < -EPS) out.appendChild(el("p", T.note_deferred, "calc-note"));
 
-    var wrap = el("div", undefined, "calc-scroll");
-    var tbl = el("table");
-    var head = el("tr");
-    T.cols.forEach(function (c, i) { var th = el("th", c); if (i > 1) th.className = "n"; head.appendChild(th); });
-    var thead = el("thead"); thead.appendChild(head); tbl.appendChild(thead);
-    var body = el("tbody");
     res.pieces.forEach(function (p) {
-      var tr = el("tr");
-      [iso(p.sale), p.ticker, plain.format(p.qty), iso(p.lotDate), money.format(p.cost),
-       money.format(p.proceeds), money.format(p.gain)].forEach(function (v, i) {
-        var td = el("td", v);
-        if (i === 2 || i >= 4) td.className = "n";
-        if (i === 6) td.className += p.gain < 0 ? " loss" : " gain";
-        tr.appendChild(td);
-      });
-      var note = el("td", p.deferred < -EPS ? fill(T.deferred_row, { amount: money.format(-p.deferred) }) : "");
-      tr.appendChild(note);
-      body.appendChild(tr);
+      var held = p.deferred < -EPS ? fill(T.deferred_row, { amount: money.format(-p.deferred) }) : "";
+      var gain = add(el("td", undefined, "n " + tone(p.gain)), money.format(p.gain), held ? el("small", held) : null);
+      rowsOut.appendChild(add(el("tr"),
+        add(el("td"), when(p.sale)), add(el("td"), el("b", p.ticker)),
+        el("td", plain.format(p.qty), "n"), add(el("td"), when(p.lotDate)),
+        el("td", money.format(p.cost), "n"), el("td", money.format(p.proceeds), "n"), gain));
+      cardsOut.appendChild(add(el("li", undefined, "calc-card"),
+        el("span", fill(T.card_title, { ticker: p.ticker, qty: plain.format(p.qty) }), "t"),
+        el("span", money.format(p.gain), "g " + tone(p.gain)),
+        el("span", fill(T.card_dates, { sale: day(p.sale), bought: day(p.lotDate) }), "s"),
+        add(el("dl"),
+          add(el("div"), el("dt", T.cols[4]), el("dd", money.format(p.cost))),
+          add(el("div"), el("dt", T.cols[5]), el("dd", money.format(p.proceeds)))),
+        held ? el("span", held, "h") : null));
     });
-    tbl.appendChild(body); wrap.appendChild(tbl); out.appendChild(wrap);
+    sales.hidden = false;
   }
 
   function listOf(items, cls) {

@@ -7,7 +7,10 @@
 
 `error` is the contract a third party codes against: `code` is a stable,
 machine-readable slug (one per status family, never a sentence) and `message`
-is for a human or a log. `detail` (and `reason`, when an upstream refusal has
+is for a human or a log. Where one status has more than one meaning a caller
+acts on differently — a 409 that says "plan it again" against one that says
+"someone changed these rows since" — the route raises `ApiError` with its own
+code, and `code` says which. `detail` (and `reason`, when an upstream refusal has
 one) stay at the top level because the shell's fetch helpers read exactly
 those (`shell/api.ts`, `chat/api.ts`); they are the legacy spelling of the
 same facts and are not going anywhere until a `/v2`.
@@ -23,7 +26,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, cast
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -47,6 +50,16 @@ CODES: dict[int, str] = {
 }
 
 
+class ApiError(HTTPException):
+    """An `HTTPException` whose `error.code` is more precise than its status."""
+
+    def __init__(self, status_code: int, detail: str, *, code: str,
+                 headers: Mapping[str, str] | None = None) -> None:
+        super().__init__(status_code=status_code, detail=detail,
+                         headers=dict(headers) if headers else None)
+        self.code = code
+
+
 def code_for(status: int) -> str:
     if status in CODES:
         return CODES[status]
@@ -54,11 +67,12 @@ def code_for(status: int) -> str:
 
 
 def body(
-    status: int, message: str, *, detail: Any = None, reason: str | None = None
+    status: int, message: str, *, detail: Any = None, reason: str | None = None,
+    code: str | None = None,
 ) -> dict[str, Any]:
     """The envelope. `detail` defaults to the message, as FastAPI's own does."""
     out: dict[str, Any] = {
-        "error": {"code": code_for(status), "message": message},
+        "error": {"code": code or code_for(status), "message": message},
         "detail": message if detail is None else detail,
     }
     if reason:
@@ -73,9 +87,10 @@ def respond(
     detail: Any = None,
     reason: str | None = None,
     headers: Mapping[str, str] | None = None,
+    code: str | None = None,
 ) -> JSONResponse:
     return JSONResponse(
-        body(status, message, detail=detail, reason=reason),
+        body(status, message, detail=detail, reason=reason, code=code),
         status_code=status,
         headers=headers,
     )
@@ -85,7 +100,8 @@ def _http(request: Request, exc: Exception) -> JSONResponse:
     exc = cast(StarletteHTTPException, exc)
     message = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
     return respond(
-        exc.status_code, message, detail=exc.detail, headers=exc.headers
+        exc.status_code, message, detail=exc.detail, headers=exc.headers,
+        code=getattr(exc, "code", None),
     )
 
 

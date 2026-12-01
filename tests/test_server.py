@@ -679,6 +679,23 @@ def test_the_guides_are_public_pages_in_both_languages(client):
         assert "sha256-" in r.headers["content-security-policy"]
 
 
+def test_the_guides_let_the_landing_faces_in(client):
+    """The index, every lesson and the calculator wear the landing's brand
+    and faces."""
+    for path in ("/guides/", "/es/guias/", "/it/guide/",
+                 "/es/guias/declarar-revolut-renta", "/guides/revolut-spain-tax-return",
+                 "/it/guide/revolut-dichiarazione-redditi-spagna",
+                 "/es/guias/calculadora-fifo", "/guides/fifo-calculator",
+                 "/it/guide/calcolatore-fifo"):
+        r = client.get(path)
+        assert r.status_code == 200, path
+        policy = r.headers["content-security-policy"]
+        assert "https://fonts.googleapis.com" in policy, path
+        assert "https://fonts.gstatic.com" in policy, path
+        assert 'src="/lp/topstocks-icon.svg"' in r.text, path
+    assert client.get("/lp/topstocks-icon.svg").status_code == 200
+
+
 def test_an_unknown_guide_is_a_404(client):
     assert client.get("/es/guias/no-existe").status_code == 404
     assert client.get("/guides/declarar-revolut-renta").status_code == 404
@@ -701,6 +718,25 @@ def test_every_response_carries_the_baseline_headers(client):
         assert "frame-ancestors 'none'" in h["content-security-policy"]
         assert h["referrer-policy"] == "strict-origin-when-cross-origin"
         assert "camera=()" in h["permissions-policy"]
+
+
+def test_no_other_site_keeps_a_handle_on_an_app_window(client):
+    for path in ("/", "/portfolio", "/api/v1/me"):
+        assert client.get(path).headers["cross-origin-opener-policy"] == "same-origin"
+
+
+def test_the_pages_a_connector_opens_in_a_popup_can_still_report_back(client):
+    # Claude, ChatGPT… open sign-in and consent in a popup and wait for it
+    # to message its opener: COOP there would cut that line.
+    for path in ("/auth/login", "/authorize", "/oauth/consent?req=x"):
+        r = client.get(path, follow_redirects=False)
+        assert "cross-origin-opener-policy" not in r.headers, path
+
+
+def test_api_answers_are_not_loadable_from_another_site(client):
+    assert client.get("/api/v1/me").headers[
+        "cross-origin-resource-policy"] == "same-origin"
+    assert "cross-origin-resource-policy" not in client.get("/").headers
 
 
 def test_hsts_is_set_on_tls_and_not_on_local_http(client, monkeypatch):
@@ -852,6 +888,8 @@ def test_a_throttled_api_call_answers_in_json_like_every_other_refusal(metered):
     response = metered.get("/api/v1/health")
     assert response.status_code == 429
     assert response.json()["reason"] == "throttled"
+    assert response.json()["error"] == {
+        "code": "rate_limited", "message": "too many requests from this client"}
     assert int(response.headers["Retry-After"]) >= 1
 
 
@@ -1479,3 +1517,57 @@ def test_a_tickers_image_only_for_a_name_the_memo_holds(client, monkeypatch):
     other = client.get("/og/ticker/ZZZZ.png")
     assert other.status_code == 200 and other.content.startswith(b"\x89PNG")
     assert client.get("/og/ticker/%3Cscript%3E.png").status_code == 404
+
+
+# ------------------------------------------------------------------ body cap
+
+
+def _echo_app(monkeypatch) -> TestClient:
+    """A route that reads the whole body, behind BodyCap at 1 KB."""
+    from starlette.responses import JSONResponse
+
+    monkeypatch.setattr(server, "MAX_BODY_BYTES", 1024)
+
+    async def echo(request):
+        return JSONResponse({"read": len(await request.body())})
+
+    app = Starlette(
+        routes=[
+            Route("/api/v1/echo", echo, methods=["POST"]),
+            Route("/echo", echo, methods=["POST"]),
+        ],
+        middleware=[Middleware(server.BodyCap)],
+    )
+    return TestClient(app)
+
+
+def test_a_body_over_the_cap_is_turned_away_before_any_route_reads_it(monkeypatch):
+    client = _echo_app(monkeypatch)
+    r = client.post("/api/v1/echo", content=b"x" * 2048)
+    assert r.status_code == 413
+    assert r.json()["error"]["code"] == "payload_too_large"
+    r = client.post("/echo", content=b"x" * 2048)
+    assert r.status_code == 413
+    assert "MB" in r.text
+
+
+def test_a_chunked_body_over_the_cap_is_turned_away_too(monkeypatch):
+    client = _echo_app(monkeypatch)
+
+    def chunks():
+        for _ in range(4):
+            yield b"x" * 512
+
+    r = client.post("/api/v1/echo", content=chunks())
+    assert r.status_code == 413
+
+
+def test_a_body_under_the_cap_reaches_the_route_whole(monkeypatch):
+    client = _echo_app(monkeypatch)
+    assert client.post("/echo", content=b"x" * 1000).json() == {"read": 1000}
+
+    def chunks():
+        for _ in range(3):
+            yield b"x" * 300
+
+    assert client.post("/echo", content=chunks()).json() == {"read": 900}

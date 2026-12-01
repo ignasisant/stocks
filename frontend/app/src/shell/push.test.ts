@@ -37,6 +37,7 @@ describe("workerTarget", () => {
       workerTarget({ type: "open", url: "https://elsewhere.example/" }),
     ).toBeNull();
     expect(workerTarget({ type: "open", url: "//elsewhere.example/" })).toBeNull();
+    expect(workerTarget({ type: "open", url: "/\\elsewhere.example/" })).toBeNull();
     expect(workerTarget({ type: "other", url: "/today" })).toBeNull();
     expect(workerTarget({ type: "open" })).toBeNull();
     expect(workerTarget(null)).toBeNull();

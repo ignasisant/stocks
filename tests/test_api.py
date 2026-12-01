@@ -1048,3 +1048,43 @@ def test_reading_does_not_leave_a_sqlite_journal_behind(client, token, account):
     assert not list(account.root.glob("*.db-journal"))
     with sqlite3.connect(account.db) as conn:
         assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 3
+
+
+def test_each_api_call_logs_its_route_template_and_how_long_it_took(client):
+    """Per-route latency for `stocks logs stats --by route`: the template, so a
+    path parameter (a ticker, a share id, a feed token) never splits a route
+    into thousands of rows or lands in the log."""
+    import logging
+
+    seen: list[logging.LogRecord] = []
+
+    class Sink(logging.Handler):
+        def emit(self, record):
+            if getattr(record, "event", None) == "http.request":
+                seen.append(record)
+
+    sink = Sink(level=logging.DEBUG)
+    logger = logging.getLogger("stocks")
+    logger.addHandler(sink)
+    old = logger.level
+    logger.setLevel(logging.DEBUG)
+    try:
+        client.get("/v1/i18n/es")
+        client.get("/v1/no-such-route/secret-token-123")
+    finally:
+        logger.removeHandler(sink)
+        logger.setLevel(old)
+    routes = [(r.route, r.method, r.status) for r in seen]
+    assert routes == [("/v1/i18n/{lang}", "GET", 200), ("unmatched", "GET", 404)]
+    assert all(isinstance(r.duration_ms, int) and r.duration_ms >= 0 for r in seen)
+    assert not any("secret-token" in str(r.__dict__) for r in seen)
+
+
+def test_a_private_answer_is_never_kept_by_a_cache(client, account, token):
+    r = client.get("/v1/portfolio/transactions", params={"account": EMAIL},
+                   headers=AUTH)
+    assert r.status_code == 200, r.text
+    assert r.headers["cache-control"] == "private, no-store"
+    # A route with its own lease keeps it.
+    catalog = client.get("/v1/i18n/es")
+    assert "no-store" not in catalog.headers["cache-control"]

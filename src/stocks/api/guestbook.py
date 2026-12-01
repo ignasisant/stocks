@@ -1,9 +1,13 @@
 """Making the shared guest book exist, at boot and nowhere else.
 
-An anonymous visitor reads one directory — `accounts.GUEST_DIR` — holding a
-starter watchlist and the demo ledger. Writing both here, once, from the
-application's lifespan rather than on the first anonymous page view, is the
-strongest form of the read-only rule this directory lives by:
+One directory — `accounts.GUEST_DIR` — holds a starter watchlist and the demo
+ledger. Guest mode is retired, but the demo book is not: `/v1/review/preview`
+judges it behind the import wall of an account with nothing imported yet, and
+on Cloud Run's ephemeral disk nothing else puts it there.
+
+Writing both here, once, from the application's lifespan rather than on the
+first request that reads them, is the strongest form of the read-only rule
+this directory lives by:
 
 **no request writes the guest directory, because the code that writes it has no
 caller-facing entry point at all.**

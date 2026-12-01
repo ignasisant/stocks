@@ -3,6 +3,7 @@
   "connector.consent_title": "¿Dejar que {client} lea tu cuenta de MyBrainStock?",
   "connector.consent_unverified": "App no verificada",
   "connector.consent_unverified_help": "La app ha elegido este nombre ella misma. Comprueba que la dirección a la que vuelve, abajo, es una que esperas.",
+  "connector.consent_published": "Los datos de esta app están publicados en:",
   "connector.consent_signed_in": "Has entrado como {email}.",
   "connector.consent_switch": "Usar otra cuenta",
   "connector.consent_reads": "{client} podrá leer:",

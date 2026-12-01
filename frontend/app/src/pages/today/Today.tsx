@@ -35,11 +35,9 @@ import { Children, useState, type ReactNode } from "react";
 import { isBoolean, useKept } from "../../shell/viewMemory";
 import { useStuck } from "../../shell/useStuck";
 import { openAssistant, openThread } from "../../shell/assistant";
-import { SignInWall } from "../../shell/guest";
 import { useLang, useT } from "../../shell/i18n";
 import { Skeleton } from "../../shell/Layout";
 import { useRoute } from "../../shell/router";
-import { useGuest } from "../../shell/session";
 import { Tabs } from "../../ui/Tabs";
 import { Glyph } from "../../ui/Glyph";
 import { Badge } from "../../ui/Badge";
@@ -233,15 +231,14 @@ function Computed({
 export default function Today() {
   const t = useT();
   const lang = useLang();
-  const guest = useGuest();
   const { params, setParams } = useRoute();
-  const { state, stalled, regenerate, restart } = useToday(lang, guest);
+  const { state, stalled, regenerate, restart } = useToday(lang);
   const [editing, setEditing] = useState(false);
   // Under All only the first routines are open; the rest are one press away.
   const [folded, setFolded] = useKept("today.brief.folded", true, isBoolean);
 
   // The card on screen: none while today's is being written for the first
-  // time (an older one is not what the reader came for), none for a guest.
+  // time (an older one is not what the reader came for).
   const shown: PersonalCard | null =
     state.kind === "ready" && !state.writing ? state.view.personal : null;
   const { panels, toggle } = useAnalyses(stampKey(shown));
@@ -572,8 +569,7 @@ export default function Today() {
             {body}
           </div>
 
-          {guest ? <SignInWall text="today.guest_wall" /> : null}
-          {!guest && !card && !writing && !busy ? (
+          {!card && !writing && !busy ? (
             <p className="hm-note td-empty">{t("today.empty")}</p>
           ) : null}
           {!market && !view.market_stale ? (

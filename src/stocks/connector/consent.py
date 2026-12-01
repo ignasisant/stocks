@@ -160,13 +160,19 @@ def _problem(lang: str, key: str, status: int) -> Response:
                         headers=_headers())
 
 
-def _page(lang: str, *, name: str, unverified: bool, host: str, email: str,
+def _page(lang: str, *, name: str, publisher: str, host: str, email: str,
           req: str, form: str, switch: str) -> str:
+    """`publisher` is the domain a metadata-document client's id lives on,
+    empty for a registered one. Either way the name is the client's own
+    words: a document can call itself "Claude" from any domain, so the
+    domain that vouches for it is printed beside the name, never instead."""
     title = _t("consent_title", lang, client=name)
     badge = (
+        f'<p class="note">{_t("consent_published", lang)}<br>'
+        f'<span class="host">{html.escape(publisher)}</span></p>'
+        if publisher else
         f'<span class="badge">{_t("consent_unverified", lang)}</span>'
         f'<p class="note">{_t("consent_unverified_help", lang)}</p>'
-        if unverified else ""
     )
     reads = "".join(f"<li>{_t(k, lang)}</li>" for k in _READS)
     return _document(lang, _t("consent_page_title", lang), (
@@ -231,7 +237,10 @@ async def _show(request: Request) -> Response:
     body = _page(
         lang,
         name=clients.label(client),
-        unverified=clients.describe(client)["client_kind"] != "cimd",
+        publisher=(
+            clients.redirect_host(str(client.client_id))
+            if clients.describe(client)["client_kind"] == "cimd" else ""
+        ),
         host=clients.redirect_host(redirect),
         email=email,
         req=raw,

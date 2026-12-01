@@ -23,9 +23,8 @@ import { Icon } from "../../shell/Icon";
 import { Tabs } from "../../ui/Tabs";
 import { signOut } from "../../shell/keep";
 import { Link, useRoute } from "../../shell/router";
-import { useAccount, useGuest } from "../../shell/session";
+import { useAccount } from "../../shell/session";
 import { useApi } from "../../shell/useApi";
-import { SignInWall } from "../../shell/guest";
 import { Notifications } from "./Notifications";
 import { Preferences } from "./Preferences";
 import { useSettings } from "./prefs";
@@ -78,18 +77,7 @@ export function initials(email: string, name?: string | null): string {
   return letters.join("").toUpperCase() || "?";
 }
 
-export default function Page() {
-  // Reachable by a guest and refusing inside, which is deliberate: dropping it
-  // from the registry would make `pageFor()` serve Home for `/profile`,
-  // silently, which is the exact failure `pages.test.ts` exists to catch. And
-  // this page plus Import are the two reasons to sign in — hiding them hides
-  // the offer. The wall comes before `useAccount()`, which throws rather than
-  // pretending a guest has an address.
-  if (useGuest()) return <SignInWall text="common.sign_in" />;
-  return <Settings />;
-}
-
-function Settings() {
+export default function Settings() {
   const t = useT();
   const me = useAccount();
   const { params, setParams } = useRoute();

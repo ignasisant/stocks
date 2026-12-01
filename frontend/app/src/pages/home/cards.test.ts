@@ -49,10 +49,10 @@ describe("resolveLayout", () => {
 
   it("puts a card shipped after the save where the default order would", () => {
     const registry: CardSpec[] = [
-      { id: "market", span: "full", optional: false, signedIn: false },
-      { id: "earnings", span: "full", optional: false, signedIn: false },
-      { id: "glance", span: "full", optional: false, signedIn: true },
-      { id: "risk", span: "half", optional: true, signedIn: true },
+      { id: "market", span: "full", optional: false },
+      { id: "earnings", span: "full", optional: false },
+      { id: "glance", span: "full", optional: false },
+      { id: "risk", span: "half", optional: true },
     ];
     const stored = [
       { id: "glance", hidden: false },
@@ -97,13 +97,11 @@ describe("resolveLayout", () => {
 });
 
 describe("visibleCards", () => {
-  it("leaves out hidden cards, and somebody's own data for a guest", () => {
+  it("leaves out hidden cards", () => {
     const layout = resolveLayout(null);
-    const signed = visibleCards(layout, false).map((card) => card.id);
-    expect(signed).toContain("movers");
-    expect(signed).not.toContain("risk");
-    const guest = visibleCards(layout, true).map((card) => card.id);
-    expect(guest).toEqual(["market", "extremes", "earnings", "watchlist"]);
+    const shown = visibleCards(layout).map((card) => card.id);
+    expect(shown).toContain("movers");
+    expect(shown).not.toContain("risk");
   });
 });
 

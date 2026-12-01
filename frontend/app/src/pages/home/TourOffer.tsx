@@ -25,13 +25,13 @@ import { Card } from "./ui";
 
 export function TourOffer() {
   const t = useT();
-  const { guest, prefs, reload } = useSession();
+  const { prefs, reload } = useSession();
   const { setParams } = useRoute();
   const [declined, setDeclined] = useState(false);
   // Asking for a guide that is already up, open or put away in its strip,
   // would be asking twice.
   const touring = useSyncExternalStore(onTouring, isTouring);
-  if (guest || !prefs.tour_offer || declined || touring) return null;
+  if (!prefs.tour_offer || declined || touring) return null;
 
   const start = () => setParams({ tour: "1" });
   const decline = () => {

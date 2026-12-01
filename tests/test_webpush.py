@@ -185,12 +185,27 @@ def keep(path, browser: Browser, **kw) -> bool:
     "https://[::1]/x",
     "https://metadata.google.internal/x",
     "https://printer.local/x",
+    "https://evil.example/x",                # public, but no push service
+    "https://fcm.googleapis.com.evil.example/x",
+    "https://evilpush.apple.com.example/x",
+    "https://fcm.googleapis.com:8443/x",
+    "https://user@fcm.googleapis.com/x",
 ])
 def test_only_a_public_push_service_is_kept(tmp_path, endpoint):
     """The endpoint is where this server will POST: a client must not be able
     to aim it at itself or its neighbours."""
     assert not keep(tmp_path / "push.json", Browser(endpoint))
     assert not (tmp_path / "push.json").exists()
+
+
+@pytest.mark.parametrize("endpoint", [
+    "https://fcm.googleapis.com/fcm/send/abc",
+    "https://updates.push.services.mozilla.com/wpush/v2/abc",
+    "https://web.push.apple.com/QH0abc",
+    "https://wns2-par02p.notify.windows.com/w/?token=abc",
+])
+def test_every_browser_push_service_is_kept(tmp_path, endpoint):
+    assert keep(tmp_path / "push.json", Browser(endpoint))
 
 
 def test_keys_of_the_wrong_size_are_refused(tmp_path):

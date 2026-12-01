@@ -41,7 +41,7 @@ import {
 
 import { get, send } from "./api";
 import { useT } from "./i18n";
-import { useGuest, useSession } from "./session";
+import { useSession } from "./session";
 import { claimNudge, isTouring, onTouring, whenFirstLoadDecided } from "./tourPark";
 import { useDialog } from "./useDialog";
 import { useExitGhost } from "./useSheet";
@@ -173,7 +173,6 @@ function Dialog({
   onDone: () => void;
 }) {
   const t = useT();
-  const guest = useGuest();
   const { reload } = useSession();
   const [profile, setProfile] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -298,16 +297,9 @@ function Dialog({
           </p>
         ) : null}
         <footer className="ag-tour-foot">
-          {/* A guest has no prefs to keep the answer in. */}
-          {guest ? null : (
-            <button
-              type="button"
-              className="ag-tour-quiet ag-tour-lead"
-              onClick={never}
-            >
-              {t("profile.iv_never")}
-            </button>
-          )}
+          <button type="button" className="ag-tour-quiet ag-tour-lead" onClick={never}>
+            {t("profile.iv_never")}
+          </button>
           <button type="button" className="ag-tour-quiet" onClick={onDone}>
             {t("profile.iv_skip")}
           </button>

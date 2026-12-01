@@ -37,9 +37,10 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 from pathlib import Path
 
-from stocks import atomic, secrets_env
+from stocks import atomic, obs, secrets_env
 from stocks.config import PROJECT_ROOT
 
 _ENV_PREFIX = "STOCKS_STORAGE_"
@@ -151,15 +152,52 @@ def persist(path: Path) -> None:
     if key is None:
         return
     cfg = _config() or {}
-    if path.exists():
-        _client().put_object(
-            Bucket=cfg["bucket"],
-            Key=key,
-            Body=path.read_bytes(),
-            Metadata={_MTIME: repr(path.stat().st_mtime)},
-        )
-    else:
-        _client().delete_object(Bucket=cfg["bucket"], Key=key)
+    try:
+        if path.exists():
+            _client().put_object(
+                Bucket=cfg["bucket"],
+                Key=key,
+                Body=path.read_bytes(),
+                Metadata={_MTIME: repr(path.stat().st_mtime)},
+            )
+        else:
+            _client().delete_object(Bucket=cfg["bucket"], Key=key)
+    except Exception as exc:
+        _failed(key, exc)
+        raise
+    _saves["ok_at"] = time.time()
+
+
+# Last mirror outcomes in this process, for /status (wall-clock seconds).
+_saves: dict[str, object] = {}
+
+
+def _failed(key: str, exc: Exception) -> None:
+    """Record one failed mirror; the first of its kind per window is an ERROR.
+
+    Many callers keep the local copy and only warn (userstore, the MCP store,
+    the FX cache…), each under its own event name: expired credentials then
+    looked like scattered warnings while every write vanished on the next
+    restart. One ERROR per error type per window (obs.first_sighting, 6 h)
+    pages through the ERROR-logs alert without one line per write.
+    """
+    _saves["failed_at"] = time.time()
+    _saves["error_type"] = type(exc).__name__
+    if obs.first_sighting("storage.bucket_failing", type(exc).__name__):
+        obs.error("storage.bucket_failing", exc, file=key.rsplit("/", 1)[-1])
+
+
+def saves() -> dict:
+    """When this process last mirrored a write, and last failed to.
+
+    `ok_at` / `failed_at` are epoch seconds or None; `error_type` names the
+    last failure. Empty-handed until the first write after a boot.
+    """
+    return {
+        "ok_at": _saves.get("ok_at"),
+        "failed_at": _saves.get("failed_at"),
+        "error_type": _saves.get("error_type"),
+    }
 
 
 def restore(path: Path) -> bool:

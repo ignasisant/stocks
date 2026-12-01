@@ -78,13 +78,20 @@ def test_bad_lines_are_named_by_number():
 @pytest.mark.parametrize("lang", LANGS)
 def test_page_is_self_contained_and_csp_covers_its_script(lang):
     doc = calculator.page(lang, BASE)
-    policy = csp.for_document(doc, fonts=False)
+    policy = guides.policy(doc)
     assert "'unsafe-inline'" not in policy
-    scripts = re.findall(r"<script>(.*?)</script>", doc, re.S)
+    # The faces' print-media flip is the other inline script; the page's own
+    # is the calculator, and it sends nothing anywhere.
+    scripts = [s for s in re.findall(r"<script>(.*?)</script>", doc, re.S)
+               if "calc-cfg" in s]
     assert len(scripts) == 1
+    assert scripts[0] == calculator._JS
     for tag in ("fetch(", "XMLHttpRequest", "sendBeacon", "innerHTML"):
         assert tag not in scripts[0]
     assert "script-src 'self' 'sha256-" in policy
+    assert "https://fonts.gstatic.com" in policy
+    for block in re.findall(r"<script>(.*?)</script>", doc, re.S):
+        assert csp.source(block) in policy
     cfg = json.loads(re.search(r'id="calc-cfg">(.*?)</script>', doc, re.S).group(1))
     assert set(cfg["t"]) == set(calculator._COPY["es"]["t"])
     assert cfg["scales"]["2025"][-1] == [None, 0.30]
@@ -106,9 +113,17 @@ def test_page_seo(lang):
 def test_copy_languages_have_the_same_keys():
     keys = {k: set(v) for k, v in calculator._COPY.items()}
     assert keys["es"] == keys["en"] == keys["it"]
-    assert all(len(v["t"]["cols"]) == 8 for v in calculator._COPY.values())
+    assert all(len(v["t"]["cols"]) == 7 for v in calculator._COPY.values())
 
 
 def test_slug_lookup_is_per_language():
     assert calculator.find("calculadora-fifo", "es")
     assert not calculator.find("calculadora-fifo", "en")
+
+
+@pytest.mark.parametrize("lang", ["en", "es", "it"])
+def test_the_calculator_cta_signs_in_and_never_offers_the_retired_guest_demo(lang):
+    html = calculator.page(lang, "https://mybrainstock.com")
+    assert "guest=1" not in html
+    assert 'class="cta-btn" href="/?signin=1' in html
+    assert "src=tool-fifo" in html

@@ -583,7 +583,6 @@
   "portfolio.demo_offer_button": "Usa operazioni demo",
   "portfolio.demo_seeded_toast": "Operazioni demo aggiunte — ogni scheda ne è piena.",
   "portfolio.demo_banner": "Queste sono operazioni demo, non le tue. La tua prima importazione o operazione inserita le rimuove.",
-  "portfolio.guest_demo_banner": "Queste sono operazioni demo su un conto di esempio condiviso, non le tue — prezzi reali, operazioni inventate. Accedi per importare il tuo estratto conto e vedere qui il tuo portafoglio reale.",
   "portfolio.demo_remove": "Rimuovi i dati demo",
   "portfolio.hist_pnl": "P/L",
   "portfolio.hist_value": "Valore",

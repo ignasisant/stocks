@@ -1,13 +1,13 @@
 ---
 id: ibkr-tax-return
 path: tax-es
-title: Declaring Interactive Brokers on your Spanish tax return
+title: Interactive Brokers on your 2026 Spanish tax return
 minutes: 5
-as_of: 2026-11-27
+as_of: 2026-12-01
 terms: tax_return, fx_conversion, withholding_tax, form_720, fifo
 app: import
 slug: declare-interactive-brokers-spanish-tax
-description: Which report to ask Interactive Brokers for, how to convert each trade to euros, where to see dividend withholding, and when form 720 applies. With an example.
+description: Which report to ask Interactive Brokers for, how to convert each trade to euros, which boxes to use, and when Form 720 applies. With an example.
 ---
 Interactive Brokers (IBKR) gives you more data than almost any other broker, but not in the format the Spanish return needs. These are the steps.
 
@@ -25,8 +25,15 @@ IBKR is not a Spanish broker and does not report to the Spanish tax agency for y
 ## An example
 You buy 10 shares at $150 ($1,500) with the euro at 1.10: they cost **€1,363.64**. You sell at $165 ($1,650) with the euro at 1.20: you receive **€1,375.00**. The gain you declare is **€11.36**, not the 10 % you see in dollars.
 
+## Where it goes on the return
+Box numbers are from the 2025 return (Renta 2025); check them when the 2026 form comes out.
+- **Sales:** capital gains and losses from selling listed shares. One line per security, with what you received and what you paid, in euros.
+- **Dividends:** box **0029**, the **gross** amount.
+- **Tax withheld abroad:** box **0588**, the international double-taxation deduction, up to the treaty limit.
+- **Interest on cash**, if any: the interest on accounts and deposits section.
+
 ## Form 720
-Your securities are held outside Spain. If their value, added to your other foreign accounts and assets, is over **€50,000** on 31 December, file **form 720** by 31 March.
+Your securities are held outside Spain. If your **securities block** abroad, adding up all your brokers, is over **€50,000** on 31 December, file **Form 720** by 31 March. Cash at IBKR goes in another block, accounts, with its own threshold.
 
 ## The typical mistake
 Copying the realised result in base currency from the report, or the total of net dividends. Neither is the figure the tax agency asks for.

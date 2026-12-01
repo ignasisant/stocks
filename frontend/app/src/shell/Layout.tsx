@@ -25,7 +25,6 @@ import { createPortal } from "react-dom";
 // it beside the bundle; `vite.config.ts` grants the dev server the read.
 import logoUrl from "../../../../src/stocks/web/assets/topstocks-icon.svg?url";
 import { Drawer } from "../chat/Drawer";
-import { LockedDrawer } from "../chat/Locked";
 import { useT } from "./i18n";
 import { Feedback } from "./Feedback";
 import { openAssistant, useAssistantUnread, useAssistantWorking } from "./assistant";
@@ -42,8 +41,8 @@ import { BOTTOM, PAGES, sections } from "./pages";
 import "./shell.css";
 import { ApiError, isTransient } from "./api";
 import { Icon } from "./Icon";
-import { GUEST_CHROME, SignIn } from "./guest";
-import { useBank, useGuest } from "./session";
+import { SignIn } from "./signin";
+import { useBank } from "./session";
 import type { Query } from "./useApi";
 import { ActivityBanner, Skeleton, StaleNotice, WaitingFor } from "./Loading";
 import { AmbientLight } from "./ambient";
@@ -104,7 +103,6 @@ function Nav() {
   const unread = useAssistantUnread();
   const t = useT();
   const { page } = useRoute();
-  const guest = useGuest();
   // The section guide's current stop (`Tour`): its entry is ringed, so the
   // reader learns where the section lives and not only what it does. On the
   // phone bar an entry kept in the sheet rings "More" instead.
@@ -285,14 +283,9 @@ function Nav() {
         </div>
       ))}
       {/* Foot of the rail: reachable from every page, in the way of none of
-          them. Feedback is offered to guests as well — a visitor who bounced
-          telling us why is worth more than a login, which is why the API keeps
-          one unauthenticated write. The sign-in is the one thing the rail
-          gains for a guest: the way out of the demo. On a phone both move
-          into the "More" sheet. */}
+          them. On a phone it moves into the "More" sheet. */}
       <div className="ag-nav-foot">
-        {!guest || GUEST_CHROME.feedback ? <Feedback /> : null}
-        {guest ? <SignIn className="ag-btn ag-nav-signin" wall="nav" /> : null}
+        <Feedback />
       </div>
       {/* Phones only: the assistant is a destination of the bar rather than a
           floating button over the page (`.ag-chat-fab` is hidden there).
@@ -376,8 +369,7 @@ function Nav() {
                 </div>
               );
             })}
-            {!guest || GUEST_CHROME.feedback ? <Feedback /> : null}
-            {guest ? <SignIn className="ag-btn" wall="nav" /> : null}
+            <Feedback />
           </div>
         </>
       ) : null}
@@ -425,7 +417,6 @@ export function TopActions({ children }: { children: ReactNode }) {
 }
 
 export function Layout({ children }: { children: ReactNode }) {
-  const guest = useGuest();
   // While the next screen's code is still arriving the one on screen stays
   // (`useRoute` moves in a transition); the column says so, and dims once the
   // wait is long enough to notice (`styles.css`).
@@ -462,24 +453,17 @@ export function Layout({ children }: { children: ReactNode }) {
         <StaleNotice />
         {/* Inside the page column, above the body: when the tour is parked
             this is where its strip sits, on every page. The modal itself is
-            fixed-position, so where it mounts does not move it. Mounted for
-            guests too — `?tour=1` opens it for them — but it never opens
-            itself at somebody who has not arrived anywhere yet. */}
-        {!guest || GUEST_CHROME.tour ? <Tour /> : null}
+            fixed-position, so where it mounts does not move it. */}
+        <Tour />
         {/* A newcomer's first look at a page: how it is used, once. */}
-        {guest ? null : <PageTip />}
+        <PageTip />
         <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
       </main>
-      {/* What a guest does not get, read off one table rather than out of the
-          JSX: the assistant spends the operator's API keys and writes a
-          `chat.json` every anonymous visitor would share, so a guest gets it
-          locked — the launcher, one sample answer, the sign-in — and the
-          profile nudge is about an account a guest does not have. */}
-      {!guest ? <Drawer /> : GUEST_CHROME.chat === "locked" ? <LockedDrawer /> : null}
-      {!guest || GUEST_CHROME.profilePrompt ? <ProfilePrompt /> : null}
-      {!guest || GUEST_CHROME.installNudge ? <InstallNudge /> : null}
-      {!guest || GUEST_CHROME.ratePrompt ? <RatePrompt /> : null}
-      {!guest || GUEST_CHROME.feedbackReply ? <FeedbackReply /> : null}
+      <Drawer />
+      <ProfilePrompt />
+      <InstallNudge />
+      <RatePrompt />
+      <FeedbackReply />
       <ActivityBanner />
       <PullRefresh />
       <Toaster />

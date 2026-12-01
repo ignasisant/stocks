@@ -40,8 +40,6 @@ import { useCurrency } from "../../shell/session";
 import { Composite, Side } from "./Hero";
 import { Why } from "./Why";
 import { Book } from "./Book";
-import { SignInWall } from "../../shell/guest";
-import { useGuest } from "../../shell/session";
 import { Snapshot } from "./Snapshot";
 import { Detail } from "./Detail";
 import { reasonOf } from "./Down";
@@ -177,19 +175,7 @@ export default function Page() {
   const t = useT();
   const base = useCurrency();
   const pulse = useApi(() => get<Pulse>("/pulse"), []);
-  const guest = useGuest();
-  // Not fetched for a guest, and this is the one place in the app where that
-  // is a claim about honesty rather than about cost. `/pulse/book` is the
-  // regime projected onto a holder's own positions — a beta, a dollar share —
-  // and over the shared demo ledger it would compute perfectly well and mean
-  // nothing: invented trades reading as this reader's exposure.
-  const book = useApi(
-    () =>
-      guest
-        ? Promise.resolve<PulseBook | null>(null)
-        : get<PulseBook>("/pulse/book", { base }),
-    [base, guest],
-  );
+  const book = useApi(() => get<PulseBook | null>("/pulse/book", { base }), [base]);
   const tables = useApi(() => get<TrendTables>("/pulse/tables"), []);
   // Its own request: it reads a longer download than the composite does, and
   // the eight rows draw without it and gain the percentile when it lands.
@@ -225,26 +211,15 @@ export default function Page() {
           </Resilient>
         </div>
         <div className="sn-hero-r">
-          {/* There is no honest version of this panel without the reader's
-              own book, so a guest is told what it would show and offered the
-              one step that would fill it. */}
-          {guest ? (
-            <SignInWall
-              text="sentiment.book_signed_out"
-              note="sentiment.book_signed_out_note"
-              cta="sentiment.book_signin_cta"
-            />
-          ) : (
-            <Resilient
-              query={book}
-              skeleton={<Skeleton rows={4} />}
-              down={bookDown(base)}
-            >
-              {(data, reload) =>
-                data ? <Side book={data} regime={regime} onRetry={reload} /> : null
-              }
-            </Resilient>
-          )}
+          <Resilient
+            query={book}
+            skeleton={<Skeleton rows={4} />}
+            down={bookDown(base)}
+          >
+            {(data, reload) =>
+              data ? <Side book={data} regime={regime} onRetry={reload} /> : null
+            }
+          </Resilient>
         </div>
       </section>
 
@@ -280,22 +255,13 @@ export default function Page() {
         </Resilient>
       </section>
 
-      {/* Nothing at all for a guest rather than a second sign-in prompt: the
-          hero above already said it once, and this card is the same projection
-          of the same regime onto the same absent book. */}
-      {guest ? null : (
-        <section className="sn-card">
-          <Resilient
-            query={book}
-            skeleton={<Skeleton rows={5} />}
-            down={bookDown(base)}
-          >
-            {(data, reload) =>
-              data ? <Book book={data} rotation={rotation} onRetry={reload} /> : null
-            }
-          </Resilient>
-        </section>
-      )}
+      <section className="sn-card">
+        <Resilient query={book} skeleton={<Skeleton rows={5} />} down={bookDown(base)}>
+          {(data, reload) =>
+            data ? <Book book={data} rotation={rotation} onRetry={reload} /> : null
+          }
+        </Resilient>
+      </section>
 
       <section className="sn-card">
         <Resilient query={tables} skeleton={<Skeleton rows={10} />} down={tablesDown}>

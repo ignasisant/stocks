@@ -10,6 +10,7 @@
  */
 
 import { useT } from "../shell/i18n";
+import { inAppPath } from "../shell/inApp";
 import { canonical, pageFor } from "../shell/pages";
 import { useRoute } from "../shell/router";
 import { phone } from "./GuideCard";
@@ -129,12 +130,13 @@ export function AppSource({
   const { go } = useRoute();
   const key = source.step ? `tour.${source.step}_title` : "";
   const label = source.title || (key && t.has(key) ? t(key) : t("chat.app_guide"));
-  if (!source.url.startsWith("/")) return <span>{label}</span>;
-  const target = new URL(source.url, "http://app"); // only its path and query are read;
+  const path = inAppPath(source.url);
+  if (!path) return <span>{label}</span>;
+  const target = new URL(path, "http://app"); // only its path and query are read
   return (
     <a
       className="ag-chat-a"
-      href={source.url}
+      href={path}
       onClick={(event) => {
         event.preventDefault();
         go(

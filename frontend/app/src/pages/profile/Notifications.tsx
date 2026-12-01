@@ -36,7 +36,7 @@ export function Notifications({ prefs, saving, failure, save }: Settings) {
   const t = useT();
   const lang = useLang();
   const session = useSession();
-  const email = session.guest ? null : session.me.email;
+  const email = session.me.email;
   const { params, setParams } = useRoute();
   const [push, setPush] = useState<PushState | null>(null);
   const fail = (field: string) => (failure?.field === field ? failure.message : null);

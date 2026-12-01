@@ -155,14 +155,6 @@
   gap: 6px;
 }
 
-/* Why the step's button is disabled — a guest on a step that reads somebody's
-   own data. */
-.ag-tour-note {
-  margin: 0;
-  color: var(--ag-text-muted);
-  font-size: var(--ag-fs-sm);
-}
-
 /* The section guide's card (`Tour`'s `Coach`): one stop, said from the corner
    of the section it is about. Not a dialog — no scrim, and the page under it
    works — so it sits at the foot of the page column, clear of the rail, and
@@ -268,17 +260,11 @@
   align-self: center;
 }
 
-.ag-coach-body,
-.ag-coach-note {
+.ag-coach-body {
   margin: 0;
   color: var(--ag-text-secondary);
   font-size: var(--ag-fs-md);
   line-height: 1.45;
-}
-
-.ag-coach-note {
-  color: var(--ag-text-muted);
-  font-size: var(--ag-fs-sm);
 }
 
 .ag-coach-way {
@@ -442,28 +428,6 @@
   max-height: 100px;
   border: 1px solid var(--ag-border);
   border-radius: var(--ag-radius-xs, 4px);
-}
-
-/* The guest banner's "Dismiss": the quietest thing in it. */
-.ag-guest-dismiss {
-  padding: 0.3rem 0.6rem;
-  border: none;
-  background: none;
-  color: var(--ag-text-muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-@media (pointer: coarse) {
-  .ag-guest-dismiss {
-    min-height: 44px;
-  }
-}
-
-@media (hover: hover) {
-  .ag-guest-dismiss:hover {
-    color: var(--ag-text-primary);
-  }
 }
 
 /* The ticker cell: the symbol reads first, the company after it in a quieter

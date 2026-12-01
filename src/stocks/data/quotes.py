@@ -338,7 +338,13 @@ def _fill(
             out[symbol] = row
             answered.add(symbol)
     stamp = time.time()
+    if out:
+        last_fill["at"] = stamp
     return {s: {**row, "fetchedAt": stamp} for s, row in out.items()}, answered
+
+
+# Wall-clock time a source last answered with rows in this process (/status).
+last_fill: dict[str, float] = {}
 
 
 def quote(ticker: str, *, timeout: float = TIMEOUT) -> dict:

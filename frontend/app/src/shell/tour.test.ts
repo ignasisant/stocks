@@ -21,7 +21,6 @@ import {
   type Place,
 } from "./tourPark";
 import { browserLang, pinnedLang } from "./i18n";
-import { bannerDismissed, dismissBanner } from "./guest";
 
 function memory(): Storage {
   const data = new Map<string, string>();
@@ -128,12 +127,12 @@ describe("the two lengths of the walkthrough", () => {
     const state = { steps: steps as never[], news: [], tour_done: true };
     const modal = { surface: "modal", finished: true };
     // Index 3 exists in the whole list, not among the two core stops.
-    expect(firstLoad(state, modal, false, { mode: "all", at: 3 }).place).toEqual({
+    expect(firstLoad(state, modal, { mode: "all", at: 3 }).place).toEqual({
       mode: "all",
       at: 3,
       open: false,
     });
-    expect(firstLoad(state, modal, false, { mode: "tour", at: 3 }).place).toEqual({
+    expect(firstLoad(state, modal, { mode: "tour", at: 3 }).place).toEqual({
       mode: "tour",
       at: 1,
       open: false,
@@ -170,7 +169,7 @@ describe("firstLoad", () => {
   const modal = { surface: "modal", finished: true };
 
   it("brings a parked strip back instead of reopening at step one", () => {
-    const out = firstLoad({ steps, news: [], tour_done: false }, modal, false, {
+    const out = firstLoad({ steps, news: [], tour_done: false }, modal, {
       mode: "tour",
       at: 2,
     });
@@ -182,26 +181,16 @@ describe("firstLoad", () => {
 
   it("opens the tour for a newcomer, then what's new for one who finished", () => {
     expect(
-      firstLoad({ steps, news: card, tour_done: false }, modal, false, null).place,
+      firstLoad({ steps, news: card, tour_done: false }, modal, null).place,
     ).toEqual({ mode: "tour", at: 0, open: true });
     expect(
-      firstLoad({ steps, news: card, tour_done: true }, modal, false, null).place,
+      firstLoad({ steps, news: card, tour_done: true }, modal, null).place,
     ).toEqual({ mode: "news", at: 0, open: true });
-  });
-
-  it("never opens itself for a guest", () => {
-    const out = firstLoad({ steps, news: card, tour_done: false }, modal, true, null);
-    expect(out).toEqual({ place: null, interrupted: false, forget: false });
   });
 
   it("welcomes a newcomer on the card surface instead of opening the tour", () => {
     const card_ = { surface: "card", finished: false };
-    const fresh = firstLoad(
-      { steps, news: card, tour_done: false },
-      card_,
-      false,
-      null,
-    );
+    const fresh = firstLoad({ steps, news: card, tour_done: false }, card_, null);
     expect(fresh).toEqual({
       place: null,
       interrupted: true,
@@ -210,7 +199,7 @@ describe("firstLoad", () => {
     });
     // Once retired, a later release is announced like for anybody else.
     expect(
-      firstLoad({ steps, news: card, tour_done: true }, card_, false, null).place,
+      firstLoad({ steps, news: card, tour_done: true }, card_, null).place,
     ).toEqual({ mode: "news", at: 0, open: true });
   });
 
@@ -218,7 +207,6 @@ describe("firstLoad", () => {
     const out = firstLoad(
       { steps, news: card, tour_done: false },
       { surface: "chat", finished: false },
-      false,
       null,
     );
     expect(out.place).toBeNull();
@@ -235,16 +223,6 @@ describe("pinnedLang", () => {
 
   it("ignores a language nobody ships", () => {
     expect(pinnedLang("?lang=xx", memory())).toBeNull();
-  });
-});
-
-describe("the guest banner's dismiss", () => {
-  it("is remembered per banner, for the tab", () => {
-    const store = memory();
-    expect(bannerDismissed("home", store)).toBe(false);
-    dismissBanner("home", store);
-    expect(bannerDismissed("home", store)).toBe(true);
-    expect(bannerDismissed("portfolio", store)).toBe(false);
   });
 });
 

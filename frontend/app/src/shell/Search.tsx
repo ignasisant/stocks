@@ -22,7 +22,6 @@ import { findTickers } from "./findTickers";
 import { useLang, useT } from "./i18n";
 import { onIdle } from "./idle";
 import { BASE, navigate } from "./router";
-import { useGuest } from "./session";
 import { useTickerProfile } from "./tickers";
 import { TYPING_MS } from "./useDebounced";
 import { Badge } from "../ui/Badge";
@@ -222,10 +221,8 @@ export function Search({
 
   // The recents strip, asked once — and for the top bar, once the shell is
   // idle rather than at the first focus, so the panel opens with its rows
-  // already there instead of a beat after. Not ahead of time for a guest
-  // (nothing is remembered for one) or a picker's field, which asks at its
-  // first focus, the one time it is wanted.
-  const guest = useGuest();
+  // already there instead of a beat after. Not ahead of time for a picker's
+  // field, which asks at its first focus, the one time it is wanted.
   const askedRecents = useRef(false);
   const loadRecents = useCallback(() => {
     if (askedRecents.current) return;
@@ -240,9 +237,9 @@ export function Search({
       });
   }, []);
   useEffect(() => {
-    if (guest || onPick) return;
+    if (onPick) return;
     return onIdle(loadRecents);
-  }, [guest, onPick, loadRecents]);
+  }, [onPick, loadRecents]);
 
   function focus() {
     setOpen(true);

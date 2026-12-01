@@ -1,11 +1,7 @@
 /**
- * A question a guest asked, carried across the sign-in round trip.
- *
- * The locked assistant (`Locked.tsx`) cannot answer, but the reader who
- * pressed "Ask the AI" on a page still meant the question — and losing it to
- * a Google redirect would make signing in feel like starting over. It is kept
- * in this tab's `sessionStorage`, which survives the round trip (same tab,
- * same origin), and the real composer takes it once and puts it in the field.
+ * Words a page wrote for the assistant's field (`fillAssistant`), kept until
+ * the composer takes them. In this tab's `sessionStorage`, so a composer that
+ * mounts later still finds them; it takes them once and puts them in the field.
  *
  * Put in the field, never sent: the answer spends the account's daily
  * allowance, and that is the reader's press to make.
