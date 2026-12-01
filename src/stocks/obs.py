@@ -48,6 +48,10 @@ from contextlib import contextmanager
 # from a laptop without a flag of our own.
 SERVICE = os.getenv("K_SERVICE", "")
 REVISION = os.getenv("K_REVISION", "")
+# The git commit the image was built from; `scripts/deploy.sh` sets it, so a
+# line can be read against the code that wrote it, and a deploy is the first
+# line carrying a new one.
+COMMIT = os.getenv("STOCKS_COMMIT", "")
 IN_CLOUD_RUN = bool(SERVICE)
 
 log = logging.getLogger("stocks")
@@ -178,6 +182,8 @@ class CloudLoggingFormatter(logging.Formatter):
         }
         if REVISION:
             payload["revision"] = REVISION
+        if COMMIT:
+            payload["commit"] = COMMIT
         # default=str so a stray Path/Decimal/datetime never costs us the line.
         return json.dumps(payload, default=str, ensure_ascii=False)
 
@@ -277,6 +283,7 @@ def setup(level: str | int | None = None, *, force: bool = False) -> None:
             "process.start",
             service=SERVICE,
             revision=REVISION or None,
+            commit=COMMIT or None,
             python=sys.version.split()[0],
             pid=os.getpid(),
         )

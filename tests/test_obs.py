@@ -350,3 +350,14 @@ def test_a_hook_someone_else_installed_is_left_alone(monkeypatch):
     monkeypatch.setattr(threading, "excepthook", theirs)
     obs.setup(force=True)
     assert threading.excepthook is theirs
+
+
+def test_every_cloud_line_names_the_commit_it_came_from(monkeypatch):
+    """A line read against the code that wrote it; a deploy shows as the
+    first line with a new commit."""
+    monkeypatch.setattr(obs, "COMMIT", "abc1234")
+    monkeypatch.setattr(obs, "REVISION", "topstocks-00001-abc")
+    record = logging.LogRecord("stocks", logging.INFO, __file__, 1, "x", None, None)
+    line = json.loads(obs.CloudLoggingFormatter().format(record))
+    assert line["commit"] == "abc1234"
+    assert line["revision"] == "topstocks-00001-abc"

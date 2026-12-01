@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from urllib.error import URLError
@@ -239,6 +240,61 @@ def _log_page(request: Request) -> str | None:
         return referer.path if _PAGE_RE.fullmatch(referer.path) else None
     except Exception:  # noqa: BLE001 — a log field never fails a request
         return None
+
+
+# ------------------------------------------------------ how long each route took
+# Cloud Run's access log has the latency of every request, but by raw URL: a
+# ticker, a share id or a feed token in the path splits one route into
+# thousands of rows, and puts the token in the log. One `http.request` line
+# per API call carries the route's template instead (`/v1/ticker/{symbol}`),
+# so `stocks logs stats --by route` reads p50/p95 per route. Registered before
+# `_bind_user`, so it runs inside it and the line carries the account too. A
+# streamed answer is timed to its last byte, like `_mem_step`.
+
+
+def _route(request: Request) -> str:
+    """The matched route's template, never the path a caller typed.
+
+    In the form `guest.OPEN` and the OpenAPI document use: a route included
+    through a versioned router can name itself without the prefix (see
+    `gate`), so it is put back."""
+    template = getattr(request.scope.get("route"), "path", None)
+    if not template:
+        return "unmatched"
+    if not template.startswith(f"/{API_VERSION}/"):
+        template = f"/{API_VERSION}{template}"
+    return template
+
+
+@app.middleware("http")
+async def _timed(request: Request, call_next):
+    start = time.perf_counter()
+    response = await call_next(request)
+    route, method = _route(request), request.method
+
+    def report() -> None:
+        obs.event(
+            "http.request",
+            route=route,
+            method=method,
+            status=response.status_code,
+            duration_ms=round((time.perf_counter() - start) * 1000),
+        )
+
+    body = getattr(response, "body_iterator", None)
+    if body is None:
+        report()
+        return response
+
+    async def timed():
+        try:
+            async for chunk in body:
+                yield chunk
+        finally:
+            report()
+
+    response.body_iterator = timed()
+    return response
 
 
 @app.middleware("http")
