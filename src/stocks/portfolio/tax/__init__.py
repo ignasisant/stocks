@@ -23,7 +23,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from stocks.portfolio.positions import POOLED_MODES, RealizedSale, replay_order
+from stocks.portfolio.positions import POOLED_MODES, RealizedSale, free_rows, replay_order
 from stocks.portfolio.tax import ae, au, ca, ch, de, es, fr, ie, it, pt, uk, us
 from stocks.portfolio.tax.base import (
     Acquisition,
@@ -407,15 +407,22 @@ def buy_dates(transactions) -> dict[str, list[Acquisition | Split]]:
     Each acquisition carries its size, because a buy-back blocks a loss only
     for as many shares as it bought, and the splits ride along in ledger order:
     a sale counts shares in its own day's units, a purchase in its own.
+    Free shares are no purchase (positions.free) and are left out.
     """
     from collections import defaultdict
 
     from stocks.portfolio import transfers
 
     out: dict[str, list[Acquisition | Split]] = defaultdict(list)
-    rows = transfers.normalize(list(transactions))
-    for tx in sorted(rows, key=replay_order):
-        if tx.action == "buy":
+    rows = sorted(transfers.normalize(list(transactions)), key=replay_order)
+    # Free shares (positions.free) carry the date of the shares they came
+    # from: nothing was bought, so nothing is bought back.
+    by_ticker: dict[str, list] = defaultdict(list)
+    for tx in rows:
+        by_ticker[tx.ticker].append(tx)
+    gifted = set().union(*(free_rows(txs) for txs in by_ticker.values()))
+    for tx in rows:
+        if tx.action == "buy" and id(tx) not in gifted:
             out[tx.ticker].append(Acquisition(tx.date, tx.quantity))
         elif tx.action == "split":
             out[tx.ticker].append(Split(tx.date, tx.quantity))

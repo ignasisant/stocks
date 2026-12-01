@@ -36,6 +36,18 @@ savings base at the same rates. The UK deducts a small distribution from the
 pool the same way (TCGA s.122) and treats a large one as a part disposal,
 which this does not model.
 
+Free shares — a scrip dividend taken in shares, a bonus issue, Spain's
+acciones liberadas — are a buy at price 0 of a name already held (`free`).
+They are no new parcel: the holding's cost is spread over more shares and
+every share keeps the date of the one it came from (art. 37.1.a LIRPF; TCGA
+s.126-128 puts them in the pool, not the same-day or 30-day steps). So the
+lot engines scale the open lots the way a split does, and an averaged pool
+needs nothing: a zero-cost credit is already that. It is not a split row,
+because the market's closes are not adjusted for a scrip: every other reader
+(value path, returns) is right to see a zero-cost buy. A buy at price 0 of a
+name not held is just that, a parcel that cost nothing (a gift, an airdrop,
+rights later sold).
+
 Money fields hold the *reporting* currency picked by `build(base=...)`: the
 account's own currency for the app's analytics, the tax jurisdiction's for a
 tax replay (see stocks.portfolio.tax). `*_native` stays in the trade currency.
@@ -204,7 +216,9 @@ def _matched(
     merged = mergers.targets(transactions)
 
     for tx in sorted(transactions, key=replay_order):
-        if tx.action == "buy":
+        if tx.action == "buy" and free(tx, _total_qty(lots[tx.ticker])):
+            _bonus(lots[tx.ticker], tx, to_base)
+        elif tx.action == "buy":
             cost_native = tx.quantity * tx.price + tx.fee
             lots[tx.ticker].append(
                 Lot(
@@ -288,6 +302,27 @@ def _split(queue: deque[Lot], ratio: float) -> None:
         return
     for lot in queue:
         lot.quantity *= ratio
+
+
+def free(tx: Transaction, held: float) -> bool:
+    """A buy at no price of a name already held: free shares (scrip, bonus
+    issue, acciones liberadas). See the module docstring."""
+    return tx.action == "buy" and tx.price == 0 and tx.quantity > 0 and held > 1e-9
+
+
+def _bonus(queue: deque[Lot], tx: Transaction, to_base: ToBase) -> None:
+    """Free shares join the open lots pro rata: share counts scale, each lot
+    keeps its date and cost, plus its share of any fee charged on them."""
+    held = _total_qty(queue)
+    fee = to_base(tx.fee, tx.currency, tx.date) if tx.fee else 0.0
+    for lot in queue if fee else ():
+        part = lot.quantity / held
+        if tx.currency == lot.currency:
+            lot.cost_native += tx.fee * part
+        elif lot.cost:
+            lot.cost_native += lot.cost_native * fee * part / lot.cost
+        lot.cost += fee * part
+    _split(queue, (held + tx.quantity) / held)
 
 
 def _merge(lots: dict[str, deque[Lot]], m: mergers.Merger) -> None:
@@ -617,8 +652,9 @@ def _replay_s104(
     the timeline has not even got to yet.
     """
     acquisitions: list[_Acquisition] = []
+    bonus = free_rows(txs)
     for tx in txs:
-        if tx.action != "buy":
+        if tx.action != "buy" or id(tx) in bonus:
             continue
         cost_native = tx.quantity * tx.price + tx.fee
         acquisitions.append(
@@ -673,12 +709,15 @@ def _replay_s104(
                 )
             continue
         if tx.action == "split":
+            # Lands at the open (replay_order): flush has pooled every earlier
+            # buy, and the day's own buys are in post-split shares already.
             if tx.quantity > 0:
                 pool.quantity *= tx.quantity
-                for acq in acquisitions:
-                    if not acq.pooled:
-                        acq.quantity *= tx.quantity
-                        acq.remaining *= tx.quantity
+        elif id(tx) in bonus:
+            # Free shares join the pool, never a same-day or 30-day match.
+            flush()
+            fee = to_base(tx.fee, tx.currency, tx.date) if tx.fee else 0.0
+            pool.credit(tx.quantity, fee, tx.fee, pool.first_date or tx.date)
         elif tx.action == RETURN_OF_CAPITAL:
             # Only the pool held the shares on the day: flush has folded in
             # every earlier buy, and a same-day one bought after the record.
@@ -700,6 +739,26 @@ def _replay_s104(
             currency=currency,
         )
     return position, sales
+
+
+def free_rows(txs: list[Transaction]) -> set[int]:
+    """The `free` buys in one ticker's timeline, found before the replay: a
+    30-day match looks ahead, so it must already know which buys are none."""
+    held, found = 0.0, set()
+    for tx in txs:
+        if tx.action == "buy":
+            if free(tx, held):
+                found.add(id(tx))
+            held += tx.quantity
+        elif tx.action == "sell":
+            held = max(0.0, held - tx.quantity)
+        elif tx.action == "split" and tx.quantity > 0:
+            held *= tx.quantity
+        elif tx.action == MERGER_IN and tx.price > 0:
+            held += tx.quantity
+        elif tx.action == MERGER_OUT:
+            held = 0.0
+    return found
 
 
 def _dispose_s104(
