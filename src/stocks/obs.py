@@ -364,6 +364,23 @@ def warn(name: str, **fields) -> None:
     event(name, level=logging.WARNING, **fields)
 
 
+def access(*, route: str, method: str, status: int, duration_ms: int) -> None:
+    """One `http.request` line: the API's access log, by route template.
+
+    Not through `event`: this is plumbing under every call, and a test that
+    stands in for `event` to read what a route reported should see only that."""
+    log.info(
+        "http.request",
+        extra={
+            "event": "http.request",
+            "route": route,
+            "method": method,
+            "status": status,
+            "duration_ms": duration_ms,
+        },
+    )
+
+
 # (event, key) -> monotonic time it was last logged. A condition that holds for
 # every request (a ticker Yahoo will never quote) is one fact, not one per page
 # render: `warn_once` says it once per window per process.

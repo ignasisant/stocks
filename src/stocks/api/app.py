@@ -273,8 +273,7 @@ async def _timed(request: Request, call_next):
     route, method = _route(request), request.method
 
     def report() -> None:
-        obs.event(
-            "http.request",
+        obs.access(
             route=route,
             method=method,
             status=response.status_code,
