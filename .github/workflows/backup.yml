@@ -7,12 +7,23 @@
 #
 # Restore: `stocks backup list`, then `stocks backup restore <stamp>` (add
 # --only data/users/<slug>/ for one account), then redeploy/restart the app.
+#
+# Restore drill: on the 1st of each month (or by hand, input `drill`) the
+# newest snapshot is pulled to a scratch dir and every database, JSON and YAML
+# file in it must load (`stocks backup drill`). Both runs leave a marker the
+# app reads daily; a late or failed one logs `backup.stale`, which pages.
 name: backup
 
 on:
   schedule:
     - cron: "17 4 * * *" # daily, off the top-of-hour rush; UTC
+    - cron: "41 5 1 * *" # monthly restore drill
   workflow_dispatch:
+    inputs:
+      drill:
+        description: "Run the restore drill instead of a snapshot"
+        type: boolean
+        default: false
 
 concurrency:
   group: backup
@@ -34,6 +45,9 @@ jobs:
     # Copies run 16 at a time (stocks.backup.WORKERS); a run that still hits
     # this limit means the bucket outgrew the job, not a slow day.
     timeout-minutes: 30
+    env:
+      # Empty (false) on the daily cron; "true" on the monthly one or by hand.
+      DRILL: ${{ (github.event.schedule == '41 5 1 * *' || inputs.drill) && 'true' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,10 +57,15 @@ jobs:
       # Answer ratings copy the reader's conversation, so they expire with it
       # (web/feedback.RATING_KEEP_DAYS). Before the snapshot, so it holds none;
       # a failure here must never cost the night its backup.
-      - run: uv run --no-sync stocks feedback-expire
+      - if: ${{ !env.DRILL }}
+        run: uv run --no-sync stocks feedback-expire
         continue-on-error: true
       # Failed statements are kept fifteen days, encrypted, then deleted
       # (portfolio/failed_files.py). They are never in a snapshot either.
-      - run: uv run --no-sync stocks imports expire
+      - if: ${{ !env.DRILL }}
+        run: uv run --no-sync stocks imports expire
         continue-on-error: true
-      - run: uv run --no-sync stocks backup run
+      - if: ${{ !env.DRILL }}
+        run: uv run --no-sync stocks backup run
+      - if: ${{ env.DRILL }}
+        run: uv run --no-sync stocks backup drill

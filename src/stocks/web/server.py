@@ -1084,7 +1084,8 @@ def _freshness(saves: dict) -> dict:
     `storage: true` only says the bucket is configured; expired keys still
     read true while every write is lost. These say whether it is *working*:
     the last mirrored write and the last refused one (`save_error` names the
-    failure), the last cron tick, the last quote a source answered. Per
+    failure), the last cron tick, the last quote a source answered, the last
+    bucket snapshot and restore drill. Per
     instance and still zero round trips: a module this process never loaded
     has never ticked or quoted, so it is not imported just to say so.
     """
@@ -1095,12 +1096,17 @@ def _freshness(saves: dict) -> dict:
 
     schedule = sys.modules.get("stocks.notify.schedule")
     quotes = sys.modules.get("stocks.data.quotes")
+    backup = sys.modules.get("stocks.backup")
+    seen = backup.last_watch if backup else {}
     return {
         "save_ok_s": ago(saves.get("ok_at")),
         "save_failed_s": ago(saves.get("failed_at")),
         "save_error": saves.get("error_type"),
         "tick_s": ago(schedule.last_tick.get("at")) if schedule else None,
         "quote_s": ago(quotes.last_fill.get("at")) if quotes else None,
+        # As of the last daily read of the markers (`backup.watch`).
+        "backup_s": ago(seen.get("snapshot_at")),
+        "drill_s": ago(seen.get("drill_at")),
     }
 
 
