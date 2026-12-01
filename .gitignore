@@ -181,3 +181,7 @@ evals/prod/runs/
 
 # local Gemini CLI config (per-user MCP servers)
 .gemini/
+
+# Leftovers from patch / merge tools
+*.orig
+*.rej

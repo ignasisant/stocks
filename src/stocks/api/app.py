@@ -30,7 +30,6 @@ from stocks import accounts, cache, cpu_hold, loadtest, memstat, obs
 from stocks.api import (
     errors,
     guest,
-    guestbook,
     holds,
     scheduled,
     security,
@@ -106,11 +105,7 @@ signed-in browser.
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
-    """Boot work: logging, then the shared guest book.
-
-    The guest book at boot rather than on the first anonymous request, so
-    that no request path can write the guest directory — see `api.guestbook`.
-    """
+    """Boot work: logging, the threadpool, then the price warm-up."""
     # At boot: without it every event goes out through logging's last resort —
     # bare text, fields lost, yfinance's misses still at ERROR.
     obs.setup()
@@ -123,7 +118,6 @@ async def _lifespan(app: FastAPI):
     # Before anything can fetch: the mode swaps every upstream for fakes.
     if loadtest.active():
         loadtest.install()
-    guestbook.provision()
     # The price memos for the accounts seen lately, on a thread of its own,
     # given the startup window to run in — see `api.warm`. Off unless the
     # deploy says otherwise.

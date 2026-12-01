@@ -581,9 +581,8 @@ def writable(path: Path) -> Path:
     that never asked who is asking, and "every write path sits behind a login
     check" is a rule people have to remember. This one they cannot forget.
 
-    Provisioning is exempt by construction rather than by a flag — it writes the
-    watchlist through `restore_account` and the ledger through `demo.seed`,
-    neither of which comes through here.
+    Nothing provisions the guest directory any more (guest mode is retired);
+    `restore_account` and `demo.seed` do not come through here either way.
     """
     resolved = path.resolve()
     if GUEST_DIR.resolve() in (resolved, *resolved.parents):

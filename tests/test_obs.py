@@ -210,7 +210,6 @@ def test_the_api_process_configures_logging_at_boot(monkeypatch):
 
     calls: list[str] = []
     monkeypatch.setattr(api_app.obs, "setup", lambda *a, **k: calls.append("obs"))
-    monkeypatch.setattr(api_app.guestbook, "provision", lambda: calls.append("guest"))
     monkeypatch.setattr(api_app.warm, "start", lambda: calls.append("warm"))
 
     async def boot():

@@ -161,10 +161,10 @@ def account(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="a guest reads the shared demo book and nothing else",
             )
-        # Not `_resolve`: there is no address to resolve, and the guest dir is
-        # provisioned at boot (`api.guestbook`), never by a request. So a guest
-        # request performs no filesystem side effect at all — no mkdir, no
-        # bucket round trip, no directory called into existence by a guess.
+        # Not `_resolve`: there is no address to resolve, and no request ever
+        # creates the guest dir. So a guest request performs no filesystem
+        # side effect at all — no mkdir, no bucket round trip, no directory
+        # called into existence by a guess.
         return accounts.guest_paths()
 
     if caller.kind == "session":

@@ -30,7 +30,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stocks import accounts
-from stocks.api import guest, guestbook
+from stocks.api import guest
 from stocks.api.app import app as fastapi_app
 from stocks.data import fetch
 from stocks.portfolio import demo
@@ -61,11 +61,11 @@ def client() -> TestClient:
 
 @pytest.fixture
 def book(monkeypatch):
-    """The guest directory as boot leaves it: a watchlist and the demo ledger.
+    """A guest directory holding a watchlist and the demo ledger.
 
     `accounts.GUEST_DIR` is already a fresh tmp dir for every test (see
-    `conftest._own_guest_dir`); this is the part `api.guestbook.provision()`
-    does, with the bucket taken out of it.
+    `conftest._own_guest_dir`). Nothing fills it in production any more; this
+    proves that nothing a guest does reads or writes it even when it is full.
     """
     monkeypatch.setattr(accounts, "restore_account", lambda *a, **k: False)
     paths = accounts.guest_paths()
@@ -192,52 +192,6 @@ def test_a_guest_can_still_change_the_currency_for_one_request(book):
     from stocks.api import deps
 
     assert deps.reporting_currency(accounts.guest_paths(), "USD") == "USD"
-
-
-# ------------------------------------------------------------ the demo book
-
-
-
-
-def test_a_second_boot_does_not_stack_a_second_demo_book(monkeypatch, book):
-    """`provision()` runs on every start, and an ephemeral redeploy restarts
-    often. A cost basis that doubled on restart would be a demo nobody trusts."""
-    monkeypatch.setattr(accounts, "restore_account", lambda *a, **k: False)
-    rows = len(demo.transactions())
-    guestbook.provision()
-    guestbook.provision()
-    import sqlite3
-
-    with sqlite3.connect(book.db) as conn:
-        assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == rows
-
-
-def test_a_boot_brings_an_older_demo_book_up_to_date(monkeypatch, book):
-    """The guest book persists in the bucket, and `seed` leaves a ledger with
-    rows alone, so a row added to the demo would otherwise never reach a guest."""
-    monkeypatch.setattr(accounts, "restore_account", lambda *a, **k: False)
-    guestbook.provision()
-    import sqlite3
-
-    with sqlite3.connect(book.db) as conn:
-        conn.execute("DELETE FROM transactions WHERE action = 'sell'")
-    assert demo.stale(book.db)
-    guestbook.provision()
-    assert not demo.stale(book.db)
-    with sqlite3.connect(book.db) as conn:
-        assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == len(
-            demo.transactions()
-        )
-
-
-def test_a_bucket_outage_costs_the_demo_book_and_not_the_boot(monkeypatch):
-    """Provisioning never raises. A guest with no demo book sees the empty state
-    the pages already draw; a deployment that will not start serves nobody."""
-    def explode(*a, **k):
-        raise accounts.StorageUnavailable("the bucket is away")
-
-    monkeypatch.setattr(accounts, "restore_account", explode)
-    guestbook.provision()  # must not raise
 
 
 # ----------------------------------------------------------------- the writes

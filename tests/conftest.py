@@ -456,9 +456,8 @@ def _own_guest_dir(_scratch):
     test that exercises a write path aims it at a directory under version
     control.
 
-    Empty rather than seeded: in production `api.guestbook.provision()` fills it
-    at boot, and a test that wants a book in it should put one there where the
-    reader can see it.
+    Empty rather than seeded: a test that wants a book in it should put one
+    there where the reader can see it.
 
     Under `_scratch` rather than `tmp_path`, because a handful of tests assert
     that `tmp_path` is *empty* — a fixture that put something there would fail
