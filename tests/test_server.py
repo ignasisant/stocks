@@ -11,7 +11,7 @@ which requests reach it at all, and what the response carries when they do.
 """
 
 import asyncio
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import pytest
 from starlette.applications import Starlette
@@ -96,7 +96,7 @@ def test_the_guest_button_is_gone_and_no_door_opens_the_app_without_an_account(c
     client.cookies.set(session.GUEST_COOKIE, "1")
     assert STUB not in client.get("/").text
     r = client.get("/portfolio", follow_redirects=False)
-    assert r.status_code == 302 and r.headers["location"] == "/"
+    assert r.status_code == 302 and r.headers["location"] == "/?to=%2Fportfolio"
 
 
 def test_without_an_account_or_the_button_every_app_page_is_the_landing(client):
@@ -105,9 +105,12 @@ def test_without_an_account_or_the_button_every_app_page_is_the_landing(client):
         "/portfolio?utm_source=rankia&tab=fees&lang=es", follow_redirects=False
     )
     assert r.status_code == 302
-    assert r.headers["location"] == "/es/?utm_source=rankia"
+    # The page rides along (`to`) so the sign-in ends on it; the language and
+    # the campaign stay outside it, where the landing reads them.
+    assert r.headers["location"] == (
+        "/es/?utm_source=rankia&to=%2Fportfolio%3Ftab%3Dfees"
+    )
     assert r.headers["cache-control"] == "no-store"
-    assert client.get("/portfolio", follow_redirects=False).headers["location"] == "/"
 
 
 def test_an_account_skips_the_landing(client, monkeypatch):
@@ -494,6 +497,99 @@ def test_a_shared_answer_survives_the_sign_in_it_asked_for(client):
 
     r = client.get("/?signin=1&share=../etc", follow_redirects=False)
     assert "share" not in parse_qs(urlparse(r.headers["location"]).query)["next"][0]
+
+
+def _next_of(response) -> str:
+    """Where the sign-in that `response` starts sends the browser back to,
+    as the callback will read it (`oidc._safe_next`, `clean_target`)."""
+    from stocks.web import attribution, oidc
+
+    assert response.status_code == 302
+    nxt = parse_qs(urlparse(response.headers["location"]).query)["next"][0]
+    return attribution.clean_target(oidc._safe_next(nxt))
+
+
+@pytest.mark.parametrize("symbol", ["NVDA", "^GSPC", "EURUSD=X", "BRK-B", "SAN.MC"])
+def test_a_page_asked_for_signed_out_is_where_the_sign_in_ends(client, symbol):
+    """A shared `/ticker?ticker=…` link, opened signed out: the landing, then
+    Google, then that ticker — not Home. The page rides the landing's URL as
+    `to`, the CTA script forwards it, and `next` is built on it."""
+    page = f"/ticker?{urlencode({'ticker': symbol})}"
+    r = client.get(f"{page}&src=share&lang=es", follow_redirects=False)
+    assert r.status_code == 302
+    landed = parse_qs(urlparse(r.headers["location"]).query)
+    assert landed == {"src": ["share"], "to": [page]}
+    assert urlparse(r.headers["location"]).path == "/es/"
+
+    r = client.get(
+        f"/?signin=1&lang=es&src=share&{urlencode({'to': page})}",
+        follow_redirects=False,
+    )
+    assert _next_of(r) == f"{page}&lang=es"
+    nxt = parse_qs(urlparse(r.headers["location"]).query)["next"][0]
+    assert parse_qs(urlparse(nxt).query)["src"] == ["share"], "still attributed"
+
+
+@pytest.mark.parametrize(
+    "to",
+    [
+        "//evil.example/ticker",
+        "/\\evil.example",
+        "https://evil.example/ticker",
+        "/api/v1/me",
+        "/oauth2callback",
+        "/",
+        "/" + "x" * 600,
+    ],
+)
+def test_no_page_outside_the_app_survives_as_a_sign_in_target(client, to):
+    r = client.get(f"/?signin=1&{urlencode({'to': to})}", follow_redirects=False)
+    assert _next_of(r) == "/"
+
+
+def test_a_page_in_the_landing_url_opens_for_an_account(member):
+    """The landing's address, `/?to=…`, is what a signed-out reader copies and
+    passes on: for whoever has an account it is the page, not Home."""
+    r = member.get("/?to=%2Fticker%3Fticker%3DNVDA", follow_redirects=False)
+    assert r.status_code == 302 and r.headers["location"] == "/ticker?ticker=NVDA"
+    # Never somewhere else, and nothing in the way of the shell otherwise.
+    assert STUB in member.get("/?to=%2F%2Fevil.example").text
+
+
+def test_a_ticker_link_opened_signed_out_still_unfurls_as_its_ticker(
+    client, monkeypatch
+):
+    """Preview bots are never signed in, so since the app went account-only a
+    pasted ticker link unfurled as the pitch. The landing it lands on now
+    carries the ticker's card in place of its own — one of each tag, since a
+    crawler reads the first."""
+    monkeypatch.setattr(
+        "stocks.data.profiles.known",
+        lambda symbol: {"name": "NVIDIA"} if symbol == "NVDA" else None,
+    )
+    r = client.get(
+        "/ticker?ticker=nvda&src=share",
+        headers={"User-Agent": "WhatsApp/2.23", "Accept-Encoding": "gzip"},
+    )
+    text = r.text
+    assert STUB not in text, "still the landing"
+    assert text.count('property="og:title"') == 1
+    assert 'property="og:title" content="NVDA · NVIDIA · MyBrainStock"' in text
+    assert text.count("<title>") == 1 and "<title>NVDA · NVIDIA · MyBrainStock" in text
+    assert text.count('name="twitter:title"') == 1
+    assert text.count('name="description"') == 1
+    # Built per request, so not from the variant caches, and so not gzipped.
+    assert "content-encoding" not in r.headers
+
+    plain = client.get("/").text
+    assert server._with_head(plain, "x", "") != plain
+    assert client.get("/").text == plain, "the shared document is untouched"
+    # A page that is not a ticker, or a symbol that is not one, keeps the
+    # landing's own card, and nothing of the query is written out.
+    for to in ("/portfolio", "/ticker?ticker=%3Cscript%3E"):
+        other = client.get(f"/?{urlencode({'to': to})}").text
+        assert 'property="og:title"' in other and "NVDA" not in other
+        assert "&lt;script" not in other and "<script>alert" not in other
 
 
 def test_the_oidc_callback_is_never_bounced_to_another_host(pinned_client):
@@ -1285,7 +1381,8 @@ def test_a_page_without_a_chunk_and_a_build_without_a_manifest_preload_nothing(
 def test_a_shared_answer_opens_the_app_with_its_own_link_preview(client, monkeypatch):
     """`/?share=` is pasted into chats more than any page: for a signed-in
     account the document carries the question and the first words of the stored
-    (already cut) answer. Anyone without an account gets the landing."""
+    (already cut) answer. Anyone without an account gets the landing, carrying
+    the same card."""
     monkeypatch.setattr(session, "signed_in_email", lambda cookies: "a@example.com")
     from stocks.web import shares
 
@@ -1310,13 +1407,22 @@ def test_a_shared_answer_opens_the_app_with_its_own_link_preview(client, monkeyp
     gone = client.get("/?share=missing1234").text
     assert "¿Vendo" not in gone and STUB in gone
 
+    # Signed out it is the landing — but the preview bots that unfurl the link
+    # are never signed in, so the landing carries the answer's card. Nothing
+    # new is public: the robots file lets those bots in, and the same words
+    # are drawn into `/og/share/<id>.png`, which needs no account either.
     monkeypatch.setattr(session, "signed_in_email", lambda cookies: None)
     events.clear()
     anonymous = client.get(
         f"/?share={stored['id']}", headers={"User-Agent": "WhatsApp/2.23"}
-    )
-    assert STUB not in anonymous.text and "¿Vendo NVDA?" not in anonymous.text
+    ).text
+    assert STUB not in anonymous
+    assert anonymous.count('property="og:title"') == 1
+    assert 'property="og:title" content="¿Vendo NVDA? · MyBrainStock"' in anonymous
+    assert "**Sí**" not in anonymous, "only the card, never the stored markdown"
+    # Not opened: the reader has not seen it yet, and does after signing in.
     assert not any(n == "share.opened" for n, _ in events)
+    assert "¿Vendo" not in client.get("/?share=missing1234").text
 
 
 def test_preview_bots_may_fetch_a_shared_answer():
