@@ -206,6 +206,27 @@ def test_restore_once_runs_once_per_group(bucket, tmp_path):
     assert bucket.calls.count(("get", "u/a.txt")) == 1
 
 
+def test_restore_once_brings_a_group_down_in_parallel(bucket, tmp_path, monkeypatch):
+    """An account's first touch waits on every file; the GETs overlap rather
+    than queue. Each fake restore waits for the other two: one at a time, the
+    barrier would never fill."""
+    import threading
+
+    group = tmp_path / "u"
+    files = tuple(group / f"{n}.txt" for n in "abc")
+    for f in files:
+        bucket.objects[f"u/{f.name}"] = f.name.encode()
+    meet, real = threading.Barrier(3, timeout=2), storage.restore
+
+    def together(path):
+        meet.wait()
+        return real(path)
+
+    monkeypatch.setattr(storage, "restore", together)
+    storage.restore_once(group, files)
+    assert [f.read_bytes() for f in files] == [b"a.txt", b"b.txt", b"c.txt"]
+
+
 def test_restore_once_retries_after_failure(bucket, tmp_path, monkeypatch):
     group = tmp_path / "u"
     bucket.objects["u/a.txt"] = b"a"

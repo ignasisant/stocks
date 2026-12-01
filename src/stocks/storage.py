@@ -38,6 +38,7 @@ from __future__ import annotations
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from stocks import atomic, obs, secrets_env
@@ -398,6 +399,12 @@ def list_keys(prefix: str = "") -> list[str]:
     return keys
 
 
+# GETs in flight at once when a group comes down. An account's first touch
+# pulls ten-odd small files and each is one round trip to the bucket, so a
+# serial loop paid every latency in turn on the request that was waiting.
+RESTORE_WORKERS = 8
+
+
 def restore_once(group: Path, files: tuple[Path, ...]) -> None:
     """Restore a group of files the first time `group` is touched this process.
 
@@ -405,7 +412,8 @@ def restore_once(group: Path, files: tuple[Path, ...]) -> None:
     later requests skip the bucket round-trips. A request arriving while the
     restore runs waits for it: the group counts as restored only once every
     file is down. A failure leaves it unmarked, so the next touch retries
-    instead of caching a half-restore.
+    instead of caching a half-restore. The files come down RESTORE_WORKERS
+    at a time.
     """
     if not enabled():
         return
@@ -415,7 +423,16 @@ def restore_once(group: Path, files: tuple[Path, ...]) -> None:
     with _group_lock(tag):
         if tag in _restored:
             return
-        for f in files:
-            restore(f)
+        if len(files) > 1:
+            # The map re-raises the first failure, so a half-restore is
+            # never marked as done.
+            with ThreadPoolExecutor(
+                max_workers=min(RESTORE_WORKERS, len(files)),
+                thread_name_prefix="restore",
+            ) as pool:
+                list(pool.map(restore, files))
+        else:
+            for f in files:
+                restore(f)
         with _lock:
             _restored.add(tag)
