@@ -636,11 +636,17 @@ class LandingGate(BaseHTTPMiddleware):
             # done, so it is also the only place a source token can wait out
             # the round trip — there is no cookie of ours to park it in, and
             # the referrer is Google by then.
+            # A shared answer's id rides along the same way, so whoever was
+            # sent one lands on it once signed in (`chat/Drawer.tsx` opens it).
+            from stocks.web import shares
+
             lang = request.query_params.get("lang")
+            share = request.query_params.get(seo.SHARE_PARAM, "")
             carried = "&".join(
                 part
                 for part in (
                     f"lang={lang}" if lang else "",
+                    f"{seo.SHARE_PARAM}={share}" if shares.ID_RE.match(share) else "",
                     attribution.carry(request.query_params),
                 )
                 if part

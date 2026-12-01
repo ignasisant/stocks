@@ -7,13 +7,14 @@ Run by `tests/e2e/conftest.py` as its own process, never imported by a test:
 A process of its own rather than a uvicorn thread inside pytest, because the
 suite's autouse fixtures (tests/conftest.py) rewrite module globals such as
 `accounts.GUEST_DIR` around every test, and a server sharing those globals
-would see its guest book vanish between one browser test and the next.
+would see its data paths move between one browser test and the next.
 
 What is sealed, and why each one:
 
-* **accounts** live under `<root>`: `<root>/users/<slug>` for a signed-in
-  browser, `<root>/guest` for an anonymous one. No test can read or write the
-  checkout's `data/`, and no owner email maps a session onto the repo-root book.
+* **accounts** live under `<root>/users/<slug>`; the backend's `<root>/guest`
+  is sealed there too, though no browser reaches it since the app went
+  account-only. No test can read or write the checkout's `data/`, and no owner
+  email maps a session onto the repo-root book.
 * **the bucket** is off. A developer machine carries `[storage]` secrets, and a
   test run that persisted its fabricated books into production R2 would be a
   real incident.
@@ -102,6 +103,10 @@ def _seal_accounts(root: Path) -> None:
     from stocks.data import insiders
 
     cache.MEMO_DIR = root / "memo"
+    # Shared answers sit beside the accounts, not in the checkout's `data/`.
+    from stocks.web import shares
+
+    shares.SHARES_DIR = root / "shares"
     insiders.FORM4_CACHE = root / "form4.json"
     insiders.clear_form4_cache()
 
@@ -170,8 +175,8 @@ def _script_chat() -> None:
 def main() -> None:
     port, root = int(sys.argv[1]), Path(sys.argv[2])
     os.environ.setdefault("AUTH_COOKIE_SECRET", "e2e-cookie-signing-secret-long-enough")
-    # `session.sign_in_configured()` also needs these three before a guest gets
-    # a real "Sign in with Google" link instead of "not set up yet" — sealed
+    # `session.sign_in_configured()` also needs these three before the landing
+    # gets a real "Continue with Google" link instead of "not set up yet" — sealed
     # here like every other secret, so the suite reads the same whether or not
     # the machine running it has a real secrets.toml on its cwd.
     # Never dialed: `_seal_network()` refuses anything past loopback before a

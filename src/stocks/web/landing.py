@@ -1331,15 +1331,16 @@ _BAR_JS = """
 """
 
 
-# Carry the source token from the landing's own URL onto the CTA links, so the
-# click that leaves for the app says where the reader came from. It has to
+# Carry the source token — and a shared answer's id — from the landing's own
+# URL onto the CTA links, so the click that leaves for the app says where the
+# reader came from and, after Google, opens what they were sent. It has to
 # happen in the browser: the document is one cached string per language and
 # host (`landing_static.document`), and a per-request token would give every
 # campaign its own copy of ~90KB.
 #
-# `web.attribution` owns the vocabulary — the parameter name and the shape of a
-# token are asserted equal on both sides in `tests/test_attribution.py`, so this
-# cannot quietly drift into forwarding something the server then drops.
+# `web.attribution` owns the source vocabulary and `web.shares.ID_RE` the id's
+# shape — both are asserted equal on both sides in `tests/test_attribution.py`,
+# so this cannot quietly drift into forwarding something the server then drops.
 _SRC_JS = """
 <script>
 (function () {
@@ -1351,9 +1352,13 @@ _SRC_JS = """
       .replace(/[^a-z0-9._+-]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 32);
-    if (!src) return;
+    const share = q.get("share") || "";
+    let extra = "";
+    if (src) extra += "&src=" + encodeURIComponent(src);
+    if (/^[A-Za-z0-9_-]{8,24}$/.test(share)) extra += "&share=" + share;
+    if (!extra) return;
     document.querySelectorAll('a[href^="/?"]').forEach((a) => {
-      a.setAttribute("href", a.getAttribute("href") + "&src=" + encodeURIComponent(src));
+      a.setAttribute("href", a.getAttribute("href") + extra);
     });
   } catch (e) {}
 })();
@@ -1475,7 +1480,7 @@ def reveal_script() -> str:
 
 
 def source_script() -> str:
-    """The CTA source-carrying script, in its `<script>` element (`_SRC_JS`)."""
+    """The CTA source- and share-carrying script, in its `<script>` (`_SRC_JS`)."""
     return _SRC_JS
 
 
