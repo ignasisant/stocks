@@ -3,8 +3,8 @@
  * paths, and a glossary of every term they use.
  *
  * The same for every reader — shipped files, not anyone's book (see
- * `src/stocks/learn.py`) — so it is open to a guest; only the ticks of what
- * has been read are the reader's own (`useProgress`). Two tabs, `?tab=paths`
+ * `src/stocks/learn.py`); only the ticks of what has been read are the
+ * reader's own (`useProgress`). Two tabs, `?tab=paths`
  * and `?tab=glossary`; `?lesson=<id>` opens one lesson in their place, as a
  * real navigation, so the back button returns to the paths.
  */
@@ -16,7 +16,6 @@ import { get } from "../../shell/api";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useLang, useT } from "../../shell/i18n";
 import { useRoute } from "../../shell/router";
-import { useGuest } from "../../shell/session";
 import { useApi } from "../../shell/useApi";
 import { Tabs } from "../../ui/Tabs";
 import Glossary from "./Glossary";
@@ -31,12 +30,10 @@ type Tab = "paths" | "glossary";
 export default function Page() {
   const t = useT();
   const lang = useLang();
-  const guest = useGuest();
   const { params, setParams } = useRoute();
   const curriculum = useApi(() => get<Curriculum>("/learn", { lang }), [lang]);
   const progress = useProgress(
     curriculum.state === "loaded" ? curriculum.data.done : null,
-    guest,
   );
 
   const paths = useMemo(

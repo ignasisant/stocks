@@ -284,8 +284,8 @@ export function useChat(live: boolean) {
 
   // Where the walkthrough is, read once when the drawer first opens — it moves
   // only when the reader moves it, and every move answers with the new state.
-  // Beside the opening read, never in its way: an account the route refuses
-  // (a guest) or a server without it simply has no walkthrough.
+  // Beside the opening read, never in its way: a server without it simply has
+  // no walkthrough.
   const guideRead = useRef<Promise<GuideState | null> | null>(null);
   useEffect(() => {
     if (!live || guideRead.current) return;

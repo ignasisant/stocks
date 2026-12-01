@@ -26,7 +26,7 @@ import { calendarDay } from "../../shell/dates";
 import { Loaded, Refreshable, Skeleton } from "../../shell/Layout";
 import { useT } from "../../shell/i18n";
 import { useRoute } from "../../shell/router";
-import { useCurrency, useGuest } from "../../shell/session";
+import { useCurrency } from "../../shell/session";
 import { useApi } from "../../shell/useApi";
 import { Cohort } from "./Cohort";
 import { useLabels } from "./labels";
@@ -71,7 +71,6 @@ export default function Page() {
 function Screen({ sectors }: { sectors: SectorSummary[] }) {
   const t = useT();
   const labels = useLabels();
-  const guest = useGuest();
   const base = useCurrency();
   const { params, setParams } = useRoute();
 
@@ -102,18 +101,17 @@ function Screen({ sectors }: { sectors: SectorSummary[] }) {
     positions.map((p) => [p.ticker.toUpperCase(), p.weight]),
   );
   // The weight per sector only decorates the rail, so it is asked for once the
-  // cohort has answered and never holds anything up. A guest's book is the
-  // shared demo ledger, whose weights would read as theirs: not asked.
+  // cohort has answered and never holds anything up.
   const [settled, setSettled] = useState(false);
   useEffect(() => {
     if (cohort.state !== "loading") setSettled(true);
   }, [cohort.state]);
   const weights = useApi(
     () =>
-      !settled || guest
+      !settled
         ? Promise.resolve<BookSectors | null>(null)
         : get<BookSectors>("/pulse/book", { base }).catch(() => null),
-    [settled, guest, base],
+    [settled, base],
   );
   const sectorWeights =
     weights.state === "loaded" && weights.data && !weights.data.unavailable
@@ -143,8 +141,7 @@ function Screen({ sectors }: { sectors: SectorSummary[] }) {
       <Loaded query={cohort} skeleton={<Skeleton rows={8} />}>
         {(data) =>
           data.as_of === null || data.rows.length === 0 ? (
-            // Never scanned. The rescan is the card's only way out — a guest,
-            // who may not start one, gets the explanation alone.
+            // Never scanned. The rescan is the card's only way out.
             <div className="ag-sec-card">
               <h2 className="ag-sec-h2">{t("sector.empty_title")}</h2>
               <p className="ag-sec-caption">{t("sector.empty_body")}</p>
@@ -162,14 +159,12 @@ function Screen({ sectors }: { sectors: SectorSummary[] }) {
                 }
                 held={new Set(held.keys())}
               />
-              {!guest && (
-                <YouHere
-                  rows={data.rows}
-                  held={held}
-                  sectorWeight={sectorWeight(sectorWeights, data.sector)}
-                  viaFunds={viaFunds?.[data.sector] ?? null}
-                />
-              )}
+              <YouHere
+                rows={data.rows}
+                held={held}
+                sectorWeight={sectorWeight(sectorWeights, data.sector)}
+                viaFunds={viaFunds?.[data.sector] ?? null}
+              />
               {data.podium.length > 0 && (
                 <Verdict sector={data.sector}>
                   {data.podium.length > 1 ? <TopThree data={data} /> : null}

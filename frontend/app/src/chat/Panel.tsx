@@ -274,7 +274,7 @@ export default function Panel({
   onThreadTaken?: () => void;
   /** Opened from a shared link (`?share=`): that answer, over the thread. */
   share?: string | null;
-  /** Back from a guest's sign-in on it (`&continue=1`): carry on at once. */
+  /** Back from a sign-in on it (`&continue=1`): carry on at once. */
   shareCarryOn?: boolean;
   /** The shared answer was left, or carried on from. */
   onShareDone?: () => void;
@@ -690,7 +690,6 @@ export default function Panel({
       {view === "shared" && share && (
         <SharedPanel
           id={share}
-          signedIn
           carryOnNow={shareCarryOn}
           onClose={() => {
             setView("thread");

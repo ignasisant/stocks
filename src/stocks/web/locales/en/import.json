@@ -305,7 +305,6 @@
   "import.last_help_short": "Clearing undoes exactly that import. Dismissing hides this note and keeps the rows.",
   "import.empty_title": "No transactions yet",
   "import.sample_short": "No statement to hand? Try the flow with an example one: it is read, reviewed and confirmed exactly like yours, and “Clear the last import” undoes it.",
-  "import.guest": "Sign in to import your statements.",
   "import.work_reading": "Reading the statement",
   "import.venue_none": "No {currency} market found for this code.",
   "import.venue_choose": "Pick its market",

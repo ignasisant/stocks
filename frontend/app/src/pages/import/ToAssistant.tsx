@@ -8,8 +8,7 @@
  *
  * A file already staged goes as it is and leaves the page (`onHanded`), so
  * the same rows are not waiting behind two import buttons; with none, the
- * button picks one. Drawn only where an assistant takes files (an account's
- * drawer, not a guest's).
+ * button picks one. Drawn only where an assistant takes files (the drawer).
  */
 
 import { useRef } from "react";

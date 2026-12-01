@@ -33,12 +33,11 @@ import { useT } from "../../shell/i18n";
 import { Icon } from "../../shell/Icon";
 import { Skeleton } from "../../shell/Layout";
 import { fillAssistant, openAssistant } from "../../shell/assistant";
-import { signInHref } from "../../shell/guest";
 import { install, useInstallWay } from "../../shell/install";
 import { isStandalone } from "../../shell/resume";
 import { useRoute } from "../../shell/router";
 import { focusSearch } from "../../shell/Search";
-import { useSession, useSignIn } from "../../shell/session";
+import { useSession } from "../../shell/session";
 import { useApi } from "../../shell/useApi";
 import { toast } from "../../ui/toast";
 import { useSessionKeyHeld, withSessionKey } from "../../chat/sessionKey";
@@ -62,14 +61,12 @@ type Entry = { row: Row; on: boolean };
 function Door({
   row,
   steps,
-  guest,
   className,
   label,
   children,
 }: {
   row: Row;
   steps: TourStep[];
-  guest: boolean;
   className: string;
   /** Accessible name: the visible word plus its state. */
   label: string;
@@ -77,33 +74,7 @@ function Door({
 }) {
   const t = useT();
   const { go, setParams } = useRoute();
-  const signIn = signInHref(useSignIn());
   const way = useInstallWay();
-  if (row.key === "login" && guest) {
-    // A guest's pending sign-in is the action itself: a link to the login
-    // route. A deployment with no identity provider has nowhere to send
-    // anybody, so the node states the capability and stops.
-    return signIn ? (
-      <a className={className} href={signIn} aria-label={label}>
-        {children}
-      </a>
-    ) : (
-      <span className={className} aria-label={label} aria-disabled="true">
-        {children}
-      </span>
-    );
-  }
-  if (guest && row.signedIn === true) {
-    // Every target but search sits behind a sign-in. Shown, so a guest sees
-    // what an account gets; not a button, because a control that does nothing
-    // when pressed reads as broken. The reason is in the accessible name and
-    // in the line under the steps.
-    return (
-      <span className={className} aria-label={label} aria-disabled="true">
-        {children}
-      </span>
-    );
-  }
   if (row.device && way === "prompt") {
     // The browser's own dialog, from this press: the one moment it is allowed.
     return (
@@ -154,8 +125,7 @@ function Door({
 export function SetupCard() {
   const t = useT();
   const query = useApi(() => get<Onboarding>("/onboarding"), []);
-  const session = useSession();
-  const { prefs, reload } = session;
+  const { prefs, reload } = useSession();
   const { setParams } = useRoute();
   const [dismissed, setDismissed] = useState(prefs.setup_card_dismissed);
   const way = useInstallWay();
@@ -191,12 +161,7 @@ export function SetupCard() {
   if (query.state !== "loaded") return null;
 
   const state = query.data;
-  // The payload's own word on who is asking, since `/onboarding` reports
-  // sign-in from the real caller; the session is the fallback for a deploy
-  // whose API predates the field.
-  const guest = state.signed_in === undefined ? session.guest : !state.signed_in;
   const setup: Entry[] = setupLine(withSessionKey(state.setup, held), {
-    guest,
     way,
     installed: isStandalone(),
   });
@@ -208,33 +173,21 @@ export function SetupCard() {
   const required = setup.filter((e) => !e.row.optional);
   const done = required.filter((e) => e.on).length;
   const next = setup.find((e) => !e.on);
-  const locked = (e: Entry) => guest && e.row.signedIn === true;
-  // A guest is offered only what a guest can try: a chip for the assistant
-  // or a list they cannot have is an invitation that goes nowhere.
-  const untried = explore.filter((e) => !e.on && !locked(e));
+  const untried = explore.filter((e) => !e.on);
   // Nothing left to switch on or to try: the card has done its job.
   if (!next && !untried.length) return null;
   // "Not set up yet" on a node the account can do without read as a fault:
   // beside an assistant answering for free, the key's node said it was not.
   const word = (e: Entry) =>
     `${t(e.row.label)} — ${t(
-      e.on
-        ? "tour.active"
-        : locked(e)
-          ? "home.start_locked"
-          : e.row.optional
-            ? "home.start_optional"
-            : "tour.pending",
+      e.on ? "tour.active" : e.row.optional ? "home.start_optional" : "tour.pending",
     )}`;
 
   return (
     <Card className="hm-start">
       <div className="hm-start-head">
         <span className="hm-start-title">{t("home.start_title")}</span>
-        {/* A guest can take one step (signing in), so a count that cannot move
-            and a "don't show again" a guest has no prefs to keep are both
-            left out: the banner above has the one close. */}
-        {guest || done === required.length ? null : (
+        {done === required.length ? null : (
           <span className="hm-start-count">
             {t("home.start_progress", { done, total: required.length })}
           </span>
@@ -251,19 +204,17 @@ export function SetupCard() {
             {t("tour.launch")}
           </button>
         )}
-        {guest ? null : (
-          <button
-            type="button"
-            className={
-              prefs.tour_offer
-                ? "hm-quiet hm-start-hide hm-start-end"
-                : "hm-quiet hm-start-hide"
-            }
-            onClick={() => keep(true)}
-          >
-            {t("home.setup_hide")}
-          </button>
-        )}
+        <button
+          type="button"
+          className={
+            prefs.tour_offer
+              ? "hm-quiet hm-start-hide hm-start-end"
+              : "hm-quiet hm-start-hide"
+          }
+          onClick={() => keep(true)}
+        >
+          {t("home.setup_hide")}
+        </button>
       </div>
 
       {next ? (
@@ -279,15 +230,11 @@ export function SetupCard() {
                   <Door
                     row={e.row}
                     steps={state.steps}
-                    guest={guest}
                     className="hm-step"
                     label={word(e)}
                   >
                     <span className="hm-step-dot" aria-hidden="true">
-                      <Icon
-                        name={e.on ? "check" : locked(e) ? "lock" : e.row.icon}
-                        size={20}
-                      />
+                      <Icon name={e.on ? "check" : e.row.icon} size={20} />
                     </span>
                     <span className="hm-step-label" aria-hidden="true">
                       {t(e.row.label)}
@@ -297,16 +244,10 @@ export function SetupCard() {
               );
             })}
           </ol>
-          {guest ? (
-            <p className="hm-start-locked">{t("home.start_locked_note")}</p>
-          ) : null}
-          {/* A guest's next step is the sign-in, and the banner above already
-              offers it as the screen's one filled button. */}
-          {next.row.cta && !(guest && next.row.key === "login") ? (
+          {next.row.cta ? (
             <Door
               row={next.row}
               steps={state.steps}
-              guest={guest}
               // Lit, but not filled, once what is left is optional: the
               // account has everything it needs, and the card's one filled
               // button on something it can do without read as a step owed.
@@ -333,7 +274,6 @@ export function SetupCard() {
               key={e.row.key}
               row={e.row}
               steps={state.steps}
-              guest={guest}
               className="hm-chip"
               label={t(e.row.label)}
             >

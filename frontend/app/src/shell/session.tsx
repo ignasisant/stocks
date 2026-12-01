@@ -7,13 +7,10 @@
  * figure on screen means. So this is the one place the app waits on the
  * network before showing anything.
  *
- * There are two shapes of caller and the type says so. A **guest** is an
- * anonymous visitor reading the shared demo book — the state the landing's call
- * to action has always dropped people into, and the reason this app can live at
- * `/` at all. An **account** is somebody signed in. What separates them is not
- * a flag a screen may ignore: a guest has no address, so anything that would
- * name one has to be unreachable rather than defensive, which is what
- * `useAccount()` is for.
+ * The app is account-only: every session it renders under is somebody signed
+ * in. `/me` still answers "guest" for a caller without one (a cookie that
+ * lapsed, the Vite dev server), and that caller gets the sign-in wall rather
+ * than the app.
  */
 
 import { createContext, useContext, type ReactNode } from "react";
@@ -30,7 +27,7 @@ export type Me = {
   bank?: boolean;
 };
 
-/** A caller with an address. Never a guest — that is the whole point. */
+/** A signed-in caller. */
 export type Account = { kind: "session" | "token"; email: string | null };
 
 export type Prefs = {
@@ -75,28 +72,15 @@ export type Prefs = {
  */
 export type Schedule = { on: boolean; time: string; days: number[]; close?: boolean };
 
-/**
- * Settings and a refetch on both arms, `me` on only one.
- *
- * That asymmetry is deliberate and is the reason this is a union rather than an
- * optional field. Every `useCurrency()` call site reads `prefs`, which both arms
- * have, so a guest Portfolio renders its money without a single edit. The five
- * places that read an address do not compile any more, which is correct: two of
- * them already wrote `me.email ?? ""` into a confirmation box, and under an
- * optional field a guest would have been shown an empty-address "type your
- * email to confirm" rather than a sign-in.
- */
+/** The signed-in account, its settings and a refetch. */
 export type Session = {
+  me: Account;
   prefs: Prefs;
   reload: () => void;
   signIn: string | null;
-  /**
-   * Whether the bank connection is this reader's to use. On both arms rather
-   * than on the account, because the rail asks the question before it knows
-   * which arm it is on, and a guest's answer is simply no.
-   */
+  /** Whether the bank connection is this account's to use. */
   bank: boolean;
-} & ({ guest: true; me: null } | { guest: false; me: Account });
+};
 
 const Current = createContext<Session | null>(null);
 
@@ -111,25 +95,9 @@ export function useCurrency(): string {
   return useSession().prefs.currency;
 }
 
-/** True for an anonymous visitor reading the shared demo book. */
-export function useGuest(): boolean {
-  return useSession().guest;
-}
-
-/**
- * The signed-in account, or a crash.
- *
- * A crash rather than a null, because every caller wants an address and there
- * is no sensible thing to render without one. Mount these behind
- * `<SignedInOnly>` and this never fires; leave one unguarded and it fires on
- * the first guest instead of quietly confirming a destructive act against "".
- */
+/** The signed-in account. */
 export function useAccount(): Account {
-  const session = useSession();
-  if (session.guest) {
-    throw new Error("useAccount under a guest — mount this behind <SignedInOnly>");
-  }
-  return session.me;
+  return useSession().me;
 }
 
 /**
@@ -153,15 +121,16 @@ export type Screen = "pending" | "app" | "wall" | "offline";
  *
  * Extracted from the component because this is the part worth testing and
  * there is no DOM in this project's test run. `failed` and `signed-out` stay
- * apart: `/me` answers "guest" rather than 401, so signed-out is rare, and
- * folding the two would make an outage read as a login wall.
+ * apart: folding the two would make an outage read as a login wall. A loaded
+ * `/me` that names no account is the wall too — the app has nothing to show
+ * a caller without one.
  */
-export function screenFor(state: Query<unknown>["state"]): Screen {
+export function screenFor(state: Query<unknown>["state"], me?: Me): Screen {
   switch (state) {
     case "loading":
       return "pending";
     case "loaded":
-      return "app";
+      return me?.kind === "guest" ? "wall" : "app";
     case "signed-out":
       return "wall";
     case "failed":
@@ -175,12 +144,9 @@ export function sessionFrom(me: Me, prefs: Prefs, reload: () => void): Session {
   // Absent reads as false, so an older API — or one with no bank configured
   // at all, which omits nothing but answers false — leaves the entry hidden.
   const bank = me.bank === true;
-  if (me.kind === "guest") {
-    return { guest: true, me: null, prefs, reload, signIn, bank: false };
-  }
   return {
-    guest: false,
-    me: { kind: me.kind, email: me.email ?? null },
+    // Never built for a guest (`screenFor` walls it off first).
+    me: { kind: me.kind === "token" ? "token" : "session", email: me.email ?? null },
     prefs,
     reload,
     signIn,
@@ -205,10 +171,8 @@ function seedFromDocument(): void {
 }
 
 /**
- * Resolve the session, then render the app under it.
- *
- * Named for what it does rather than for who it lets in: it renders for
- * guests too.
+ * Resolve the session, then render the app under it — or the wall, for a
+ * caller with no account.
  */
 export function WithSession({
   children,
@@ -217,8 +181,11 @@ export function WithSession({
   pending,
 }: {
   children: (session: Session) => ReactNode;
-  /** Shown for a `signed-out` query — an unexpected state, not the guest one. */
-  wall: ReactNode;
+  /**
+   * Shown for a caller with no account, given where to sign in (`/me`'s
+   * `sign_in`; null when `/me` itself was refused).
+   */
+  wall: (signIn: string | null) => ReactNode;
   /** Shown when the session itself could not be fetched — and why. */
   offline: (retry: () => void, error: unknown) => ReactNode;
   pending: ReactNode;
@@ -232,9 +199,10 @@ export function WithSession({
     const [me, prefs] = await Promise.all([get<Me>("/me"), get<Prefs>("/prefs")]);
     return { me, prefs };
   }, []);
-  const screen = screenFor(query.state);
+  const loaded = query.state === "loaded" ? query.data.me : undefined;
+  const screen = screenFor(query.state, loaded);
   if (screen === "pending") return <>{pending}</>;
-  if (screen === "wall") return <>{wall}</>;
+  if (screen === "wall") return <>{wall(loaded?.sign_in ?? null)}</>;
   if (query.state === "failed") return <>{offline(query.retry, query.error)}</>;
   if (query.state !== "loaded") return <>{pending}</>; // unreachable; narrows T
   const session = sessionFrom(query.data.me, query.data.prefs, query.reload);

@@ -28,7 +28,6 @@
   "sector.verdict_title": "Cosa dice lo screening",
   "sector.verdict_waiting": "Lettura del podio…",
   "sector.verdict_computed": "Scritto senza l'assistente — i dati, così come sono.",
-  "sector.verdict_signin": "Accedi per far leggere all'assistente questo podio rispetto a ciò che possiedi.",
   "sector.source_down": "Yahoo non ha risposto per {sector}. Mostro l'ultima scansione.",
   "sector.rescan_limited": "Hai aggiornato i settori più volte in quest'ora. Riprova tra {minutes} min — nel frattempo la scansione notturna tiene aggiornato il gruppo.",
   "sector.fb_headline": "{top} guida lo screening di {sector} su {cohort} società.",

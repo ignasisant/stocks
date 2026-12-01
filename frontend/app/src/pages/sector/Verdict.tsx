@@ -15,7 +15,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { get, send } from "../../shell/api";
 import { useLang, useT } from "../../shell/i18n";
-import { useGuest } from "../../shell/session";
 import { Skeleton } from "../../shell/Layout";
 
 type Read = {
@@ -37,7 +36,6 @@ export function Verdict({
 }) {
   const t = useT();
   const lang = useLang();
-  const guest = useGuest();
   const [read, setRead] = useState<Read | null>(null);
   const [writing, setWriting] = useState(false);
 
@@ -49,9 +47,7 @@ export function Verdict({
       try {
         const stored = await get<Read>(at, { lang });
         if (!alive) return;
-        // A guest can store nothing and may spend nothing: the stand-in is
-        // their answer.
-        if (stored.written || guest) {
+        if (stored.written) {
           setRead(stored);
           return;
         }
@@ -76,7 +72,7 @@ export function Verdict({
     return () => {
       alive = false;
     };
-  }, [sector, lang, guest]);
+  }, [sector, lang]);
 
   if (!read && !writing && !children) return null;
   return (
@@ -101,9 +97,7 @@ export function Verdict({
             <p className="ag-sec-verdict-note">{t("sector.verdict_waiting")}</p>
           )}
           {!read.written && !writing && (
-            <p className="ag-sec-verdict-note">
-              {t(guest ? "sector.verdict_signin" : "sector.verdict_computed")}
-            </p>
+            <p className="ag-sec-verdict-note">{t("sector.verdict_computed")}</p>
           )}
         </>
       )}

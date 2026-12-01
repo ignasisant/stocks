@@ -2,9 +2,6 @@
  * "Send feedback", on every page — because a page without it is the quietest
  * way to stop hearing about the bugs on that page.
  *
- * Offered to guests too: a visitor who bounced knowing why is worth more than a
- * login, which is why `POST /feedback` is the API's one unauthenticated write.
- *
  * Beside the text:
  *
  * * **A screenshot**, optional. Captured from this screen on request — the
@@ -12,9 +9,8 @@
  *   as an image file, or pasted into the box. Every route ends as one JPEG
  *   under the API's ceiling (`screenshot.ts`).
  * * **Dictation**, through `POST /chat/voice`.
- *   That route spends the operator's transcription key and is a `Writer`, so a
- *   guest never sees the microphone (`GUEST_CHROME.dictation`) — and neither
- *   does a deployment with no transcription key, which `/chat/state` says.
+ *   A deployment with no transcription key shows no microphone, which
+ *   `/chat/state` says.
  *   The words land in the box to be read before sending, rather than being
  *   sent as heard: Whisper mishears tickers, and a report is not a chat turn.
  *   They land as they are said, where the browser has a recogniser, and
@@ -39,13 +35,11 @@ import { createPortal } from "react-dom";
 import { asBase64 } from "../chat/api";
 import { canRecord, dictate, join, VoiceFailed, type Dictation } from "../chat/voice";
 import { ApiError, get, scoped, send } from "./api";
-import { GUEST_CHROME } from "./guest";
 import { useLang, useT } from "./i18n";
 import { onReport, type ReportContext } from "./report";
 import { useRoute } from "./router";
 import { useDialog } from "./useDialog";
 import { capture, fromFile, ShotFailed, type Shot } from "./screenshot";
-import { useGuest } from "./session";
 import { Box, Mic } from "../ui/Mic";
 import { toast } from "../ui/toast";
 import { ToggleChip, ToggleRow } from "../ui/Toggle";
@@ -82,7 +76,6 @@ export async function digestOf(blob: Blob): Promise<string> {
 export function Feedback() {
   const t = useT();
   const lang = useLang();
-  const guest = useGuest();
   const { page, params } = useRoute();
   // Which ticker, which tab: "ticker" alone does not say which screen it was.
   const query = params.toString();
@@ -91,12 +84,9 @@ export function Feedback() {
     0,
     PAGE_MAX,
   );
-  // Offered only where it could be kept: a guest's never is, nor a file past
-  // the store's ceiling.
+  // Offered only where it could be kept: not a file past the store's ceiling.
   const statement =
-    !guest && context.file && context.file.blob.size <= STATEMENT_MAX
-      ? context.file
-      : null;
+    context.file && context.file.blob.size <= STATEMENT_MAX ? context.file : null;
   const [sendFile, setSendFile] = useState(true);
   // The statement's digest when the server already keeps it; null when it
   // does not, undefined while asking (nothing about the file is drawn yet).
@@ -138,7 +128,7 @@ export function Feedback() {
   // opens, and only by somebody who could use the answer. A microphone that
   // apologises on press is worse than no microphone.
   useEffect(() => {
-    if (!open || (guest && !GUEST_CHROME.dictation) || !canRecord()) return;
+    if (!open || !canRecord()) return;
     let alive = true;
     const scope = new AbortController();
     scoped(scope.signal, () => get<{ voice: boolean }>("/chat/state"))
@@ -148,7 +138,7 @@ export function Feedback() {
       alive = false;
       scope.abort();
     };
-  }, [open, guest]);
+  }, [open]);
 
   // A recording must not outlive the component: the microphone light would
   // stay on. Through a ref and on unmount only — a cleanup keyed on `taping`

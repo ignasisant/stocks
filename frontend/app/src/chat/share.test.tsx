@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { destinations } from "../share/link";
 import { shareUrl } from "./ShareSheet";
-import { SharedBody, SharedList, carriesOn, guestHrefs } from "./SharedPanel";
+import { SharedBody, SharedList, carriesOn } from "./SharedPanel";
 
 beforeEach(() => {
   vi.stubGlobal("window", {
@@ -128,33 +128,12 @@ describe("the shared thread", () => {
   });
 });
 
-describe("a guest reading it", () => {
-  it("keeps asking through a sign-in that comes back to the answer", () => {
-    const to = guestHrefs("/auth/login", "ab_c-1", { pathname: "/portfolio" });
-    expect(to?.keep).toBe(
-      "/auth/login?next=" +
-        encodeURIComponent("/portfolio?share=ab_c-1&src=share&continue=1") +
-        "&wall=share",
-    );
-  });
-
-  it("can import instead, still credited to the link but without it", () => {
-    const to = guestHrefs("/auth/login", "ab_c-1", { pathname: "/" });
-    expect(to?.importer).toBe(
-      `/auth/login?next=${encodeURIComponent("/import?src=share")}&wall=share`,
-    );
-  });
-
-  it("is offered nothing where there is no sign-in", () => {
-    expect(guestHrefs(null, "ab_c-1")).toBeNull();
-  });
-
+describe("carrying on", () => {
   it("starts the thread back from the sign-in, never on the sharer's own link", () => {
-    expect(carriesOn(true, true, { mine: false })).toBe(true);
-    expect(carriesOn(true, true, { mine: true })).toBe(false);
-    expect(carriesOn(false, true, { mine: false })).toBe(false);
-    expect(carriesOn(true, false, { mine: false })).toBe(false);
-    expect(carriesOn(true, true, null)).toBe(false);
+    expect(carriesOn(true, { mine: false })).toBe(true);
+    expect(carriesOn(true, { mine: true })).toBe(false);
+    expect(carriesOn(false, { mine: false })).toBe(false);
+    expect(carriesOn(true, null)).toBe(false);
   });
 });
 

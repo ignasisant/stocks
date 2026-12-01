@@ -304,7 +304,7 @@ export function Drawer() {
         show(true);
       })
       .catch(() => {
-        // A guest, or no walkthrough on this server: nothing is owed.
+        // No walkthrough on this server: nothing is owed.
       });
     // Once per mount: the URL case re-runs only when `?guide=` itself changes
     // (`setParams`, `show` and `hold` never change).
@@ -371,8 +371,8 @@ export function Drawer() {
   // drawer opens on it, on a phone too, over whatever page the link named.
   // Unlike the others the parameter stays on the URL while the answer is on
   // screen, so a reload shows it again; it comes off once the reader leaves
-  // it, carries on from it, or shuts the drawer. `&continue=1` is a guest's
-  // "Keep asking" back from the sign-in: the thread is started for them.
+  // it, carries on from it, or shuts the drawer. `&continue=1` is a
+  // "Keep asking" back from a sign-in: the thread is started for them.
   const linked = params.get("share");
   const carryOn = params.get("continue") === "1";
   const [shared, setShared] = useState<string | null>(null);
