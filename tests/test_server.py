@@ -11,6 +11,7 @@ which requests reach it at all, and what the response carries when they do.
 """
 
 import asyncio
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from starlette.applications import Starlette
@@ -482,6 +483,17 @@ def test_the_signin_parameter_is_ignored_once_signed_in(client, monkeypatch):
 def test_the_signin_parameter_keeps_the_language_it_was_pressed_in(client):
     r = client.get("/?signin=1&lang=es", follow_redirects=False)
     assert "lang%3Des" in r.headers["location"]
+
+
+def test_a_shared_answer_survives_the_sign_in_it_asked_for(client):
+    """Sent a shared answer while signed out: the landing's CTA carries its id
+    (`landing.source_script`), and `next` brings the reader back to it."""
+    r = client.get("/?signin=1&share=AbCdEfGh123&src=share", follow_redirects=False)
+    nxt = parse_qs(urlparse(r.headers["location"]).query)["next"][0]
+    assert parse_qs(urlparse(nxt).query) == {"share": ["AbCdEfGh123"], "src": ["share"]}
+
+    r = client.get("/?signin=1&share=../etc", follow_redirects=False)
+    assert "share" not in parse_qs(urlparse(r.headers["location"]).query)["next"][0]
 
 
 def test_the_oidc_callback_is_never_bounced_to_another_host(pinned_client):

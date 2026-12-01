@@ -142,6 +142,16 @@ def test_the_landing_script_forwards_exactly_what_the_server_reads():
     assert f"slice(0, {attribution.MAX_LEN})" in js
 
 
+def test_the_landing_script_forwards_a_share_id_the_server_accepts():
+    """A shared answer survives the sign-in only if both sides agree on its id."""
+    from stocks.web import seo, shares
+
+    js = landing.source_script()
+    assert f'q.get("{seo.SHARE_PARAM}")' in js
+    assert f"/{shares.ID_RE.pattern}/.test(share)" in js
+    assert f'"&{seo.SHARE_PARAM}="' in js
+
+
 # ------------------------------------------------------------------ the chain
 
 

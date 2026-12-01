@@ -10,7 +10,7 @@ Lessons from hand-made tutorials and from building this skill. Check here before
 | Ring / cursor hidden behind a modal | modal in the top layer | Overlay is a `popover` re-shown on every ring/badge. |
 | `waitForURL` hangs on a SPA route change | no `load` event | Use `wait_for` on an element of the new view instead. |
 | Video much longer than the voice (36–63 s dead waits) | fixed waits recorded as-is | Loading waits are holds and get cut; each clip is fitted to its narration. |
-| Recording died after a save | one long take with writes | One clip per scene; never record writes. Guest mode only touches the sample book, never a real account. |
+| Recording died after a save | one long take with writes | One clip per scene; never record writes. The demo account is throwaway; `demo_reset.py` cleans it before each take. Never a real account. |
 | Subtitles drift | timed by character count | Word timestamps from the TTS provider; fallback spreads by characters only if counts disagree. |
 | Clipping (peak 0 dBFS) | no loudness pass | Two-pass `loudnorm` to −16 LUFS / −1.5 dBTP. |
 | Soft zooms | the CDP screencast delivers CSS-pixel frames whatever the device scale | 1440×810 frames upscaled to 1080p; zooms up to ~2.4× stay legible on large UI text (map labels, buttons) but soften small print — check frames. For a crisper UI use `viewport: [1920, 1080]` (smaller UI on screen). |

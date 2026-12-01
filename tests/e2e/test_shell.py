@@ -5,7 +5,10 @@ Run with `uv run pytest -m e2e` — see conftest.py for the server these hit.
 
 from __future__ import annotations
 
+import json
 import re
+import time
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from playwright.sync_api import Page, expect
@@ -32,6 +35,48 @@ def test_without_an_account_every_page_is_the_landing(
     expect(page).to_have_url(re.compile(r"^[^?]+://[^/]+/(\?.*)?$"))
     expect(page.get_by_role("navigation", name="Sections", exact=True)).to_have_count(0)
     expect(page.get_by_role("link", name="Continue with Google").first).to_be_visible()
+
+
+def test_a_shared_answer_waits_out_the_sign_in_and_opens(
+    page: Page, base_url: str, server_root, sign_in
+):
+    """Sent a shared answer while signed out: the landing's CTA carries its id
+    (`landing.source_script`) through Google, and the new account's first page
+    opens on the answer it was sent."""
+    share = "AbCdEfGh123"
+    shelf = server_root / "shares"
+    shelf.mkdir(exist_ok=True)
+    (shelf / f"{share}.json").write_text(
+        json.dumps(
+            {
+                "id": share,
+                "owner": "someone-else",
+                "question": "Should I trim NVDA?",
+                "content": "Shared answer for the sign-in test.",
+                "debate": [],
+                "web": [],
+                "skills": [],
+                "activities": [],
+                "turns": [],
+                "by": "Ana",
+                "lang": "en",
+                "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            }
+        )
+    )
+    page.goto(f"/?share={share}&src=share")
+    cta = page.get_by_role("link", name="Continue with Google").first
+    expect(cta).to_have_attribute("href", re.compile(rf"[?&]share={share}(&|$)"))
+    expect(cta).to_have_attribute("href", re.compile(r"[?&]src=share(&|$)"))
+
+    # Where the sign-in round trip sends the new account back to: `next`.
+    nxt = page.request.get(cta.get_attribute("href"), max_redirects=0)
+    location = parse_qs(urlparse(nxt.headers["location"]).query)["next"][0]
+    sign_in(fresh=True)
+    page.goto(location)
+    drawer = page.get_by_role("dialog", name="Assistant")
+    # A brand-new account's first page: the server is still setting it up.
+    expect(drawer).to_contain_text("Shared answer for the sign-in test.", timeout=15_000)
 
 
 @pytest.mark.parametrize("path", PAGES)

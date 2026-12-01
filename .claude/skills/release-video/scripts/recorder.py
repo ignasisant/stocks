@@ -716,8 +716,10 @@ async def record(
             if not env_name:
                 raise SystemExit('UI scenes need --env')
             envc = cfg['environments'][env_name]
-            if envc.get('guest') or envc.get('demo_email'):
-                # Guest mode or a throwaway demo account: no login, fresh context, nothing to copy.
+            if envc.get('guest'):
+                raise SystemExit('guest mode is gone (the app is account-only): use a `demo_email` environment')
+            if envc.get('demo_email'):
+                # A throwaway demo account: its session is minted, nothing copied from a browser.
                 ui_ctx = await headless.new_context(
                     viewport=ui_size,
                     screen=ui_size,
@@ -727,14 +729,8 @@ async def record(
                     ignore_https_errors=bool(envc.get('insecure')),
                 )
                 in_login_browser = False
-                if envc.get('demo_email'):
-                    demo_reset(envc)
-                    await ui_ctx.add_cookies(demo_cookies(envc))
-                else:
-                    boot = await ui_ctx.new_page()  # `?guest=1` sets the ts_guest cookie
-                    await boot.goto(envc['base_url'] + envc.get('guest_path', '/?guest=1'))
-                    await boot.wait_for_load_state('networkidle')
-                    await boot.close()
+                demo_reset(envc)
+                await ui_ctx.add_cookies(demo_cookies(envc))
             else:
                 login = await pw.chromium.connect_over_cdp(f'http://127.0.0.1:{PORT}')
             if login and not in_login_browser:
