@@ -24,6 +24,8 @@ const LINES: Record<string, string> = {
   swap_vert: "M7 4v16M7 4 3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4",
   upload_file: "M12 15V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4",
   query_stats: "M5 20V10M12 20V4M19 20v-7",
+  visibility:
+    "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
   speed: "M4 18a8 8 0 1 1 16 0M12 18l4-6",
   donut_small: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 3v9l6.4 6.4",
   calendar_month:

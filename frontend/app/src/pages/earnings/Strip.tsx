@@ -29,6 +29,7 @@ import { shortDay } from "./format";
 import { taxTitle } from "./Tax";
 
 type Item = {
+  tone: "earnings" | "dividends" | "tax" | "banks";
   key: string;
   date: string;
   /** Soonest first; same-day items keep the order they were listed in. */
@@ -68,6 +69,7 @@ export function Strip({
   );
   const items: Item[] = [
     ...prints.map((event) => ({
+      tone: "earnings" as const,
       key: `print-${event.ticker}`,
       date: event.date as string,
       who: name(event.ticker),
@@ -76,6 +78,7 @@ export function Strip({
       pick: { kind: "print", item: event } as EventPick,
     })),
     ...ex.map((dividend) => ({
+      tone: "dividends" as const,
       key: `div-${dividend.ticker}-${dividend.date}`,
       date: dividend.date,
       who: name(dividend.ticker),
@@ -86,6 +89,7 @@ export function Strip({
     ...windows
       .filter((window) => within(window.days_until))
       .map((window) => ({
+        tone: "tax" as const,
         key: `rebuy-${window.ticker}-${window.sell_date}`,
         date: window.date,
         who: name(window.ticker),
@@ -96,6 +100,7 @@ export function Strip({
     ...deadlines
       .filter((deadline) => within(deadline.days_until))
       .map((deadline) => ({
+        tone: "tax" as const,
         key: `tax-${deadline.key}-${deadline.year}`,
         date: deadline.date,
         who: <b className="earn-strip-plain">{taxTitle(deadline, t)}</b>,
@@ -106,6 +111,7 @@ export function Strip({
     ...banks
       .filter((decision) => within(decision.days_until))
       .map((decision) => ({
+        tone: "banks" as const,
         key: `bank-${decision.bank}-${decision.date}`,
         date: decision.date,
         who: <b className="earn-strip-plain">{t(`earnings.cb_${decision.bank}`)}</b>,
@@ -155,7 +161,7 @@ export function Strip({
           </p>
           <ul className="earn-strip-list">
             {items.map((item) => (
-              <li key={item.key}>
+              <li key={item.key} className={item.tone}>
                 <span className="earn-strip-day">
                   <small>{shortDay(item.date, t).weekday}</small>
                   <b>{shortDay(item.date, t).day}</b>

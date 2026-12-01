@@ -198,6 +198,9 @@ class ForwardIncome:
     payments: int  # how many went ex in those 12 months (4 = quarterly)
     currency: str
     last_ex: str | None = None
+    # The window's own payments, (ex-date, per share), oldest first: the
+    # schedule the calendar repeats.
+    schedule: tuple[tuple[str, float], ...] = ()
 
     @property
     def gross(self) -> float:
@@ -293,9 +296,7 @@ def estimate_payments(
             shares = shares_before(timeline, ticker, ex_date)
             if shares <= 0 or per_share <= 0:
                 continue
-            out.append(
-                EstimatedPayment(ticker, ex_date, per_share, shares, currency)
-            )
+            out.append(EstimatedPayment(ticker, ex_date, per_share, shares, currency))
     return sorted(out, key=lambda p: (p.ex_date, p.ticker))
 
 
@@ -352,7 +353,8 @@ def withheld_at_source(
             continue
         floor = _date.fromisoformat(tx.date) - _timedelta(days=EX_TO_PAY_DAYS)
         match = [
-            p for p in owed.get(tx.ticker, ())
+            p
+            for p in owed.get(tx.ticker, ())
             if floor.isoformat() <= p.ex_date <= tx.date and p.currency == tx.currency
         ]
         if not match:
@@ -475,9 +477,7 @@ def forward_income(
     from datetime import timedelta as _timedelta
 
     ref = ref or _date.today().isoformat()
-    window_start = (
-        _date.fromisoformat(ref) - _timedelta(days=days)
-    ).isoformat()
+    window_start = (_date.fromisoformat(ref) - _timedelta(days=days)).isoformat()
     timeline = share_timeline(transactions)
     ledger_ccy: dict[str, str] = {}
     for t in sorted(transactions, key=lambda t: (t.date, t.id or 0)):
@@ -491,9 +491,7 @@ def forward_income(
         if shares <= 0:
             continue
         window = [
-            (day, amount)
-            for day, amount in history.payments
-            if window_start < day <= ref
+            (day, amount) for day, amount in history.payments if window_start < day <= ref
         ]
         if not window:
             continue
@@ -508,6 +506,7 @@ def forward_income(
                 payments=len(window),
                 currency=currency,
                 last_ex=max(day for day, _ in window),
+                schedule=tuple(window),
             )
         )
     return sorted(out, key=lambda f: -f.gross)
@@ -534,3 +533,141 @@ def forward_totals(
         prefetch((ref, f.currency) for f in forward)
         to_base = converter(base)
     return {f.ticker: to_base(f.gross, f.currency, ref) for f in forward}
+
+
+# ------------------------------------------------------------- the calendar
+# The next twelve months month by month: each payment of the trailing window
+# moved a year forward, so the months sum to `forward_totals` by construction.
+# The month is the ex-date's — the pay date is not known and is weeks later.
+
+# A declared ex-date stands for the scheduled payment nearest to it, if one
+# falls within this many days; otherwise it is left out rather than added.
+DECLARED_REACH_DAYS = 75
+
+
+@dataclass(frozen=True)
+class CalendarPayer:
+    ticker: str
+    amount: float  # gross, in the reporting currency
+    declared: bool = False  # the company has announced the date
+
+
+@dataclass(frozen=True)
+class CalendarMonth:
+    month: str  # YYYY-MM
+    payers: tuple[CalendarPayer, ...] = ()
+
+    @property
+    def total(self) -> float:
+        return sum(p.amount for p in self.payers)
+
+    @property
+    def estimated(self) -> bool:
+        """Some payment in it rests on last year's schedule, not a date."""
+        return any(not p.declared for p in self.payers)
+
+
+def _a_year_on(day: _date) -> _date:
+    try:
+        return day.replace(year=day.year + 1)
+    except ValueError:  # 29 February
+        return day.replace(year=day.year + 1, day=28)
+
+
+def _months(rows: list[tuple[str, _date, float, bool]]) -> list[CalendarMonth]:
+    """Group (ticker, day, amount, declared) rows by month, the empty months
+    between the first and last kept, the empty ends trimmed."""
+    by_month: dict[str, dict[str, CalendarPayer]] = {}
+    for ticker, day, amount, declared in rows:
+        slot = by_month.setdefault(f"{day:%Y-%m}", {})
+        old = slot.get(ticker)
+        slot[ticker] = CalendarPayer(
+            ticker,
+            amount + (old.amount if old else 0.0),
+            declared and (old.declared if old else True),
+        )
+    if not by_month:
+        return []
+    first, last = min(by_month), max(by_month)
+    out: list[CalendarMonth] = []
+    year, month = int(first[:4]), int(first[5:])
+    while f"{year:04d}-{month:02d}" <= last:
+        key = f"{year:04d}-{month:02d}"
+        payers = sorted(by_month.get(key, {}).values(), key=lambda p: -p.amount)
+        out.append(CalendarMonth(key, tuple(payers)))
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return out
+
+
+def forward_calendar(
+    forward: list[ForwardIncome],
+    totals: dict[str, float],
+    declared: dict[str, str] | None = None,
+    ref: str | None = None,
+) -> list[CalendarMonth]:
+    """Next twelve months by month and payer, from each name's trailing year.
+
+    A payment's amount is its per-share times today's shares at the rate
+    `totals` used, so the months add up to the forward total. `declared` maps
+    a ticker to the next ex-date its company announced: it replaces the
+    nearest scheduled payment's date (never adds one) and marks it declared.
+    A name `totals` could not convert has no rate to speak of and is left out.
+    """
+    ref_day = _date.fromisoformat(ref or _date.today().isoformat())
+    end = ref_day + _timedelta(days=366)
+    rows: list[tuple[str, _date, float, bool]] = []
+    for f in forward:
+        total = totals.get(f.ticker)
+        if total is None or not f.gross:
+            continue
+        rate = total / f.gross
+        slots: list[tuple[_date, float, bool]] = [
+            (_a_year_on(_date.fromisoformat(day)), per_share * f.shares * rate, False)
+            for day, per_share in f.schedule
+        ]
+        announced = (declared or {}).get(f.ticker)
+        if announced and slots:
+            day = _date.fromisoformat(announced)
+            i = min(range(len(slots)), key=lambda k: abs((slots[k][0] - day).days))
+            if (
+                ref_day < day < end
+                and abs((slots[i][0] - day).days) <= DECLARED_REACH_DAYS
+            ):
+                slots[i] = (day, slots[i][1], True)
+        rows.extend((f.ticker, *s) for s in slots)
+    return _months(rows)
+
+
+def ledger_calendar(
+    transactions: list[Transaction],
+    to_base: ToBase | None = None,
+    base: str = "EUR",
+    ref: str | None = None,
+) -> list[CalendarMonth]:
+    """The same calendar from receipts alone: each dividend the ledger booked
+    over the last year, on a share still held, a year on at the month it was
+    paid. What the page falls back to when no per-share history can be had —
+    real cash and real pay months, but only for what the ledger recorded."""
+    ref_day = _date.fromisoformat(ref or _date.today().isoformat())
+    start = ref_day - _timedelta(days=365)
+    timeline = share_timeline(transactions)
+    paid = [
+        t
+        for t in transactions
+        if t.action == "dividend"
+        and start < _date.fromisoformat(t.date) <= ref_day
+        and shares_before(timeline, t.ticker, _bump(ref_day.isoformat())) > 0
+    ]
+    if to_base is None:
+        prefetch((t.date, t.currency) for t in paid)
+        to_base = converter(base)
+    rows = [
+        (
+            t.ticker,
+            _a_year_on(_date.fromisoformat(t.date)),
+            to_base(t.price, t.currency, t.date),
+            False,
+        )
+        for t in paid
+    ]
+    return _months(rows)

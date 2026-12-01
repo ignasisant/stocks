@@ -33,7 +33,7 @@ import { useLang, useT } from "../../shell/i18n";
 import { signOut } from "../../shell/keep";
 import { useApi } from "../../shell/useApi";
 import { Badge } from "../../ui/Badge";
-import { Card, Chips, Failure, Inline, Prose, Row } from "./ui";
+import { Card, Chips, Failure, Inline, Prose, Row } from "../../ui/Settings";
 
 /** `GET /connections` — `routes.connections.Connection`. */
 export type Connection = {

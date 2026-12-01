@@ -32,6 +32,11 @@ from stocks.api.app import app as fastapi_app
 #               signed in.
 PUBLIC = {"/v1/health", "/v1/design/tokens", "/v1/i18n/{lang}"}
 
+#: Open because the secret is the path itself: a calendar app subscribing to
+#: the feed sends no cookie. Each must say 404 to a token it does not know,
+#: which is what the anonymous sweep below checks for them instead of a 401.
+SECRET_PATH = {"/v1/earnings/feed/{token}/calendar.ics"}
+
 
 @pytest.fixture
 def client() -> TestClient:
@@ -65,6 +70,11 @@ def test_every_route_that_is_not_explicitly_open_turns_an_anonymous_caller_away(
     leaked = []
     for path, method in _paths():
         if path in PUBLIC or (path, method.upper()) in guest.OPEN:
+            continue
+        if path in SECRET_PATH:
+            url = re.sub(r"\{[^}]*\}", "AAPL", path)
+            if client.request(method, url).status_code != 404:
+                leaked.append((method.upper(), path, "guessed token answered"))
             continue
         # A value for every path parameter. What it is does not matter: the
         # gate runs before the handler ever looks at it.

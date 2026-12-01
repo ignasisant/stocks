@@ -2,7 +2,7 @@
  * The decision journal, drawn: what the app proposed, on which figures, and
  * what became of it (`GET /journal`, `chat/journal.py`).
  *
- * Two places read it. Perfil's "Diario" tab lists the whole of it with
+ * Two places read it. Vender o reforzar's «Historial» tab lists the whole of it with
  * filters; a ticker page's header carries a small chip that opens one name's
  * entries in a side panel, so the page's own figures keep the main column.
  * Both draw the same rows from here.
@@ -1199,7 +1199,7 @@ export function RulesBlock({
               </li>
             ))}
           </ul>
-          <Link page="profile" params={{ tab: "plan" }} className="ag-jr-all">
+          <Link page="plan" params={{ tab: "rules" }} className="ag-jr-all">
             {t("journal.checklist_edit")}
           </Link>
         </div>
@@ -1365,7 +1365,7 @@ function JournalPanel({
             </button>
           ) : null}
           {/* Leaving the page unmounts the panel with it. */}
-          <Link page="profile" params={{ tab: "journal" }} className="ag-jr-all">
+          <Link page="review" params={{ tab: "journal" }} className="ag-jr-all">
             {t("journal.all")}
           </Link>
         </footer>

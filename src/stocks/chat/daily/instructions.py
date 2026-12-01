@@ -156,7 +156,7 @@ _KINDS = (
     "to sell.\n"
     "- plan_missing: the user has no plan yet (target mix, caps, "
     "contribution, reserve). One short line at most, at the end, saying "
-    "where it lives (Profile, My plan) and what the card would then measure; "
+    "where it lives (My plan, Goals) and what the card would then measure; "
     "never ahead of a real trigger.\n"
     "- low_52w: a watchlist name (not held) is `gap_pct` from its 52-week low.\n"
     "- market: the index itself. `trend` is where it sits in its own trend "

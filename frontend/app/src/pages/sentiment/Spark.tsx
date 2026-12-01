@@ -106,6 +106,9 @@ export function HeroSpark({ points }: { points: PulsePoint[] }) {
   const shown = points[at ?? last];
   const x = (index: number) => (index / last) * 100;
   const y = (level: number) => 100 - Math.max(0, Math.min(100, level));
+  const line = values
+    .map((value, i) => `${x(i).toFixed(2)},${y(value).toFixed(2)}`)
+    .join(" ");
 
   const move = (event: PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -141,17 +144,23 @@ export function HeroSpark({ points }: { points: PulsePoint[] }) {
               y2={y(level)}
             />
           ))}
-          <polyline
-            points={values
-              .map((value, i) => `${x(i).toFixed(2)},${y(value).toFixed(2)}`)
-              .join(" ")}
-          />
+          {/* The area under the line, down to the floor: the band the
+              score has lived in reads at a glance, and the line stays the
+              figure. */}
+          <polygon className="sn-hero-area" points={`0,100 ${line} 100,100`} />
+          <polyline points={line} />
         </svg>
         {LEVELS.map((level) => (
           <span className="sn-chart-y" key={level} style={{ top: `${y(level)}%` }}>
             {level}
           </span>
         ))}
+        {at === null && shown && (
+          <span
+            className="sn-chart-dot"
+            style={{ left: "100%", top: `${y(shown.score)}%` }}
+          />
+        )}
         {at !== null && shown && (
           <>
             <span className="sn-chart-rule" style={{ left: `${x(at)}%` }} />

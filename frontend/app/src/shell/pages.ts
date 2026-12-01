@@ -86,12 +86,25 @@ export const PAGES: Page[] = [
     ...chunk(() => import("../pages/portfolio/Portfolio")),
   },
   {
+    // Its «Historial» tab was Profile's "journal" (`router.MOVED`). The tab
+    // is not remembered: links from Today, Sectors, Mi plan and Home promise
+    // the read, and a menu tap after a look at the history would break that.
     slug: "review",
     remember: ["add", "sector", "w", "in", "v", "ret"],
     label: "nav.review",
     section: "nav.section_portfolio",
     icon: "swap_vert",
     ...chunk(() => import("../pages/review/Review")),
+  },
+  {
+    // Was Profile's "iv" and "plan" tabs and the journal's rules;
+    // `router.MOVED` lands those links on the matching tab here.
+    slug: "plan",
+    remember: ["tab"],
+    label: "nav.plan",
+    section: "nav.section_portfolio",
+    icon: "flag",
+    ...chunk(() => import("../pages/plan/Plan")),
   },
   {
     slug: "import",
@@ -110,6 +123,15 @@ export const PAGES: Page[] = [
     // In the rail: without a ticker the page opens on its own picker, which
     // is a destination in its own right — and hiding it left a reader with no
     // way to look a symbol up except the search box.
+  },
+  {
+    // Was Profile's "watch" tab; `router.MOVED` still lands that link here.
+    // Under Market: it is the names a reader follows, not who they are.
+    slug: "watchlist",
+    label: "nav.watchlist",
+    section: "nav.section_market",
+    icon: "visibility",
+    ...chunk(() => import("../pages/watchlist/Watchlist")),
   },
   {
     slug: "sentiment",

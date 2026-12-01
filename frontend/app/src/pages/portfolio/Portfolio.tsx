@@ -19,7 +19,9 @@ import { useState } from "react";
 
 import { get, send } from "../../shell/api";
 import { useApi } from "../../shell/useApi";
-import { Loaded, Skeleton } from "../../shell/Layout";
+import { Loaded, Skeleton, TopActions } from "../../shell/Layout";
+import { askAssistant } from "../../shell/assistant";
+import { Icon } from "../../shell/Icon";
 import { useLang, useT } from "../../shell/i18n";
 import { useRoute } from "../../shell/router";
 import { useStuck } from "../../shell/useStuck";
@@ -155,6 +157,10 @@ export default function Page() {
     if (summary.state !== "loaded") return null;
     if (id === "overview") return compact(summary.data.value);
     if (id === "positions") return String(summary.data.positions);
+    // Both off the replay the summary already holds; a null is a tab with
+    // nothing to count yet, and it wears no badge.
+    if (id === "tax") return compact(summary.data.realized_ytd, { signed: true });
+    if (id === "fees") return compact(summary.data.fees_total);
     return null;
   };
   const unpriced = summary.state === "loaded" ? summary.data.unpriced : 0;
@@ -162,6 +168,7 @@ export default function Page() {
   return (
     <>
       <h1>{t("nav.portfolio")}</h1>
+      <p className="pf-head-lede">{t("portfolio.lede")}</p>
       <Loaded query={ledger} skeleton={<Skeleton rows={6} />}>
         {(state, reload) =>
           state.total === 0 ? (
@@ -180,6 +187,24 @@ export default function Page() {
                 <Warn>{t("portfolio.ledger_no_positions")}</Warn>
               ) : (
                 <>
+                  {/* On the search row beside the top bar's field, as on
+                      Review: the question carries the tab being read. */}
+                  <TopActions>
+                    <button
+                      type="button"
+                      className="ag-btn ag-ai pf-ask"
+                      title={t("portfolio.ask_help")}
+                      aria-label={t("portfolio.ask")}
+                      onClick={() =>
+                        askAssistant(t("portfolio.ask_prompt", { tab: t(active[1]) }), {
+                          topic: "portfolio",
+                        })
+                      }
+                    >
+                      <Icon name="auto_awesome" size={18} />
+                      <span className="pf-ask-label">{t("portfolio.ask")}</span>
+                    </button>
+                  </TopActions>
                   <div
                     ref={bar}
                     className="pf-tabbar"

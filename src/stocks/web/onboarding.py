@@ -311,6 +311,43 @@ STEPS: tuple[Step, ...] = (
         query={"tab": "dividends"},
     ),
     Step(id="review", icon="swap_vert", page="review", core=True),
+    # Its «Historial» tab: what the read proposed before and what became of
+    # it. Was Profile's «Diario» tab.
+    Step(
+        id="journal",
+        icon="history_edu",
+        page="review",
+        query={"tab": "journal"},
+        gated=True,
+    ),
+    # Mi plan, a page of its own under Portfolio: the plan is its stop, the
+    # investor profile its first tab. Both were Profile tabs.
+    Step(
+        id="plan",
+        icon="flag",
+        page="plan",
+        query={"tab": "goals"},
+        gated=True,
+        core=True,
+        done=lambda prefs, _paths=None: _has_plan(prefs),
+    ),
+    Step(
+        id="investor",
+        icon="person",
+        page="plan",
+        query={"tab": "profile"},
+        gated=True,
+        done=lambda prefs, _paths=None: userprefs.profile_is_set(prefs),
+    ),
+    # The rules: the checklist every buy is held to and each holding's exit
+    # rules and buy zone, which were the journal's.
+    Step(
+        id="rules",
+        icon="checklist",
+        page="plan",
+        query={"tab": "rules"},
+        gated=True,
+    ),
     Step(
         id="today",
         icon="wb_sunny",
@@ -319,6 +356,15 @@ STEPS: tuple[Step, ...] = (
         core=True,
     ),
     Step(id="market", icon="query_stats", page="ticker", core=True),
+    # Was a Profile tab; a menu entry of its own now, so a stop of the guide.
+    Step(
+        id="watchlist",
+        icon="visibility",
+        page="watchlist",
+        gated=True,
+        done=_has_watchlist,
+        core=True,
+    ),
     Step(id="pulse", icon="speed", page="sentiment", core=True),
     Step(id="sector", icon="donut_small", page="sector", core=True),
     Step(id="earnings", icon="calendar_month", page="earnings", core=True),
@@ -331,28 +377,14 @@ STEPS: tuple[Step, ...] = (
         done=_has_ai_key,
         core=True,
     ),
-    # Profile, on whichever tab it opens. The six after it are its tabs.
+    # Settings (the `profile` page), on whichever tab it opens. The three
+    # after it are its tabs.
     Step(
         id="profile",
         icon="account_circle",
         page="profile",
         gated=True,
         core=True,
-    ),
-    Step(
-        id="watchlist",
-        icon="format_list_bulleted",
-        page="profile",
-        session={"profile_tab": "watch"},
-        gated=True,
-        done=_has_watchlist,
-    ),
-    Step(
-        id="journal",
-        icon="history_edu",
-        page="profile",
-        session={"profile_tab": "journal"},
-        gated=True,
     ),
     Step(
         id="notify",
@@ -362,7 +394,7 @@ STEPS: tuple[Step, ...] = (
         gated=True,
         done=_has_push,
     ),
-    # Its own Profile tab: asking about the book from inside Claude, ChatGPT
+    # Its own Settings tab: asking about the book from inside Claude, ChatGPT
     # or any other MCP app is somewhere the app could not be reached from at
     # all, and a card at the foot of Preferences was a place nobody went. The
     # id stays "claude", the app it first explained: the October card and
@@ -374,22 +406,6 @@ STEPS: tuple[Step, ...] = (
         page="profile",
         session={"profile_tab": "mcp"},
         gated=True,
-    ),
-    Step(
-        id="investor",
-        icon="person",
-        page="profile",
-        session={"profile_tab": "iv"},
-        gated=True,
-        done=lambda prefs, _paths=None: userprefs.profile_is_set(prefs),
-    ),
-    Step(
-        id="plan",
-        icon="flag",
-        page="profile",
-        session={"profile_tab": "plan"},
-        gated=True,
-        done=lambda prefs, _paths=None: _has_plan(prefs),
     ),
     Step(
         id="prefs",
@@ -860,7 +876,21 @@ RELEASES: tuple[Release, ...] = (
             # Something the journal could not do: every holding at once,
             # heaviest first, with which exit and buy rules it has, which it
             # lacks and which are due a second look, drafted from the row.
-            News(slug="rules", icon="checklist", step="journal"),
+            # Shipped in the journal; it is Mi plan's Reglas tab now.
+            News(slug="rules", icon="checklist", step="rules"),
+        ),
+    ),
+    Release(
+        version="2026.12",
+        date="2026-12",
+        items=(
+            # One card for the whole Profile split: the watchlist, the plan
+            # and the investor profile, the journal and what is left of
+            # Profile (Settings) each moved to where it belongs. To the reader
+            # it is one thing, "where did my Profile go", so one card, sent to
+            # Mi plan, the page with the most in it. The guided tour moving to
+            # Learn is a line in that step's body, not a card.
+            News(slug="split", icon="dashboard_customize", step="plan"),
         ),
     ),
 )
@@ -1035,7 +1065,7 @@ def account_gaps(
                    args={"date": date_line(newest, lang)})
 
     def plan() -> Gap | None:
-        return None if _has_plan(prefs) else Gap("plan", "profile", {"tab": "plan"})
+        return None if _has_plan(prefs) else Gap("plan", "plan", {"tab": "goals"})
 
     def rules() -> Gap | None:
         from stocks.chat import journal
@@ -1068,7 +1098,7 @@ def account_gaps(
     def investor() -> Gap | None:
         if (prefs.get("investor_profile") or {}).get("set"):
             return None
-        return Gap("investor", "profile", {"tab": "iv"})
+        return Gap("investor", "plan", {"tab": "profile"})
 
     def connector() -> Gap | None:
         if not email or not _connector_open():

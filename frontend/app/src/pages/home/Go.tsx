@@ -13,6 +13,10 @@ import { Link } from "../../shell/router";
 
 /** Page (and tab) -> the name the link says it opens. */
 const NAMES: Record<string, string> = {
+  "plan?tab=goals": "home.daily_go_plan",
+  "plan?tab=rules": "home.daily_go_rules",
+  "review?tab=journal": "home.daily_go_journal",
+  // Cards written before Mi plan and the journal moved; the router moves both.
   "profile?tab=plan": "home.daily_go_plan",
   "profile?tab=journal": "home.daily_go_journal",
   review: "home.daily_go_review",
@@ -23,7 +27,7 @@ const NAMES: Record<string, string> = {
 
 export type Target = { page: string; params?: Record<string, string>; name: string };
 
-/** `/profile?tab=plan` -> the page, its query and the link's name; null for
+/** `/plan?tab=goals` -> the page, its query and the link's name; null for
  * an empty path or one with no name here. */
 export function target(go: string | undefined): Target | null {
   const path = (go ?? "").replace(/^\/+/, "");

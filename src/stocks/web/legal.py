@@ -20,7 +20,7 @@ from stocks.web.markup import esc
 PATH_PRIVACY = "/legal/privacy"
 PATH_TERMS = "/legal/terms"
 
-LAST_UPDATED = "2026-11-26"
+LAST_UPDATED = "2026-12-01"
 
 _CONTACT = "soporte@mybrainstock.com"
 
@@ -115,9 +115,7 @@ _PRIVACY = {
                 "the counts and scores are logged, with a reference to the "
                 "answer, never its words. When they point to a mistake, we may "
                 "read that question and answer in your stored conversations "
-                "(kept 30 days) to fix the assistant. You can switch all of "
-                "this off in Profile → Data and account → Review the "
-                "assistant's answers.",
+                "(kept 30 days) to fix the assistant.",
                 "When you rate an answer with 👍 or 👎, that question, the "
                 "answer and the last few messages before it are kept with the "
                 "vote, to fix the assistant, and deleted after 30 days.",
@@ -133,10 +131,10 @@ _PRIVACY = {
             ("Your rights and deletion", [
                 "You can download everything the account holds — ledger, "
                 "watchlist, settings, conversations, memories and the "
-                "decision journal — as one zip from Profile → Data and "
+                "decision journal — as one zip from Settings → Preferences → Data and "
                 "account → Download your data.",
                 "You can delete your account and all stored data yourself "
-                "from Profile → Preferences → Delete account. Deletion removes "
+                "from Settings → Preferences → Delete account. Deletion removes "
                 "your data folder and its cloud copies; log lines and backup "
                 "snapshots expire on their own schedule (about 30 days).",
             ]),
@@ -233,9 +231,7 @@ _PRIVACY = {
                 "recuentos y las notas, con una referencia a la respuesta, "
                 "nunca su texto. Cuando apuntan a un error, podemos leer esa "
                 "pregunta y esa respuesta en tus conversaciones guardadas "
-                "(30 días) para corregir el asistente. Puedes desactivarlo "
-                "todo en Perfil → Datos y cuenta → Revisar las respuestas del "
-                "asistente.",
+                "(30 días) para corregir el asistente.",
                 "Cuando valoras una respuesta con 👍 o 👎, esa pregunta, la "
                 "respuesta y los últimos mensajes anteriores se guardan con el "
                 "voto para corregir el asistente, y se borran a los 30 días.",
@@ -251,9 +247,10 @@ _PRIVACY = {
             ("Tus derechos y la eliminación", [
                 "Puedes descargar todo lo que guarda la cuenta — libro, lista, "
                 "ajustes, conversaciones, memorias y diario de decisiones — "
-                "en un zip desde Perfil → Datos y cuenta → Descargar tus datos.",
+                "en un zip desde Ajustes → Preferencias → Datos y cuenta → "
+                "Descargar tus datos.",
                 "Puedes borrar tu cuenta con todos los datos "
-                "desde Perfil → Preferencias → Eliminar cuenta. El borrado "
+                "desde Ajustes → Preferencias → Eliminar cuenta. El borrado "
                 "elimina tu carpeta de datos y sus copias en la nube; los "
                 "registros y las instantáneas de respaldo caducan por sí "
                 "solos (unos 30 días).",
@@ -361,8 +358,7 @@ _PRIVACY = {
                 "risposta, mai il testo. Quando indicano un errore, possiamo "
                 "leggere quella domanda e quella risposta nelle tue "
                 "conversazioni salvate (30 giorni) per correggere "
-                "l'assistente. Puoi disattivare tutto in Profilo → Dati e "
-                "account → Revisione delle risposte dell'assistente.",
+                "l'assistente.",
                 "Quando valuti una risposta con 👍 o 👎, quella domanda, la "
                 "risposta e gli ultimi messaggi precedenti vengono conservati "
                 "con il voto per correggere l'assistente, e cancellati dopo "
@@ -383,9 +379,9 @@ _PRIVACY = {
                 "Puoi scaricare tutto ciò che l'account contiene (registro "
                 "delle operazioni, watchlist, impostazioni, conversazioni, "
                 "memorie e diario delle decisioni) in un unico file zip da "
-                "Profilo → Dati e account → Scarica i tuoi dati.",
+                "Impostazioni → Preferenze → Dati e account → Scarica i tuoi dati.",
                 "Puoi eliminare da solo il tuo account e tutti i dati "
-                "conservati da Profilo → Preferenze → Elimina account. "
+                "conservati da Impostazioni → Preferenze → Elimina account. "
                 "L'eliminazione rimuove la tua cartella di dati e le sue "
                 "copie nel cloud; le righe di log e gli snapshot di backup "
                 "scadono secondo i propri tempi (circa 30 giorni).",
@@ -425,7 +421,7 @@ _TERMS = {
                 "authenticated app, probing other accounts, or overloading "
                 "the service). Accounts that abuse the service can be "
                 "removed. You can delete your account and data at any time "
-                "from the Profile page.",
+                "from the Settings page.",
             ]),
             ("Changes", [
                 "These terms may be updated; the date below reflects the "
@@ -466,7 +462,7 @@ _TERMS = {
                 "datos de la app autenticada, sondear otras cuentas o "
                 "sobrecargar el servicio). Las cuentas que abusen del "
                 "servicio pueden ser eliminadas. Puedes borrar tu cuenta y "
-                "tus datos en cualquier momento desde la página de Perfil.",
+                "tus datos en cualquier momento desde la página de Ajustes.",
             ]),
             ("Cambios", [
                 "Estas condiciones pueden actualizarse; la fecha de abajo "
@@ -509,7 +505,7 @@ _TERMS = {
                 "o sovraccarico del servizio). Gli account che abusano del "
                 "servizio possono essere rimossi. Puoi eliminare il tuo "
                 "account e i tuoi dati in qualsiasi momento dalla pagina "
-                "Profilo.",
+                "Impostazioni.",
             ]),
             ("Modifiche", [
                 "Queste condizioni possono essere aggiornate; la data "

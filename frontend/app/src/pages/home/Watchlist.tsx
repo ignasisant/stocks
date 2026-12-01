@@ -103,7 +103,7 @@ function EmptyWatchlist() {
     <Card>
       <h3 className="hm-card-title">{t("home.empty_watchlist_title")}</h3>
       <Note>{t("home.empty_watchlist_body")}</Note>
-      <Link page="profile" params={{ tab: "watch" }} className="hm-link">
+      <Link page="watchlist" className="hm-link">
         {t("common.cta_add_tickers")}
       </Link>
     </Card>
@@ -167,7 +167,7 @@ function Watch({
         <h2 id="hm-wl-h" className="hm-card-title">
           {t("home.wl_title")} <span className="hm-wl-count">{entries.length}</span>
         </h2>
-        <Link page="profile" params={{ tab: "watch" }} className="hm-link">
+        <Link page="watchlist" className="hm-link">
           {t("home.wl_edit")}
         </Link>
       </header>

@@ -6,7 +6,7 @@ closed — last close") instead of implying they're moving right now.
 
 from __future__ import annotations
 
-from datetime import UTC
+from datetime import UTC, date, timedelta
 from typing import TYPE_CHECKING
 
 from stocks import obs
@@ -209,7 +209,9 @@ def market_active(ticker: str, now_utc: datetime | None = None) -> bool:
     return suffix not in _EXCHANGE_HOURS and us_extended_session(now_utc) is not None
 
 
-def _quote_date(quote: dict, *, today: bool = False) -> str | None:
+def _quote_date(
+    quote: dict, *, today: bool = False, now: datetime | None = None
+) -> str | None:
     """The exchange-local trading date behind a quote, ISO, or None.
 
     `today` asks for the exchange's current date instead of the last regular
@@ -224,7 +226,7 @@ def _quote_date(quote: dict, *, today: bool = False) -> str | None:
     except Exception:
         zone = ZoneInfo("America/New_York")
     if today:
-        return datetime.now(UTC).astimezone(zone).date().isoformat()
+        return (now or datetime.now(UTC)).astimezone(zone).date().isoformat()
     stamp = quote.get("regularMarketTime")
     if hasattr(stamp, "astimezone"):
         return stamp.astimezone(zone).date().isoformat()
@@ -266,7 +268,75 @@ def session_quote(ticker: str) -> dict | None:
     return quote_snapshot(live_quote(ticker))
 
 
-def quote_snapshot(quote: dict) -> dict | None:
+def _prior_session(venue: str | None, day: date) -> date:
+    """The trading day before `day` on `venue`: weekends and the calendar's
+    closed days skipped (`market_holidays`); weekends alone for a venue the
+    calendar does not cover."""
+    from stocks.data import market_holidays
+
+    closed = market_holidays.DAYS.get(venue, {}) if venue else {}
+    back = day - timedelta(days=1)
+    while back.weekday() >= 5 or closed.get(back) == market_holidays.CLOSED:
+        back -= timedelta(days=1)
+    return back
+
+
+def _reference_close(
+    quote: dict,
+    basis: str,
+    as_of: str | None,
+    regular_as_of: str | None,
+    now: datetime | None,
+) -> tuple[str | None, bool]:
+    """The date of the close a day move starts from, and whether a reader
+    needs telling: ISO date and a flag, `(None, False)` when it cannot be known.
+
+    Yahoo's previous close carries no date, so it is the session before the
+    one the move belongs to by the exchange's calendar; a premarket move
+    starts at the last regular close, whose date the row does carry. The
+    flag is false for the ordinary read, today against the session just
+    before it, and true when the move is an earlier session's (a weekend, a
+    holiday, a name that stopped trading) or its close is further back than
+    the calendar's prior session: "+33.7 %" from a close eleven days ago
+    must say so.
+    """
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from stocks.data import market_holidays
+
+    if is_crypto(str(quote.get("symbol") or "")):
+        return None, False
+    try:
+        zone = ZoneInfo(str(quote.get("exchangeTimezoneName") or _NEW_YORK))
+    except Exception:
+        zone = ZoneInfo(_NEW_YORK)
+    today = (now or datetime.now(UTC)).astimezone(zone).date()
+    venue = market_holidays.venue(str(quote.get("symbol") or ""))
+    try:
+        moved = date.fromisoformat(as_of) if as_of else None
+        regular = date.fromisoformat(regular_as_of) if regular_as_of else None
+    except ValueError:
+        return None, False
+    if basis == "pre":
+        if regular is None or moved is None:
+            return None, False
+        return regular.isoformat(), regular != _prior_session(venue, moved)
+    if moved is None:
+        return None, False
+    ref = _prior_session(venue, moved)
+    return ref.isoformat(), moved != today
+
+
+def _since(
+    quote: dict, basis: str, as_of: str | None, now: datetime | None, session: dict
+) -> dict:
+    """The snapshot's `ref_close` / `ref_close_note` (`_reference_close`)."""
+    ref, note = _reference_close(quote, basis, as_of, session["regular_as_of"], now)
+    return {"ref_close": ref, "ref_close_note": note}
+
+
+def quote_snapshot(quote: dict, now: datetime | None = None) -> dict | None:
     """`session_quote`'s reading of one raw Yahoo quote row — pure, no network.
 
     Split out because the batch path parses the same rows: one place decides
@@ -291,6 +361,9 @@ def quote_snapshot(quote: dict) -> dict | None:
     `prior`, premarket only, is the last regular session's own move (the close
     `pct` starts from over the one before it): a premarket reading that wants
     "yesterday plus this morning" compounds the two.
+
+    `ref_close` is the date of the close `pct` starts from and `ref_close_note`
+    whether a reader must be told it (`_reference_close`).
     """
     with obs.swallow("quote.session"):
         symbol = str(quote.get("symbol") or "")
@@ -313,6 +386,7 @@ def quote_snapshot(quote: dict) -> dict | None:
             "fetched_at": quote.get("fetchedAt"),
         }
         if state.startswith("PRE") and pre and regular:
+            premarket_day = _quote_date(quote, today=True, now=now)
             price = float(pre)
             return {
                 "price": price,
@@ -324,7 +398,8 @@ def quote_snapshot(quote: dict) -> dict | None:
                 ),
                 "session": "pre",
                 "basis": "pre",
-                "as_of": _quote_date(quote, today=True),
+                "as_of": premarket_day,
+                **_since(quote, "pre", premarket_day, now, session),
                 **session,
             }
         # Not in PRE itself, where Yahoo has moved on to today's session.
@@ -336,6 +411,7 @@ def quote_snapshot(quote: dict) -> dict | None:
                 "session": "post" if state.startswith("POST") else None,
                 "basis": "post",
                 "as_of": _quote_date(quote),
+                **_since(quote, "post", _quote_date(quote), now, session),
                 **session,
             }
         if regular and prev:
@@ -346,6 +422,7 @@ def quote_snapshot(quote: dict) -> dict | None:
                 "session": None,
                 "basis": "regular",
                 "as_of": _quote_date(quote),
+                **_since(quote, "regular", _quote_date(quote), now, session),
                 **session,
             }
     return None

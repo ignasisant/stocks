@@ -185,10 +185,11 @@ export function PriceSection({
   const close = bars?.series.Close;
   const last = latest(close);
   const first = earliest(close);
-  // Off-session the quote is the honest figure: the last bar is a stale close,
-  // and the page dims the day change for exactly that reason.
-  const live =
-    dim && quote?.price !== null && quote?.price !== undefined ? quote.price : last;
+  // One price for the whole page: the quote's, which the DCF, the targets, the
+  // comps, the entry rules and the tab strip are all read at server-side
+  // (`views.ticker.at_live`). The last bar stands in only when there is no
+  // quote, and then the page is consistent on the last close instead.
+  const live = isNum(quote?.price) ? quote.price : last;
   const today = isoToday();
   const cells = shape.metrics.map((id) =>
     cell(id, {
@@ -245,10 +246,24 @@ export function PriceSection({
   // restate it at — a bare number here would read as the reader's money, and
   // a KRW close is not that. Never for an index: its level is points, and
   // points restated in euros are a number that is nobody's money.
-  const approxLine =
+  const approxMoney =
     !held && !shape.points && isNum(quote?.price_base)
       ? approx(quote.price_base, quote.base)
       : "";
+  // What the day's move is measured from, when that is not just the session
+  // before today's: a weekend, a holiday, a close weeks back after a halt.
+  // Only for the quote's own move, not the bars' fallback.
+  const sinceClose =
+    quote?.ref_close_note && quote.ref_close && isNum(quote.pct)
+      ? t("ticker.since_close", {
+          date: calendarDay(
+            quote.ref_close,
+            undefined,
+            quote.ref_close.slice(0, 4) !== today.slice(0, 4),
+          ),
+        })
+      : "";
+  const approxLine = [sinceClose, approxMoney].filter(Boolean).join(" · ");
   const tiles = held
     ? positionTiles(held, live, dayPct, dim, quote, shape.units, t)
     : [];

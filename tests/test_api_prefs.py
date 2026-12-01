@@ -620,6 +620,34 @@ def test_a_contribution_on_no_plan_sets_one(account, signed_in, no_book):
     assert body["contribution"] == {"amount": 200, "every": "monthly", "day": 1}
 
 
+def test_the_goal_is_kept_beside_the_plan(account, signed_in, no_book):
+    """`PUT /plan/goal` sets, moves and clears the goal; a plan saved whole
+    afterwards keeps it, and a year the projection would not draw to is
+    dropped rather than refused."""
+    from datetime import date
+
+    year = date.today().year
+    body = signed_in.put("/v1/plan/goal", json={"amount": 80000, "year": year + 10})
+    assert body.status_code == 200, body.text
+    assert body.json()["goal"] == {"amount": 80000, "year": year + 10}
+    assert json.loads(account.prefs.read_text())["investor_goal"]["amount"] == 80000
+
+    kept = signed_in.put("/v1/plan", json={"limits": {"max_position_pct": 10}}).json()
+    assert kept["goal"] == {"amount": 80000, "year": year + 10}
+    assert signed_in.get("/v1/plan").json()["goal"]["amount"] == 80000
+
+    far = signed_in.put("/v1/plan/goal", json={"amount": 5000, "year": year + 99})
+    assert far.json()["goal"] == {"amount": 5000, "year": None}
+    past = signed_in.put("/v1/plan/goal", json={"amount": 5000, "year": year - 1})
+    assert past.json()["goal"]["year"] is None
+    assert signed_in.put("/v1/plan/goal", json={"amount": 0}).status_code == 422
+    assert signed_in.put("/v1/plan/goal", json={"amount": -5}).status_code == 422
+
+    cleared = signed_in.put("/v1/plan/goal", json={"amount": None}).json()
+    assert cleared["goal"] is None
+    assert signed_in.get("/v1/plan").json()["goal"] is None
+
+
 def test_a_token_cannot_write_a_plan(client, account):
     response = client.put("/v1/plan", params=WHO, headers=AUTH, json={})
     assert response.status_code in (401, 403)

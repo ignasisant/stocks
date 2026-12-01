@@ -1,5 +1,6 @@
 /**
- * Profile — who this account is, what it has set, and what it follows.
+ * Settings (the route is still `/profile`) — who this account is and what it
+ * has set.
  *
  * Every setting is a row with its label and explanation on the left and its
  * control on the right, the rows are grouped into cards rather than floating on
@@ -7,8 +8,11 @@
  * Nothing has a Save button — each control writes itself, which is what the
  * strip beside the tabs promises.
  *
- * Each scope a tab, deep-linked as `?tab=` so a link into the
- * watchlist editor stays a link into the watchlist editor.
+ * Each scope a tab, deep-linked as `?tab=` so a link into one stays a link
+ * into it, or as a section anchor (`#avisos`, `#apps`) which names the same
+ * tab. The watchlist, the investor profile, the plan and the journal were
+ * tabs too; each is a page of its own now and the router sends their old
+ * links there. The guided tour is on Learn.
  */
 
 import { useState } from "react";
@@ -22,19 +26,14 @@ import { Link, useRoute } from "../../shell/router";
 import { useAccount } from "../../shell/session";
 import { useApi } from "../../shell/useApi";
 import { Notifications } from "./Notifications";
-import { Investor } from "./Investor";
-import { Plan } from "./Plan";
-import { Journal } from "./Journal";
 import { Preferences } from "./Preferences";
 import { useSettings } from "./prefs";
 import "./profile.css";
-import { Watchlist } from "./Watchlist";
 import { ConnectorCard } from "./ConnectorCard";
-import type { Listing } from "./Watchlist";
-import { Card } from "./ui";
 import { nextSetup } from "./setup";
-import { progress } from "./TourCard";
+import { progress } from "../../shell/setup";
 import { useSessionKeyHeld, withSessionKey } from "../../chat/sessionKey";
+import { Card } from "../../ui/Settings";
 
 /**
  * `GET /me`, the fields the identity card reads. The shell's session reads the
@@ -50,13 +49,16 @@ type Identity = {
   connector?: boolean;
 };
 
+/** The anchors that name a tab: the section words, not the tab ids. */
+const ANCHORS: Record<string, string> = {
+  preferencias: "prefs",
+  avisos: "notify",
+  apps: "mcp",
+};
+
 const TABS = [
   { id: "prefs", label: "profile.preferences" },
-  { id: "iv", label: "profile.iv_section" },
-  { id: "plan", label: "profile.plan_section" },
-  { id: "watch", label: "profile.watchlist" },
   { id: "notify", label: "profile.notifications" },
-  { id: "journal", label: "journal.tab" },
   { id: "mcp", label: "profile.connector_tab" },
 ] as const;
 
@@ -82,9 +84,6 @@ export default function Settings() {
   const settings = useSettings(t("common.offline"));
   const identity = useApi(() => get<Identity>("/me"), []);
   const who = identity.state === "loaded" ? identity.data : null;
-  // Read here rather than inside the tab: the tab strip carries the count.
-  const listing = useApi(() => get<Listing>("/watchlist"), []);
-  const count = listing.state === "loaded" ? listing.data.entries.length : 0;
   // A Google avatar URL can expire or be blocked; the initials are the fallback.
   const [brokenPicture, setBrokenPicture] = useState(false);
   const name = who?.name?.trim() || "";
@@ -95,7 +94,8 @@ export default function Settings() {
   const tabs = TABS.filter((entry) => entry.id !== "mcp" || connector === true);
   // The tab was "claude" while Claude was the one app it explained; links
   // already sent (pushes, shared answers, the tour of old) still land on it.
-  const asked = params.get("tab") ?? "";
+  const anchor = window.location.hash.replace(/^#/, "").toLowerCase();
+  const asked = params.get("tab") ?? ANCHORS[anchor] ?? "";
   const wanted = asked === "claude" ? "mcp" : asked;
   const tab =
     tabs.some((entry) => entry.id === wanted) ||
@@ -202,7 +202,6 @@ export default function Settings() {
               ) : (
                 t(entry.label)
               ),
-            count: entry.id === "watch" ? count : null,
           }))}
           active={tab}
           onPick={(id) => setParams({ tab: id })}
@@ -216,11 +215,7 @@ export default function Settings() {
           connector={connector}
         />
       )}
-      {tab === "iv" && <Investor />}
-      {tab === "plan" && <Plan />}
-      {tab === "watch" && <Watchlist query={listing} />}
       {tab === "notify" && <Notifications {...settings} />}
-      {tab === "journal" && <Journal />}
       {tab === "mcp" && (
         <ConnectorCard from={params.get("from")} app={params.get("app")} />
       )}

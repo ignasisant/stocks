@@ -2,7 +2,7 @@
 
 What the app proposed and showed — card lines, Review verdicts, chat offers —
 with the figures each was made on and what became of it (`chat/journal.py`).
-The Perfil "Diario" tab lists it whole with filters; the ticker page's chip
+Vender o reforzar's «Historial» tab lists it whole with filters; the ticker page's chip
 asks for one ticker's entries. The proposals are read-only: they are written
 by the surfaces that showed them, never edited by hand — a record the reader
 could rewrite would stop being a record of what the app said. The one write

@@ -20,7 +20,7 @@ import { useDialog } from "../../shell/useDialog";
 import { useT } from "../../shell/i18n";
 import { signOut } from "../../shell/keep";
 import { useAccount } from "../../shell/session";
-import { Failure, Prose, Row } from "./ui";
+import { Failure, Prose, Row } from "../../ui/Settings";
 
 /** `DELETE /account` — `routes.account.Erased`. */
 type Erased = { ok: boolean; sign_out: string };

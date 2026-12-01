@@ -170,6 +170,38 @@ function RebuyRow({ window }: { window: RepurchaseWindow }) {
   );
 }
 
+/**
+ * The prints the feed knows but has no day for yet, under the grid: a month
+ * cannot place them, so they would otherwise be nowhere on that view.
+ */
+export function Undated({
+  events,
+  weights,
+}: {
+  events: CalendarEvent[];
+  weights?: Record<string, number>;
+}) {
+  const t = useT();
+  const rows = events.filter((event) => event.date === null);
+  if (rows.length === 0) return null;
+  return (
+    <section className="earn-block">
+      <div className="earn-week">
+        <h3 className="earn-week-h">{t("earnings.week_undated")}</h3>
+        <div className="ag-dense">
+          {rows.map((event) => (
+            <PrintRow
+              key={event.ticker}
+              event={event}
+              weight={weightOf(weights, event.ticker)}
+            />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function Agenda({
   events,
   deadlines,

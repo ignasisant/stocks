@@ -41,6 +41,7 @@ from stocks.api.routes import (
     account,
     bank,
     brief,
+    calendar_feed,
     chat,
     chat_attach,
     chat_document,
@@ -329,6 +330,8 @@ async def _bind_user(request: Request, call_next):
 # thread while the closing request is still open, which is when Cloud Run
 # gives the CPU, and after its body has gone out, so nobody waits for it.
 _steps = memstat.Steps()
+# The calendar feed's secret is its path: a log line says the route, not it.
+_FEED_RE = re.compile(r"(/earnings/feed/)[^/]+(/calendar\.ics)$")
 _trims = memstat.Trims()
 _samples = memstat.Every(memstat.SAMPLE_EVERY_S)
 
@@ -357,7 +360,7 @@ async def _mem_step(request: Request, call_next):
     before = memstat.rss_mb()
     if before is None:  # no /proc: not Linux, nothing to measure
         return await call_next(request)
-    _steps.start(request.url.path, before)
+    _steps.start(_FEED_RE.sub(r"\1<token>\2", request.url.path), before)
     try:
         response = await call_next(request)
     except BaseException:
@@ -459,6 +462,8 @@ _public.include_router(chat.holds)
 _public.include_router(holds.router)
 _public.include_router(warm.router)
 _public.include_router(scheduled.router)
+# A calendar app sends no cookie: the secret in the feed's URL is the credential.
+_public.include_router(calendar_feed.public)
 
 
 def gate(request: Request, who: Who) -> Caller:
@@ -502,6 +507,7 @@ _private.include_router(search.router)
 _private.include_router(sector.router)
 _private.include_router(review.router)
 _private.include_router(earnings.router)
+_private.include_router(calendar_feed.router)
 _private.include_router(pulse.router)
 _private.include_router(prefs.router)
 _private.include_router(watchlist_edit.router)

@@ -27,16 +27,20 @@ from stocks.analysis import crypto_market as cm
 from stocks.analysis import sentiment as sm
 from stocks.analysis.crypto_scan import DVOL_COINS
 from stocks.analysis.portfolio import beta, portfolio_returns
+from stocks.analysis.sentiment import COMPONENT_KEYS
 from stocks.api.deps import Account, Base, reporting_currency
 from stocks.cache import carried
 from stocks.data import cot, macro
 from stocks.jsonsafe import num as _num
 from stocks.schemas import (
+    BetaDriver,
     BookBeta,
     Breadth,
+    ComponentPercentile,
     Pulse,
     PulseBook,
     PulseComponent,
+    PulsePercentiles,
     PulsePoint,
     TrendBlock,
     TrendRow,
@@ -58,6 +62,9 @@ SPARK_DAYS = 90
 # Dead band around a beta of 1. A book at 1.01 is not "leveraged to the index",
 # and calling it that is how a rounding difference becomes a trading decision.
 STANCE_BAND = 0.05
+# Holdings listed under a beta: enough to name what drives it, few enough to
+# read at a glance. The rest is `beta` minus their sum.
+DRIVERS = 4
 # The second line of betas, keyed by the i18n suffix the page already carries
 # (`sentiment.beta_<key>`). Order is the card's reading order.
 FACTOR_BETAS = (("duration", "TLT"), ("credit", "HYG"), ("em", "EEM"))
@@ -90,6 +97,31 @@ def _reason(exc: Exception) -> str:
     if isinstance(exc, YFRateLimitError):
         return "rate_limited"
     return "offline" if isinstance(exc, URLError | OSError) else "no_data"
+
+
+def _drivers(
+    returns: pd.DataFrame, weights: dict[str, float], bench: pd.Series
+) -> list[BetaDriver]:
+    """The holdings that move a beta most, by the size of their share of it.
+
+    Read off the same returns, weights and benchmark the beta itself used, so
+    the shares are exact parts of it (`sm.beta_contributions`).
+    """
+    parts = sm.beta_contributions(returns, weights, bench)
+    ranked = sorted(
+        ((t, p) for t, p in parts.items() if p[1] == p[1]),
+        key=lambda item: abs(item[1][1]),
+        reverse=True,
+    )
+    return [
+        BetaDriver(
+            ticker=str(ticker),
+            weight=float(weights[ticker]),
+            beta=_num(own),
+            contribution=float(share),
+        )
+        for ticker, (own, share) in ranked[:DRIVERS]
+    ]
 
 
 def _market_readings() -> tuple[
@@ -188,6 +220,38 @@ def pulse() -> Pulse:
 
 
 @router.get(
+    "/pulse/percentiles",
+    response_model=PulsePercentiles,
+    summary="Where each input sits in its own five-year history",
+)
+def percentiles() -> PulsePercentiles:
+    """Today's raw value of each input ranked against its own last five years.
+
+    A separate call from `/pulse` because it needs a longer download than the
+    composite does, and the score should not wait for it. An input whose series
+    holds under about a year is absent rather than ranked; one that holds less
+    than five says how much in `years`.
+    """
+    try:
+        found = loaders.pulse_percentiles()
+    except Exception as exc:
+        return PulsePercentiles(unavailable=_reason(exc))
+    if not found:
+        return PulsePercentiles(unavailable="no_data")
+    return PulsePercentiles(
+        components=[
+            ComponentPercentile(
+                key=key,
+                percentile=min(100, max(0, round(found[key][0]))),
+                years=round(found[key][1], 1),
+            )
+            for key in COMPONENT_KEYS
+            if key in found
+        ]
+    )
+
+
+@router.get(
     "/pulse/book", response_model=PulseBook, summary="What the regime does here"
 )
 def book(account: Account, base: Base = None) -> PulseBook:
@@ -266,6 +330,7 @@ def book(account: Account, base: Base = None) -> PulseBook:
         value = beta(returns, bench)
         now, then = sm.drift(sm.rolling_beta(returns, bench, window=ROLL), ago=QUARTER)
         answer.beta = _num(value)
+        answer.beta_drivers = _drivers(report.returns, report.weights, bench)
         answer.beta_rolling = _num(now)
         answer.beta_rolling_then = _num(then)
         if value == value:
@@ -298,6 +363,7 @@ def book(account: Account, base: Base = None) -> PulseBook:
                 beta=_num(beta(returns, bench)),
                 rolling=_num(now),
                 rolling_then=_num(then),
+                drivers=_drivers(report.returns, report.weights, bench),
             )
         )
 

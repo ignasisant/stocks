@@ -107,7 +107,7 @@ Above the plan, the Sell or add page names what shapes the book as a whole. A no
 - Funds at the core: when funds (not money-market) are 60% or more, the single names are satellites around them; the funds themselves are held as Core, not scored.
 - Idle cash: when money-market funds are 20% or more and the plan has names to add to or buy, or adds waiting for new money.
 - A row quoted in a currency other than the page's carries a small currency tag beside its name; its details show country and currency.
-- Tax residence: the plan's tax uses the country chosen in Profile. With none chosen, the plan says which country it assumed and links to Profile.
+- Tax residence: the plan's tax uses the country chosen in Settings. With none chosen, the plan says which country it assumed and links to Settings.
 
 ## Outside names: buy, watch or pass
 The Outside the portfolio table judges watchlist names you do not hold, plus any tickers typed into "Weigh other tickers". Typed tickers are not saved to the watchlist; up to 10 can be added, and at most 30 outside names are judged.

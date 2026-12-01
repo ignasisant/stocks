@@ -1,0 +1,492 @@
+/*
+ Mi plan's own: the investor profile's notes and import offer, the persona,
+ and the plan's AI press, figure fields and index rail. The cards and rows
+ they sit in are the kit's (`ui/settings.css`).
+ */
+
+/* Free text for the assistant. Resizes vertically only: a textarea a reader
+   can drag wider than its card is a layout bug they caused themselves. */
+.pr-notes {
+  width: 100%;
+  min-height: 90px;
+  resize: vertical;
+  font: inherit;
+  font-size: var(--ag-fs-sm);
+  padding: 8px 10px;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-sm);
+  background: var(--ag-surface-page);
+  color: var(--ag-text-primary);
+}
+
+.pr-notes:focus {
+  outline: 2px solid var(--ag-brand-accent);
+}
+
+/* The way in for someone with months of context in another AI: tinted with
+   the accent so it reads as an offer, not one more help line. Two numbered
+   steps because it is a sequence (copy there, paste back); each step's button
+   sits under its text, and only the next step's button is filled.
+   Once the note has text it shrinks to one line in the same place. */
+.pr-import {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--ag-brand-accent) 35%, transparent);
+  border-radius: var(--ag-radius-sm);
+  background: color-mix(in srgb, var(--ag-brand-accent) 8%, var(--ag-surface-card));
+}
+
+.pr-import-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.pr-import-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--ag-brand-accent);
+  background: color-mix(in srgb, var(--ag-brand-accent) 16%, transparent);
+}
+
+.pr-import-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--ag-fs-sm);
+  line-height: 1.45;
+  color: var(--ag-text-secondary);
+}
+
+.pr-import-text b {
+  color: var(--ag-text-primary);
+  font-size: var(--ag-fs-md);
+  text-wrap: balance;
+}
+
+.pr-import-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pr-import-steps li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-top: 1px solid color-mix(in srgb, var(--ag-brand-accent) 18%, transparent);
+}
+
+.pr-import-steps li > .pr-import-btn {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.pr-import-steps li:last-child {
+  padding-bottom: 0;
+}
+
+.pr-import-n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: var(--ag-fs-xs);
+  font-weight: 700;
+  color: var(--ag-brand-accent);
+  border: 1px solid color-mix(in srgb, var(--ag-brand-accent) 55%, transparent);
+}
+
+.pr-import-steps li[data-done] .pr-import-n {
+  color: var(--ag-surface-card);
+  background: var(--ag-brand-accent);
+  border-color: transparent;
+}
+
+.pr-import-step {
+  min-width: 0;
+  font-size: var(--ag-fs-sm);
+  color: var(--ag-text-primary);
+}
+
+.pr-import-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  font-weight: 600;
+  color: var(--ag-text-primary);
+  border-color: color-mix(in srgb, var(--ag-brand-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--ag-brand-accent) 14%, var(--ag-surface-card));
+}
+
+.pr-import-btn.pr-btn-p {
+  background: var(--ag-purple-900);
+  border-color: var(--ag-purple-800);
+}
+
+.pr-import-btn[data-on] {
+  color: var(--ag-brand-accent);
+}
+
+@media (hover: hover) {
+  .pr-import-btn:hover:enabled {
+    border-color: var(--ag-brand-accent);
+  }
+}
+
+.pr-import-min {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 8px 8px 12px;
+}
+
+.pr-import-min .pr-import-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.pr-import-min-t {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: var(--ag-fs-sm);
+  color: var(--ag-text-secondary);
+}
+
+.pr-import-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pr-import-min .pr-import-btn {
+  min-height: 32px;
+}
+
+@media (pointer: coarse) {
+  .pr-import-btn,
+  .pr-import-min .pr-import-btn {
+    min-height: 44px;
+  }
+}
+
+/* ------------------------------------------------------------- the plan */
+/* The AI press above the form: a line of why on the left, the press on the
+   right; on a narrow column the press goes under the line, full width. */
+.pl-ask {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 20px;
+}
+
+/* Inside the checklist card it sits under the head, on the rows' gutter; the
+   first row's hairline sets it off from the lines. */
+.pl-ask-entry {
+  margin: 0;
+  padding: 0 24px 16px;
+}
+
+.pl-ask-sub {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-md);
+}
+
+.pl-ask-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: none;
+  min-height: 44px;
+}
+
+@container ag-main (max-width: 40rem) {
+  .pl-ask {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pl-ask-btn {
+    justify-content: center;
+  }
+}
+
+/* A target field and, beside it, today's share as a fill with the target as
+   a tick across it. The bar takes the rest of the line and wraps under the
+   field when there is no room, never squeezing the figure. */
+.pl-num {
+  width: 5.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A figure and, under it, why the text typed is not one. The reason only
+   takes room while there is one. */
+.pl-field {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pl-num[aria-invalid="true"] {
+  border-color: var(--ag-down);
+}
+
+.pl-err {
+  font-size: var(--ag-fs-sm);
+  color: var(--ag-down);
+  line-height: 1.4;
+}
+
+.pl-err:empty {
+  display: none;
+}
+
+.pl-mix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  width: 100%;
+}
+
+.pl-sum-off,
+.pl-warn {
+  color: var(--ag-warn);
+}
+
+/* The plan's rail is its index: one line per card, where it stands, pressed
+   to land on it. The line being read is marked, so the rail also says where
+   on the page the reader is. Rows bleed to the card's edge so the mark and the
+   pressed state read as the row, not as a pill inside it. */
+.pl-idx {
+  list-style: none;
+  margin: 0 -12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pl-idx-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--ag-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--ag-fs-md);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ag-dur-press) var(--ag-ease-out);
+}
+
+.pl-idx-l {
+  color: var(--ag-text-secondary);
+}
+
+.pl-idx-v {
+  color: var(--ag-text-primary);
+  font-weight: 600;
+  text-align: right;
+}
+
+.pl-idx-v.pl-warn {
+  color: var(--ag-warn);
+}
+
+.pl-idx-row[aria-current] {
+  background: var(--ag-surface-sunken);
+}
+
+.pl-idx-row[aria-current] .pl-idx-l {
+  color: var(--ag-text-primary);
+  font-weight: 600;
+}
+
+.pl-idx-row:active {
+  background: var(--ag-surface-hover);
+}
+
+@media (hover: hover) {
+  .pl-idx-row:hover {
+    background: var(--ag-surface-hover);
+  }
+}
+
+@media (pointer: coarse) {
+  .pl-idx-row {
+    min-height: 44px;
+    align-items: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-idx-row {
+    transition: none;
+  }
+}
+
+/* Where the contribution leads, and the way to the tab that draws it. On a
+   finger the link is a full-height target of its own line. */
+.pl-leads-link {
+  color: var(--ag-brand-accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.pl-leads-link:focus-visible {
+  outline: 2px solid var(--ag-brand-accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .pl-leads-link:hover {
+    text-decoration: underline;
+  }
+}
+
+@media (pointer: coarse) {
+  .pl-leads-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+/* The persona, folded under the summary it is built from. Body font, not
+   mono: it is one sentence of prose, and a wall of code on a phone buried the
+   card. Read-only, wrapped as it arrives. */
+.pr-persona {
+  padding: 0 20px 16px;
+  border-top: 1px solid var(--ag-border);
+}
+
+.pr-persona > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--ag-fs-sm);
+  font-weight: 600;
+  color: var(--ag-text-secondary);
+}
+
+.pr-persona > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pr-persona > summary svg {
+  flex: none;
+  transition: transform 0.15s;
+}
+
+.pr-persona[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+@media (hover: hover) {
+  .pr-persona > summary:hover {
+    color: var(--ag-text-primary);
+  }
+}
+
+@media (pointer: coarse) {
+  .pr-persona > summary {
+    min-height: 44px;
+  }
+}
+
+.pr-persona > :not(summary) {
+  margin: 0 0 8px;
+}
+
+.pr-persona-text {
+  padding: 10px 12px;
+  border-left: 3px solid var(--ag-border);
+  border-radius: 0 var(--ag-radius-sm) var(--ag-radius-sm) 0;
+  background: var(--ag-surface-sunken);
+  color: var(--ag-text-primary);
+  font-size: var(--ag-fs-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Laid out by the room the page has, not the viewport's: `.ag-main` is the
+   `ag-main` size container, and a viewport query cannot see the chat drawer
+   — at 1440px with the drawer open wide the page gets ~480px while
+   `@media` still believes it is on a desktop.
+
+   First the rail goes: a 320px column beside the cards is what leaves a
+   setting row too little room to draw its control in. It follows the cards
+   instead of floating beside them, and stops being sticky — a sticky block
+   under the content would only cover it. */
+@container ag-main (max-width: 60rem) {
+  /* Except the plan's: an index under the six cards it indexes is no use, so
+     it leads, as a grouped list of settings does. */
+  .pl-rail {
+    order: -1;
+  }
+}
+
+/* Then the rows stack — control under its label — with a narrower gutter,
+   down to a phone or a page beside the drawer. */
+@container ag-main (max-width: 44rem) {
+  .pl-ask-entry {
+    padding: 0 12px 14px;
+  }
+}
+
+/* Mi plan → Reglas: two blocks by reach, each a heading over its cards. */
+.pl-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.pl-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pl-blockhead h2 {
+  margin: 0;
+  font-size: var(--ag-fs-lg);
+  font-weight: 600;
+  color: var(--ag-text-primary);
+}
+.pl-blockhead p {
+  margin: 2px 0 0;
+  max-width: 68ch;
+  font-size: var(--ag-fs-sm);
+  color: var(--ag-text-muted);
+}

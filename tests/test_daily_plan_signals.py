@@ -310,10 +310,10 @@ def test_the_computed_card_carries_the_plan_lines():
 
 
 @pytest.mark.parametrize(("kind", "tickers", "go"), [
-    (signals.PLAN_DRIFT, [], "/profile?tab=plan"),
-    (signals.RESERVE, [], "/profile?tab=plan"),
-    (signals.CASH_STALE, [], "/profile?tab=plan"),
-    (signals.PLAN_MISSING, [], "/profile?tab=plan"),
+    (signals.PLAN_DRIFT, [], "/plan?tab=goals"),
+    (signals.RESERVE, [], "/plan?tab=goals"),
+    (signals.CASH_STALE, [], "/plan?tab=goals"),
+    (signals.PLAN_MISSING, [], "/plan?tab=goals"),
     (signals.PLAN_LIMIT, ["NVDA"], "/review"),
     (signals.CONTRIBUTION_DUE, [], "/review"),
     (signals.CONCENTRATION, ["NVDA"], "/review"),
@@ -321,8 +321,8 @@ def test_the_computed_card_carries_the_plan_lines():
     (signals.HARVEST, ["NVDA"], "/portfolio?tab=tax"),
     (signals.TAX_YEAR_END, [], "/portfolio?tab=tax"),
     (signals.EARNINGS, ["NVDA"], "/earnings"),
-    (signals.NO_EXIT_RULE, ["NVDA"], "/profile?tab=journal"),
-    (signals.CRITERION_HIT, ["NVDA"], "/profile?tab=journal"),
+    (signals.NO_EXIT_RULE, ["NVDA"], "/plan?tab=rules"),
+    (signals.CRITERION_HIT, ["NVDA"], "/plan?tab=rules"),
     (signals.SECTOR_TILT, [], "/sector"),
     (signals.LOW_52W, ["ASML.AS"], ""),  # the ticker cell is the link
     (signals.MARKET, [], ""),

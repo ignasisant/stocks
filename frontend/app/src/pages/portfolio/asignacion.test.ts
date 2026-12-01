@@ -1,22 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { indexRows, largest } from "./riskLogic";
+import { largest } from "./riskLogic";
+import { tableRows } from "./IndexTable";
 import { atBroker, spanMove } from "./Positions";
 import { yieldOnCost } from "./Dividends";
 import { worthSelling, type HarvestData } from "./Harvest";
 import type { Position, Risk } from "./api";
 
-describe("indexRows", () => {
-  it("prices each index on the book's own money at the last common day", () => {
-    const rows = indexRows({
-      dates: ["a", "b"],
-      invested: [1000, 2000],
-      portfolio: [0.1, 0.2],
-      basket: [],
-      benchmarks: { SPY: [0.05, 0.1], QQQ: [0.0, 0.3] },
-    } as unknown as NonNullable<Risk["curves"]>);
-    expect(rows.map((r) => r.bench)).toEqual(["QQQ", "SPY"]);
-    expect(rows[1]).toMatchObject({ gain: 200, versus: 200 });
-    expect(rows[0]!.versus).toBeCloseTo(-200);
+describe("tableRows", () => {
+  const row = (bench: string, gain: number | null) => ({
+    bench,
+    gain,
+    irr: null,
+    twr: null,
+  });
+  it("puts the book first, then the indices by what the same money made", () => {
+    const rows = tableRows({
+      window: "inception",
+      start: "2024-01-02",
+      end: "2024-06-30",
+      annual: false,
+      book: row("book", 50),
+      indices: [row("SPY", 200), row("EEM", null), row("QQQ", 300)],
+    });
+    expect(rows.map((r) => r.bench)).toEqual(["book", "QQQ", "SPY", "EEM"]);
+  });
+  it("has no book row when there is none to compare", () => {
+    const rows = tableRows({
+      window: "1y",
+      start: null,
+      end: null,
+      annual: true,
+      book: null,
+      indices: [row("SPY", 1)],
+    });
+    expect(rows.map((r) => r.bench)).toEqual(["SPY"]);
   });
 });
 

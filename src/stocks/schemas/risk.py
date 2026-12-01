@@ -85,6 +85,62 @@ class RiskCurves(BaseModel):
     )
 
 
+class IndexResult(BaseModel):
+    """One line of the indices table: what the book's own money did there."""
+
+    bench: str = Field(description="Benchmark ticker; the book has its own field.")
+    gain: float | None = Field(
+        description=(
+            "Euros (in `base`) the same money would have made: the index bought "
+            "with the book's value on the window's first day, then with every "
+            "deposit and for every sale on its own day."
+        )
+    )
+    irr: float | None = Field(
+        description=(
+            "IRR of that same-money index account, every flow on its exact "
+            "day (`money_weighted_return`). Per year when `annual`, over the "
+            "window as a whole otherwise."
+        )
+    )
+    twr: float | None = Field(
+        description=(
+            "The index's own time-weighted return over the window, in `base`, "
+            "in the same unit as `irr`."
+        )
+    )
+
+
+class IndexWindow(BaseModel):
+    window: str
+    start: str | None = None
+    end: str | None = None
+    annual: bool = Field(
+        default=False,
+        description=(
+            "Whether `irr` and `twr` are rates per year (a window of a year or "
+            "more) or what the window made as a whole."
+        ),
+    )
+    book: IndexResult | None = Field(
+        default=None, description="The book over the same days, on the same footing."
+    )
+    indices: list[IndexResult] = []
+
+
+class Indices(BaseModel):
+    """The book against each index on the same money, over three windows.
+
+    `inception` (the book's first day) is the default and is never replaced;
+    `1y` and `6mo` sit beside it. All three come out of one inception-long
+    download, so switching between them costs no request.
+    """
+
+    base: str
+    windows: list[IndexWindow] = []
+    missing: list[str] = Field(default_factory=list)
+
+
 class RiskName(BaseModel):
     """One held name's own risk, read beside the correlation grid."""
 
@@ -205,6 +261,13 @@ class ProjectionPlan(BaseModel):
     years: int | None = Field(
         default=None,
         description="The profile's horizon in projection years; null when never saved.",
+    )
+    goal_amount: float | None = Field(
+        default=None,
+        description="The plan's goal (`PUT /plan/goal`), in `base`; null without one.",
+    )
+    goal_year: int | None = Field(
+        default=None, description="The year the goal is set for; null without one."
     )
 
 

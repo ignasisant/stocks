@@ -179,6 +179,22 @@ class Summary(BaseModel):
         default=None,
         description="Basis of those closed sales, so a client can show a percentage.",
     )
+    realized_ytd: float | None = Field(
+        default=None,
+        description=(
+            "The part of `realized` closed this calendar year, on the same FIFO "
+            "replay. Null for a book with no sale this year; the Realized tab's "
+            "badge."
+        ),
+    )
+    fees_total: float | None = Field(
+        default=None,
+        description=(
+            "Commissions and fee rows over the book's life, each valued at its "
+            "own date in this base — the ledger's explicit costs, not the "
+            "spread (`/portfolio/fees` adds that). Null when nothing was paid."
+        ),
+    )
     demo: bool = Field(
         default=False,
         description=(
@@ -258,6 +274,16 @@ class AttributionMover(BaseModel):
             "income and commissions, contributions left out."
         )
     )
+    share: float | None = Field(
+        default=None,
+        description=(
+            "`amount` as a fraction of the window's whole result (`result`), so "
+            "the names' shares add up to what they explain of it. Negative when "
+            "the name moved against the result, and over 100% when the others "
+            "took part of it back. Null when the result is under one unit of "
+            "`base`: a share of nothing is not a figure."
+        ),
+    )
 
 
 class Attribution(BaseModel):
@@ -307,8 +333,27 @@ class Attribution(BaseModel):
             "path, so it can differ from the live `value` on `/performance`."
         ),
     )
-    contributors: list[AttributionMover] = Field(default_factory=list)
-    detractors: list[AttributionMover] = Field(default_factory=list)
+    result: float | None = Field(
+        default=None,
+        description=(
+            "The window's result: end value less start value less what was "
+            "put in, i.e. price + currency + dividends + fees + other."
+        ),
+    )
+    contributors: list[AttributionMover] = Field(
+        default_factory=list, description="The three names that added most."
+    )
+    detractors: list[AttributionMover] = Field(
+        default_factory=list, description="The three names that took most away."
+    )
+    movers: list[AttributionMover] = Field(
+        default_factory=list,
+        description=(
+            "Every name that moved the result, largest gain first, each with "
+            "its `share` of it: the full list `contributors` and `detractors` "
+            "cut to three a side."
+        ),
+    )
     missing: list[str] = Field(
         default_factory=list,
         description="Names with no usable price: carried at cost at both ends.",
@@ -474,6 +519,22 @@ class Quote(BaseModel):
         description=(
             "Which session the move belongs to. Off-hours this is the last "
             "completed session, not today — print it rather than assuming."
+        ),
+    )
+    ref_close: str | None = Field(
+        default=None,
+        description=(
+            "Date (ISO) of the close `pct` is measured from: the session before "
+            "`as_of`, or for a premarket move the last regular close. Null for "
+            "a coin and when the row carried no date."
+        ),
+    )
+    ref_close_note: bool = Field(
+        default=False,
+        description=(
+            "True when a reader should be told `ref_close`: the move is an "
+            "earlier session's (weekend, holiday) or its close is not the "
+            "session just before. False for today against the previous session."
         ),
     )
     market_open: bool | None = Field(

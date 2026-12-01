@@ -220,7 +220,7 @@
   "home.daily_act_reserve_low": "Cash is {cash} of the book, under your {min} reserve — top it up before buying more.",
   "home.daily_act_reserve_high": "Cash is {cash} of the book, over your {max} reserve — money idle that your plan would put to work.",
   "home.daily_act_no_exit_rule": "{ticker} is {weight} of the book with no exit rule or price alert — write down now what would make you sell.",
-  "home.daily_act_plan_missing": "No plan yet: set a target mix and caps in Profile → My plan, and this card measures your book against them.",
+  "home.daily_act_plan_missing": "No plan yet: set a target mix and caps in My plan, and this card measures your book against them.",
   "home.daily_act_cash_stale": "The cash you stated in your plan is {days} days old — update it so the mix reads right.",
   "home.daily_act_low_52w": "{ticker} (watchlist) is {gap} from its 52-week low at {price} — check the entry case.",
   "home.daily_trend_up": "in an uptrend",
@@ -423,6 +423,7 @@
   "home.daily_go_review": "Sell or add",
   "home.daily_go_tax": "Realized and tax",
   "home.daily_go_earnings": "the calendar",
+  "home.daily_go_rules": "your rules",
   "home.daily_go_journal": "the journal",
   "home.daily_go_sector": "Sectors",
   "home.daily_an_loading": "Fetching the comparison and writing the analysis…",
@@ -634,7 +635,7 @@
   "home.daily_gap_filings": "SEC filings for {tickers}",
   "home.daily_gap_filings_any": "SEC filings",
   "home.wl_title": "Your list",
-  "home.wl_edit": "Edit in Profile →",
+  "home.wl_edit": "Edit the list →",
   "home.wl_now": "Now on your list",
   "home.wl_kind_met": "In zone",
   "home.wl_kind_odd": "Odd",
@@ -673,5 +674,5 @@
   "home.wl_gap_pts": "{n} pts",
   "home.wl_today": "today",
   "home.wl_tomorrow": "tomorrow",
-  "home.wl_caption": "Daily close against the one before; grey when its market is shut. Star or tag a name in Profile to group it here."
+  "home.wl_caption": "Daily close against the one before; grey when its market is shut. Star or tag a name in Watchlist to group it here."
 }

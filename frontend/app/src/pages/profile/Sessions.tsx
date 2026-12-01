@@ -16,7 +16,7 @@ import { useLang, useT } from "../../shell/i18n";
 import { signOut } from "../../shell/keep";
 import { useApi } from "../../shell/useApi";
 import { Badge } from "../../ui/Badge";
-import { Failure, Row } from "./ui";
+import { Failure, Row } from "../../ui/Settings";
 
 /** `GET /account/sessions` — `routes.account.SessionRow`. */
 export type SessionRow = {

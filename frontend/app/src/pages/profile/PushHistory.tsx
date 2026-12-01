@@ -10,8 +10,8 @@ import { get } from "../../shell/api";
 import { useLang, useT } from "../../shell/i18n";
 import { Link } from "../../shell/router";
 import { useApi } from "../../shell/useApi";
+import { Card } from "../../ui/Settings";
 import { ago } from "./Sessions";
-import { Card } from "./ui";
 
 /** `GET /push` → `recent[]`, as `api/routes/push.Sent` declares it. */
 export type Sent = {

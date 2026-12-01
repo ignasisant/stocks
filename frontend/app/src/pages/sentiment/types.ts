@@ -23,6 +23,20 @@ type PulseComponent = {
   then: number | null;
 };
 
+/** Where one input's raw value sits in its own history (`/pulse/percentiles`). */
+export type ComponentPercentile = {
+  key: string;
+  /** 0-100; null when the series is too short to rank. */
+  percentile: number | null;
+  /** Years of history ranked against: under 5 when the series is short. */
+  years: number | null;
+};
+
+export type PulsePercentiles = {
+  components: ComponentPercentile[];
+  unavailable?: string | null;
+};
+
 export type PulsePoint = { date: string; score: number };
 
 /**
@@ -72,6 +86,16 @@ export type Pulse = {
   unavailable?: string | null;
 };
 
+/** One holding's exact share of a beta; the shares sum to it. */
+export type BetaDriver = {
+  ticker: string;
+  /** Share of the book, 0-1. */
+  weight: number;
+  /** The holding's own beta to the same benchmark. */
+  beta: number | null;
+  contribution: number;
+};
+
 /** One secondary beta: duration (TLT), credit (HYG) or emerging markets (EEM). */
 type BookBeta = {
   /** duration | credit | em — the suffix of `sentiment.beta_<key>`. */
@@ -80,6 +104,8 @@ type BookBeta = {
   beta: number | null;
   rolling: number | null;
   rolling_then: number | null;
+  /** The holdings contributing most to `beta`, largest first. */
+  drivers?: BetaDriver[];
 };
 
 export type PulseBook = {
@@ -90,6 +116,8 @@ export type PulseBook = {
   beta_rolling: number | null;
   /** The same rolling beta a quarter ago. Compares with `beta_rolling`, never with `beta`. */
   beta_rolling_then: number | null;
+  /** The holdings contributing most to `beta`, largest first. */
+  beta_drivers?: BetaDriver[];
   /** amplify | track | cushion */
   stance: string | null;
   bond_correlation: number | null;

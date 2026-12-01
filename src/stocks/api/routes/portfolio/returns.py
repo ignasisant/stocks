@@ -41,6 +41,9 @@ _PERFORMANCE_WINDOWS = ("inception", *_PERFORMANCE_DAYS)
 # after today-365, so its path is a few days short of 365 and would read as
 # young when it is the full year asked for.
 _YEAR = pd.Timedelta(days=358)
+# Under one unit of the reporting currency a window's result is rounding, and
+# a name's share of it would be a ratio of nothing.
+_MIN_RESULT = 1.0
 
 # Windows the daily series is offered over, in calendar days — the union of the
 # two range controls the app already has, under the same codes, so a client and
@@ -210,6 +213,15 @@ def attribution(
     if parts is None:
         return Attribution(base=ccy, window=window, missing=missing)
     ranked = sorted(parts.movers.items(), key=lambda kv: kv[1])
+    result = parts.end_value - parts.start_value - parts.contributions
+
+    def mover(ticker: str, amount: float) -> AttributionMover:
+        return AttributionMover(
+            ticker=ticker,
+            amount=amount,
+            share=_num(amount / result) if abs(result) >= _MIN_RESULT else None,
+        )
+
     return Attribution(
         base=ccy,
         window=window,
@@ -223,12 +235,10 @@ def attribution(
         fees=_num(parts.fees) or 0.0,
         other=_num(parts.other) or 0.0,
         end_value=_num(parts.end_value),
-        contributors=[
-            AttributionMover(ticker=t, amount=a)
-            for t, a in reversed(ranked[-3:])
-            if a > 0
-        ],
-        detractors=[AttributionMover(ticker=t, amount=a) for t, a in ranked[:3] if a < 0],
+        result=_num(result),
+        contributors=[mover(t, a) for t, a in reversed(ranked[-3:]) if a > 0],
+        detractors=[mover(t, a) for t, a in ranked[:3] if a < 0],
+        movers=[mover(t, a) for t, a in reversed(ranked) if a != 0],
         missing=missing,
     )
 
@@ -328,9 +338,7 @@ def _in_index(hist: pd.DataFrame, base: str) -> dict[str, float]:
     from stocks.views import briefing
 
     try:
-        series = daily_book.index_in_currency(
-            briefing.closes_since(hist.index[0]), base
-        )
+        series = daily_book.index_in_currency(briefing.closes_since(hist.index[0]), base)
     except Exception as exc:  # noqa: BLE001 — best-effort by contract
         obs.warn(
             "history.index_unavailable",

@@ -810,7 +810,7 @@ def to_markdown(entries: Iterable[Entry], day: date, *, name: str = "decisions")
     the record, then an entry per section with Obsidian's block id (`^id`)
     so the links between entries resolve (`[[name#^id]]`), and tags for its
     ticker, state and source so a notes app's search filters it the way
-    the Diario tab does."""
+    the Historial tab does."""
     rows = sorted(entries, key=lambda e: (e.last, e.updated), reverse=True)
     record = track_record(rows)
     out = [

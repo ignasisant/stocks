@@ -7,8 +7,8 @@ describe("the next setup step", () => {
       nextSetup({ login: true, import: true, plan: false, notify: false }),
     ).toEqual({
       key: "plan",
-      page: "profile",
-      params: { tab: "plan" },
+      page: "plan",
+      params: { tab: "goals" },
     });
   });
   it("is nothing when everything is on", () => {

@@ -20,6 +20,7 @@ import { useApi } from "../../shell/useApi";
 import type { EarningsCalendar } from "./data";
 import Views from "./Views";
 import { TaxReminders } from "./Tax";
+import AddToCalendar from "./AddToCalendar";
 
 /**
  * Nothing came back at all — no dates, no groups, not even a skipped name.
@@ -35,7 +36,7 @@ function NothingTracked() {
     <div className="earn-empty">
       <h2 className="earn-h2">{t("earnings.empty_title")}</h2>
       <p>{t("earnings.empty_body")}</p>
-      <Link className="ag-btn" page="profile" params={{ tab: "watch" }}>
+      <Link className="ag-btn" page="watchlist">
         {t("common.cta_add_tickers")}
       </Link>
     </div>
@@ -78,7 +79,10 @@ export default function Page() {
   const query = useApi(() => get<EarningsCalendar>("/earnings"), []);
   return (
     <>
-      <h1 className="earn-title">{t("earnings.title")}</h1>
+      <div className="earn-head">
+        <h1 className="earn-title">{t("earnings.title")}</h1>
+        <AddToCalendar />
+      </div>
       <Loaded query={query} skeleton={<Skeleton rows={8} />}>
         {(data) => <Body data={data} />}
       </Loaded>

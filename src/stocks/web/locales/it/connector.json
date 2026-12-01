@@ -16,7 +16,7 @@
   "connector.consent_write_help": "Aggiungere, correggere ed eliminare operazioni, segnare trasferimenti, cambiare watchlist, avvisi, regole di uscita, memoria e impostazioni. Ogni modifica ti viene mostrata prima e si può annullare.",
   "connector.consent_cannot": "Lascia la casella vuota e potrà solo leggere. In ogni caso non può cancellare il tuo libro né eliminare il tuo account, e non vede mai il tuo accesso con Google.",
   "connector.consent_return": "Dopo la tua risposta tornerai a:",
-  "connector.consent_revoke_hint": "Puoi scollegarla in qualsiasi momento dal Profilo.",
+  "connector.consent_revoke_hint": "Puoi scollegarla in qualsiasi momento dalle Impostazioni.",
   "connector.consent_privacy": "Informativa sulla privacy",
   "connector.consent_allow": "Consenti",
   "connector.consent_deny": "Annulla",

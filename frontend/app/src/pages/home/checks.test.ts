@@ -29,9 +29,8 @@ const STEPS: TourStep[] = [
   step("assistant", null, {}, { chat_panel_open: "True" }),
   step("notify", "profile", {}, { profile_tab: "notify" }),
   step("market", "ticker"),
-  // No session either: the fallback in `checks.ts` is what names this tab, and
-  // one row has to exercise that path.
-  step("watchlist", "profile"),
+  // A page of its own now, not a Profile tab: no session, no tab.
+  step("watchlist", "watchlist"),
   step("positions", "portfolio", { tab: "positions" }),
   step("prefs", "profile", {}, { profile_tab: "prefs" }),
 ];
@@ -88,10 +87,18 @@ describe("target", () => {
       params: { tab: "notify" },
     });
     // And from the local fallback, for a deploy whose API predates it.
-    expect(target(row("watchlist"), STEPS)).toEqual({
+    const bare = [step("notify", "profile")];
+    expect(target(row("notify"), bare)).toEqual({
       kind: "page",
       page: "profile",
-      params: { tab: "watch" },
+      params: { tab: "notify" },
+    });
+  });
+
+  it("sends the watchlist row to its own page, with no tab", () => {
+    expect(target(row("watchlist"), STEPS)).toEqual({
+      kind: "page",
+      page: "watchlist",
     });
   });
 

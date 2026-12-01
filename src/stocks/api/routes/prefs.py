@@ -594,8 +594,35 @@ class PlanWrite(BaseModel):
     cash: PlanCash | None = None
 
 
+class PlanGoal(BaseModel):
+    """The value the reader wants the book to reach, and by when. Kept apart
+    from the plan (`plan.GOAL_KEY`): a plan replaced whole keeps it."""
+
+    model_config = {"extra": "forbid"}
+
+    amount: float | None = Field(
+        default=None,
+        gt=0,
+        le=1e12,
+        description="In the reporting currency; null clears the goal.",
+    )
+    year: int | None = Field(
+        default=None,
+        description=(
+            "The year it should be reached by; null leaves it to the profile's "
+            "horizon. A year past, or more than `plan.GOAL_MAX_YEARS` out, is "
+            "dropped."
+        ),
+    )
+
+
 class InvestorPlan(PlanWrite):
     model_config = {"extra": "ignore"}
+
+    goal: PlanGoal | None = Field(
+        default=None,
+        description="The stated goal (`PUT /plan/goal`); null when none is set.",
+    )
 
     set: bool = Field(description="Whether this account has ever saved its plan.")
     actual: dict[str, float] = Field(
@@ -650,8 +677,10 @@ def _plan_out(paths: UserPaths, prefs: dict) -> InvestorPlan:
     investor = plans.load(prefs)
     today = date.today()
     upcoming = plans.next_contribution(investor, today)
+    goal = plans.stored_goal(plans.load_goal(prefs, today))
     return InvestorPlan(
         **investor.to_dict(),
+        goal=PlanGoal(**goal) if goal else None,
         actual=_actual(paths, investor.investable),
         currency=reporting_currency(paths),
         next_contribution=upcoming.isoformat() if upcoming else None,
@@ -701,6 +730,18 @@ def save_plan_contribution(account: Writer, body: PlanContribution) -> InvestorP
     raw = dict(stored) if isinstance(stored, dict) else {}
     raw["contribution"] = body.model_dump()
     stored = accounts.update_prefs(account.prefs, {plans.PREFS_KEY: {**raw, "set": True}})
+    return _plan_out(account, stored)
+
+
+@router.put("/plan/goal", response_model=InvestorPlan, summary="Set only its goal")
+def save_plan_goal(account: Writer, body: PlanGoal) -> InvestorPlan:
+    """Store the goal under its own key, the plan beside it untouched — the
+    form's goal card, and the projection's "save as my goal". A null amount
+    clears it; a year the app would not draw to is dropped (`parse_goal`)."""
+    from stocks.portfolio import plan as plans
+
+    kept = plans.stored_goal(plans.parse_goal(body.model_dump()))
+    stored = accounts.update_prefs(account.prefs, {plans.GOAL_KEY: kept})
     return _plan_out(account, stored)
 
 

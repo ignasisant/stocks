@@ -34,10 +34,35 @@ import { useApi } from "../../shell/useApi";
 import { getTransactions } from "./data";
 import type { Translate } from "./format";
 import type { TickerPosition } from "./types";
-import { Card, Empty, Metric, Metrics, Note, Scroll, useMobile } from "./ui";
+import { Card, Empty, Metric, Metrics, Note, Scroll, Segmented, useMobile } from "./ui";
 
 /** Rows on show before the rest fold behind their count. */
 export const FOLD_ROWS = 8;
+
+/** What the type filter offers: each kind groups the ledger verbs that read alike. */
+const KINDS = {
+  buy: ["buy", "merger_in", "transfer_in"],
+  sell: ["sell", "merger_out", "transfer_out"],
+  income: ["dividend", "capital"],
+} as const;
+type Kind = "all" | keyof typeof KINDS;
+
+/**
+ * The factor that turns each row's price into today's shares: the product of
+ * the splits dated after it. Keyed by the row's place in `rows`.
+ */
+export function splitFactors(rows: Transaction[]): Map<number, number> {
+  const order = rows
+    .map((tx, at) => ({ tx, at }))
+    .sort((a, b) => a.tx.date.localeCompare(b.tx.date) || b.at - a.at);
+  const out = new Map<number, number>();
+  let factor = 1;
+  for (const { tx, at } of [...order].reverse()) {
+    out.set(at, factor);
+    if (tx.action === "split" && tx.quantity > 0) factor *= tx.quantity;
+  }
+  return out;
+}
 
 /** Ledger verbs the import catalog has a word for; anything else prints raw. */
 const VERBS = new Set([
@@ -297,13 +322,28 @@ function Rows({
   const mobile = useMobile();
   const rows = data.transactions;
   const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<Kind>("all");
   if (rows.length === 0) return <Empty>{t("ticker.tx_empty")}</Empty>;
 
   const base = data.base ?? undefined;
   const sum = totals(rows);
   const returns = rowReturns(rows, last);
   const average = averagePrice(rows, position);
-  const shown = open ? rows : rows.slice(0, FOLD_ROWS);
+  const factors = splitFactors(rows);
+  // The kinds this holding has rows of; the filter only earns its place once
+  // the table folds.
+  const kinds = (Object.keys(KINDS) as (keyof typeof KINDS)[]).filter((one) =>
+    rows.some((tx) => (KINDS[one] as readonly string[]).includes(tx.action)),
+  );
+  const filtered = rows.length > FOLD_ROWS && kinds.length > 1;
+  const active: Kind = filtered ? kind : "all";
+  const wanted = rows
+    .map((tx, at) => ({ tx, at }))
+    .filter(
+      ({ tx }) =>
+        active === "all" || (KINDS[active] as readonly string[]).includes(tx.action),
+    );
+  const shown = open ? wanted : wanted.slice(0, FOLD_ROWS);
   const verb = (action: string) => {
     const word = VERBS.has(action) ? t(`import.action_${action}`) : action;
     return word.charAt(0).toUpperCase() + word.slice(1);
@@ -343,6 +383,13 @@ function Rows({
     return tx.action === "buy" || tx.action === "sell"
       ? (money(tx.price, { currency: tx.currency, digits: 2 }) ?? DASH)
       : DASH;
+  };
+  // A buy that a later split restated: what its price is per share today.
+  const today = (tx: Transaction, index: number) => {
+    const factor = factors.get(index) ?? 1;
+    return tx.action === "buy" && factor !== 1 && tx.price > 0
+      ? (money(tx.price / factor, { currency: tx.currency, digits: 2 }) ?? null)
+      : null;
   };
   const fee = (tx: Transaction) =>
     tx.fee ? (money(tx.fee, { currency: tx.currency, digits: 2 }) ?? DASH) : DASH;
@@ -421,9 +468,21 @@ function Rows({
           <Metric label={t("ticker.tx_income")} value={inBase(sum.income)} />
         ) : null}
       </Metrics>
+      {filtered ? (
+        <Segmented<Kind>
+          label={t("ticker.tx_filter")}
+          options={["all", ...kinds]}
+          value={active}
+          onChange={(next) => {
+            setKind(next);
+            setOpen(false);
+          }}
+          format={(one) => t(`ticker.tx_kind_${one}`)}
+        />
+      ) : null}
       {mobile ? (
         <div className="tk-stack tk-tx">
-          {shown.map((tx, index) => (
+          {shown.map(({ tx, at: index }) => (
             <div className="tk-stack-card" key={key(tx, index)}>
               <p className="tk-stack-title">
                 <span className={tone(tx)}>{verb(tx.action)}</span>
@@ -432,6 +491,12 @@ function Rows({
               </p>
               <Line label={count} value={quantity(tx)} />
               <Line label={t("ticker.tx_col_price")} value={price(tx)} />
+              {today(tx, index) ? (
+                <Line
+                  label={t("ticker.tx_split_today")}
+                  value={today(tx, index) as string}
+                />
+              ) : null}
               <Line
                 label={t("ticker.tx_col_change")}
                 value={change(index)}
@@ -464,12 +529,19 @@ function Rows({
               </tr>
             </thead>
             <tbody>
-              {shown.map((tx, index) => (
+              {shown.map(({ tx, at: index }) => (
                 <tr key={key(tx, index)}>
                   <td>{calendarDay(tx.date, lang)}</td>
                   <td className={tone(tx)}>{verb(tx.action)}</td>
                   <td className="tk-tx-num">{quantity(tx)}</td>
-                  <td className="tk-tx-num">{price(tx)}</td>
+                  <td className="tk-tx-num">
+                    {price(tx)}
+                    {today(tx, index) ? (
+                      <small className="tk-tx-today">
+                        {t("ticker.tx_split_today")} {today(tx, index)}
+                      </small>
+                    ) : null}
+                  </td>
                   <td className={changeTone(index)}>{change(index)}</td>
                   <td className="tk-tx-num">{fee(tx)}</td>
                   <td className="tk-tx-num">{amount(tx)}</td>
@@ -480,14 +552,14 @@ function Rows({
           </table>
         </Scroll>
       )}
-      {rows.length > FOLD_ROWS ? (
+      {wanted.length > FOLD_ROWS ? (
         <button
           type="button"
           className="ag-btn tk-show-more"
           aria-expanded={open}
           onClick={() => setOpen((was) => !was)}
         >
-          {open ? t("ticker.tx_hide") : t("ticker.tx_show", { n: rows.length })}
+          {open ? t("ticker.tx_hide") : t("ticker.tx_show", { n: wanted.length })}
         </button>
       ) : null}
       {returns.size ? <Note>{t("ticker.tx_change_help")}</Note> : null}

@@ -66,6 +66,31 @@ describe("routeFor", () => {
   it("does not jump for an empty ticker", () => {
     expect(routeFor("sector", "?ticker=").page).toBe("sector");
   });
+
+  it("sends a tab that became a page to that page, without the tab", () => {
+    // `/profile?tab=watch` is in pushes, shared answers and bookmarks.
+    const route = routeFor("profile", "?tab=watch&x=1");
+    expect(route.page).toBe("watchlist");
+    expect(route.params.get("tab")).toBeNull();
+    expect(route.params.get("x")).toBe("1");
+    expect(routeFor("profile", "?tab=notify").page).toBe("profile");
+  });
+
+  it("sends a tab that moved into another page's tab to that tab", () => {
+    // The investor profile and the plan are Mi plan's tabs now.
+    const iv = routeFor("profile", "?tab=iv&x=1");
+    expect(iv.page).toBe("plan");
+    expect(iv.params.get("tab")).toBe("profile");
+    expect(iv.params.get("x")).toBe("1");
+    const plan = routeFor("profile", "?tab=plan");
+    expect(plan.page).toBe("plan");
+    expect(plan.params.get("tab")).toBe("goals");
+    expect(routeFor("plan", "?tab=rules").params.get("tab")).toBe("rules");
+    // The decision journal is Vender o reforzar's «Historial» now.
+    const journal = routeFor("profile", "?tab=journal");
+    expect(journal.page).toBe("review");
+    expect(journal.params.get("tab")).toBe("journal");
+  });
 });
 
 describe("depth", () => {
@@ -215,6 +240,20 @@ describe("recalled", () => {
     expect(recalled("/portfolio", "today", saved({}))).toBe("/portfolio");
   });
 
+  it("drops a kept view whose tab has since moved to a page of its own", () => {
+    // The menu's Profile entry must open Profile, not the list it once held.
+    expect(recalled("/profile", "today", saved({ profile: "tab=watch" }))).toBe(
+      "/profile",
+    );
+    for (const tab of ["iv", "plan", "journal"])
+      expect(recalled("/profile", "today", saved({ profile: `tab=${tab}` }))).toBe(
+        "/profile",
+      );
+    expect(recalled("/plan", "today", saved({ plan: "tab=rules" }))).toBe(
+      "/plan?tab=rules",
+    );
+  });
+
   it("keeps the hash after the restored query", () => {
     expect(recalled("/portfolio#top", "today", saved({ portfolio: "tab=tax" }))).toBe(
       "/portfolio?tab=tax#top",
@@ -230,6 +269,11 @@ describe("viewQuery", () => {
 
   it("keeps nothing for a page that remembers nothing", () => {
     expect(viewQuery("ticker", new URLSearchParams("ticker=AAPL"))).toBe("");
+  });
+
+  it("brings Vender o reforzar back on its read, never on «Historial»", () => {
+    const params = new URLSearchParams("tab=journal&ret=1");
+    expect(viewQuery("review", params)).toBe("ret=1");
   });
 });
 

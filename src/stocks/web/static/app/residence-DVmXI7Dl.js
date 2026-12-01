@@ -1,0 +1,1 @@
+var e={ES:`spain_tax`,US:`us_tax`};function t(t,n){if(!t)return null;let r=t.toUpperCase(),i=e[r];if(!i)return null;let a=Object.entries(e).find(([e,t])=>e!==r&&n.includes(t)&&!n.includes(i));return a?{residence:r,constraint:a[1]}:null}export{t};

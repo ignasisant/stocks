@@ -293,7 +293,7 @@ export function SharedPanel({
               </p>
               {/* Opens under the drawer; on a phone the drawer has to go. */}
               <span style={{ display: "contents" }} onClickCapture={onLeave}>
-                <Link page="profile" params={{ tab: "watch" }} className="ag-btn">
+                <Link page="watchlist" className="ag-btn">
                   {t("chat.shared_followed_open")}
                 </Link>
               </span>

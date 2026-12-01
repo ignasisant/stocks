@@ -1,6 +1,6 @@
 """Write my entry criteria: a drafted checklist in the drawer, edited, and a Save.
 
-"Propón mis criterios de entrada" is the checklist on Profile, My plan
+"Propón mis criterios de entrada" is the checklist on My plan, Rules
 (`portfolio.entry`) asked in words. A model asked it in prose lists ratios
 the checklist cannot read, or levels of its own with nothing behind them.
 What the app can do is draft the lines it can measure by one fixed rule, from
@@ -227,7 +227,7 @@ def prompt_line(k: Known) -> str:
         f"it can measure, drafted by one fixed rule from {basis} ({lines}), "
         "each an editable field (blank drops the line), the reader's own note "
         "of principles, and a Save button that stores it as their entry "
-        "criteria (Profile, My plan), "
+        "criteria (My plan, Rules), "
         + ("replacing the checklist they saved before. " if k.replaces else ". ")
         + "Review then warns when a buy or an add breaks a line, and the "
         "ticker page counts how many a company meets. In two or three short "

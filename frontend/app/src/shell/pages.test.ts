@@ -11,7 +11,10 @@
  * side, against `stocks.navigation`. This one checks the resolution itself.
  */
 
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { Icon } from "./Icon";
 
 import { PAGES, canonical, pageFor, preload, sections, type Page } from "./pages";
 
@@ -50,6 +53,15 @@ describe("the page registry", () => {
     expect(pageFor("nope").slug).toBe(PAGES[0]!.slug);
   });
 
+  it("draws every menu entry's glyph", () => {
+    // `Icon` draws nothing for a name it has no path for, so a new page with
+    // an unknown icon sits in the rail as a bare label.
+    const blank = PAGES.filter(
+      (page) => !renderToStaticMarkup(createElement(Icon, { name: page.icon })),
+    ).map((page) => page.slug);
+    expect(blank).toEqual([]);
+  });
+
   it("lists the ticker page in the rail, under Market", () => {
     // The menu has it (`stocks.navigation.DESTINATIONS`); without a symbol it
     // opens on its own picker.
@@ -69,6 +81,7 @@ describe("the page registry", () => {
     ]);
     expect(sections()[2]!.pages.map((page) => page.slug)).toEqual([
       "ticker",
+      "watchlist",
       "sentiment",
       "sector",
       "earnings",

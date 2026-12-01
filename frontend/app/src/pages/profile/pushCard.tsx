@@ -20,8 +20,7 @@ import {
   supported,
   testPush,
 } from "../../shell/push";
-import { describe } from "./errors";
-import { Card, Failure, Row, Toggle } from "./ui";
+import { Card, describe, Failure, Row, Toggle } from "../../ui/Settings";
 
 type Busy = "toggle" | "test" | null;
 

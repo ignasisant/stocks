@@ -127,6 +127,7 @@ from stocks.schemas import (
     Valuation,
 )
 from stocks.views import ticker as reads
+from stocks.views.ticker import at_live, live_prices
 
 router = APIRouter(prefix="/ticker", tags=["ticker"])
 
@@ -1410,7 +1411,12 @@ def entry_fit(symbol: Symbol, account: Account, base: Base = None) -> EntryFit:
         return EntryFit(ticker=ticker, set=True)
     metrics: dict = {}
     with obs.swallow("api.entry_metrics", ticker=ticker):
-        metrics = review._shown(loaders.review_metrics(ticker))
+        # Read at the header's price, as every card is (`views.ticker.at_live`):
+        # a forward P/E or a yield checked at last night's close disagrees with
+        # the grid drawn above it.
+        metrics = review._shown(
+            at_live(loaders.review_metrics(ticker), live_prices([ticker]).get(ticker))
+        )
     weight = None
     if any(r.rule == "weight_max" for r in checklist.rules):
         db = str(account.db)

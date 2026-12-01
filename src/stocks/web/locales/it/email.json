@@ -68,6 +68,6 @@
   "email.unsub_body": "Non riceverai più l'email del venerdì sul tuo portafoglio.",
   "email.unsub_button": "Annulla iscrizione",
   "email.unsub_done_title": "Iscrizione annullata",
-  "email.unsub_done_body": "Niente più email del venerdì. Puoi riattivarla in Profilo, Notifiche.",
-  "email.unsub_invalid": "Questo link non è valido. Disattiva l'email in Profilo, Notifiche."
+  "email.unsub_done_body": "Niente più email del venerdì. Puoi riattivarla nelle Impostazioni, Notifiche.",
+  "email.unsub_invalid": "Questo link non è valido. Disattiva l'email nelle Impostazioni, Notifiche."
 }

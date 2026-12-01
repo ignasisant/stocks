@@ -43,7 +43,7 @@ import { Book } from "./Book";
 import { Snapshot } from "./Snapshot";
 import { Detail } from "./Detail";
 import { reasonOf } from "./Down";
-import type { Pulse, PulseBook, TrendTables } from "./types";
+import type { Pulse, PulseBook, PulsePercentiles, TrendTables } from "./types";
 import "./sentiment.css";
 
 /**
@@ -177,6 +177,9 @@ export default function Page() {
   const pulse = useApi(() => get<Pulse>("/pulse"), []);
   const book = useApi(() => get<PulseBook | null>("/pulse/book", { base }), [base]);
   const tables = useApi(() => get<TrendTables>("/pulse/tables"), []);
+  // Its own request: it reads a longer download than the composite does, and
+  // the eight rows draw without it and gain the percentile when it lands.
+  const percentiles = useApi(() => get<PulsePercentiles>("/pulse/percentiles"), []);
 
   // The lede in the hero's right half names the band, and the band comes from
   // the other query. Until it lands there is no reading, which is a state the
@@ -231,7 +234,15 @@ export default function Page() {
           `Loaded` rather than holding the eight inputs above it hostage. */}
       <section className="sn-card">
         <Resilient query={pulse} skeleton={<Skeleton rows={8} />} down={pulseDown}>
-          {(data, reload) => <Why pulse={data} onRetry={reload} />}
+          {(data, reload) => (
+            <Why
+              pulse={data}
+              percentiles={
+                percentiles.state === "loaded" ? percentiles.data.components : []
+              }
+              onRetry={reload}
+            />
+          )}
         </Resilient>
         <Resilient query={tables} skeleton={<Skeleton rows={3} />} down={tablesDown}>
           {(loadedTables) => (
