@@ -2,7 +2,7 @@
  * The watchlist as a working surface: search to add, filter, and edit in place.
  *
  * Every edit writes as it is made, through the per-entry routes rather than a
- * whole-list save — `PATCH /watchlist/{ticker}` applies only the fields it is
+ * whole-list save — `PATCH /watchlist/{symbol}` applies only the fields it is
  * sent, so starring a name cannot overwrite its groups and renaming a group
  * cannot drop a holding outside it. The list shows each edit the moment it is
  * made and is re-read behind it: the server's answer is what it settles on,
@@ -48,7 +48,7 @@ type Entry = {
 
 export type Listing = { entries: Entry[] };
 
-/** What one `PATCH /watchlist/{ticker}` may change. */
+/** What one `PATCH /watchlist/{symbol}` may change. */
 type Patch = Partial<Pick<Entry, "favorite" | "name" | "tags" | "shares" | "cost">>;
 
 /** The entry as the server will read it back after `body`: 0 is "unset", so null. */

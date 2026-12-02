@@ -4404,5 +4404,5 @@ export interface Responses {
   "/watchlist": Watchlist;
   "/watchlist/suggestions": Suggestions;
   "/watchlist/tags": Tags;
-  "/watchlist/{ticker}/alerts": Alerts;
+  "/watchlist/{symbol}/alerts": Alerts;
 }

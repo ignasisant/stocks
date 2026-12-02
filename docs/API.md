@@ -14,7 +14,16 @@ enforces the parts marked (T).
   protocol models, which keep the protocol's camelCase (see v2 candidates).
 - **Methods**: `GET` reads and never writes; `POST` creates or runs; `PUT`
   replaces; `PATCH` edits; `DELETE` removes. Success is `200`, `201` for a
-  create, `202` for accepted work, `204` for an empty answer.
+  create, `202` for accepted work, `204` for an empty answer. A `DELETE`
+  answers `204` when nothing is left to say and `200` with the resulting
+  state when the client would otherwise read it back (the ledger after an
+  undo, the tags after one is dropped). An upsert (`POST /watchlist`) answers
+  `201` when it added and `200` when it only updated.
+  Two `DELETE`s take a JSON body, `{"confirm": "<the account's email>"}`:
+  wiping the ledger and erasing the account. The confirmation stays out of
+  the URL on purpose: a query string lands in access logs, and this one is
+  an email.
+- **Path params**: a security is `{symbol}` everywhere (T).
   One deliberate exception: opening a chat thread
   (`GET /chat/conversations/{id}`) or following a run (`GET /chat/runs/{rid}`)
   finishes a turn a restart cut, from its checkpoint and under the same run id
@@ -71,6 +80,8 @@ audit was first written).
 | camelCase fields in the AG-UI models (`threadId`, `runId`, `toolCalls`, `subagentRunId`, `mimeType`, ...) | Left: the wire format of the protocol the chat speaks, which the shell and `chat/api.ts` consume. v2 candidate |
 | Mixed plural/singular roots: `/me`, `/nav`, `/progress`, `/profile`, `/prefs` (singletons) next to `/sectors`, `/connections`, `/watchlist`; `/extremes`, `/movers` as nouns without an id | Left: singletons are intentionally singular, and renaming breaks the shell and the MCP connector. v2 candidate: `/watchlist` -> `/watchlists`-style consistency is not worth a break |
 | Status codes used: 200/201/202/204, 401, 403, 404, 409, 413, 415, 422 (the most used), 429, 502, 503 | Consistent enough. 401 vs 403: 401 no/invalid credentials, 403 authenticated but refused. 422 for bad input, 409 for state conflicts |
+| `POST /watchlist` answered `200` where every other create answers `201`; watchlist paths named the security `{ticker}`, ticker paths `{symbol}` (API-12) | `201` on an add, `200` on the update an upsert repeat makes; `{symbol}` everywhere, same URLs. `GET /feedback/replies` stays behind `Writer`: a session-only read, like `/account/sessions` |
+| `DELETE /portfolio/transactions` and `DELETE /account` take a JSON body | Kept: the confirmation is an email, and a query string would put it in access logs |
 | Streaming routes (chat SSE) report failures as in-stream events once the stream has started, not as HTTP errors | Left: inherent to SSE; the envelope applies to anything refused before the first byte |
 | `/chat/runs/...` public `holds` routes authenticate by run token, not account | By design, documented in `api/runs.py` |
 | `/v1/journal.md`, `/portfolio/transactions.csv` return non-JSON on success | Allowed; errors on them are still the JSON envelope |

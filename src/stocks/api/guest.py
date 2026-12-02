@@ -55,5 +55,5 @@ OPEN: frozenset[tuple[str, str]] = frozenset({("/v1/me", "GET")}) | OPEN_WRITES
 #   /v1/daily             a generated briefing on a per-account budget, stored
 #                         in a file every visitor would share.
 #   /v1/search/recent     a history a guest cannot have and must not share.
-#   /v1/watchlist/tags, /suggestions, /{ticker}/alerts   somebody's own edits.
+#   /v1/watchlist/tags, /suggestions, /{symbol}/alerts   somebody's own edits.
 #   /v1/notify/*, /v1/account, /v1/bank/*, and every write but the one above.

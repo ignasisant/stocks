@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Body, HTTPException, Path, status
+from fastapi import APIRouter, Body, HTTPException, Path, Response, status
 from pydantic import BaseModel, Field
 
 from stocks import userstore
@@ -31,7 +31,9 @@ from stocks.schemas import AlertRule, Alerts, TagEdit, Tags, WatchlistEntry
 
 router = APIRouter(prefix="/watchlist", tags=["watchlist"])
 
-Symbol = Annotated[str, Path(min_length=1, max_length=32)]
+# Named `symbol` on the wire, as on every `/ticker/{symbol}` route; `ticker`
+# in the code, which is what the watchlist file calls it.
+Symbol = Annotated[str, Path(alias="symbol", min_length=1, max_length=32)]
 Tag = Annotated[str, Path(min_length=1, max_length=64)]
 
 
@@ -199,18 +201,27 @@ def suggestions(account: Account) -> Suggestions:
     )
 
 
-@router.post("", response_model=WatchlistEntry, summary="Add or update one")
-def add(account: Writer, body: NewEntry) -> WatchlistEntry:
+@router.post(
+    "",
+    response_model=WatchlistEntry,
+    status_code=status.HTTP_201_CREATED,
+    responses={200: {"model": WatchlistEntry, "description": "Already listed; updated"}},
+    summary="Add or update one",
+)
+def add(account: Writer, body: NewEntry, response: Response) -> WatchlistEntry:
     """List a ticker, or update it if it is already listed.
 
     An upsert rather than a 409 on a repeat: "follow this symbol" is the
     request, and a client that cannot know whether the app already listed it
-    should not have to ask first.
+    should not have to ask first. `201` when it was added, `200` when it was
+    already there and only updated.
     """
     ticker = body.ticker.strip().upper()
     # One request, one edit: another tab's PATCH lands before or after it,
     # never between the add and the fields (re-entrant: each write locks too).
     with userstore.lock(account.watchlist):
+        if _entry(account.watchlist, ticker) is not None:
+            response.status_code = status.HTTP_200_OK
         wl.add_entry(account.watchlist, ticker)
         _apply(account.watchlist, ticker, body)
         entry = _entry(account.watchlist, ticker)
@@ -218,7 +229,7 @@ def add(account: Writer, body: NewEntry) -> WatchlistEntry:
     return entry
 
 
-@router.patch("/{ticker}", response_model=WatchlistEntry, summary="Change one")
+@router.patch("/{symbol}", response_model=WatchlistEntry, summary="Change one")
 def edit(account: Writer, ticker: Symbol, body: EntryBody) -> WatchlistEntry:
     """Apply the sent fields to a listed ticker.
 
@@ -239,7 +250,7 @@ def edit(account: Writer, ticker: Symbol, body: EntryBody) -> WatchlistEntry:
 
 
 @router.delete(
-    "/{ticker}", status_code=status.HTTP_204_NO_CONTENT, summary="Stop following one"
+    "/{symbol}", status_code=status.HTTP_204_NO_CONTENT, summary="Stop following one"
 )
 def drop(account: Writer, ticker: Symbol) -> None:
     """Remove a ticker, its tags and its alert rules.
@@ -281,7 +292,7 @@ def _alerts(path, ticker: str) -> list[AlertRule]:
     return []
 
 
-@router.get("/{ticker}/alerts", response_model=Alerts, summary="One ticker's rules")
+@router.get("/{symbol}/alerts", response_model=Alerts, summary="One ticker's rules")
 def alerts(account: Account, ticker: Symbol) -> Alerts:
     if _entry(account.watchlist, ticker) is None:
         raise HTTPException(
@@ -292,7 +303,7 @@ def alerts(account: Account, ticker: Symbol) -> Alerts:
     return Alerts(ticker=symbol, alerts=_alerts(account.watchlist, symbol))
 
 
-@router.put("/{ticker}/alerts", response_model=Alerts, summary="Replace them")
+@router.put("/{symbol}/alerts", response_model=Alerts, summary="Replace them")
 def set_alerts(account: Writer, ticker: Symbol, body: AlertsBody) -> Alerts:
     """Replace a ticker's whole rule set; an empty list clears it.
 

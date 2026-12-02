@@ -729,8 +729,8 @@ WRITES = {
     # The entry checklist, replaced whole: Review and the ticker page read it.
     ("/v1/plan/entry", "put"),
     ("/v1/watchlist", "post"),
-    ("/v1/watchlist/{ticker}", "patch"),
-    ("/v1/watchlist/{ticker}", "delete"),
+    ("/v1/watchlist/{symbol}", "patch"),
+    ("/v1/watchlist/{symbol}", "delete"),
     ("/v1/watchlist/tags/{tag}", "patch"),
     ("/v1/watchlist/tags/{tag}", "delete"),
     ("/v1/import/commit", "post"),
@@ -841,7 +841,7 @@ WRITES = {
     # file the browser could not read — still a session's, so nobody who could
     # not import can fill that directory.
     ("/v1/import/client-failure", "post"),
-    ("/v1/watchlist/{ticker}/alerts", "put"),
+    ("/v1/watchlist/{symbol}/alerts", "put"),
     ("/v1/portfolio/transactions", "delete"),
     # Hand edits to the ledger. The plan writes nothing, but it is the first
     # half of a write and hands out the token the second half needs; the

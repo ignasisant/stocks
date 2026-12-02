@@ -482,14 +482,14 @@ class WatchlistEntry(BaseModel):
             "position set in the Profile's watchlist, which weights the analytics by "
             "market value instead of equally. Null when none is set (0 on "
             "disk), so a client draws an empty cell rather than a zero that "
-            'reads as "sold". Written by `PATCH /watchlist/{ticker}`.'
+            'reads as "sold". Written by `PATCH /watchlist/{symbol}`.'
         ),
     )
     cost: float | None = Field(
         default=None,
         description=(
             "Average cost per share, for unrealised P/L. Null when unset; "
-            "`PATCH /watchlist/{ticker}` with `cost: 0` clears it."
+            "`PATCH /watchlist/{symbol}` with `cost: 0` clears it."
         ),
     )
     is_crypto: bool = Field(

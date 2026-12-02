@@ -75,7 +75,7 @@ LEFT_OUT = {
     "/v1/comparables": "market data for named tickers",
     "/v1/market/profiles": "market data for named tickers",
     "/v1/market/quotes": "market data for named tickers",
-    "/v1/watchlist/{ticker}/alerts": "the watchlist, not the book",
+    "/v1/watchlist/{symbol}/alerts": "the watchlist, not the book",
     "/v1/sectors/{sector}": "sector scan, no book in it",
     "/v1/sectors/{sector}/funds": "sector scan, no book in it",
     "/v1/sectors/{sector}/funds/returns": "sector scan, no book in it",
