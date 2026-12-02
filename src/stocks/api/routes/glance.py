@@ -29,6 +29,7 @@ from stocks.analysis.portfolio import (
     ticker_day_changes,
 )
 from stocks.api.deps import Account, Base, Writer, reporting_currency
+from stocks.cache import ttl_cache
 from stocks.jsonsafe import num as _num
 from stocks.schemas import (
     DailyAnalysis,
@@ -50,6 +51,15 @@ WINDOWS = {"day": 1, "week": 7, "month": 30}
 # rows as the 52-week card beside it, from 3 up to this; more and it stops
 # being a glance. `all=true` lifts the cut for the card's "show all".
 SHOWN = 7
+
+# The movers answer, memoized whole. Home polls it once a minute and the quote
+# board's rows live a minute (`data.quotes.LIVE_AGE_S`), so nearly every poll
+# used to pay a Yahoo round trip inline (prod: p50 349 ms, p90 2.5 s). Past
+# the ttl the last answer is served at once while a background refresh
+# replaces it; `quoted_at` still says how old its prices are. A write rekeys
+# it by mtime, and Home's refresh button clears it.
+MOVERS_TTL_S = 30.0
+MOVERS_STALE_S = 90.0
 
 # How close to an extreme still counts as being at it — `views/home.py` owns the
 # number, because the daily card's 52-week line reads the same scan.
@@ -197,10 +207,15 @@ def movers(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"window must be one of {', '.join(WINDOWS)}",
         )
-    days = WINDOWS[window]
     db = str(account.db)
-    mtime = loaders.db_mtime(db)
     ccy = reporting_currency(account, base)
+    return movers_answer(db, loaders.db_mtime(db), ccy, window, every)
+
+
+@ttl_cache(MOVERS_TTL_S, max_entries=64, stale_s=MOVERS_STALE_S)
+def movers_answer(db: str, mtime: float, ccy: str, window: str, every: bool) -> Movers:
+    """`movers`' answer for one book, currency, window and cut."""
+    days = WINDOWS[window]
     held = loaders.ledger_state(db, mtime, ccy).positions
     frame = loaders.basket_values(db, mtime, ccy).dropna(how="all")
     answer = Movers(

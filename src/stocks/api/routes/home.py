@@ -32,6 +32,7 @@ from stocks import loaders
 from stocks.analysis import sentiment as sm
 from stocks.analysis.portfolio import market_active
 from stocks.api.deps import Account, Writer
+from stocks.api.routes import glance
 from stocks.api.routes.pulse import _reason
 from stocks.cache import carried
 from stocks.data.crypto import is_crypto
@@ -313,6 +314,7 @@ def refresh(account: Writer) -> Refreshed:
         loaders.history,
         loaders.quotes,
         briefing.card_closes,
+        glance.movers_answer,
     ):
         # Looked up rather than assumed: every one of these is a `ttl_cache`
         # today, and a loader that stops being one should stop being cleared,

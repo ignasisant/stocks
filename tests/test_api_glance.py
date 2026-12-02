@@ -58,6 +58,7 @@ def _cold_caches():
         loaders.watchlist_closes,
         loaders.ledger_state,
         loaders.quotes,
+        glance.movers_answer,
     )
     for fn in memos:
         fn.cache_clear()
@@ -277,6 +278,28 @@ def test_the_best_and_worst_names_are_split(client, account, monkeypatch):
     assert payload["gainers"][0]["pct"] == pytest.approx(0.10)
     assert [m["ticker"] for m in payload["losers"]] == ["MSFT"]
     assert payload["losers"][0]["pct"] == pytest.approx(-0.10)
+
+
+def test_a_poll_inside_the_minute_is_answered_from_memory(
+    client, account, monkeypatch
+):
+    """Home polls `/movers` once a minute and the quote board's rows live a
+    minute, so every poll used to rebuild the answer and ask Yahoo inline. The
+    answer is kept whole; a write (new mtime) rebuilds it."""
+    built = []
+
+    def frame(db, mtime, base="EUR"):
+        built.append(mtime)
+        return basket()
+
+    patch_loaders(monkeypatch, "basket_values", frame)
+    first = client.get("/v1/movers", params=WHO, headers=AUTH).json()
+    again = client.get("/v1/movers", params=WHO, headers=AUTH).json()
+    assert again == first
+    assert built == [1.0]
+    patch_loaders(monkeypatch, "db_mtime", lambda db: 2.0)  # an import landed
+    client.get("/v1/movers", params=WHO, headers=AUTH)
+    assert built == [1.0, 2.0]
 
 
 def test_each_side_keeps_its_strongest_names_strongest_first(
