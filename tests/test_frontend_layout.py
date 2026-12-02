@@ -405,3 +405,29 @@ def test_pinned_page_bars_stay_under_menus():
                 where = f"{css_file.name} {block.group(1).strip()}"
                 assert int(z.group(1)) < nav, f"{where} covers the phone tab bar"
                 assert int(z.group(1)) < min(menus), f"{where} covers header menus"
+
+
+def _px(value: str) -> float:
+    """Sum the px and rem terms of a length (`calc(68px + 1rem + env(…))`)."""
+    px = sum(float(n) for n in re.findall(r"(\d+(?:\.\d+)?)px", value))
+    rem = sum(float(n) for n in re.findall(r"(\d+(?:\.\d+)?)rem", value))
+    return px + rem * 16
+
+
+def test_page_foot_clears_the_assistant_launcher():
+    """On a desktop the launcher floats over the page's bottom-right corner:
+    the page's foot is padded past it, so the last row of Positions (its
+    P/L column at the right) can be scrolled out from under the button."""
+    css = re.sub(r"/\*.*?\*/", "", STYLES.read_text(), flags=re.S)
+    padding = re.search(r"padding\s*:\s*([^;]+);", _block(css, ".ag-main")).group(1)
+    # top, right, bottom, left — the bottom term is the third.
+    terms = re.findall(
+        r"calc\([^()]*(?:\([^()]*\)[^()]*)*\)|max\([^()]*(?:\([^()]*\)[^()]*)*\)|\S+",
+        padding,
+    )
+    assert len(terms) == 4, terms
+    fab = _block((APP / "chat/chat.css").read_text(), ".ag-chat-fab")
+    reach = _px(re.search(r"bottom\s*:\s*([^;]+);", fab).group(1)) + _px(
+        re.search(r"height\s*:\s*([^;]+);", fab).group(1)
+    )
+    assert _px(terms[2]) > reach, (terms[2], reach)
