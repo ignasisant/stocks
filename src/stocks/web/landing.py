@@ -69,10 +69,18 @@ ASSET_BASE = "/lp/"
 _ASSET_DIR = Path(__file__).parent / "assets"
 VIDEO_FILE = "topstocks-intro-{lang}.mp4"
 VIDEO_POSTER = "topstocks-intro-{lang}.jpg"
+# What the page's VideoObject states about the cuts (seo.json_ld): when they
+# were published and how long they run. Re-cutting the video means updating
+# both; test_seo reads the length back out of the files.
+VIDEO_UPLOADED = "2026-11-25T00:00:00+00:00"
+VIDEO_DURATION = "PT39S"
 # The public Spanish-tax guides (`web/guides.py`), one index per language.
 PATH_GUIDES_EN = "/guides/"
 PATH_GUIDES_ES = "/es/guias/"
 PATH_GUIDES_IT = "/it/guide/"
+# The public FIFO calculator (web/calculator.py) sits beside the lessons.
+CALCULATOR_SLUGS = {"en": "fifo-calculator", "es": "calculadora-fifo",
+                    "it": "calcolatore-fifo"}
 
 # The language this render is for. A ContextVar rather than an argument because
 # every section below reads it through tr() — threading a code through fifteen
@@ -479,6 +487,16 @@ def _guides_path() -> str:
     return guides.get(active_language(), PATH_GUIDES_EN)
 
 
+def _calculator() -> str:
+    """A link from the FIFO diagram to the calculator that works the same lots
+    out for real. Only under the Spanish rules: the calculator applies those
+    alone, and a US or Italian reader sent there would get the wrong tax."""
+    if active_jurisdiction() != "ES":
+        return ""
+    href = esc(_guides_path() + CALCULATOR_SLUGS[active_language()])
+    return f'<a class="ag-l-dl" href="{href}">{esc(tr("landing.fifo_calc"))}</a>'
+
+
 def _app_href(param: str) -> str:
     """The app entry URL for a CTA.
 
@@ -504,6 +522,17 @@ def _video_asset(pattern: str) -> str | None:
         name = pattern.format(lang=lang)
         if (_ASSET_DIR / name).is_file():
             return name
+    return None
+
+
+def video_cut(lang: str) -> tuple[str, str, str] | None:
+    """(language, video, poster) of the cut the `lang` page plays, if its file
+    and poster both ship — the page's own language, else the English one."""
+    for code in dict.fromkeys((lang, "en")):
+        video = VIDEO_FILE.format(lang=code)
+        poster = VIDEO_POSTER.format(lang=code)
+        if (_ASSET_DIR / video).is_file() and (_ASSET_DIR / poster).is_file():
+            return code, video, poster
     return None
 
 
@@ -773,6 +802,7 @@ def _gap() -> str:
   <span class="ag-l-mono ag-l-eyebrow-sm">{esc(tr("landing.fifo_label"))}</span>
   <div class="ag-l-lots">{_lots()}</div>
   <span class="ag-l-note">{esc(tr("landing.fifo_note"))}</span>
+  {_calculator()}
 </div>"""
 
     buy = esc(tr("landing.fx_buy"))

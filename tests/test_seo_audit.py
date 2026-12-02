@@ -183,14 +183,14 @@ def test_structured_data_is_valid_and_points_at_this_page(variant, path):
     data = json.loads(blocks[0])
     assert data["@context"] == "https://schema.org"
     kinds = {n["@type"] for n in data["@graph"]}
-    assert kinds == {"WebSite", "SoftwareApplication", "FAQPage"}
+    assert kinds == {"WebSite", "SoftwareApplication", "FAQPage", "VideoObject"}
     ids = [n["@id"] for n in data["@graph"]]
     assert len(set(ids)) == len(ids)
     assert all(i.startswith(f"{BASE}{path}#") for i in ids)
     site = next(n for n in data["@graph"] if n["@type"] == "WebSite")
     assert site["inLanguage"] == code
     for n in data["@graph"]:
-        for key in ("url", "image", "codeRepository"):
+        for key in ("url", "image", "codeRepository", "contentUrl", "thumbnailUrl"):
             if key in n:
                 assert n[key].startswith("https://"), (key, n[key])
 

@@ -38,6 +38,7 @@
   "landing.fifo_sold": "{n} az. → vendute",
   "landing.fifo_held": "{n} az. in portafoglio",
   "landing.fifo_note": "Prima i lotti più vecchi — art. 37 LIRPF. La plusvalenza della vendita la fissano i lotti 1 e 2, non la media.",
+  "landing.fifo_calc": "Calcola i tuoi lotti con il calcolatore FIFO",
   "landing.fx_label": "STESSA OPERAZIONE · DUE RISULTATI IN EUR",
   "landing.fx_buy": "ACQUISTO",
   "landing.fx_sell": "VENDITA",

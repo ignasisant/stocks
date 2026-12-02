@@ -38,6 +38,7 @@
   "landing.fifo_sold": "{n} sh → sold",
   "landing.fifo_held": "{n} sh held",
   "landing.fifo_note": "Oldest lots first — art. 37 LIRPF. The gain of the sale is fixed by lots 1 and 2, not the average.",
+  "landing.fifo_calc": "Work your own lots out in the FIFO calculator",
   "landing.fx_label": "SAME TRADE · TWO EUR RESULTS",
   "landing.fx_buy": "BUY",
   "landing.fx_sell": "SELL",

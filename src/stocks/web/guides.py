@@ -33,6 +33,7 @@ from stocks.i18n import translate
 from stocks.web import csp, seo
 from stocks.web.landing import (
     ASSET_BASE,
+    CALCULATOR_SLUGS,
     PATH_EN,
     PATH_ES,
     PATH_GUIDES_EN,
@@ -57,9 +58,6 @@ PUBLIC = ("tax-es",)
 # residents first, so the Spanish page is the source.
 X_DEFAULT = "es"
 
-# The public FIFO calculator (web/calculator.py) sits beside the lessons.
-CALCULATOR_SLUGS = {"en": "fifo-calculator", "es": "calculadora-fifo",
-                    "it": "calcolatore-fifo"}
 
 TITLE_MAX = 60
 DESCRIPTION_MAX = 160

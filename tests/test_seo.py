@@ -144,9 +144,47 @@ def _graph(lang: str) -> list[dict]:
 
 
 @pytest.mark.parametrize("lang", sorted(LANGUAGES))
-def test_structured_data_is_valid_json_with_the_three_nodes(lang):
+def test_structured_data_is_valid_json_with_the_four_nodes(lang):
     types = {node["@type"] for node in _graph(lang)}
-    assert types == {"WebSite", "SoftwareApplication", "FAQPage"}
+    assert types == {"WebSite", "SoftwareApplication", "FAQPage", "VideoObject"}
+
+
+def _mp4_seconds(path) -> float:
+    """The movie header's duration: the length a player shows."""
+    data = path.read_bytes()
+    at = data.index(b"mvhd")
+    version = data[at + 4]
+    if version == 1:
+        scale = int.from_bytes(data[at + 24 : at + 28])
+        length = int.from_bytes(data[at + 28 : at + 36])
+    else:
+        scale = int.from_bytes(data[at + 16 : at + 20])
+        length = int.from_bytes(data[at + 20 : at + 24])
+    return length / scale
+
+
+@pytest.mark.parametrize("lang", sorted(LANGUAGES))
+def test_the_walkthrough_is_described_as_the_cut_the_page_plays(lang):
+    """Google needs name, thumbnail and upload date to list a video at all;
+    the URLs are the reader's own cut, and the duration is the file's."""
+    video = next(n for n in _graph(lang) if n["@type"] == "VideoObject")
+    jur = landing.active_jurisdiction_for(lang)
+    assert video["name"] == translate(landing.jur_key("landing.video_title", jur), lang)
+    assert video["description"] == translate(
+        landing.jur_key("landing.video_body", jur), lang)
+    assert video["contentUrl"] == f"{BASE}{ASSET_BASE}topstocks-intro-{lang}.mp4"
+    assert video["thumbnailUrl"] == f"{BASE}{ASSET_BASE}topstocks-intro-{lang}.jpg"
+    stamp = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00"
+    assert re.fullmatch(stamp, video["uploadDate"])
+    assert video["inLanguage"] == lang
+    seconds = _mp4_seconds(landing._ASSET_DIR / f"topstocks-intro-{lang}.mp4")
+    assert video["duration"] == f"PT{round(seconds)}S"
+
+
+def test_no_cut_means_no_video_object(monkeypatch, tmp_path):
+    """Structured data must not describe a video the page does not show."""
+    monkeypatch.setattr(landing, "_ASSET_DIR", tmp_path)
+    assert "VideoObject" not in {node["@type"] for node in _graph("en")}
 
 
 def test_structured_data_never_closes_the_script_early():

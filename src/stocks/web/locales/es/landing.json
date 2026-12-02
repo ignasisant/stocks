@@ -38,6 +38,7 @@
   "landing.fifo_sold": "{n} tít. → vendidos",
   "landing.fifo_held": "{n} tít. en cartera",
   "landing.fifo_note": "Primero los paquetes más antiguos — art. 37 LIRPF. La ganancia de la venta la fijan los paquetes 1 y 2, no el precio medio.",
+  "landing.fifo_calc": "Calcula tus propios paquetes con la calculadora FIFO",
   "landing.fx_label": "MISMA OPERACIÓN · DOS RESULTADOS EN EUROS",
   "landing.fx_buy": "COMPRA",
   "landing.fx_sell": "VENTA",

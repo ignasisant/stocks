@@ -324,6 +324,23 @@ def test_each_language_plays_its_own_cut(body, cuts):
     assert 'href="#video"' in html
 
 
+def test_the_spanish_case_hands_the_fifo_lots_to_the_calculator(as_lang):
+    """The FIFO diagram is the page's only taste of the calculator's job, so
+    under the Spanish rules it links there; the calculator applies those rules
+    alone, so the US and Italian pages keep the diagram without the link."""
+    from stocks.web import guides
+
+    for lang in ("es", "en"):
+        with landing.render_language(lang, "ES"):
+            html = landing.page_body()
+        assert f'href="{guides.calculator_href(lang)}"' in html
+    hrefs = [f'href="{guides.calculator_href(lang)}"' for lang in guides.PATHS]
+    for lang, jur in (("en", "US"), ("es", "US"), ("it", "IT")):
+        with landing.render_language(lang, jur):
+            html = landing.page_body()
+        assert not any(href in html for href in hrefs)
+
+
 def test_a_language_without_its_cut_plays_the_english_one(body, cuts):
     cuts("en")
     assert f'src="{landing.ASSET_BASE}topstocks-intro-en.mp4"' in body("es")

@@ -254,6 +254,23 @@ def json_ld(lang: str, base_url: str, jurisdiction: str | None = None) -> str:
             ],
         },
     ]
+    # The walkthrough the page plays, so a video search can list it. Only
+    # while a cut ships with its poster: Google drops a VideoObject without a
+    # thumbnail, and the page draws no player without the file.
+    cut = landing.video_cut(lang)
+    if cut is not None:
+        cut_lang, video, poster = cut
+        graph.append({
+            "@type": "VideoObject",
+            "@id": f"{page}#video",
+            "name": translate(jur_key("landing.video_title", jur), lang),
+            "description": translate(jur_key("landing.video_body", jur), lang),
+            "thumbnailUrl": _abs(base_url, ASSET_BASE + poster),
+            "contentUrl": _abs(base_url, ASSET_BASE + video),
+            "uploadDate": landing.VIDEO_UPLOADED,
+            "duration": landing.VIDEO_DURATION,
+            "inLanguage": cut_lang,
+        })
     body = json.dumps(
         {"@context": "https://schema.org", "@graph": graph},
         ensure_ascii=False,
