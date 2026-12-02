@@ -12,7 +12,7 @@ import re
 import pytest
 
 from stocks import learn
-from stocks.web import guides, seo
+from stocks.web import csp, guides, seo
 
 BASE = "https://topstocks.example"
 LANGS = tuple(guides.PATHS)
@@ -144,11 +144,11 @@ def test_the_index_lists_every_guide(lang):
 
 
 def test_the_policy_allows_exactly_the_documents_own_blocks():
-    """A lesson wears the index's faces, so it opens the same two hosts."""
+    """A lesson wears the index's faces, declared in a hashed block."""
     html = guides.page("fifo", "en", BASE)
     policy = guides.policy(html)
-    assert "https://fonts.googleapis.com" in policy
-    assert "https://fonts.gstatic.com" in policy
+    assert csp.source(seo.FONT_FACES_CSS) in policy
+    assert "font-src 'self';" in policy
     assert "'unsafe-inline'" not in policy
     for face in ("Epilogue", "Instrument Sans", "Martian Mono"):
         assert f"font-family: '{face} fb'" in html
@@ -185,16 +185,15 @@ def test_more_guides_reach_every_other_guide_but_not_itself(lang):
 
 
 @pytest.mark.parametrize("lang", LANGS)
-def test_the_index_opens_the_font_hosts_and_nothing_wider(lang):
-    """The index wears the landing's faces; only its policy lets them in."""
+def test_the_index_wears_the_landing_faces_and_opens_no_host(lang):
+    """The index wears the landing's faces, from this origin."""
     html = guides.index(lang, BASE)
     policy = guides.policy(html)
-    assert "https://fonts.googleapis.com" in policy
-    assert "https://fonts.gstatic.com" in policy
+    assert "fonts.g" not in policy and "fonts.g" not in html
     assert "'unsafe-inline'" not in policy
-    # The faces load without blocking the first paint, as on the landing.
-    assert f'href="{seo.FONTS_HREF}" media="print"' in html.replace("&amp;", "&")
-    assert "<noscript>" in html
+    # Declared as on the landing, so no stylesheet request precedes them.
+    assert seo.font_links() in html
+    assert '<link rel="stylesheet"' not in html
     # Until they arrive, a width-matched local face holds the line breaks, so
     # the swap does not shove the hero down the screen.
     for face in ("Epilogue", "Instrument Sans", "Martian Mono"):

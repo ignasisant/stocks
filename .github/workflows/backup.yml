@@ -9,8 +9,9 @@
 # --only data/users/<slug>/ for one account), then redeploy/restart the app.
 #
 # Restore drill: on the 1st of each month (or by hand, input `drill`) the
-# newest snapshot is pulled to a scratch dir and every database, JSON and YAML
-# file in it must load (`stocks backup drill`). Both runs leave a marker the
+# newest snapshot is pulled to the runner's scratch dir and every database,
+# JSON and YAML file in it must load (`stocks backup drill`). This log is
+# public: the drill prints counts only, the failing keys stay in the bucket. Both runs leave a marker the
 # app reads daily; a late or failed one logs `backup.stale`, which pages.
 name: backup
 

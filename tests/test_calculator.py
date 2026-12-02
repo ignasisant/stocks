@@ -89,7 +89,7 @@ def test_page_is_self_contained_and_csp_covers_its_script(lang):
     for tag in ("fetch(", "XMLHttpRequest", "sendBeacon", "innerHTML"):
         assert tag not in scripts[0]
     assert "script-src 'self' 'sha256-" in policy
-    assert "https://fonts.gstatic.com" in policy
+    assert "font-src 'self';" in policy
     for block in re.findall(r"<script>(.*?)</script>", doc, re.S):
         assert csp.source(block) in policy
     cfg = json.loads(re.search(r'id="calc-cfg">(.*?)</script>', doc, re.S).group(1))

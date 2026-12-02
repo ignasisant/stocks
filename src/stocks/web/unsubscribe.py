@@ -64,7 +64,7 @@ def _page(lang: str, title: str, body: str, form: str = "",
     return Response(html, status_code=status, media_type="text/html; charset=utf-8",
                     headers={"Cache-Control": "no-store",
                              "Content-Security-Policy": csp.policy(
-                                 styles=[csp.source(_CSS)], fonts=False)})
+                                 styles=[csp.source(_CSS)])})
 
 
 def _lang(request: Request) -> str:

@@ -148,7 +148,7 @@ RADIUS_PILL = "9999px"  # delta pills
 # square-ish) and rounds only the ends of a stack, never the joins inside it.
 BAR_RADIUS = 6
 
-# Type faces. `seo.FONTS_HREF` loads them into every document the app serves,
+# Type faces. `seo.font_links` declares them in every document the app serves,
 # but each page still has to name the family itself — so it is a token, not a
 # literal repeated per page. Each keeps its own fallback stack: the webfont
 # arrives over the network and the first paint must not be a different metric.

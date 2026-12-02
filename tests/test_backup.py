@@ -204,8 +204,10 @@ def test_a_corrupt_database_fails_the_drill_loudly(bucket, tmp_path):
     bucket.objects["data/users/jane_x/portfolio.db"] = broken
     bucket.objects["data/users/jane_x/prefs.json"] = b"{not json"
     backup.run()
-    with pytest.raises(RuntimeError, match="restore drill"):
+    with pytest.raises(RuntimeError, match="restore drill") as failed:
         backup.drill()
+    # The workflow log is public: no key (it names an account) in the message.
+    assert "jane_x" not in str(failed.value) and "2 of 4" in str(failed.value)
     record = json.loads(bucket.objects[backup.DRILL])
     assert record["ok"] is False
     assert set(record["bad"]) == {"data/users/jane_x/portfolio.db",

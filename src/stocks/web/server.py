@@ -526,7 +526,7 @@ _NOT_FOUND_CSS = (
     "system-ui,sans-serif;display:grid;place-content:center;height:100vh;"
     "margin:0;text-align:center}a{color:#fff}"
 )
-_NOT_FOUND_POLICY = csp.policy(styles=[csp.source(_NOT_FOUND_CSS)], fonts=False)
+_NOT_FOUND_POLICY = csp.policy(styles=[csp.source(_NOT_FOUND_CSS)])
 
 
 def not_found(request: Request) -> Response:
@@ -1221,21 +1221,14 @@ def _dev_document(vite: str) -> bytes:
 
 
 def _faces() -> str:
-    """Link tags for the DS typefaces.
+    """The DS typefaces, the landing's own `seo.font_links()`.
 
-    `seo.FONTS_HREF` is the stylesheet the landing already links. A document
-    that does not link it declares Instrument Sans in its CSS and paints in
-    system-ui — which reads as nothing being wrong.
+    A document that does not declare them names Instrument Sans in its CSS
+    and paints in system-ui — which reads as nothing being wrong. The
+    `@font-face` block sits in the build-constant document, where
+    `_app_policy` hashes it.
     """
-    return (
-        '<link rel="preconnect" href="https://fonts.googleapis.com">'
-        '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-        # Non-blocking, the landing's way: `media="print"` plus a hashed flip
-        # script, so the first paint does not wait on a second origin. The
-        # script sits in the build-constant document, where `_app_policy`
-        # hashes it.
-        + seo.font_links()
-    )
+    return seo.font_links()
 
 
 def _shell_lang(request: Request) -> str:
@@ -1588,7 +1581,12 @@ async def asset(request: Request) -> Response:
         return Response("Not found", status_code=404, media_type="text/plain")
     return FileResponse(
         target,
-        headers={"Cache-Control": "public, max-age=3600"},
+        # A content-hashed name (the webfonts) never changes under it; the
+        # brand mark and share card keep their names and so the short lease.
+        headers={
+            "Cache-Control": _IMMUTABLE if _HASHED.search(target.name)
+            else "public, max-age=3600"
+        },
         # Starlette guesses nothing for it; Chrome only installs a manifest
         # it was told is one.
         media_type="application/manifest+json"

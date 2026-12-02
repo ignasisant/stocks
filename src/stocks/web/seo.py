@@ -67,15 +67,50 @@ ICON_PNG = f"{ASSET_BASE}icon-192.png"
 THEME_COLOR = "#18161C"
 
 # The landing's faces, also linked into the shell's document (`server._faces`).
-# One stylesheet, one round trip:
-# Instrument Sans (body), Epilogue (display figures), Martian Mono (tickers).
-FONTS_HREF = (
-    "https://fonts.googleapis.com/css2"
-    "?family=Instrument+Sans:wght@400;500;600;700"
-    "&family=Epilogue:wght@600;700;800"
-    "&family=Martian+Mono:wght@400;500"
-    "&display=swap"
+# The DS faces (Instrument Sans for body copy, Epilogue for display figures,
+# Martian Mono for tickers), served from this origin: variable woff2, the
+# latin and latin-ext cuts Google Fonts serves for the weights the app draws,
+# renamed with a content hash so `/lp/` hands them out as immutable.
+# Self-hosted rather than linked (PERF-15): the CSS on one third-party origin
+# named files on another, two more handshakes before the first text in its
+# face, and two origins the CSP had to allow. Licence: SIL OFL 1.1
+# (`assets/fonts/OFL.txt`).
+_LATIN = (
+    "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, "
+    "U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, "
+    "U+2212, U+2215, U+FEFF, U+FFFD"
 )
+_LATIN_EXT = (
+    "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, "
+    "U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, "
+    "U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF"
+)
+# (family, weight range, file under `/lp/fonts/`, unicode-range)
+FONT_FACES: tuple[tuple[str, str, str, str], ...] = (
+    ("Instrument Sans", "400 700", "instrument-sans-latin-Yhm8S_38.woff2", _LATIN),
+    ("Instrument Sans", "400 700", "instrument-sans-latin-ext-IfrI2lUq.woff2",
+     _LATIN_EXT),
+    ("Epilogue", "600 800", "epilogue-latin-HhYerB3F.woff2", _LATIN),
+    ("Epilogue", "600 800", "epilogue-latin-ext-zsxzl_5x.woff2", _LATIN_EXT),
+    ("Martian Mono", "400 500", "martian-mono-latin-Kb8mkTFy.woff2", _LATIN),
+    ("Martian Mono", "400 500", "martian-mono-latin-ext-TgB2L_sB.woff2",
+     _LATIN_EXT),
+)
+# The faces the first screen paints in — body copy and the headline — in the
+# cut that covers English, Spanish and Italian.
+FONTS_PRELOAD = ("Instrument Sans", "Epilogue")
+
+
+def _face(family: str, weight: str, file: str, unicode_range: str) -> str:
+    return (
+        f"@font-face{{font-family:'{family}';font-style:normal;"
+        f"font-weight:{weight};font-display:swap;"
+        f"src:url({ASSET_BASE}fonts/{file}) format('woff2');"
+        f"unicode-range:{unicode_range}}}"
+    )
+
+
+FONT_FACES_CSS = "".join(_face(*face) for face in FONT_FACES)
 
 # hreflang pairs the *same* content in two languages, so the set is per
 # jurisdiction: the English and Spanish Spain-tax pages are translations of
@@ -219,6 +254,23 @@ def json_ld(lang: str, base_url: str, jurisdiction: str | None = None) -> str:
             ],
         },
     ]
+    # The walkthrough the page plays, so a video search can list it. Only
+    # while a cut ships with its poster: Google drops a VideoObject without a
+    # thumbnail, and the page draws no player without the file.
+    cut = landing.video_cut(lang)
+    if cut is not None:
+        cut_lang, video, poster = cut
+        graph.append({
+            "@type": "VideoObject",
+            "@id": f"{page}#video",
+            "name": translate(jur_key("landing.video_title", jur), lang),
+            "description": translate(jur_key("landing.video_body", jur), lang),
+            "thumbnailUrl": _abs(base_url, ASSET_BASE + poster),
+            "contentUrl": _abs(base_url, ASSET_BASE + video),
+            "uploadDate": landing.VIDEO_UPLOADED,
+            "duration": landing.VIDEO_DURATION,
+            "inLanguage": cut_lang,
+        })
     body = json.dumps(
         {"@context": "https://schema.org", "@graph": graph},
         ensure_ascii=False,
@@ -230,37 +282,24 @@ def json_ld(lang: str, base_url: str, jurisdiction: str | None = None) -> str:
     return f'<script type="application/ld+json">{body}</script>'
 
 
-FONTS_FLIP_JS = (
-    'var l=document.getElementById("ag-fonts");'
-    'if(l){var a=function(){l.media="all"};'
-    'if(l.sheet)a();else l.addEventListener("load",a)}'
-)
-
-
 def font_links() -> str:
-    """The webfont stylesheet, loaded without blocking the first paint.
+    """The DS faces for a document's `<head>`.
 
-    A plain `<link rel="stylesheet">` to a second origin sits directly on the
-    LCP path: nothing paints until that request resolves, and `preconnect` only
-    shortens the handshake, it does not remove the block. Loading it as
-    `media="print"` makes it non-render-blocking, and a hashed script (not an
-    `onload=` attribute, which the CSP refuses) applies it the moment it lands;
-    `preload` keeps it at the front of the queue so that is early. The
-    families already carry `display=swap`, so text paints in the fallback face
-    immediately and swaps in place.
-
-    The `<noscript>` copy is the blocking version, for the (rare, and
-    crawler-shaped) client that runs no JavaScript.
+    `@font-face` rules inline (a page's CSP allows them by hash), so no
+    stylesheet request stands between the HTML and the font requests, and a
+    preload for the two faces the first screen paints in, so those start
+    while the HTML is still parsing instead of when layout first needs them.
+    `font-display: swap`: text paints in the fallback face at once and swaps
+    in place. A preload needs `crossorigin` even on the same origin: fonts are
+    fetched in CORS mode, and a preload in another mode is fetched twice.
     """
-    href = esc(FONTS_HREF)
-    return (
-        f'<link rel="preload" as="style" href="{href}">'
-        f'<link rel="stylesheet" href="{href}" media="print" id="ag-fonts">'
-        # An inline `onload=` attribute is an event-handler the page's CSP
-        # refuses; a hashed script does the same flip.
-        f"<script>{FONTS_FLIP_JS}</script>"
-        f'<noscript><link rel="stylesheet" href="{href}"></noscript>'
+    preloads = "".join(
+        f'<link rel="preload" as="font" type="font/woff2" crossorigin '
+        f'href="{ASSET_BASE}fonts/{file}">'
+        for family, _, file, _ in FONT_FACES
+        if family in FONTS_PRELOAD and "-latin-ext-" not in file
     )
+    return f"{preloads}<style>{FONT_FACES_CSS}</style>"
 
 
 def head(
@@ -332,10 +371,6 @@ def head(
         + _meta("twitter:description", description)
         + _meta("twitter:image", image)
         + _meta("twitter:image:alt", image_alt)
-        # Fonts come from a second origin, so the handshake starts now rather
-        # than when the stylesheet is parsed.
-        + '<link rel="preconnect" href="https://fonts.googleapis.com">'
-        + '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
         + font_links()
         + json_ld(lang, base_url, jur)
         + extra_styles
