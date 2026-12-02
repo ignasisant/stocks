@@ -170,6 +170,8 @@ def events(body: str) -> list[dict]:
         block = block.strip()
         if not block or block.startswith(":"):
             continue
+        if block.startswith("id: "):  # a run's events carry one; resumable
+            block = block.partition("\n")[2]
         assert block.startswith("data: "), block
         out.append(json.loads(block[len("data: "):]))
     return out

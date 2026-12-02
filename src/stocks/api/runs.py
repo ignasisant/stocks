@@ -68,6 +68,10 @@ class Run:
     thread: str
     question: str
     token: str = field(default_factory=lambda: secrets.token_urlsafe(32))
+    #: Names this process's run in event ids: a run a restart starts again
+    #: under the same id writes its frames from the first, so an id from the
+    #: run before it must not skip any of them.
+    epoch: str = field(default_factory=lambda: secrets.token_hex(4))
     frames: list[str] = field(default_factory=list)
     started: float = field(default_factory=time.monotonic)
     ended: float | None = None
@@ -210,18 +214,25 @@ def live_threads(owner: str) -> set[str]:
         return {r.thread for r in _runs.values() if r.owner == owner and r.live}
 
 
-def tail(run: Run) -> Iterator[str]:
+def tail(run: Run, after: str = "") -> Iterator[str]:
     """Every frame of `run` from the first, then each new one as it arrives,
-    until the run is over. A reader who leaves just stops reading this."""
-    sent = 0
+    until the run is over. A reader who leaves just stops reading this.
+
+    Each frame carries an SSE `id:`, so a reader who was cut off can come back
+    with the last one it got (`Last-Event-ID`, as `after`) and be sent only
+    what follows it. An id this run did not write — another process's, or
+    nonsense — starts from the first frame."""
+    sent = resume_at(run, after)
     while True:
         with run.cond:
             if sent >= len(run.frames) and run.live:
                 run.cond.wait(PING_S)
             batch = run.frames[sent:]
             over = not run.live
-        sent += len(batch)
-        yield from batch
+        for frame in batch:
+            sent += 1
+            # A comment is not an event, and an id on it would be ignored.
+            yield frame if frame.startswith(":") else f"id: {run.epoch}-{sent}\n{frame}"
         if over and sent >= len(run.frames):
             run.seen = True
             return
@@ -229,7 +240,17 @@ def tail(run: Run) -> Iterator[str]:
             yield PING
 
 
-async def atail(run: Run) -> AsyncIterator[str]:
+def resume_at(run: Run, after: str) -> int:
+    """How many of `run`'s frames a reader whose last event id was `after`
+    already has: 0 unless it is one of this run's ids."""
+    epoch, _, count = after.strip().partition("-")
+    if epoch != run.epoch or not count.isdigit():
+        return 0
+    with run.cond:
+        return min(int(count), len(run.frames))
+
+
+async def atail(run: Run, after: str = "") -> AsyncIterator[str]:
     """`tail`, for an async route: the same frames, read on a thread of its
     own and handed to the event loop as they come.
 
@@ -253,7 +274,7 @@ async def atail(run: Run) -> AsyncIterator[str]:
 
     def pump() -> None:
         try:
-            for frame in tail(run):
+            for frame in tail(run, after):
                 if gone.is_set():
                     return
                 hand(frame)

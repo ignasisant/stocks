@@ -84,11 +84,11 @@ def leaving(monkeypatch):
     """A reader who reads the run's first event and closes the tab."""
     real = runs.tail
 
-    def first_only(run):
-        stream = real(run)
+    def first_only(run, after=""):
+        stream = real(run, after)
         for frame in stream:
             yield frame
-            if frame.startswith("data: "):
+            if "data: " in frame:
                 break
         stream.close()
 
@@ -152,6 +152,30 @@ def test_a_reader_who_comes_back_is_replayed_the_whole_run(
     assert again == first
     assert painted(again) == "Hola mundo"
     assert finished(again)["type"] == "RUN_FINISHED"
+
+
+def test_a_reader_cut_off_resumes_after_the_last_event_it_got(
+    client, account, signed_in, served
+):
+    served()
+    body = signed_in.post("/v1/chat/runs", json=run("hola")).text
+    blocks = [b for b in body.split("\n\n") if b.startswith("id: ")]
+    ids = [b.split("\n", 1)[0][len("id: "):] for b in blocks]
+    assert len(set(ids)) == len(ids) > 2
+    again = signed_in.get("/v1/chat/runs/run-1", headers={"Last-Event-ID": ids[1]})
+    assert events(again.text) == events(body)[2:]
+
+
+def test_an_event_id_from_another_run_replays_the_whole_run(
+    client, account, signed_in, served
+):
+    """A restart starts a cut run again under the same id, from its first
+    frame: an id the run before it wrote must not skip any of them."""
+    served()
+    first = events(signed_in.post("/v1/chat/runs", json=run("hola")).text)
+    for stale in ("0badc0de-3", "garbage", "-1"):
+        again = signed_in.get("/v1/chat/runs/run-1", headers={"Last-Event-ID": stale})
+        assert events(again.text) == first
 
 
 def test_a_run_another_account_started_is_not_found(
@@ -410,10 +434,10 @@ def test_a_quiet_run_pings_its_reader(monkeypatch):
     run_ = runs.start(owner="o", rid="r", thread="t", question="q", events=events,
                       stopped="data: stopped\n\n", failed=lambda f: False)
     reader = runs.tail(run_)
-    assert next(reader) == "data: one\n\n"
+    assert next(reader) == f"id: {run_.epoch}-1\ndata: one\n\n"
     assert next(reader) == runs.PING
     quiet.set()
-    assert [f for f in reader if f != runs.PING] == ["data: two\n\n"]
+    assert [f for f in reader if f != runs.PING] == [f"id: {run_.epoch}-2\ndata: two\n\n"]
     assert run_.seen
 
 
@@ -486,7 +510,9 @@ def test_the_async_tail_hands_over_every_frame_and_lets_its_thread_go():
                 quiet.set()
         return got
 
-    assert asyncio.run(read()) == ["data: one\n\n", "data: two\n\n"]
+    assert [f.split("\n", 1)[1] for f in asyncio.run(read())] == [
+        "data: one\n\n", "data: two\n\n",
+    ]
     # The pump hands over its end and only then returns, so the reader can
     # finish while the thread is still on its way out: wait for it, briefly.
     for pump in [t for t in threading.enumerate() if t.name == "tail-r-async"]:
@@ -511,7 +537,7 @@ def test_a_reader_who_leaves_the_async_tail_frees_its_thread(monkeypatch):
 
     async def leave_early():
         reader = runs.atail(run_)
-        assert await reader.__anext__() == "data: one\n\n"
+        assert (await reader.__anext__()).endswith("data: one\n\n")
         await reader.aclose()
 
     asyncio.run(leave_early())
