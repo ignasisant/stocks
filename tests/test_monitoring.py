@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MONITORING = ROOT / "infra" / "monitoring"
 POLICIES = sorted(MONITORING.glob("*.json"))
 METRICS = sorted((MONITORING / "metrics").glob("*.json"))
+DASHBOARDS = sorted((MONITORING / "dashboards").glob("*.json"))
 
 _EVENT = re.compile(r'jsonPayload\.event\s*=\s*"([^"]+)"')
 _USER_METRIC = re.compile(r"logging\.googleapis\.com/user/([A-Za-z0-9_.-]+)")
@@ -116,3 +117,34 @@ def test_the_deploy_smoke_reads_a_route_a_guest_may_read():
     path = re.search(r'^API_SMOKE_PATH="/api(/v1/[^"]+)"', script, re.M)
     assert path, "deploy.sh lost its API smoke"
     assert (path[1], "GET") in guest.OPEN
+
+
+def _charts(dashboard: dict) -> list[str]:
+    return [
+        data["timeSeriesQuery"]["timeSeriesFilter"]["filter"]
+        for tile in dashboard["mosaicLayout"]["tiles"]
+        for data in tile["widget"]["xyChart"]["dataSets"]
+    ]
+
+
+@pytest.mark.parametrize("path", DASHBOARDS, ids=lambda p: p.name)
+def test_a_dashboard_watches_the_service_and_metrics_that_exist(path):
+    """A dashboard is free and in git; a chart on a renamed metric or on a
+    service spelled into the file is a flat line that reads as quiet."""
+    defined = {_load(m)["name"] for m in METRICS}
+    charts = _charts(_load(path))
+    assert charts
+    for text in charts:
+        assert 'service_name="__SERVICE__"' in text, path.name
+        for metric in _USER_METRIC.findall(text):
+            assert metric in defined, f"{path.name}: {metric}"
+
+
+def test_setup_creates_the_dashboards_and_the_weekly_sheet_reads_health():
+    setup = (ROOT / "scripts" / "setup_monitoring.sh").read_text()
+    assert DASHBOARDS and "infra/monitoring/dashboards/*.json" in setup
+    sheet = (ROOT / "scripts" / "kpi_week.sh").read_text()
+    # Errors, latency per route, and a copy of the week before GCP's 30 days.
+    assert "--level ERROR" in sheet and "stats" in sheet
+    assert "--http" in sheet
+    assert "logs export" in sheet
