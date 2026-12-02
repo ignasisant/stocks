@@ -189,6 +189,7 @@ _HTML = "text/html; charset=utf-8"
 _NEVER_REDIRECT = ("/oauth2callback", "/livez", "/healthz", "/status",
                    API_PREFIX, connector_oauth.MCP_PATH, "/.well-known/oauth-")
 _NEVER_REDIRECT_EXACT = frozenset({"/token", "/register", "/revoke"})
+_SLASHES = re.compile(r"/{2,}")
 
 
 def _is_marketing_path(path: str) -> bool:
@@ -485,11 +486,28 @@ def canonical_redirect(request: Request) -> str | None:
     origin = public_origin()
     if origin is None or origin == _request_origin(request):
         return None
-    path = request.url.path
+    path = _SLASHES.sub("/", request.url.path)
     if path.startswith(_NEVER_REDIRECT) or path in _NEVER_REDIRECT_EXACT:
         return None
     query = f"?{request.url.query}" if request.url.query else ""
     return f"{origin}{path}{query}"
+
+
+def slash_redirect(request: Request) -> str | None:
+    """The single-slash path, when this one carries `//` anywhere.
+
+    Every page otherwise answered at `//es/` and `/es//` too — a second URL
+    for each, served 200. The result is root-relative and starts with exactly
+    one slash: a Location of `//host/...` would send the browser to another
+    site. Same exemptions as the host move, for the same reasons.
+    """
+    if request.method not in ("GET", "HEAD") or "//" not in request.url.path:
+        return None
+    path = _SLASHES.sub("/", request.url.path)
+    if path.startswith(_NEVER_REDIRECT) or path in _NEVER_REDIRECT_EXACT:
+        return None
+    query = f"?{request.url.query}" if request.url.query else ""
+    return f"{path}{query}"
 
 
 def _is_known_path(path: str) -> bool:
@@ -826,6 +844,8 @@ class LandingGate(BaseHTTPMiddleware):
             # gets told how to move instead (`old_host`).
             if old_host.is_app_launch(request):
                 return old_host.page(request, target)
+            return RedirectResponse(target, status_code=301)
+        if (target := slash_redirect(request)) is not None:
             return RedirectResponse(target, status_code=301)
         # `?signin=1` on the landing is a request to sign in, and this is the
         # first place that can answer it with a real redirect. Guarded on the

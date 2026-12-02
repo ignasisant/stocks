@@ -348,6 +348,27 @@ def test_the_document_is_compressed_when_the_client_takes_it(client):
     assert "Accept-Encoding" in gzipped.headers["vary"]
 
 
+@pytest.mark.parametrize(
+    ("path", "target"),
+    [("//", "/"), ("//es/", "/es/"), ("/es//", "/es/"),
+     ("//guides//fifo-calculator", "/guides/fifo-calculator"),
+     ("///evil.example/x", "/evil.example/x")],
+)
+def test_doubled_slashes_redirect_once_to_the_single_slash_path(client, path, target):
+    """`//` served the page with 200: a second URL for every page. The target
+    is always root-relative — a Location of `//host/...` would be a jump to
+    another site. (Absolute URLs: httpx reads a leading `//` as a host.)"""
+    r = client.get(f"https://topstocks.example{path}?a=1", follow_redirects=False)
+    assert r.status_code == 301, path
+    assert r.headers["location"] == target + "?a=1"
+
+
+def test_a_doubled_slash_on_a_stray_host_moves_in_one_hop(pinned_client):
+    r = pinned_client.get("https://alias.run.app//es/", follow_redirects=False)
+    assert r.status_code == 301
+    assert r.headers["location"] == "https://topstocks.example/es/"
+
+
 # --------------------------------------------------------- one canonical host
 
 
