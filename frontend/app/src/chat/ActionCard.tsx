@@ -88,7 +88,7 @@ export function ActionCard({
       if (refused) toast.bad(t(refused));
     };
     return (
-      <div className="ag-chat-act">
+      <div className="ag-chat-decide">
         {saving ? (
           <Status label={t("chat.action_working")} />
         ) : (
@@ -121,7 +121,7 @@ export function ActionCard({
   };
 
   return (
-    <div className="ag-chat-act">
+    <div className="ag-chat-decide">
       {(editing || filling) && form && (
         <Surface
           messages={form}
@@ -136,7 +136,7 @@ export function ActionCard({
         <Status label={t("chat.action_working")} />
       ) : (
         <>
-          <p className="ag-chat-act-note">{t("chat.action_nothing_saved")}</p>
+          <p className="ag-chat-decide-note">{t("chat.action_nothing_saved")}</p>
           <div className="ag-guide-acts">
             <button
               type="button"
