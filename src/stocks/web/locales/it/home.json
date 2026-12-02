@@ -4,7 +4,7 @@
   "home.setup_hidden": "Scheda nascosta.",
   "home.setup_undo": "Annulla",
   "home.start_title": "Inizia da qui",
-  "home.start_progress": "{done}/{total} passi",
+  "home.start_progress": "{done}/{total} essenziali",
   "home.start_optional": "Facoltativo",
   "home.start_login": "Account",
   "home.start_import": "Importa",
