@@ -56,6 +56,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
 import struct
@@ -398,6 +399,16 @@ def _drop(path: Path, endpoint: str) -> None:
 # ------------------------------------------------------------------ sending
 
 
+def refusal_level(status: int) -> int:
+    """ERROR (pages) when the refusal is ours: a VAPID signature, payload or
+    request the push service rejects fails every push the same way. A gone
+    subscription (404/410), a busy service (429) or its outage (5xx) is not
+    ours to fix and stays a WARNING."""
+    if status in (404, 410, 429) or status >= 500:
+        return logging.WARNING
+    return logging.ERROR
+
+
 def _post(endpoint: str, body: bytes, headers: dict[str, str]) -> int:
     req = urllib.request.Request(endpoint, data=body, headers=headers, method="POST")
     try:
@@ -457,7 +468,8 @@ def send(path: Path, row: dict, message: dict, *, topic: str = "") -> int:
         _drop(path, row["endpoint"])
     host = urlsplit(row["endpoint"]).hostname or ""
     if status >= 300:
-        obs.warn("push.rejected", status=status, service=host)
+        obs.event("push.rejected", level=refusal_level(status), status=status,
+                  service=host)
     else:
         obs.event("push.sent", service=host)
     return status
