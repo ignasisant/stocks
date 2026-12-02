@@ -14,6 +14,11 @@ producción; mismos comandos que `stocks logs`). Una fila por semana, abajo.
 | Cuentas activas por día | `usage`, `users` | Retención de quien ya está dentro |
 | Altas por fuente | `funnel`, tabla `by source` | Qué red o guía trae gente (utm de `docs/BRAND.md`) |
 | Instalaciones en inicio | `installs` | Quien lo mete en la pantalla de inicio vuelve |
+| Salud | `stats --level ERROR`, `stats --http` | Errores y latencia por ruta: un producto lento no retiene |
+
+El script guarda además la semana en `data/logs/week-*.jsonl` (Cloud Logging
+borra a los 30 días; se relee con `--file`). Las gráficas en vivo están en el
+dashboard `stocks-health` (`infra/monitoring/dashboards/`, gratis).
 
 La métrica que manda es **altas con primer import**. Las vistas sin altas no
 cuentan como avance.

@@ -34,7 +34,9 @@ def _deploy_args() -> str:
         r"--memory 1Gi",
         r"--concurrency \d+",
         r"--timeout \d+",
-        r"--session-affinity",
+        # One instance has nothing to stick to, and the cookie affinity sets
+        # on every response turns the app's `public` caching `private`.
+        r"--no-session-affinity",
         # Billed only while a request runs; idle instance time is free.
         r"--cpu-throttling",
         # A boost bills extra CPU through each cold start.

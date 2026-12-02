@@ -756,6 +756,9 @@
   "portfolio.harvest_title": "Prima della chiusura dell'anno",
   "portfolio.harvest_sub": "Posizioni sotto il costo la cui vendita ridurrebbe il conto di quest'anno.",
   "portfolio.harvest_answer": "Vendendo {n} posizioni oggi risparmieresti circa {saving} di imposte quest'anno.",
+  "portfolio.harvest_answer_one": "Vendendo 1 posizione oggi risparmieresti circa {saving} di imposte quest'anno.",
+  "portfolio.harvest_shares": "{n} azioni",
+  "portfolio.harvest_shares_one": "{n} azione",
   "portfolio.harvest_blocked": "{value} differiti da un acquisto recente",
   "portfolio.harvest_free": "Fuori dalla regola di riacquisto",
   "portfolio.harvest_saves": "Risparmia {value}",
@@ -768,5 +771,5 @@
   "portfolio.lede": "Cosa possiedi, come rende, che rischio corri e quanto ti costa.",
   "portfolio.ask": "Chiedi all'IA",
   "portfolio.ask_help": "Apre una chat sul tuo portafoglio, partendo dalla scheda in cui ti trovi.",
-  "portfolio.ask_prompt": "Leggi il mio portafoglio dalla scheda «{tab}» di Asignación: cosa spicca e cosa dovrei guardare per prima cosa?"
+  "portfolio.ask_prompt": "Leggi il mio portafoglio dalla scheda «{tab}» di Portafoglio: cosa spicca e cosa dovrei guardare per prima cosa?"
 }

@@ -402,3 +402,20 @@ def test_link_preview_bots_can_fetch_the_ticker_card_but_not_the_rest():
         assert _blocked(agent, "/api/v1/me"), agent
     # Search crawlers still may not.
     assert _blocked("*", "/ticker?ticker=AAPL")
+
+
+def test_a_guides_card_is_served_indexable_and_nothing_else_is(client):
+    """A guide's picture belongs to a page in the index; the other previews
+    quote pages that are not, and stay out (SEO-03)."""
+    lesson_id = guides.lesson_ids()[0]
+    path = seo.guide_image_path("es", lesson_id)
+    served = client.get(path)
+    assert served.status_code == 200
+    assert served.headers["content-type"] == "image/png"
+    assert "noindex" not in served.headers.get("x-robots-tag", "")
+    assert client.get(seo.guide_image_path("es", "no-such-guide")).status_code == 404
+
+    lines = seo.robots_txt(BASE).splitlines()
+    star = lines[lines.index("User-agent: *"):]
+    assert f"Allow: {seo.OG_PREFIX}guide/" in star
+    assert f"Disallow: {seo.OG_PREFIX}" in star

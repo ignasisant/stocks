@@ -2,7 +2,8 @@
 # One-time Cloud Monitoring setup for the Cloud Run service: an uptime check
 # on /livez, an alert when it fails, an alert on ERROR-severity app logs, and
 # alerts on the WARNING events that mean something will not fix itself — a
-# sustained 503 rate, a torn cache, a held ticker Yahoo does not list.
+# sustained 503 rate, a torn cache, a held ticker Yahoo does not list — and
+# the health dashboard (infra/monitoring/dashboards/).
 #
 # Log-based metrics (infra/monitoring/metrics/*.json) are created before the
 # policies (infra/monitoring/*.json), because a rate alert counts one. Both
@@ -115,6 +116,24 @@ for f in infra/monitoring/*.json; do
         echo "policy $NAME refused, retrying in 20s ($attempt/6)"
         sleep 20
     done
+done
+
+# --- dashboards (JSON in infra/monitoring/dashboards/) -------------------------
+# Dashboards cost nothing (only alert conditions are billed). Built-in Cloud
+# Run metrics plus the log-based ones above: traffic by class, latency, ERROR
+# lines, instances and cold starts, memory, 503s. A changed one is replaced:
+# delete it in the console and re-run.
+for f in infra/monitoring/dashboards/*.json; do
+    NAME="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['displayName'])" "$f")"
+    if gcloud monitoring dashboards list --project "$PROJECT" \
+        --filter "displayName='$NAME'" --format 'value(name)' | grep -q .; then
+        echo "dashboard exists: $NAME"
+        continue
+    fi
+    with_service "$f" > /tmp/dashboard.json
+    gcloud monitoring dashboards create --project "$PROJECT" \
+        --config-from-file /tmp/dashboard.json
+    echo "created dashboard: $NAME"
 done
 
 echo

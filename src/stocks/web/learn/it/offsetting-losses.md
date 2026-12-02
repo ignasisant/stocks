@@ -4,6 +4,7 @@ path: tax-es
 title: Compensare le perdite e il tax-loss harvesting
 minutes: 5
 as_of: 2026-10-25
+published: 2026-10-25
 terms: loss_offset, loss_carryforward, tax_loss_harvesting
 app: portfolio?tab=tax
 slug: compensare-perdite-azioni-spagna

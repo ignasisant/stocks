@@ -4,6 +4,7 @@ path: returns
 title: TWR y TIR: dos rentabilidades, dos preguntas
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: twr, irr, benchmark, cash_flow
 app: portfolio?tab=risk
 try: Abre tu rentabilidad: ¿se parecen TWR y TIR? => portfolio?tab=risk | Si no, busca el mes en que más aportaste. => portfolio?tab=risk

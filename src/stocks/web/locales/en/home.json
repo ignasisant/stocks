@@ -4,7 +4,7 @@
   "home.setup_hidden": "Card hidden.",
   "home.setup_undo": "Undo",
   "home.start_title": "Start here",
-  "home.start_progress": "{done}/{total} steps",
+  "home.start_progress": "{done}/{total} essentials",
   "home.start_optional": "Optional",
   "home.start_login": "Account",
   "home.start_import": "Import",

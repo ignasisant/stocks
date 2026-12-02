@@ -4,6 +4,7 @@ path: returns
 title: Volatilidad y caída máxima: cuánto se mueve y cuánto duele
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: volatility, standard_deviation, drawdown
 app: portfolio?tab=risk
 ---

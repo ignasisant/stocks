@@ -4,6 +4,7 @@ path: start
 title: What a stock is and how you earn from it
 minutes: 3
 as_of: 2026-10-25
+published: 2026-10-25
 terms: stock, dividend, market_cap, ipo, ticker_symbol, isin
 app: ticker
 try: Open **NVDA** and find its market cap. => ticker | Compare it with **AMD**: which is worth more as a whole? => ticker

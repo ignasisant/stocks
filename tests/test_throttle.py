@@ -108,6 +108,9 @@ def test_a_flood_is_turned_away_with_a_retry_after(client):
     r = _get(client)
     assert r.status_code == 429
     assert 1 <= int(r.headers["Retry-After"]) <= server.CLIENT_WINDOW_S
+    assert r.headers["X-RateLimit-Limit"] == str(server.CLIENT_MAX_DOCS)
+    assert r.headers["X-RateLimit-Remaining"] == "0"
+    assert r.headers["X-RateLimit-Reset"] == r.headers["Retry-After"]
 
 
 def test_one_flooder_does_not_lock_out_everyone_else(client):

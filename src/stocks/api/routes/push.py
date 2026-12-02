@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from stocks import obs
-from stocks.api.deps import Account, Writer
+from stocks.api.deps import Account, PushTest, Writer
 from stocks.config import public_origin
 from stocks.notify import webpush
 
@@ -151,7 +151,7 @@ def release(body: Endpoint, paths: Writer) -> None:
 
 
 @router.post("/test", status_code=status.HTTP_204_NO_CONTENT)
-def test(body: Endpoint, paths: Writer, request: Request) -> None:
+def test(body: Endpoint, paths: PushTest, request: Request) -> None:
     """A notification to this device now: the Profile's "Send a test"."""
     from stocks.i18n import translate
 

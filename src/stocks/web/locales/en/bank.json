@@ -28,7 +28,7 @@
   "bank.continue_to_bank": "Continue to {bank}",
   "bank.continue_caption": "You authenticate at your bank; we never see your bank credentials.",
   "bank.privacy_caption": "Consent lasts up to 90 days and can be withdrawn here or at your bank at any time.",
-  "bank.back": "Back to Allocation",
+  "bank.back": "Back to Portfolio",
   "bank.cash_total": "Cash at banks",
   "bank.with_book": "+ portfolio",
   "bank.days_left": "{days} days left",

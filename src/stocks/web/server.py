@@ -43,6 +43,7 @@ is tagged `streamlit-final`.
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import mimetypes
 import os
@@ -189,6 +190,7 @@ _HTML = "text/html; charset=utf-8"
 _NEVER_REDIRECT = ("/oauth2callback", "/livez", "/healthz", "/status",
                    API_PREFIX, connector_oauth.MCP_PATH, "/.well-known/oauth-")
 _NEVER_REDIRECT_EXACT = frozenset({"/token", "/register", "/revoke"})
+_SLASHES = re.compile(r"/{2,}")
 
 
 def _is_marketing_path(path: str) -> bool:
@@ -250,6 +252,15 @@ def _gzipped(lang: str, origin: str, jurisdiction: str) -> bytes:
 
 
 @lru_cache(maxsize=16)
+def _landing_etag(lang: str, origin: str, jurisdiction: str) -> str:
+    """The variant's validator: `/` is revalidated on every visit, and without
+    one each revalidation downloaded the whole page again (PERF-10). Weak, as
+    the gzipped and plain bodies are one document."""
+    body = landing_static.document(lang, origin, jurisdiction).encode("utf-8")
+    return f'W/"{hashlib.blake2b(body, digest_size=12).hexdigest()}"'
+
+
+@lru_cache(maxsize=16)
 def _landing_csp(lang: str, origin: str, jurisdiction: str) -> str:
     """The landing's policy: its inline blocks, by hash (see `web.csp`)."""
     return csp.for_document(landing_static.document(lang, origin, jurisdiction))
@@ -297,6 +308,9 @@ def landing_response(
             media_type=_HTML,
             headers=headers,
         )
+    headers["ETag"] = _landing_etag(lang, origin, jur)
+    if headers["ETag"] in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
     if accepts_gzip:
         headers["Content-Encoding"] = "gzip"
         return Response(
@@ -485,11 +499,28 @@ def canonical_redirect(request: Request) -> str | None:
     origin = public_origin()
     if origin is None or origin == _request_origin(request):
         return None
-    path = request.url.path
+    path = _SLASHES.sub("/", request.url.path)
     if path.startswith(_NEVER_REDIRECT) or path in _NEVER_REDIRECT_EXACT:
         return None
     query = f"?{request.url.query}" if request.url.query else ""
     return f"{origin}{path}{query}"
+
+
+def slash_redirect(request: Request) -> str | None:
+    """The single-slash path, when this one carries `//` anywhere.
+
+    Every page otherwise answered at `//es/` and `/es//` too — a second URL
+    for each, served 200. The result is root-relative and starts with exactly
+    one slash: a Location of `//host/...` would send the browser to another
+    site. Same exemptions as the host move, for the same reasons.
+    """
+    if request.method not in ("GET", "HEAD") or "//" not in request.url.path:
+        return None
+    path = _SLASHES.sub("/", request.url.path)
+    if path.startswith(_NEVER_REDIRECT) or path in _NEVER_REDIRECT_EXACT:
+        return None
+    query = f"?{request.url.query}" if request.url.query else ""
+    return f"{path}{query}"
 
 
 def _is_known_path(path: str) -> bool:
@@ -654,7 +685,13 @@ class ClientThrottle(BaseHTTPMiddleware):
         if not allowed:
             wait = ratelimit.retry_after(key, window_s=CLIENT_WINDOW_S)
             obs.warn("http.throttled", path=path, retry_after=wait)
-            headers = {"Retry-After": str(max(1, wait))}
+            most = GUEST_API_MAX_REQUESTS if key.startswith("guest_api::") else budget
+            headers = {
+                "Retry-After": str(max(1, wait)),
+                "X-RateLimit-Limit": str(most),
+                "X-RateLimit-Remaining": "0",
+                "X-RateLimit-Reset": str(max(1, wait)),
+            }
             if machine:
                 # The API answers in JSON everywhere else, including its own
                 # 503 for an upstream that is rate limiting us. A caller that
@@ -826,6 +863,8 @@ class LandingGate(BaseHTTPMiddleware):
             # gets told how to move instead (`old_host`).
             if old_host.is_app_launch(request):
                 return old_host.page(request, target)
+            return RedirectResponse(target, status_code=301)
+        if (target := slash_redirect(request)) is not None:
             return RedirectResponse(target, status_code=301)
         # `?signin=1` on the landing is a request to sign in, and this is the
         # first place that can answer it with a real redirect. Guarded on the
@@ -1618,6 +1657,18 @@ async def og_share(request: Request) -> Response:
     return _png(await run_in_threadpool(og_image.share_image, share), 3600)
 
 
+async def og_guide(request: Request) -> Response:
+    """`/og/guide/<lang>/<id>.png` — a public guide's preview card. Unlike
+    the other previews it is indexable: it is the image of a page that is."""
+    png = await run_in_threadpool(
+        guides.image, request.path_params["id"], request.path_params["lang"]
+    )
+    if png is None:
+        return Response("Not found", status_code=404, media_type="text/plain")
+    return Response(png, media_type="image/png",
+                    headers={"Cache-Control": "public, max-age=86400"})
+
+
 async def og_ticker(request: Request) -> Response:
     """`/og/ticker/<SYMBOL>.png` — a ticker's preview image, for a symbol
     the profiles memo names (`seo.ticker_head` links no other); any other
@@ -1663,6 +1714,8 @@ routes = [
       for p in guides.PATHS.values()),
     Route(f"{ASSET_BASE}{{path:path}}", asset, methods=["GET", "HEAD"]),
     Route(f"{seo.OG_PREFIX}share/{{id:str}}.png", og_share, methods=["GET", "HEAD"]),
+    Route(f"{seo.OG_PREFIX}guide/{{lang:str}}/{{id:str}}.png", og_guide,
+          methods=["GET", "HEAD"]),
     Route(f"{seo.OG_PREFIX}ticker/{{symbol:str}}.png", og_ticker,
           methods=["GET", "HEAD"]),
     Route(f"{APP_ASSETS}{{path:path}}", app_asset, methods=["GET", "HEAD"]),

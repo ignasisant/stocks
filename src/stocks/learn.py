@@ -12,8 +12,10 @@ Hand-written and shipped as files, in every language the app speaks:
   ordered list of lesson ids. A path's name and blurb are UI copy
   (`learn.path_<id>_title` / `_body` in `locales/<lang>/learn.json`).
 - `web/learn/<lang>/<lesson-id>.md` — one lesson: frontmatter (`id`, `path`,
-  `title`, `minutes`, `as_of`, `terms`, `app`, and optionally `slug` and
-  `description`) and a short markdown body. The same ids exist in every
+  `title`, `minutes`, `as_of`, `terms`, `app`, and optionally `published`,
+  `slug` and `description`) and a short markdown body. `as_of` is the day it
+  was last checked, `published` the day it first went up (`as_of` when
+  missing). The same ids exist in every
   language; `tests/test_learn.py` holds them together. `slug` and
   `description` are the lesson's public page (`web/guides.py`): its address in
   that language, and the line a search result shows under the title.
@@ -104,6 +106,8 @@ class Lesson:
     quiz: Quiz | None = None
     steps: tuple[Step, ...] = ()
     live: Live | None = None
+    # The day the lesson first went up; `as_of` is the day it was last checked.
+    published: str = ""
 
 
 @dataclass(frozen=True)
@@ -220,6 +224,7 @@ def parse_lesson(text: str, name: str = "") -> Lesson:
         quiz=quiz,
         steps=_steps(meta.get("try", ""), name),
         live=_live(meta, name),
+        published=min(meta.get("published") or meta["as_of"], meta["as_of"]),
     )
 
 

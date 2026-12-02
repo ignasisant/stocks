@@ -358,8 +358,11 @@ body {
    edge. Only an open chat drawer takes room, by padding the shell by its live
    width (chat/chat.css) — the page never reserves it up front. */
 .ag-main {
-  /* The far edge clears the notch of a phone on its side. */
-  padding: 1.5rem max(1.5rem, env(safe-area-inset-right)) 1.5rem 1.5rem;
+  /* The far edge clears the notch of a phone on its side. The foot clears the
+     assistant's launcher (`.ag-chat-fab`: 48px, 20px up from the corner), so
+     the last row of a table can be scrolled out from under it. */
+  padding: 1.5rem max(1.5rem, env(safe-area-inset-right))
+    calc(68px + 1rem + env(safe-area-inset-bottom)) 1.5rem;
   min-width: 0;
   /* A size container, so a page can lay itself out by the room it actually
      has. A viewport media query cannot see the chat drawer: at 1440px with the
@@ -1326,7 +1329,7 @@ body {
     z-index: 20;
   }
   /* Glyph over a short word: six bare icons are a guess on a first visit.
-     The longest label ("Asignación") fits a sixth of a 360px row at the 11px
+     The longest label ("Portafoglio") fits a sixth of a 360px row at the 11px
      floor, and the item stays 44px tall. Above the folded rail's rule, which
      the bar does not follow. */
   .ag-nav > .ag-nav-group > .ag-nav-item,

@@ -391,6 +391,10 @@ def share_image_path(share_id: str) -> str:
     return f"{OG_PREFIX}share/{share_id}.png"
 
 
+def guide_image_path(lang: str, lesson_id: str) -> str:
+    return f"{OG_PREFIX}guide/{lang}/{lesson_id}.png"
+
+
 def ticker_image_path(symbol: str) -> str:
     return f"{OG_PREFIX}ticker/{quote(symbol, safe='')}.png"
 
@@ -610,7 +614,9 @@ def robots_txt(base_url: str) -> str:
               [*allow, TICKER_PATH, f"/?{SHARE_PARAM}=", OG_PREFIX]]
     lines += [f"Disallow: {p}" for p in disallow if p != TICKER_PATH]
     lines += ["", "User-agent: *"]
-    lines += [f"Allow: {p}" for p in allow]
+    # A guide's picture is part of a page in the index (its Article image),
+    # so it is crawlable where the other previews are not.
+    lines += [f"Allow: {p}" for p in [*allow, f"{OG_PREFIX}guide/"]]
     # The preview images quote pages that are out of the index themselves.
     lines += [f"Disallow: {p}" for p in [*disallow, OG_PREFIX]]
     lines += ["", f"Sitemap: {_abs(base_url, '/sitemap.xml')}", ""]

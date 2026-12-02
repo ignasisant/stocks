@@ -53,11 +53,17 @@ const LABELS: Record<string, string> = {
   btc: "home.market_tile_btc",
 };
 
-const ARROWS: Record<string, { glyph: string; label: string; tone: Tone }> = {
-  up: { glyph: "↑", label: "sentiment.state_up", tone: "up" },
-  turning_up: { glyph: "↗", label: "sentiment.state_turning_up", tone: "flat" },
-  turning_down: { glyph: "↘", label: "sentiment.state_turning_down", tone: "flat" },
-  down: { glyph: "↓", label: "sentiment.state_down", tone: "down" },
+/**
+ * The trend a tile sits in, beside the move over the window. Grey on purpose:
+ * a day up inside a falling trend is common, and two colours on one tile read
+ * as a contradiction (a green "+0.6 %" next to a red "↓"). The colour belongs
+ * to the move; the arrow's meaning is in the caption's key.
+ */
+const ARROWS: Record<string, { glyph: string; label: string }> = {
+  up: { glyph: "↑", label: "sentiment.state_up" },
+  turning_up: { glyph: "↗", label: "sentiment.state_turning_up" },
+  turning_down: { glyph: "↘", label: "sentiment.state_turning_down" },
+  down: { glyph: "↓", label: "sentiment.state_down" },
 };
 
 const REGIME_TONES: Record<string, string> = {
@@ -279,7 +285,9 @@ function Tile({ tile, range }: { tile: MarketTile; range: MarketWindow }) {
   const arrow = tile.state ? ARROWS[tile.state] : undefined;
   const body = (
     <>
-      <span className="hm-mtile-label">{t(LABELS[tile.key] ?? tile.key)}</span>
+      <span className="hm-mtile-label" title={t(LABELS[tile.key] ?? tile.key)}>
+        {t(LABELS[tile.key] ?? tile.key)}
+      </span>
       <span className="hm-mtile-value">{level(tile, lang) ?? na}</span>
       <TileSpark values={tile.spark ?? []} tone={moveTone(change, tile.welcome)} />
       <span className="hm-mtile-move">
@@ -288,7 +296,7 @@ function Tile({ tile, range }: { tile: MarketTile; range: MarketWindow }) {
         </span>
         {arrow ? (
           <span
-            className={`hm-mtile-arrow hm-tone-${arrow.tone}`}
+            className="hm-mtile-arrow"
             title={t(arrow.label)}
             role="img"
             aria-label={t(arrow.label)}

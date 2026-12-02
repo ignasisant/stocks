@@ -64,5 +64,9 @@
   "watchlist.ideas_title": "Ideas de tus áreas",
   "watchlist.ideas_sub": "Ejemplos para mirar, no recomendaciones. Salen del enfoque de tu perfil.",
   "watchlist.add_all": "Añadir los {n}",
-  "watchlist.undo": "Deshacer"
+  "watchlist.undo": "Deshacer",
+  "watchlist.empty_title": "Tu lista está vacía",
+  "watchlist.empty_body": "Busca arriba por símbolo o nombre y elige un valor. Hoy y Calendario lo siguen en cuanto lo añades.",
+  "watchlist.follow_held": "Seguir mis {n} posiciones",
+  "watchlist.follow_held_one": "Seguir mi posición"
 }

@@ -144,3 +144,25 @@ def test_the_etag_tells_languages_and_filters_apart(client):
         client.get("/v1/i18n/es", params={"prefix": "ticker"}).headers["etag"],
     }
     assert len(tags) == 3
+
+
+def test_a_whole_catalog_is_built_and_compressed_once(client, monkeypatch):
+    """PERF-13: the whole catalog is ~470 KB of JSON, and every request built,
+    serialized and gzipped it again: ~23 ms of the one throttled vCPU each
+    time, behind which a page's other calls waited. Built once per stamp and
+    language, sent compressed to whoever takes gzip."""
+    import stocks.i18n as i18n
+
+    built = []
+    real = i18n.catalog
+    monkeypatch.setattr(i18n, "catalog", lambda lang: built.append(lang) or real(lang))
+    plain = client.get("/v1/i18n/it", headers={"Accept-Encoding": "identity"})
+    zipped = client.get(
+        "/v1/i18n/it", headers={"Accept-Encoding": "gzip"}, params={"v": "0" * 12}
+    )
+    assert plain.headers.get("content-encoding") is None
+    assert zipped.headers["content-encoding"] == "gzip"
+    assert "Accept-Encoding" in zipped.headers["vary"]
+    assert zipped.json() == plain.json()
+    assert plain.json()["lang"] == "it" and plain.json()["strings"]
+    assert built.count("it") <= 1, built

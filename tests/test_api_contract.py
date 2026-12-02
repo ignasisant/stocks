@@ -59,6 +59,21 @@ def test_paths_are_lowercase_kebab_with_snake_params():
                 assert re.fullmatch(name, seg), path
 
 
+def test_a_security_is_named_symbol_in_every_path():
+    """One thing, one name: `/ticker/{symbol}` and `/watchlist/{symbol}` take
+    the same string, and a client generating calls from the schema should not
+    have to learn that `ticker` and `symbol` mean the same."""
+    bad = [p for p in _paths() if "{ticker}" in p]
+    assert not bad
+
+
+def test_an_add_answers_201_and_its_repeat_200(client):
+    """A create is `201`. The watchlist add is an upsert, so the repeat that
+    only updates says so."""
+    op = app.openapi()["paths"]["/v1/watchlist"]["post"]
+    assert {"200", "201"} <= set(op["responses"])
+
+
 def test_query_params_and_fields_are_snake_case():
     snake = re.compile(r"[a-z][a-z0-9_]*")
     schema = app.openapi()

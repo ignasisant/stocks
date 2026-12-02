@@ -137,8 +137,10 @@ def run(message=None, resume=None) -> dict:
 
 
 def events(body: str) -> list[dict]:
-    return [json.loads(b.strip()[len("data: "):]) for b in body.split("\n\n")
-            if b.strip() and not b.strip().startswith(":")]
+    # A run's events carry an `id:` line first, for a reader to resume from.
+    blocks = [b.strip() for b in body.split("\n\n")]
+    return [json.loads(b[b.index("data: ") + len("data: "):]) for b in blocks
+            if b and not b.startswith(":")]
 
 
 def ask(signed_in, hears, act) -> tuple[list[dict], dict]:

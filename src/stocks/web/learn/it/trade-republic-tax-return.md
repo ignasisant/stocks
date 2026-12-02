@@ -4,6 +4,7 @@ path: tax-es
 title: Trade Republic e la dichiarazione spagnola 2026
 minutes: 5
 as_of: 2026-12-01
+published: 2026-11-27
 terms: tax_return, withholding_tax, form_720, fifo
 app: import
 slug: dichiarare-trade-republic-spagna

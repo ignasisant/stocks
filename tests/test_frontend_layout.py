@@ -405,3 +405,76 @@ def test_pinned_page_bars_stay_under_menus():
                 where = f"{css_file.name} {block.group(1).strip()}"
                 assert int(z.group(1)) < nav, f"{where} covers the phone tab bar"
                 assert int(z.group(1)) < min(menus), f"{where} covers header menus"
+
+
+def _px(value: str) -> float:
+    """Sum the px and rem terms of a length (`calc(68px + 1rem + env(…))`)."""
+    px = sum(float(n) for n in re.findall(r"(\d+(?:\.\d+)?)px", value))
+    rem = sum(float(n) for n in re.findall(r"(\d+(?:\.\d+)?)rem", value))
+    return px + rem * 16
+
+
+def test_page_foot_clears_the_assistant_launcher():
+    """On a desktop the launcher floats over the page's bottom-right corner:
+    the page's foot is padded past it, so the last row of Positions (its
+    P/L column at the right) can be scrolled out from under the button."""
+    css = re.sub(r"/\*.*?\*/", "", STYLES.read_text(), flags=re.S)
+    padding = re.search(r"padding\s*:\s*([^;]+);", _block(css, ".ag-main")).group(1)
+    # top, right, bottom, left — the bottom term is the third.
+    terms = re.findall(
+        r"calc\([^()]*(?:\([^()]*\)[^()]*)*\)|max\([^()]*(?:\([^()]*\)[^()]*)*\)|\S+",
+        padding,
+    )
+    assert len(terms) == 4, terms
+    fab = _block((APP / "chat/chat.css").read_text(), ".ag-chat-fab")
+    reach = _px(re.search(r"bottom\s*:\s*([^;]+);", fab).group(1)) + _px(
+        re.search(r"height\s*:\s*([^;]+);", fab).group(1)
+    )
+    assert _px(terms[2]) > reach, (terms[2], reach)
+
+
+def _at_blocks(css: str, prelude: str) -> list[tuple[int, str]]:
+    """Every `@media`/`@container` block whose prelude is `prelude`, with where
+    it starts, by brace matching (the rules inside nest one level)."""
+    out = []
+    for match in re.finditer(re.escape(prelude) + r"\s*\{", css):
+        depth, i = 1, match.end()
+        while depth:
+            depth += {"{": 1, "}": -1}.get(css[i], 0)
+            i += 1
+        out.append((match.start(), css[match.end() : i - 1]))
+    return out
+
+
+def _display(block: str, selector: str) -> str | None:
+    rule = re.search(rf"(?m)^\s*{re.escape(selector)}\s*\{{([^}}]*)\}}", block)
+    found = rule and re.search(r"display\s*:\s*([^;]+);", rule.group(1))
+    return found.group(1).strip() if found else None
+
+
+def test_import_on_a_phone_offers_a_button_and_counts_once():
+    """A phone is both a coarse pointer and a narrow page. The narrow rule
+    hides the desktop's browse button and the touch rule hides the icon and
+    the drag line, so the touch rule must bring the button back, later in
+    the sheet, or the drop zone is a list of formats with nothing to press.
+    And where the short counter ("1 / 3 · Extracto") shows, the card's
+    eyebrow drops its own "1 ·"."""
+    css = re.sub(
+        r"/\*.*?\*/", "", (APP / "pages/import/import.css").read_text(), flags=re.S
+    )
+    narrow = _at_blocks(css, "@container ag-main (max-width: 40rem)")
+    (hides_at, narrow_rules), *_ = [
+        b for b in narrow if _display(b[1], ".im-drop-btn") == "none"
+    ]
+    coarse = [
+        b for b in _at_blocks(css, "@media (pointer: coarse)") if ".im-drop-btn" in b[1]
+    ]
+    assert coarse, "no touch rule for the drop zone's button"
+    shows_at, coarse_rules = coarse[-1]
+    assert _display(coarse_rules, ".im-drop-dnd") == "none"
+    assert _display(coarse_rules, ".im-drop-btn") not in (None, "none")
+    assert shows_at > hides_at, "the touch rule must come after the narrow one"
+    assert _display(narrow_rules, ".im-steps-short") == "block"
+    assert _display(narrow_rules, ".im-eyebrow-n") == "none"
+    card = (APP / "pages/import/Card.tsx").read_text()
+    assert 'className="im-eyebrow-n"' in card

@@ -13,6 +13,7 @@ in Resend (SPF/DKIM DNS records) — a manual step outside this code.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 import httpx
@@ -89,12 +90,17 @@ def send(
     try:
         resp = httpx.post(API_URL, json=body, headers=headers, timeout=TIMEOUT)
     except httpx.HTTPError as exc:
-        obs.warn("email.fail", kind=tag, error_type=type(exc).__name__,
-                 error=str(exc)[:200])
+        # ERROR pages through the error-logs policy: no mail leaves at all.
+        obs.error("email.fail", kind=tag, error_type=type(exc).__name__,
+                  error=str(exc)[:200])
         return Sent(False, error=type(exc).__name__)
     if resp.status_code >= 300:
         detail = resp.text[:300]
-        obs.warn("email.fail", kind=tag, status=resp.status_code, error=detail)
+        # A refused address (422) is the address's; anything else (key, domain,
+        # quota, Resend down) stops every mail, so it pages.
+        level = logging.WARNING if resp.status_code in UNDELIVERABLE else logging.ERROR
+        obs.event("email.fail", level=level, kind=tag, status=resp.status_code,
+                  error=detail)
         return Sent(False, status=resp.status_code, error=detail)
     sent_id = str((resp.json() or {}).get("id") or "")
     obs.event("email.sent", kind=tag, id=sent_id)

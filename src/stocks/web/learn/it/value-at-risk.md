@@ -4,6 +4,7 @@ path: returns
 title: Value at risk (VaR): una brutta giornata "normale"
 minutes: 3
 as_of: 2026-10-25
+published: 2026-10-25
 terms: var, confidence_level
 app: portfolio?tab=risk
 try: Guarda il VaR del tuo portafoglio, in euro. => portfolio?tab=risk

@@ -4,6 +4,7 @@ path: start
 title: Order types: market, limit and stop
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: market_order, limit_order, stop_order, bid_ask_spread, liquidity
 app: ticker
 quiz_q: You place a limit buy at 10.05 and the stock trades at 10.20. What happens?

@@ -231,7 +231,10 @@ ARGS=(
     --memory 1Gi
     --concurrency 80
     --timeout 300
-    --session-affinity
+    # Off: one instance (MAX_INSTANCES) has nothing to stick to, and the
+    # GAESA cookie affinity set on every response made Google's front end
+    # serve the app's `public` answers as `private` (PERF-10).
+    --no-session-affinity
     --cpu-throttling
     --no-cpu-boost
     # Update, never set: --labels/--set-env-vars would drop everything the

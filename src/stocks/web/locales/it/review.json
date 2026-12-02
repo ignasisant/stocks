@@ -8,7 +8,7 @@
   "review.unpriced": "{count} posizioni senza prezzo, al costo",
   "review.empty_title": "Ancora nulla da rivedere",
   "review.empty_body": "Importa le tue operazioni o segui qualche ticker, e questa pagina ti dirà cosa vendere, cosa rafforzare e cosa comprare.",
-  "review.locked_title": "Importa il tuo portafoglio per vedere il tuo piano",
+  "review.locked_title": "Importa il tuo portafoglio per vedere cosa vendere o rafforzare",
   "review.locked_body": "Questa pagina valuta ogni tua posizione e dice cosa vendere, ridurre o rafforzare. Dietro, un esempio.",
   "review.locked_cta": "Importa un estratto conto",
   "review.plan_title": "Il piano",

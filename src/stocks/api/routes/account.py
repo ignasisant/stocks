@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 
 from stocks import accounts, devices, obs, session, storage
 from stocks.accounts import UserPaths
-from stocks.api.deps import Writer
+from stocks.api.deps import AccountExport, Writer
 from stocks.api.security import Authed
 from stocks.config import PROJECT_ROOT
 
@@ -158,7 +158,7 @@ def erase(caller: Authed, account: Writer, body: Erase) -> Erased:
     },
     summary="Download this account's data",
 )
-def export(account: Writer) -> Response:
+def export(account: AccountExport) -> Response:
     """What this account holds, as one zip to keep or take elsewhere: the
     ledger as CSV in the reporting currency, the watchlist, the settings
     without their provider keys, the conversations, the memories and the

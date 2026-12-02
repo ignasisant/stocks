@@ -4,6 +4,7 @@ path: tax-es
 title: Dividendos, retenciones y doble imposición
 minutes: 5
 as_of: 2026-12-01
+published: 2026-10-28
 terms: withholding_tax, double_taxation, tax_treaty
 app: portfolio?tab=dividends
 slug: dividendos-extranjeros-doble-imposicion

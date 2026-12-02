@@ -4,6 +4,7 @@ path: tax-es
 title: IRPF and the savings base: how your gains are taxed
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: irpf, savings_base, capital_gain_tax, tax_bracket, fund_transfer
 app: portfolio?tab=tax
 slug: spain-savings-base-tax

@@ -64,5 +64,9 @@
   "watchlist.ideas_title": "Idee dalle tue aree",
   "watchlist.ideas_sub": "Esempi da guardare, non raccomandazioni. Vengono dal focus del tuo profilo.",
   "watchlist.add_all": "Aggiungi tutti e {n}",
-  "watchlist.undo": "Annulla"
+  "watchlist.undo": "Annulla",
+  "watchlist.empty_title": "La tua lista è vuota",
+  "watchlist.empty_body": "Cerca sopra per simbolo o nome e scegline uno. Oggi e Calendario lo seguono appena lo aggiungi.",
+  "watchlist.follow_held": "Segui le mie {n} posizioni",
+  "watchlist.follow_held_one": "Segui la mia posizione"
 }

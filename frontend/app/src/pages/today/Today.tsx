@@ -53,7 +53,7 @@ import {
   TAB_LABELS,
   activeTab,
   newsTickers,
-  badgeKey,
+  headBadge,
   linesOf,
   noteKey,
   sectionOf,
@@ -292,17 +292,7 @@ export default function Today() {
   const headline = card?.headline || market?.headline || null;
   const lineProps = { canOpen, panels, toggle };
 
-  const badge = card
-    ? { key: badgeKey(card), brand: badgeKey(card) === "home.daily_badge" }
-    : market
-      ? {
-          key:
-            market.source === "llm"
-              ? "today.market_badge"
-              : "today.market_badge_computed",
-          brand: market.source === "llm",
-        }
-      : null;
+  const badge = headBadge(card, market, active === "all");
 
   const session = market ? monthDay(market.session, t) : null;
   const tools = card ? (

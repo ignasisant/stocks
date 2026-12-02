@@ -4,6 +4,7 @@ path: start
 title: I costi dell'investire e l'effetto dell'1 % annuo
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: commission, fx_conversion, custody_fee
 app: portfolio?tab=fees
 ---

@@ -89,7 +89,7 @@ def tickers(path) -> list[str]:
 
 def test_posting_a_new_ticker_lists_it(client, account, signed_in):
     response = signed_in.post("/v1/watchlist", json={"ticker": "nvda", "name": "Nvidia"})
-    assert response.status_code == 200
+    assert response.status_code == 201
     assert response.json()["ticker"] == "NVDA"
     assert response.json()["name"] == "Nvidia"
     assert "NVDA" in tickers(account.watchlist)

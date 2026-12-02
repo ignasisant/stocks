@@ -4,6 +4,7 @@ path: returns
 title: Value at risk (VaR): a "normal" bad day
 minutes: 3
 as_of: 2026-10-25
+published: 2026-10-25
 terms: var, confidence_level
 app: portfolio?tab=risk
 try: Look at your portfolio's VaR, in euros. => portfolio?tab=risk

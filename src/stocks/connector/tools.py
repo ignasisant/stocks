@@ -35,6 +35,7 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp_types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field, ValidationError
 from starlette.exceptions import HTTPException
+from starlette.responses import Response
 from yfinance.exceptions import YFRateLimitError
 
 from stocks import accounts, cache, obs, ratelimit
@@ -1648,7 +1649,9 @@ async def follow_ticker(
 
         body = watchlist_edit.NewEntry(ticker=_symbol(ticker), favorite=favorite,
                                        tags=tags)
-        return {"kind": "watchlist_entry", **_plain(watchlist_edit.add(paths, body))}
+        # The status an HTTP caller reads is not this tool's to answer.
+        entry = watchlist_edit.add(paths, body, Response())
+        return {"kind": "watchlist_entry", **_plain(entry)}
 
     return await _run("follow_ticker", work, write=True)
 
@@ -1851,7 +1854,7 @@ async def set_entry_criteria(
         if not written:
             raise _Refused("No rule was usable: a price level must be above "
                            "zero, a percent under 100 and a P/E up to 500.")
-        watchlist_edit.add(paths, watchlist_edit.NewEntry(ticker=code))
+        watchlist_edit.add(paths, watchlist_edit.NewEntry(ticker=code), Response())
         return {"kind": "entry_criteria",
                 "written": [journal.rule_row(e) for e in written],
                 "dropped": len(asked) - len(written)}

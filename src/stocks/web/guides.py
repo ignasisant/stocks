@@ -117,6 +117,19 @@ def _lang(lang: str | None) -> str:
     return lang if lang in PATHS else "en"
 
 
+def image(lesson_id: str, lang: str) -> bytes | None:
+    """The guide's preview card, or None for a guide that is not public."""
+    from stocks.web import og_image
+
+    if lang not in PATHS or lesson_id not in lesson_ids():
+        return None
+    lesson = learn.lesson(lesson_id, lang)
+    if lesson is None:
+        return None
+    kicker = _UI[lang]["minutes"].format(n=lesson.minutes)
+    return og_image.guide_image(f"{lang}/{lesson_id}", lesson.title, kicker)
+
+
 def lesson_ids() -> tuple[str, ...]:
     """Every published lesson, in the order its path lists it."""
     return tuple(i for p in learn.paths() if p.id in PUBLIC for i in p.lessons)
@@ -266,6 +279,7 @@ def calculator_href(lang: str) -> str:
 def _head(
     lang: str, base_url: str, *, title: str, desc: str,
     alternates: dict[str, str], og_type: str, ld: list[dict],
+    image: str = seo.OG_IMAGE, image_alt: str = "",
 ) -> str:
     """Everything a search result and an unfurl read, up to the styles."""
     canonical = _abs(base_url, alternates[lang])
@@ -273,7 +287,6 @@ def _head(
         f'<link rel="alternate" hreflang="{code}" href="{esc(_abs(base_url, p))}">'
         for code, p in alternates.items()
     )
-    og_image = f"{ASSET_BASE}og.png"
     return (
         "<!doctype html>"
         f'<html lang="{lang}"><head>'
@@ -293,7 +306,11 @@ def _head(
         f'<meta property="og:url" content="{esc(canonical)}">'
         '<meta property="og:site_name" content="MyBrainStock">'
         f'<meta property="og:locale" content="{_OG_LOCALE[lang]}">'
-        f'<meta property="og:image" content="{esc(_abs(base_url, og_image))}">'
+        f'<meta property="og:image" content="{esc(_abs(base_url, image))}">'
+        f'<meta property="og:image:type" content="{seo.OG_IMAGE_TYPE}">'
+        f'<meta property="og:image:width" content="{seo.OG_IMAGE_W}">'
+        f'<meta property="og:image:height" content="{seo.OG_IMAGE_H}">'
+        f'<meta property="og:image:alt" content="{esc(image_alt or title)}">'
         '<meta name="twitter:card" content="summary_large_image">'
         f"{_json_ld(ld)}"
     )
@@ -1059,19 +1076,35 @@ def page(lesson_id: str, lang: str, base_url: str) -> str:
         "</a></aside></div>"
         f"{_lesson_more(lesson, lang, recent_from)}"
     )
+    image = seo.guide_image_path(lang, lesson.id)
+    site = {
+        "@type": "Organization",
+        "name": seo.SITE_NAME,
+        "url": _abs(base_url, "/"),
+        "logo": {"@type": "ImageObject",
+                 "url": _abs(base_url, seo.ICON_PNG), "width": 192, "height": 192},
+    }
     article = {
         "@context": "https://schema.org",
         "@type": "Article",
         "headline": lesson.title,
         "description": desc,
         "inLanguage": lang,
+        "datePublished": lesson.published or lesson.as_of,
         "dateModified": lesson.as_of,
+        "image": {"@type": "ImageObject", "url": _abs(base_url, image),
+                  "width": seo.OG_IMAGE_W, "height": seo.OG_IMAGE_H},
+        "wordCount": len(lesson.body.split()),
+        "timeRequired": f"PT{lesson.minutes}M",
         "mainEntityOfPage": _abs(base_url, href(lesson.id, lang)),
-        "publisher": {"@type": "Organization", "name": "MyBrainStock"},
+        # Written and checked by the team that builds the app, not one person.
+        "author": site,
+        "publisher": site,
     }
     return (
         _head(lang, base_url, title=lesson.title, desc=desc, alternates=alternates,
-              og_type="article", ld=[article, crumbs_ld])
+              og_type="article", ld=[article, crumbs_ld], image=image,
+              image_alt=lesson.title)
         + f"<style>{_INDEX_CSS}{_LESSON_CSS}</style>{_FONT_LINKS}"
         '</head><body class="gu">'
         f'{_index_bar(lang, alternates, src=src, current="true")}<main>{main}</main>'

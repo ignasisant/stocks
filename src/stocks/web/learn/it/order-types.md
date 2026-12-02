@@ -4,6 +4,7 @@ path: start
 title: Tipi di ordine: a mercato, limite e stop
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: market_order, limit_order, stop_order, bid_ask_spread, liquidity
 app: ticker
 quiz_q: Metti un acquisto limite a 10,05 e il titolo quota 10,20. Cosa succede?

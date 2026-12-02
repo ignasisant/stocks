@@ -20,7 +20,7 @@ from __future__ import annotations
 import shutil
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Query, status
+from fastapi import Depends, HTTPException, Query, Response, status
 
 from stocks import accounts
 from stocks.accounts import UserPaths
@@ -266,7 +266,8 @@ Writer = Annotated[UserPaths, Depends(writer)]
 # ------------------------------------------------------------ chat bursts
 
 
-def _burst(scope: str):
+def _burst(scope: str, *, max_events: int | None = None,
+           window_s: float | None = None, detail: str = "chat.rate_limited"):
     """A `Writer` that also spends one event of this account's burst budget.
 
     The daily free cap is not enough on its own: an account with its own key
@@ -278,20 +279,36 @@ def _burst(scope: str):
     A dependency, not a check inside the handler: a refusal written in a body
     runs after body validation, and a turn is a streaming response whose status
     is fixed the moment it starts. This answers 429 before either.
+
+    The budget rides on every answer as `X-RateLimit-Limit` / `-Remaining` /
+    `-Reset` (seconds), so a client can slow down before it is refused; a
+    route that returns its own `Response` (a stream, a zip) carries them only
+    on the 429.
     """
     from stocks import ratelimit
 
-    def spend(paths: Writer) -> UserPaths:
+    most = ratelimit.CHAT_MAX_TURNS if max_events is None else max_events
+    window = ratelimit.CHAT_WINDOW_S if window_s is None else window_s
+
+    def spend(paths: Writer, response: Response) -> UserPaths:
         key = f"{scope}::{paths.root}"
-        if not ratelimit.allow(key):
-            wait = ratelimit.retry_after(key)
+        allowed = ratelimit.allow(key, max_events=most, window_s=window)
+        reset = max(1, ratelimit.retry_after(key, window_s=window))
+        headers = {
+            "X-RateLimit-Limit": str(most),
+            "X-RateLimit-Remaining": str(
+                ratelimit.remaining(key, max_events=most, window_s=window)),
+            "X-RateLimit-Reset": str(reset),
+        }
+        if not allowed:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 # The key the drawer already renders; the seconds ride in the
                 # standard header rather than in a sentence.
-                detail="chat.rate_limited",
-                headers={"Retry-After": str(max(1, wait))},
+                detail=detail,
+                headers={"Retry-After": str(reset), **headers},
             )
+        response.headers.update(headers)
         return paths
 
     return spend
@@ -322,3 +339,29 @@ RoutineSave = Annotated[UserPaths, Depends(_burst("routine"))]
 # A chat answer published by link (`web/shares.py`): no model call, but every
 # one writes a public file, and a client looping on it would fill the bucket.
 ShareWrite = Annotated[UserPaths, Depends(_burst("share"))]
+
+# --------------------------------------------------------- per-account walls
+# The rest of the API is held only by the per-client limit in front of it
+# (`web/server.py`, 300 a minute), which a client behind a changing address
+# walks around and which knows nothing of how much one call costs. These are
+# the calls a loop would make expensive: each answers 429 well above anything
+# a person does by hand.
+_SLOW_DOWN = "too many requests for this account; retry after X-RateLimit-Reset"
+
+# A statement read (and maybe mapped by a model) or its rows written: a broker
+# file is read a few times while its doubts are settled, never thirty.
+ImportWrite = Annotated[UserPaths, Depends(
+    _burst("import", max_events=30, window_s=300, detail=_SLOW_DOWN))]
+# The whole account zipped: every file it holds, read and compressed.
+AccountExport = Annotated[UserPaths, Depends(
+    _burst("export", max_events=6, window_s=3600, detail=_SLOW_DOWN))]
+# The daily and Today cards written (a model call when one is due) and a
+# sector's read: each has its own daily allowance of model calls, which an
+# account with its own key does not, so the loop is held here too.
+CardWrite = Annotated[UserPaths, Depends(
+    _burst("card", max_events=20, window_s=300, detail=_SLOW_DOWN))]
+VerdictWrite = Annotated[UserPaths, Depends(
+    _burst("verdict", max_events=10, window_s=300, detail=_SLOW_DOWN))]
+# A notification sent to the account's own device, from the Profile.
+PushTest = Annotated[UserPaths, Depends(
+    _burst("push_test", max_events=5, window_s=300, detail=_SLOW_DOWN))]

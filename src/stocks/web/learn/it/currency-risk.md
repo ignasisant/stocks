@@ -4,6 +4,7 @@ path: returns
 title: Rischio di cambio: investire in dollari partendo dagli euro
 minutes: 3
 as_of: 2026-10-25
+published: 2026-10-25
 terms: currency_risk, currency_hedging, base_currency
 app: portfolio?tab=positions
 ---

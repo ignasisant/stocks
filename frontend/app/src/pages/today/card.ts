@@ -112,6 +112,27 @@ export function badgeKey(card: Pick<DailyCard, "pending" | "source">): string {
 }
 
 /**
+ * The badge under the dateline. The card's own when there is a card. With
+ * only the market read, the market's — except under All, where the market
+ * card opens the page wearing that same badge, and "Market · no AI" twice,
+ * one over the other, read as two things.
+ */
+export function headBadge(
+  card: Pick<DailyCard, "pending" | "source"> | null | undefined,
+  market: Pick<MarketCard, "source"> | null | undefined,
+  front: boolean,
+): { key: string; brand: boolean } | null {
+  if (card) {
+    const key = badgeKey(card);
+    return { key, brand: key === "home.daily_badge" };
+  }
+  if (!market || front) return null;
+  return market.source === "llm"
+    ? { key: "today.market_badge", brand: true }
+    : { key: "today.market_badge_computed", brand: false };
+}
+
+/**
  * The colour a table cell earns: a signed figure is a move, and reads green or
  * red; an unsigned one (a weight, a volatility, a multiple) is a level, and
  * stays ink.

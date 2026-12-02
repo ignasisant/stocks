@@ -4,6 +4,7 @@ path: tax-es
 title: FIFO: quali azioni si considerano vendute
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: fifo, cost_basis, lot
 app: portfolio?tab=tax
 slug: fifo-azioni-fisco-spagnolo

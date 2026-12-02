@@ -106,3 +106,42 @@ def test_every_language_has_a_flag_on_both_sides():
     ).read_text(encoding="utf-8")
     for code, flag in LANGUAGE_FLAGS.items():
         assert f'{code}: "{flag}"' in data, f"data.ts has no flag for {code}"
+
+
+# Copy that sends a reader to the portfolio page by name. Each must carry
+# the menu's own label in its own language: the page was renamed once and
+# English and Italian kept pointing at the Spanish "Asignación".
+_NAMES_THE_PORTFOLIO_PAGE = (
+    ("tour.json", "tour.positions_title"),
+    ("tour.json", "tour.positions_cta"),
+    ("bank.json", "bank.back"),
+    ("portfolio.json", "portfolio.ask_prompt"),
+    ("chat.json", "chat.chart_note_book"),
+)
+
+
+@pytest.mark.parametrize("lang", sorted(LANGUAGES))
+def test_copy_names_the_portfolio_page_as_the_menu_does(lang: str) -> None:
+    common = _catalog(lang, "common.json")
+    page = common["nav.portfolio"]
+    # The page and the menu group around it read as one thing twice over
+    # when they share a name, or as two places when neither covers the other.
+    assert page != common["nav.section_portfolio"]
+    for name, key in _NAMES_THE_PORTFOLIO_PAGE:
+        assert page in _catalog(lang, name)[key], (lang, key)
+
+
+@pytest.mark.parametrize("lang", sorted(LANGUAGES))
+def test_calendar_heading_is_the_menu_label(lang: str) -> None:
+    # The page holds dividends, tax deadlines, central banks and holidays as
+    # well as earnings: a heading narrower than the menu entry that opened it
+    # reads as a different page.
+    menu = _catalog(lang, "common.json")["nav.earnings"]
+    assert _catalog(lang, "earnings.json")["earnings.title"] == menu
+
+
+@pytest.mark.parametrize("lang", sorted(LANGUAGES))
+def test_the_review_wall_names_the_page_it_locks(lang: str) -> None:
+    """The import wall on "Sell or add" promised "your plan", another page."""
+    page = _catalog(lang, "common.json")["nav.review"].lower()
+    assert page in _catalog(lang, "review.json")["review.locked_title"].lower()

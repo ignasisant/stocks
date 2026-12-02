@@ -28,7 +28,7 @@
   "bank.continue_to_bank": "Continua su {bank}",
   "bank.continue_caption": "Ti autentichi presso la tua banca; non vediamo mai le tue credenziali bancarie.",
   "bank.privacy_caption": "Il consenso dura fino a 90 giorni e puoi revocarlo qui o presso la tua banca in qualsiasi momento.",
-  "bank.back": "Torna ad Allocazione",
+  "bank.back": "Torna al Portafoglio",
   "bank.cash_total": "Liquidità in banca",
   "bank.with_book": "+ portafoglio",
   "bank.days_left": "{days} giorni rimasti",

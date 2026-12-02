@@ -10,6 +10,8 @@
 
 import {
   createContext,
+  lazy,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -32,9 +34,6 @@ import { Search } from "./Search";
 import { FeedbackReply } from "./FeedbackReply";
 import { InstallNudge } from "./InstallNudge";
 import { PageTip } from "./PageTip";
-import { ProfilePrompt } from "./ProfilePrompt";
-import { RatePrompt } from "./RatePrompt";
-import { Tour } from "./Tour";
 import { ASSISTANT, guideStop, onGuideStop } from "./tourPark";
 import { Link, depth, useRoute } from "./router";
 import { BOTTOM, PAGES, sections } from "./pages";
@@ -53,6 +52,19 @@ import { useDeviceClaim, useWorkerOpen } from "./push";
 import { useReloadOnReturn } from "./resume";
 import { isTextField } from "./viewport";
 import { useZoneSync } from "./zone";
+
+// Mounted on every page, shown to almost nobody on any one visit: the tour
+// and what's-new modal (with Welcome, ~24 KB) and two once-in-a-while
+// prompts. Split out of the entry bundle so the first paint does not parse
+// them (PERF-09); each decides for itself, after its chunk lands, whether
+// there is anything to show.
+const Tour = lazy(() => import("./Tour").then((m) => ({ default: m.Tour })));
+const ProfilePrompt = lazy(() =>
+  import("./ProfilePrompt").then((m) => ({ default: m.ProfilePrompt })),
+);
+const RatePrompt = lazy(() =>
+  import("./RatePrompt").then((m) => ({ default: m.RatePrompt })),
+);
 
 /**
  * Whether the rail is folded to its icons, remembered per browser.
@@ -454,15 +466,21 @@ export function Layout({ children }: { children: ReactNode }) {
         {/* Inside the page column, above the body: when the tour is parked
             this is where its strip sits, on every page. The modal itself is
             fixed-position, so where it mounts does not move it. */}
-        <Tour />
+        <Suspense fallback={null}>
+          <Tour />
+        </Suspense>
         {/* A newcomer's first look at a page: how it is used, once. */}
         <PageTip />
         <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
       </main>
       <Drawer />
-      <ProfilePrompt />
+      <Suspense fallback={null}>
+        <ProfilePrompt />
+      </Suspense>
       <InstallNudge />
-      <RatePrompt />
+      <Suspense fallback={null}>
+        <RatePrompt />
+      </Suspense>
       <FeedbackReply />
       <ActivityBanner />
       <PullRefresh />

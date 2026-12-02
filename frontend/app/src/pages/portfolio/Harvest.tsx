@@ -54,16 +54,28 @@ export default function Harvest() {
   return (
     <Card title={t("portfolio.harvest_title")} sub={t("portfolio.harvest_sub")}>
       <p className="pf-answer-line">
-        {t("portfolio.harvest_answer", {
-          saving: money(Math.max(data.saving, 0)) ?? "",
-          n: rows.length,
-        })}
+        {t(
+          rows.length === 1
+            ? "portfolio.harvest_answer_one"
+            : "portfolio.harvest_answer",
+          { saving: money(Math.max(data.saving, 0)) ?? "", n: rows.length },
+        )}
       </p>
       <ul className="pf-harvest">
         {rows.map((row) => (
           <li key={row.ticker}>
             <TickerCell ticker={row.ticker} name={false} className="pf-ticker" />
-            <span className="pf-muted">{formatShares(row.shares, { lang })}</span>
+            {/* A bare "15" beside a ticker and a loss read as anything. */}
+            <span className="pf-muted">
+              {t(
+                row.shares === 1
+                  ? "portfolio.harvest_shares_one"
+                  : "portfolio.harvest_shares",
+                {
+                  n: formatShares(row.shares, { lang }) ?? "",
+                },
+              )}
+            </span>
             <Figure value={money(row.loss, { signed: true })} />
             <span className="pf-muted">
               {row.blocked > 0

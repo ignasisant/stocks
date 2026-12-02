@@ -420,7 +420,7 @@
   "chat.chart_book": "Il tuo portafoglio",
   "chat.chart_book_hint": "sul denaro versato, {currency}",
   "chat.chart_fed_hint": "stessi acquisti e vendite, {currency}",
-  "chat.chart_note_book": "Rendimento sul denaro versato, in {currency}. Le altre linee ricevono i tuoi stessi acquisti e vendite negli stessi giorni, come in Allocazione.",
+  "chat.chart_note_book": "Rendimento sul denaro versato, in {currency}. Le altre linee ricevono i tuoi stessi acquisti e vendite negli stessi giorni, come in Portafoglio.",
   "chat.chart_window_1d": "oggi",
   "chat.chart_window_1w": "ultima settimana",
   "chat.chart_window_1m": "ultimo mese",

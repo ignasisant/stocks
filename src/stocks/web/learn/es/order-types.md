@@ -4,6 +4,7 @@ path: start
 title: Tipos de orden: mercado, limitada y stop
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: market_order, limit_order, stop_order, bid_ask_spread, liquidity
 app: ticker
 quiz_q: Pones una compra limitada a 10,05 y la acción cotiza a 10,20. ¿Qué pasa?

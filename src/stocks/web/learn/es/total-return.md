@@ -4,6 +4,7 @@ path: returns
 title: Rentabilidad total: precio, dividendos y tiempo
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: total_return, capital_gain, dividend_yield, compounding, annualised_return, cagr, real_return, inflation
 app: portfolio?tab=overview
 ---

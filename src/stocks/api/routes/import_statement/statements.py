@@ -10,7 +10,7 @@ from fastapi import APIRouter, Header, HTTPException, status
 from pydantic import BaseModel, Field
 
 from stocks import loaders, obs
-from stocks.api.deps import Account, Writer
+from stocks.api.deps import Account, ImportWrite, Writer
 from stocks.api.routes.import_statement import doubts
 from stocks.api.routes.import_statement.lookups import _within
 from stocks.api.routes.import_statement.upload import (
@@ -85,7 +85,7 @@ def registry() -> ImportPlatforms:
 
 @router.post("/preview", response_model=ImportPreview, summary="What it would do")
 def preview(
-    account: Writer,
+    account: ImportWrite,
     body: Annotated[Upload, ...],
     x_chat_provider: str | None = Header(default=None),
     x_chat_key: str | None = Header(default=None),
@@ -292,7 +292,7 @@ def ui_event(account: Writer, body: Annotated[UiEvent, ...]) -> None:
 @router.post("/commit", response_model=ImportResult, summary="Write the rows")
 def commit(
     caller: Authed,
-    account: Writer,
+    account: ImportWrite,
     body: Annotated[Commit, ...],
     x_chat_provider: str | None = Header(default=None),
     x_chat_key: str | None = Header(default=None),

@@ -170,6 +170,8 @@ def events(body: str) -> list[dict]:
         block = block.strip()
         if not block or block.startswith(":"):
             continue
+        if block.startswith("id: "):  # a run's events carry one; resumable
+            block = block.partition("\n")[2]
         assert block.startswith("data: "), block
         out.append(json.loads(block[len("data: "):]))
     return out
@@ -1832,7 +1834,7 @@ def test_the_open_tab_reaches_the_prompt_by_its_own_label(
         "/v1/chat/runs",
         json=run("¿qué es esta columna?", view="portfolio", tab="fees", lang="es"),
     )
-    assert "Current view: The user is currently on the Asignación page, " \
+    assert "Current view: The user is currently on the Cartera page, " \
         "Comisiones tab." in provider.systems[0]
     signed_in.post(
         "/v1/chat/runs",

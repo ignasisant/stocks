@@ -594,9 +594,13 @@ def rejoin(rid: str, paths: Account, request: Request) -> StreamingResponse:
     whole answer. A run a restart cut is started again from its checkpoint
     (`_resumed`) and followed from there. A read, so `Account`: following an
     answer spends nothing more than its asking already did.
+
+    Every event has an `id:`; a reader who sends the last one it got as
+    `Last-Event-ID` is sent only the events after it.
     """
     return StreamingResponse(
-        runs.atail(_run(rid, paths, request)),
+        runs.atail(_run(rid, paths, request),
+                   request.headers.get("last-event-id", "")),
         media_type="text/event-stream",
         headers=_STREAM_HEADERS,
     )

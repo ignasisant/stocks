@@ -64,5 +64,9 @@
   "watchlist.ideas_title": "Ideas from your areas",
   "watchlist.ideas_sub": "Examples to look at, not recommendations. They come from your profile’s focus.",
   "watchlist.add_all": "Add all {n}",
-  "watchlist.undo": "Undo"
+  "watchlist.undo": "Undo",
+  "watchlist.empty_title": "Your list is empty",
+  "watchlist.empty_body": "Search above by symbol or name and pick one. Today and Calendar follow it as soon as it is added.",
+  "watchlist.follow_held": "Follow my {n} holdings",
+  "watchlist.follow_held_one": "Follow my holding"
 }

@@ -4,6 +4,7 @@ path: start
 title: Broker e borsa: chi fa cosa con i tuoi soldi
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: broker, exchange, custody, investor_protection, settlement, fractional_shares
 app: import
 ---

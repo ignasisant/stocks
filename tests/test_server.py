@@ -183,6 +183,21 @@ def test_only_the_root_is_revalidated_the_other_variants_are_cacheable(client):
         assert "Cookie" not in r.headers["vary"]
 
 
+def test_a_return_visit_to_the_root_is_answered_without_the_page(client):
+    """PERF-10: `/` is revalidated on every visit (no-cache) but carried no
+    validator, so each one downloaded the whole ~90 KB page again."""
+    first = client.get("/")
+    tag = first.headers.get("etag")
+    assert tag, "the landing names its version"
+    again = client.get("/", headers={"If-None-Match": tag})
+    assert again.status_code == 304
+    assert again.content == b""
+    assert again.headers["etag"] == tag
+    assert again.headers["cache-control"] == "no-cache"
+    assert client.get("/", headers={"If-None-Match": 'W/"stale"'}).status_code == 200
+    assert client.get("/es/").headers["etag"] != tag
+
+
 # ------------------------------------------------------------------- spanish
 
 
@@ -346,6 +361,27 @@ def test_the_document_is_compressed_when_the_client_takes_it(client):
     assert gzipped.headers["content-encoding"] == "gzip"
     assert gzipped.text == plain.text
     assert "Accept-Encoding" in gzipped.headers["vary"]
+
+
+@pytest.mark.parametrize(
+    ("path", "target"),
+    [("//", "/"), ("//es/", "/es/"), ("/es//", "/es/"),
+     ("//guides//fifo-calculator", "/guides/fifo-calculator"),
+     ("///evil.example/x", "/evil.example/x")],
+)
+def test_doubled_slashes_redirect_once_to_the_single_slash_path(client, path, target):
+    """`//` served the page with 200: a second URL for every page. The target
+    is always root-relative — a Location of `//host/...` would be a jump to
+    another site. (Absolute URLs: httpx reads a leading `//` as a host.)"""
+    r = client.get(f"https://topstocks.example{path}?a=1", follow_redirects=False)
+    assert r.status_code == 301, path
+    assert r.headers["location"] == target + "?a=1"
+
+
+def test_a_doubled_slash_on_a_stray_host_moves_in_one_hop(pinned_client):
+    r = pinned_client.get("https://alias.run.app//es/", follow_redirects=False)
+    assert r.status_code == 301
+    assert r.headers["location"] == "https://topstocks.example/es/"
 
 
 # --------------------------------------------------------- one canonical host

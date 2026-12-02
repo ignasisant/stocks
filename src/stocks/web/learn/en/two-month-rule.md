@@ -4,6 +4,7 @@ path: tax-es
 title: The two-month rule: when a loss does not count
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: two_month_rule, wash_sale
 app: portfolio?tab=tax
 slug: spain-two-month-rule
