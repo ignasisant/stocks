@@ -541,6 +541,7 @@ export type ClientError = {
   "src"?: string;
   "stack"?: string;
   "component"?: string;
+  "bundle"?: string;
 };
 
 export type ClientFailure = {

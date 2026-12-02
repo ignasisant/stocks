@@ -19,11 +19,22 @@ What is kept is the error, not the reader's data. The message is masked (an
 email, a long number) and URLs lose their query, so `?account=` or a search
 term never lands in the log; the stack keeps its `file:line:col`, which is
 the bundle's coordinates and nobody's business.
+
+Each report names the bundle it came from (`bundle`, the entry script's file
+name), and the line says whether that is the bundle this revision serves
+(`stale_bundle`): a tab opened before a deploy runs the old code against the
+new server, and the server's revision alone pins its error to the wrong
+build. There are no sourcemaps in production; the build is committed, so the
+commit that added `bundle` to `static/app/.vite/manifest.json` is the one to
+rebuild with `--sourcemap` to read a stack.
 """
 
 from __future__ import annotations
 
+import json
 import re
+from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -45,6 +56,9 @@ _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 # number. "Minified React error #185" keeps its code.
 _NUMBER = re.compile(r"\d+[.,]\d+|\d{4,}")
 _QUERY = re.compile(r"(https?://[^\s?#)]+|/[\w./-]+)[?#][^\s):]*")
+# A built file's name, as Vite writes it: `app-D9hJOWqq.js`.
+_BUNDLE = re.compile(r"[\w.-]{1,80}")
+_MANIFEST = Path(__file__).resolve().parents[2] / "web/static/app/.vite/manifest.json"
 
 
 def scrub(text: str) -> str:
@@ -72,6 +86,37 @@ class ClientError(BaseModel):
     stack: str = Field(default="", max_length=4000)
     # React's component stack, for an error a render threw.
     component: str = Field(default="", max_length=2000)
+    # The entry script the tab loaded, `app-D9hJOWqq.js`.
+    bundle: str = Field(default="", max_length=80)
+
+
+@lru_cache(maxsize=2)
+def _served(mtime: float) -> str:  # noqa: ARG001 — mtime keys the cache
+    try:
+        manifest = json.loads(_MANIFEST.read_text("utf-8"))
+    except (OSError, ValueError):
+        return ""
+    entry = manifest.get("index.html") if isinstance(manifest, dict) else None
+    if not isinstance(entry, dict):
+        return ""
+    return str(entry.get("file", "")).rsplit("/", 1)[-1]
+
+
+def served_bundle() -> str:
+    """The entry script this revision serves, or "" without a build."""
+    try:
+        return _served(_MANIFEST.stat().st_mtime)
+    except OSError:
+        return ""
+
+
+def stale(bundle: str) -> bool | None:
+    """Whether a report came from a bundle older than the one served; None
+    when either side is unknown."""
+    served = served_bundle()
+    if not bundle or not served:
+        return None
+    return bundle != served
 
 
 def admitted(request: Request, who: Who) -> bool:
@@ -110,6 +155,7 @@ def client_error(
     stack = "\n".join(
         part for part in (scrub(body.stack), scrub(body.component)) if part
     )
+    bundle = body.bundle if _BUNDLE.fullmatch(body.bundle) else ""
     obs.warn(
         "client.error",
         # `name` and `message` are LogRecord's own attributes, which `extra`
@@ -120,6 +166,8 @@ def client_error(
         where=scrub(body.where),
         src=scrub(body.src),
         ua=_browser(request.headers.get("user-agent", "")),
+        bundle=bundle or None,
+        stale_bundle=stale(bundle),
         stack_trace=stack or None,
     )
 

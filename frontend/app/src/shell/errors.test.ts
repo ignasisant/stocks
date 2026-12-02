@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, Cancelled } from "./api";
 import {
   _reset,
+  bundle,
   ignored,
   reloadForNewBuild,
   report,
@@ -122,5 +123,36 @@ describe("crash reports", () => {
       expect(reloadForNewBuild(1_030_000)).toBe(false);
       expect(reloadForNewBuild(1_070_000)).toBe(true);
     });
+  });
+});
+
+describe("the build a report comes from", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("names the entry script the tab loaded", () => {
+    vi.stubGlobal("document", {
+      querySelector: () => ({ getAttribute: () => "/next-assets/app-D9hJOWqq.js" }),
+    });
+    expect(bundle()).toBe("app-D9hJOWqq.js");
+  });
+
+  it("is empty where there is no document", () => {
+    vi.stubGlobal("document", undefined);
+    expect(bundle()).toBe("");
+  });
+
+  it("rides on every report", () => {
+    const fetch = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("window", { location: { pathname: "/", search: "" } });
+    vi.stubGlobal("document", {
+      querySelector: () => ({ getAttribute: () => "/next-assets/app-OLD1.js" }),
+    });
+    _reset();
+    report("error", new Error("boom"));
+    const body = JSON.parse(
+      (fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body as string,
+    );
+    expect(body.bundle).toBe("app-OLD1.js");
   });
 });
