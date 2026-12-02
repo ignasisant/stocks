@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from dataclasses import dataclass, field
 from types import SimpleNamespace
@@ -25,6 +26,22 @@ def free_pot_file(monkeypatch, tmp_path):
     """
     patch_engine(monkeypatch, "GLOBAL_FREE_FILE", tmp_path / "free_llm_global.json")
     patch_engine(monkeypatch, "_global_free_loaded", True)
+
+
+@pytest.fixture(autouse=True)
+def prepare_workers_finish(monkeypatch):
+    """Wait out every `chat-prepare` worker before the test's patches go.
+
+    A stream closed early (Stop, an aborted reader) leaves its worker running
+    to the end of `prepare`. In a test that worker outlived its test and
+    called the next test's patched `knowledge.lookup` with "¿qué tal ASML?"
+    (CI on main, 2026-12-02). Asking for `monkeypatch` here makes this
+    teardown run before monkeypatch undoes anything.
+    """
+    yield
+    for worker in threading.enumerate():
+        if worker.name == "chat-prepare":
+            worker.join(10)
 
 
 @dataclass
