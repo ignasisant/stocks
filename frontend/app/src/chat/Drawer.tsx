@@ -93,6 +93,13 @@ function GuideStrip({
 /** The one toast that says an answer landed elsewhere (`landed.ts`). */
 const LANDED_TOAST = "chat-landed";
 
+/** Where the focus goes when the drawer's state settles: only a change moves
+ *  it, so a load that restored the drawer leaves it on the document. */
+export function focusMove(was: boolean, open: boolean): "panel" | "fab" | null {
+  if (was === open) return null;
+  return open ? "panel" : "fab";
+}
+
 export function Drawer() {
   const t = useT();
   const { prefs } = useSession();
@@ -101,7 +108,7 @@ export function Drawer() {
   // a notification's page, a shared link — would sit hidden under the last
   // conversation, so a phone starts on the page. The explicit ways in below
   // (`?thread=`, `?chat=`, the guide, a draft) still open it.
-  const [open, setOpen] = useState(() => prefs.chat_panel_open && !isPhone());
+  const [open, setOpen] = useState(() => !!prefs.chat_panel_open && !isPhone());
   const chat = useChat(open);
   const { hold, leftBehind } = chat;
   // The walkthrough sent the reader to a page and the drawer stepped aside
@@ -487,11 +494,13 @@ export function Drawer() {
   // launcher through a ref rather than by remembering the element, because it
   // unmounts while the panel is open and returns as a new node.
   //
-  // The first run is skipped on purpose: a reload that restored an open drawer
-  // has not opened anything, and should not pull the focus out of the document.
+  // Only a change moves it: a load that restored the drawer, open or shut, has
+  // not opened anything, and should not pull the focus out of the document —
+  // the skip link is a keyboard's first stop. Compared with the last value
+  // rather than skipping the first run, which StrictMode runs twice.
   const panel = useRef<HTMLElement | null>(null);
   const fab = useRef<HTMLButtonElement | null>(null);
-  const opened = useRef(false);
+  const was = useRef(open);
   // Closing runs its exit before the panel unmounts, and a finger on the
   // header can throw it off to the right — the header only, since the
   // conversation under it has tables and code that scroll sideways.
@@ -505,12 +514,10 @@ export function Drawer() {
   });
   useKeyboardFit(panel, presence.mounted);
   useEffect(() => {
-    if (!opened.current) {
-      opened.current = true;
-      return;
-    }
-    if (open) panel.current?.focus();
-    else fab.current?.focus();
+    const to = focusMove(was.current, open);
+    was.current = open;
+    if (to === "panel") panel.current?.focus();
+    else if (to === "fab") fab.current?.focus();
   }, [open]);
 
   return (
