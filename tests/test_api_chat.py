@@ -1832,7 +1832,7 @@ def test_the_open_tab_reaches_the_prompt_by_its_own_label(
         "/v1/chat/runs",
         json=run("¿qué es esta columna?", view="portfolio", tab="fees", lang="es"),
     )
-    assert "Current view: The user is currently on the Asignación page, " \
+    assert "Current view: The user is currently on the Cartera page, " \
         "Comisiones tab." in provider.systems[0]
     signed_in.post(
         "/v1/chat/runs",
