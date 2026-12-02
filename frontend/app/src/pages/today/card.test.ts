@@ -19,6 +19,7 @@ import {
   sinceInception,
   splitTickers,
   badgeKey,
+  headBadge,
   compareOrder,
   leadersLaggards,
   linesOf,
@@ -578,5 +579,24 @@ describe("the redesign's pure pieces", () => {
       { ticker: "B", count: 3 },
       { ticker: "A", count: 2 },
     ]);
+  });
+});
+
+describe("headBadge", () => {
+  const computed = { source: "computed" as const };
+  it("wears the card's badge when there is a card", () => {
+    expect(headBadge({ source: "llm", pending: false }, computed, true)?.key).toBe(
+      "home.daily_badge",
+    );
+  });
+  it("leaves the market's badge to the market card under All", () => {
+    expect(headBadge(null, computed, true)).toBeNull();
+  });
+  it("says where the market read came from on the other tabs", () => {
+    expect(headBadge(null, computed, false)).toEqual({
+      key: "today.market_badge_computed",
+      brand: false,
+    });
+    expect(headBadge(null, { source: "llm" }, false)?.brand).toBe(true);
   });
 });

@@ -459,6 +459,10 @@
   margin: 4px 0 0;
 }
 
+.wl-empty-held {
+  margin-top: 12px;
+}
+
 /* ------------------------------------------------------------- the ideas */
 .wl-ideas {
   list-style: none;

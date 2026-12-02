@@ -129,3 +129,12 @@ def test_copy_names_the_portfolio_page_as_the_menu_does(lang: str) -> None:
     assert page != common["nav.section_portfolio"]
     for name, key in _NAMES_THE_PORTFOLIO_PAGE:
         assert page in _catalog(lang, name)[key], (lang, key)
+
+
+@pytest.mark.parametrize("lang", sorted(LANGUAGES))
+def test_calendar_heading_is_the_menu_label(lang: str) -> None:
+    # The page holds dividends, tax deadlines, central banks and holidays as
+    # well as earnings: a heading narrower than the menu entry that opened it
+    # reads as a different page.
+    menu = _catalog(lang, "common.json")["nav.earnings"]
+    assert _catalog(lang, "earnings.json")["earnings.title"] == menu

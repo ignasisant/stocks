@@ -109,6 +109,21 @@ export function passes(entry: Entry, filter: Filter, held: ReadonlySet<string>) 
   return true;
 }
 
+/**
+ * The book's names the list does not follow yet, as adds. An emptied list was
+ * a search box and nothing else; whoever holds shares already knows the first
+ * names they want there. The name is left to the ticker's profile.
+ */
+export function unfollowed(
+  held: ReadonlySet<string>,
+  listed: ReadonlySet<string>,
+): Added[] {
+  return [...held]
+    .filter((ticker) => !listed.has(ticker))
+    .sort()
+    .map((ticker) => ({ ticker, name: "" }));
+}
+
 function matches(entry: Entry, needle: string): boolean {
   if (!needle) return true;
   const n = needle.trim().toUpperCase();
@@ -606,6 +621,7 @@ function Editor({ entries, reload }: { entries: Entry[]; reload: () => void }) {
 
   const tags = [...new Set(held.flatMap((entry) => entry.tags))].sort(byName);
   const listed = new Set(held.map((entry) => entry.ticker.toUpperCase()));
+  const mine = unfollowed(inBook, listed);
 
   const write = (
     work: Promise<unknown>,
@@ -746,8 +762,23 @@ function Editor({ entries, reload }: { entries: Entry[]; reload: () => void }) {
         <div className="pr-cardbody">
           {held.length === 0 ? (
             <div className="wl-empty">
-              <b>{t("profile.empty_watchlist_title")}</b>
-              <p className="pr-hint">{t("profile.empty_watchlist_body")}</p>
+              <b>{t("watchlist.empty_title")}</b>
+              <p className="pr-hint">{t("watchlist.empty_body")}</p>
+              {mine.length > 0 && (
+                <button
+                  type="button"
+                  className="pr-btn pr-btn-p wl-empty-held"
+                  disabled={adding}
+                  onClick={() => add(mine)}
+                >
+                  {t(
+                    mine.length === 1
+                      ? "watchlist.follow_held_one"
+                      : "watchlist.follow_held",
+                    { n: mine.length },
+                  )}
+                </button>
+              )}
             </div>
           ) : (
             <>
