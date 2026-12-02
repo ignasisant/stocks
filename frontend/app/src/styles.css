@@ -1326,7 +1326,7 @@ body {
     z-index: 20;
   }
   /* Glyph over a short word: six bare icons are a guess on a first visit.
-     The longest label ("Asignación") fits a sixth of a 360px row at the 11px
+     The longest label ("Portafoglio") fits a sixth of a 360px row at the 11px
      floor, and the item stays 44px tall. Above the folded rail's rule, which
      the bar does not follow. */
   .ag-nav > .ag-nav-group > .ag-nav-item,

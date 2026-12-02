@@ -771,5 +771,5 @@
   "portfolio.lede": "What you hold, how it performs, what risk you run and what it costs you.",
   "portfolio.ask": "Ask the AI",
   "portfolio.ask_help": "Opens a chat about your book, starting from the tab you are on.",
-  "portfolio.ask_prompt": "Read my book from the “{tab}” tab of Asignación: what stands out, and what should I look at first?"
+  "portfolio.ask_prompt": "Read my book from the “{tab}” tab of Portfolio: what stands out, and what should I look at first?"
 }

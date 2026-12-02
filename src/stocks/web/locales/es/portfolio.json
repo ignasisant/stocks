@@ -771,5 +771,5 @@
   "portfolio.lede": "Qué tienes, cómo rinde, qué riesgo corres y qué te cuesta.",
   "portfolio.ask": "Preguntar a la IA",
   "portfolio.ask_help": "Abre un chat sobre tu cartera, a partir de la pestaña en la que estás.",
-  "portfolio.ask_prompt": "Lee mi cartera desde la pestaña «{tab}» de Asignación: qué destaca y qué debería mirar primero."
+  "portfolio.ask_prompt": "Lee mi cartera desde la pestaña «{tab}» de Cartera: qué destaca y qué debería mirar primero."
 }

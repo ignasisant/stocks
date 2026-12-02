@@ -28,7 +28,7 @@
   "bank.continue_to_bank": "Continuar a {bank}",
   "bank.continue_caption": "Te autenticas en tu banco; nosotros nunca vemos tus credenciales bancarias.",
   "bank.privacy_caption": "El consentimiento dura hasta 90 días y puedes retirarlo aquí o en tu banco cuando quieras.",
-  "bank.back": "Volver a Asignación",
+  "bank.back": "Volver a Cartera",
   "bank.cash_total": "Efectivo en bancos",
   "bank.with_book": "+ cartera",
   "bank.days_left": "quedan {days} días",

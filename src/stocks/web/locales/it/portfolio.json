@@ -771,5 +771,5 @@
   "portfolio.lede": "Cosa possiedi, come rende, che rischio corri e quanto ti costa.",
   "portfolio.ask": "Chiedi all'IA",
   "portfolio.ask_help": "Apre una chat sul tuo portafoglio, partendo dalla scheda in cui ti trovi.",
-  "portfolio.ask_prompt": "Leggi il mio portafoglio dalla scheda «{tab}» di Asignación: cosa spicca e cosa dovrei guardare per prima cosa?"
+  "portfolio.ask_prompt": "Leggi il mio portafoglio dalla scheda «{tab}» di Portafoglio: cosa spicca e cosa dovrei guardare per prima cosa?"
 }

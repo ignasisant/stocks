@@ -420,7 +420,7 @@
   "chat.chart_book": "Your portfolio",
   "chat.chart_book_hint": "on money in, {currency}",
   "chat.chart_fed_hint": "same buys and sales, {currency}",
-  "chat.chart_note_book": "Return on the money you put in, in {currency}. The other lines get your same buys and sales on the same days, as in Allocation.",
+  "chat.chart_note_book": "Return on the money you put in, in {currency}. The other lines get your same buys and sales on the same days, as in Portfolio.",
   "chat.chart_window_1d": "today",
   "chat.chart_window_1w": "past week",
   "chat.chart_window_1m": "past month",

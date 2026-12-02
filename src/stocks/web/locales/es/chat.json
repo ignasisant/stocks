@@ -420,7 +420,7 @@
   "chat.chart_book": "Tu cartera",
   "chat.chart_book_hint": "sobre lo aportado, {currency}",
   "chat.chart_fed_hint": "mismas compras y ventas, {currency}",
-  "chat.chart_note_book": "Rentabilidad sobre lo que has aportado, en {currency}. Las demás líneas reciben tus mismas compras y ventas los mismos días, como en Asignación.",
+  "chat.chart_note_book": "Rentabilidad sobre lo que has aportado, en {currency}. Las demás líneas reciben tus mismas compras y ventas los mismos días, como en Cartera.",
   "chat.chart_window_1d": "hoy",
   "chat.chart_window_1w": "última semana",
   "chat.chart_window_1m": "último mes",
