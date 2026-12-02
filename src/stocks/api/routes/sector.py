@@ -31,7 +31,7 @@ from stocks.analysis.screener import DEFAULT_COLUMNS, LOWER_IS_BETTER, METRIC_OR
 from stocks.analysis.sectors import SECTORS
 from stocks.analysis.sentiment import SECTOR_ETFS
 from stocks.analysis.technicals import TECH_METRIC_ORDER
-from stocks.api.deps import Account, Base, Writer, reporting_currency
+from stocks.api.deps import Account, Base, VerdictWrite, Writer, reporting_currency
 from stocks.api.security import Who
 from stocks.jsonsafe import num as _num
 from stocks.schemas import (
@@ -483,7 +483,7 @@ def verdict(
 )
 def write_verdict(
     sector: str,
-    paths: Writer,
+    paths: VerdictWrite,
     lang: Annotated[str | None, Query(max_length=8)] = None,
 ) -> SectorVerdict:
     """Write the read for tonight's scan, spending one unit of the allowance.

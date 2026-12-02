@@ -57,6 +57,15 @@ def retry_after(key: str, *, window_s: float = CHAT_WINDOW_S) -> int:
         return max(0, round(window_s - (now - q[0])))
 
 
+
+def remaining(key: str, *, max_events: int = CHAT_MAX_TURNS,
+              window_s: float = CHAT_WINDOW_S) -> int:
+    """Events `key` may still spend in the current window (>= 0)."""
+    now = time.monotonic()
+    with _lock:
+        q = _events.get(key) or ()
+        return max(0, max_events - sum(1 for t in q if now - t <= window_s))
+
 # ------------------------------------------------------------ who is knocking
 # Here rather than in `web/server.py`, which is where it grew, because the API
 # needs the same answer for its one unauthenticated write (`POST /v1/feedback`

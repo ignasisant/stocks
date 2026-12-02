@@ -685,7 +685,13 @@ class ClientThrottle(BaseHTTPMiddleware):
         if not allowed:
             wait = ratelimit.retry_after(key, window_s=CLIENT_WINDOW_S)
             obs.warn("http.throttled", path=path, retry_after=wait)
-            headers = {"Retry-After": str(max(1, wait))}
+            most = GUEST_API_MAX_REQUESTS if key.startswith("guest_api::") else budget
+            headers = {
+                "Retry-After": str(max(1, wait)),
+                "X-RateLimit-Limit": str(most),
+                "X-RateLimit-Remaining": "0",
+                "X-RateLimit-Reset": str(max(1, wait)),
+            }
             if machine:
                 # The API answers in JSON everywhere else, including its own
                 # 503 for an upstream that is rate limiting us. A caller that

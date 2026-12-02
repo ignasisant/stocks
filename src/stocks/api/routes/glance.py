@@ -28,7 +28,7 @@ from stocks.analysis.portfolio import (
     ticker_changes,
     ticker_day_changes,
 )
-from stocks.api.deps import Account, Base, Writer, reporting_currency
+from stocks.api.deps import Account, Base, CardWrite, Writer, reporting_currency
 from stocks.cache import ttl_cache
 from stocks.jsonsafe import num as _num
 from stocks.schemas import (
@@ -94,7 +94,7 @@ def card(account: Account, lang: Lang = "en") -> DailyCard:
 
 @router.post("/daily", response_model=DailyCard, summary="Have today's written")
 def write_card(
-    account: Writer,
+    account: CardWrite,
     lang: Lang = "en",
     force: Annotated[
         bool,

@@ -20,7 +20,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import ValidationError
 
 from stocks import obs
-from stocks.api.deps import Account, Writer
+from stocks.api.deps import Account, CardWrite
 from stocks.api.security import Who
 from stocks.chat import daily_book
 from stocks.i18n import supported
@@ -91,7 +91,7 @@ def today(account: Account, who: Who, lang: Lang = "en") -> TodayCard:
 
 @router.post("/today", response_model=TodayCard, summary="Have today's written")
 def write_today(
-    account: Writer,
+    account: CardWrite,
     lang: Lang = "en",
     force: Annotated[
         bool,
