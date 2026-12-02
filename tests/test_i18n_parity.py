@@ -138,3 +138,10 @@ def test_calendar_heading_is_the_menu_label(lang: str) -> None:
     # reads as a different page.
     menu = _catalog(lang, "common.json")["nav.earnings"]
     assert _catalog(lang, "earnings.json")["earnings.title"] == menu
+
+
+@pytest.mark.parametrize("lang", sorted(LANGUAGES))
+def test_the_review_wall_names_the_page_it_locks(lang: str) -> None:
+    """The import wall on "Sell or add" promised "your plan", another page."""
+    page = _catalog(lang, "common.json")["nav.review"].lower()
+    assert page in _catalog(lang, "review.json")["review.locked_title"].lower()
