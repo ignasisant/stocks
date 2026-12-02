@@ -27,7 +27,10 @@ reads it from the browser's cache and sends nothing at all.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
+import json
+from functools import lru_cache
 from typing import Annotated
 
 from fastapi import APIRouter, Path, Query, Request, Response
@@ -54,6 +57,23 @@ def etag(version: str, code: str, prefix: str | None) -> str:
     """The entity tag for one answer: the stamp, the language, the filter."""
     key = f"{version}|{code}|{prefix or ''}".encode()
     return f'"{hashlib.blake2b(key, digest_size=8).hexdigest()}"'
+
+
+@lru_cache(maxsize=4)
+def _whole(version: str, code: str) -> tuple[bytes, bytes]:
+    """One language's whole catalog as sent, plain and gzipped, built once per
+    stamp. ~470 KB of JSON: building, serializing and gzipping it took ~23 ms
+    of the one vCPU on every request (PERF-13). `version` is only the key."""
+    from stocks.i18n import DEFAULT_LANG
+    from stocks.i18n import catalog as strings_for
+
+    strings = {**strings_for(DEFAULT_LANG), **strings_for(code)}
+    body = json.dumps(
+        {"lang": code, "strings": strings},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode()
+    return body, gzip.compress(body, compresslevel=9, mtime=0)
 
 
 def _matches(if_none_match: str, tag: str) -> bool:
@@ -99,6 +119,13 @@ async def catalog(
         return Response(
             status_code=304, headers={"ETag": tag, "Cache-Control": lease}
         )
+    if not prefix:
+        plain, zipped = _whole(current, code)
+        headers = {"ETag": tag, "Cache-Control": lease, "Vary": "Accept-Encoding"}
+        if "gzip" in request.headers.get("accept-encoding", "").lower():
+            headers["Content-Encoding"] = "gzip"
+            return Response(zipped, media_type="application/json", headers=headers)
+        return Response(plain, media_type="application/json", headers=headers)
     response.headers["ETag"] = tag
     response.headers["Cache-Control"] = lease
     # Source language underneath, mirroring i18n.translate's per-key fallback:
