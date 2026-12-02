@@ -3770,7 +3770,7 @@ a.ag-chat-btn {
 
 /* A proposal's controls, under the bubble that asks (`ActionCard`). The
    question is the bubble; the card only holds what answers it. */
-.ag-chat-act {
+.ag-chat-decide {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -4661,7 +4661,7 @@ a.ag-chat-btn {
   }
 }
 
-.ag-chat-act-note {
+.ag-chat-decide-note {
   margin: 0;
   color: var(--ag-text-muted);
   font-size: var(--ag-fs-sm, 0.75rem);
