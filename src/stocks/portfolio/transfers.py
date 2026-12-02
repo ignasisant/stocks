@@ -50,6 +50,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date as _date
 from datetime import timedelta as _timedelta
+from functools import cache
 
 from stocks.portfolio import ledger, mergers
 from stocks.portfolio.fees import broker_of
@@ -124,7 +125,9 @@ def _yahoo(ticker: str) -> str:
         return ticker.upper()
 
 
-def _better_label(candidate: str, current: str) -> bool:
+def _better_label(
+    candidate: str, current: str, yahoo: Callable[[str], str] = _yahoo
+) -> bool:
     """Whether `candidate` should replace `current` as a security's label:
     a symbol beats an ISIN, and a symbol Yahoo prices as written ("RMS.PA")
     beats a broker's own code for it ("HMI")."""
@@ -132,7 +135,7 @@ def _better_label(candidate: str, current: str) -> bool:
         return False
     if _ISIN.fullmatch(current):
         return True
-    return _yahoo(current) != current.upper() and _yahoo(candidate) == candidate.upper()
+    return yahoo(current) != current.upper() and yahoo(candidate) == candidate.upper()
 
 
 def relabel(transactions: list[Transaction]) -> list[Transaction]:
@@ -152,18 +155,22 @@ def relabel(transactions: list[Transaction]) -> list[Transaction]:
     reads. A book whose every row says ISIN keeps the ISIN, and rows that
     share no security id are never merged.
     """
+    # A book is a few dozen names over thousands of rows, and each lookup
+    # re-reads the alias files: asked per row, it was ~40 % of a cold
+    # history build (PERF-06). One answer per name for this pass.
+    yahoo = cache(_yahoo)
+    sids = [security_id(tx, yahoo) for tx in transactions]
     labels: dict[str, str] = {}
-    for tx in transactions:
-        sid = security_id(tx)
+    for tx, sid in zip(transactions, sids, strict=True):
         current = labels.get(sid)
-        if current is None or _better_label(tx.ticker, current):
+        if current is None or _better_label(tx.ticker, current, yahoo):
             labels[sid] = tx.ticker
-    if all(labels[security_id(t)] == t.ticker for t in transactions):
+    rows = list(zip(transactions, sids, strict=True))
+    if all(labels[sid] == t.ticker for t, sid in rows):
         return transactions  # nothing to rename; hand back the same rows
     return [
-        t if labels[security_id(t)] == t.ticker
-        else replace(t, ticker=labels[security_id(t)])
-        for t in transactions
+        t if labels[sid] == t.ticker else replace(t, ticker=labels[sid])
+        for t, sid in rows
     ]
 
 
@@ -256,7 +263,7 @@ class Move:
         return (self.booked_at - self.basis_out) * self.quantity
 
 
-def security_id(tx: Transaction) -> str:
+def security_id(tx: Transaction, yahoo: Callable[[str], str] = _yahoo) -> str:
     """What this row is about, across brokers that label it differently.
 
     The ISIN when one is knowable — the ticker itself in a DEGIRO-style book
@@ -270,7 +277,7 @@ def security_id(tx: Transaction) -> str:
     for word in tx.note.upper().split():
         if _ISIN.fullmatch(word):
             return word
-    return _yahoo(tx.ticker)
+    return yahoo(tx.ticker)
 
 
 def propose(
