@@ -4,6 +4,7 @@ path: tax-es
 title: Before 31 December: a calendar for offsetting losses
 minutes: 4
 as_of: 2026-11-27
+published: 2026-11-27
 terms: tax_loss_harvesting, two_month_rule
 app: portfolio?tab=tax
 slug: offset-losses-before-31-december

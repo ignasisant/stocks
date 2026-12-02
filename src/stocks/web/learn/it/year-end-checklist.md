@@ -4,6 +4,7 @@ path: tax-es
 title: Prima del 31 dicembre: calendario per compensare le perdite
 minutes: 4
 as_of: 2026-11-27
+published: 2026-11-27
 terms: tax_loss_harvesting, two_month_rule
 app: portfolio?tab=tax
 slug: compensare-perdite-prima-del-31-dicembre

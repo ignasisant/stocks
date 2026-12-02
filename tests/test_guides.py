@@ -250,3 +250,73 @@ def test_robots_allows_the_guides():
         line.startswith("Disallow:") and guides.PATHS["es"].startswith(line[10:])
         for line in star if line != "Disallow: /"
     )
+
+
+# ------------------------------------------------- what a rich result reads (SEO-03)
+
+
+def _article(lesson_id: str, lang: str) -> dict:
+    html = guides.page(lesson_id, lang, BASE)
+    block = re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
+    return json.loads(block.group(1))[0]
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_every_article_says_when_by_whom_and_with_which_picture(lang):
+    """What Google's Article result asks for: a publication date no later
+    than the last change, an author, and an image of a declared size."""
+    for lesson_id in guides.lesson_ids():
+        article = _article(lesson_id, lang)
+        lesson = learn.lesson(lesson_id, lang)
+        assert article["datePublished"] == lesson.published
+        assert article["datePublished"] <= article["dateModified"] == lesson.as_of
+        assert article["author"]["name"] == seo.SITE_NAME
+        assert article["author"]["url"].startswith(BASE)
+        assert article["publisher"]["logo"]["url"].startswith(BASE)
+        image = article["image"]
+        assert image["url"] == f"{BASE}{seo.guide_image_path(lang, lesson_id)}"
+        assert (image["width"], image["height"]) == (seo.OG_IMAGE_W, seo.OG_IMAGE_H)
+
+
+def test_every_lesson_file_says_when_it_went_up():
+    for path in sorted(learn.LEARN_DIR.glob("*/*.md")):
+        lesson = learn.parse_lesson(path.read_text(), path.name)
+        assert re.search(r"^published: \d{4}-\d{2}-\d{2}$", path.read_text(), re.M), path
+        assert lesson.published <= lesson.as_of, path
+
+
+def test_a_file_without_a_publication_date_falls_back_to_its_review_date():
+    text = guides.learn.LEARN_DIR.joinpath("en", "beta-and-benchmarks.md").read_text()
+    lesson = learn.parse_lesson(re.sub(r"^published: .*\n", "", text, flags=re.M))
+    assert lesson.published == lesson.as_of
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_the_unfurl_shows_the_guides_own_card_at_its_size(lang):
+    lesson_id = guides.lesson_ids()[0]
+    head = _head(guides.page(lesson_id, lang, BASE))
+    image = f"{BASE}{seo.guide_image_path(lang, lesson_id)}"
+    assert f'property="og:image" content="{image}"' in head
+    assert f'property="og:image:width" content="{seo.OG_IMAGE_W}"' in head
+    assert f'property="og:image:height" content="{seo.OG_IMAGE_H}"' in head
+    assert 'property="og:image:alt" content="' in head
+
+
+def test_no_two_guides_share_a_card():
+    import io
+
+    from PIL import Image
+
+    drawn = {}
+    for lang in LANGS:
+        for lesson_id in guides.lesson_ids()[:3]:
+            png = guides.image(lesson_id, lang)
+            assert png is not None
+            assert Image.open(io.BytesIO(png)).size == (seo.OG_IMAGE_W, seo.OG_IMAGE_H)
+            drawn[(lang, lesson_id)] = png
+    assert len(set(drawn.values())) == len(drawn)
+
+
+def test_only_a_public_guide_has_a_card():
+    assert guides.image(guides.lesson_ids()[0], "xx") is None
+    assert guides.image("no-such-guide", "en") is None

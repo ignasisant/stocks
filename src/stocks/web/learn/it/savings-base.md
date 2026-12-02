@@ -4,6 +4,7 @@ path: tax-es
 title: IRPF e base del ahorro: come sono tassate le plusvalenze
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: irpf, savings_base, capital_gain_tax, tax_bracket, fund_transfer
 app: portfolio?tab=tax
 slug: base-del-ahorro-irpf-scaglioni

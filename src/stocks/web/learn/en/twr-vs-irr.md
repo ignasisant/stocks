@@ -4,6 +4,7 @@ path: returns
 title: TWR and IRR: two returns, two questions
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: twr, irr, benchmark, cash_flow
 app: portfolio?tab=risk
 try: Open your returns: are TWR and IRR close? => portfolio?tab=risk | If not, find the month you added the most money. => portfolio?tab=risk

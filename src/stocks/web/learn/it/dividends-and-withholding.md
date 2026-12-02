@@ -4,6 +4,7 @@ path: tax-es
 title: Dividendi, ritenuta alla fonte e doppia imposizione
 minutes: 5
 as_of: 2026-12-01
+published: 2026-11-02
 terms: withholding_tax, double_taxation, tax_treaty
 app: portfolio?tab=dividends
 slug: dividendi-esteri-tassazione-spagna

@@ -1657,6 +1657,18 @@ async def og_share(request: Request) -> Response:
     return _png(await run_in_threadpool(og_image.share_image, share), 3600)
 
 
+async def og_guide(request: Request) -> Response:
+    """`/og/guide/<lang>/<id>.png` — a public guide's preview card. Unlike
+    the other previews it is indexable: it is the image of a page that is."""
+    png = await run_in_threadpool(
+        guides.image, request.path_params["id"], request.path_params["lang"]
+    )
+    if png is None:
+        return Response("Not found", status_code=404, media_type="text/plain")
+    return Response(png, media_type="image/png",
+                    headers={"Cache-Control": "public, max-age=86400"})
+
+
 async def og_ticker(request: Request) -> Response:
     """`/og/ticker/<SYMBOL>.png` — a ticker's preview image, for a symbol
     the profiles memo names (`seo.ticker_head` links no other); any other
@@ -1702,6 +1714,8 @@ routes = [
       for p in guides.PATHS.values()),
     Route(f"{ASSET_BASE}{{path:path}}", asset, methods=["GET", "HEAD"]),
     Route(f"{seo.OG_PREFIX}share/{{id:str}}.png", og_share, methods=["GET", "HEAD"]),
+    Route(f"{seo.OG_PREFIX}guide/{{lang:str}}/{{id:str}}.png", og_guide,
+          methods=["GET", "HEAD"]),
     Route(f"{seo.OG_PREFIX}ticker/{{symbol:str}}.png", og_ticker,
           methods=["GET", "HEAD"]),
     Route(f"{APP_ASSETS}{{path:path}}", app_asset, methods=["GET", "HEAD"]),

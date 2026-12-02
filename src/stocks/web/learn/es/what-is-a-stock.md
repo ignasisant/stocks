@@ -4,6 +4,7 @@ path: start
 title: Qué es una acción y cómo se gana con ella
 minutes: 3
 as_of: 2026-10-25
+published: 2026-10-25
 terms: stock, dividend, market_cap, ipo, ticker_symbol, isin
 app: ticker
 try: Abre **NVDA** y busca su capitalización. => ticker | Compárala con **AMD**: ¿cuál vale más entera? => ticker

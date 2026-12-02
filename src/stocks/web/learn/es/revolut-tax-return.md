@@ -4,6 +4,7 @@ path: tax-es
 title: Declarar Revolut en la Renta 2026: acciones y dividendos
 minutes: 5
 as_of: 2026-12-01
+published: 2026-11-01
 terms: tax_return, fx_conversion, withholding_tax, form_720
 app: import
 slug: declarar-revolut-renta

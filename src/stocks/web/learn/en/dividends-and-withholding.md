@@ -4,6 +4,7 @@ path: tax-es
 title: Dividends, withholding and double taxation
 minutes: 5
 as_of: 2026-12-01
+published: 2026-10-28
 terms: withholding_tax, double_taxation, tax_treaty
 app: portfolio?tab=dividends
 slug: spain-foreign-dividends-tax

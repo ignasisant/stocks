@@ -259,6 +259,29 @@ def ticker_png(symbol: str, name: str = "") -> bytes:
     return _png(img)
 
 
+def guide_png(title: str, kicker: str) -> bytes:
+    """A guide's card: the brand, the guide's title large, and a short line
+    under it (its reading time). Both in the guide's own language."""
+    img, d = _ground()
+    _brand(d, _LEFT, 56, 52)
+    title = _plain(title)
+    for size, rows in ((80, 3), (68, 3), (60, 4)):
+        t_font = _font("display", size, 800)
+        lines = _wrap(d, title, t_font, _TEXT_W, rows)
+        if len(lines) < rows or not lines[-1].endswith("…"):
+            break
+    step = int(size * 1.16)
+    y = 470 - step * (len(lines) - 1)
+    for line in lines:
+        d.text((_LEFT, y), line, font=t_font, fill=TEXT, anchor="ls")
+        y += step
+    kicker = _plain(kicker)
+    if kicker:
+        d.text((_LEFT, 560), kicker, font=_font("body", 36, 600), fill=PURPLE_LIGHT,
+               anchor="ls")
+    return _png(img)
+
+
 class _Kept:
     """The last `cap` images drawn, by key. A lock, because the routes draw
     in the threadpool."""
@@ -287,6 +310,10 @@ _kept = _Kept(_CACHED)
 def share_image(share: dict) -> bytes:
     draw = list_png if share.get("kind") == "watchlist" else share_png
     return _kept.get(("share", str(share.get("id") or "")), lambda: draw(share))
+
+
+def guide_image(key: str, title: str, kicker: str) -> bytes:
+    return _kept.get(("guide", key), lambda: guide_png(title, kicker))
 
 
 def ticker_image(symbol: str, name: str = "") -> bytes:

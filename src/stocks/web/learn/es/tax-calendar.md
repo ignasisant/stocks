@@ -4,6 +4,7 @@ path: tax-es
 title: El calendario fiscal: de la venta a la renta
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: tax_return, tax_year
 app: earnings
 slug: calendario-fiscal-inversor

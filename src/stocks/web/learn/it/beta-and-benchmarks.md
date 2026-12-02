@@ -4,6 +4,7 @@ path: returns
 title: Benchmark, beta e diversificazione
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: benchmark, beta, correlation, alpha, sharpe_ratio
 app: portfolio?tab=risk
 ---

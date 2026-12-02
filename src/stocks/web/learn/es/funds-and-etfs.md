@@ -4,6 +4,7 @@ path: start
 title: Acciones, fondos, ETFs e índices
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: etf, mutual_fund, index_fund, index, ter, ucits, accumulating_distributing
 app: portfolio?tab=positions
 ---

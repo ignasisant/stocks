@@ -4,6 +4,7 @@ path: tax-es
 title: La regola dei due mesi: quando una perdita non conta
 minutes: 4
 as_of: 2026-10-25
+published: 2026-10-25
 terms: two_month_rule, wash_sale
 app: portfolio?tab=tax
 slug: regola-dei-due-mesi-spagna
