@@ -43,6 +43,7 @@ is tagged `streamlit-final`.
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import mimetypes
 import os
@@ -251,6 +252,15 @@ def _gzipped(lang: str, origin: str, jurisdiction: str) -> bytes:
 
 
 @lru_cache(maxsize=16)
+def _landing_etag(lang: str, origin: str, jurisdiction: str) -> str:
+    """The variant's validator: `/` is revalidated on every visit, and without
+    one each revalidation downloaded the whole page again (PERF-10). Weak, as
+    the gzipped and plain bodies are one document."""
+    body = landing_static.document(lang, origin, jurisdiction).encode("utf-8")
+    return f'W/"{hashlib.blake2b(body, digest_size=12).hexdigest()}"'
+
+
+@lru_cache(maxsize=16)
 def _landing_csp(lang: str, origin: str, jurisdiction: str) -> str:
     """The landing's policy: its inline blocks, by hash (see `web.csp`)."""
     return csp.for_document(landing_static.document(lang, origin, jurisdiction))
@@ -298,6 +308,9 @@ def landing_response(
             media_type=_HTML,
             headers=headers,
         )
+    headers["ETag"] = _landing_etag(lang, origin, jur)
+    if headers["ETag"] in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
     if accepts_gzip:
         headers["Content-Encoding"] = "gzip"
         return Response(

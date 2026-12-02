@@ -183,6 +183,21 @@ def test_only_the_root_is_revalidated_the_other_variants_are_cacheable(client):
         assert "Cookie" not in r.headers["vary"]
 
 
+def test_a_return_visit_to_the_root_is_answered_without_the_page(client):
+    """PERF-10: `/` is revalidated on every visit (no-cache) but carried no
+    validator, so each one downloaded the whole ~90 KB page again."""
+    first = client.get("/")
+    tag = first.headers.get("etag")
+    assert tag, "the landing names its version"
+    again = client.get("/", headers={"If-None-Match": tag})
+    assert again.status_code == 304
+    assert again.content == b""
+    assert again.headers["etag"] == tag
+    assert again.headers["cache-control"] == "no-cache"
+    assert client.get("/", headers={"If-None-Match": 'W/"stale"'}).status_code == 200
+    assert client.get("/es/").headers["etag"] != tag
+
+
 # ------------------------------------------------------------------- spanish
 
 
