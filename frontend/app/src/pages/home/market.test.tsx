@@ -114,10 +114,18 @@ describe("the Market card", () => {
     expect(gold).toMatch(/hm-mtile-change hm-tone-flat/);
   });
 
+  it("keeps the trend arrow grey, so it never contradicts the move's colour", () => {
+    // The VIX's trend is down (good for a holder) while its move is up (bad):
+    // one tile, one colour, and that colour is the move's.
+    const arrows = html.match(/hm-mtile-arrow[^"]*"/g) ?? [];
+    expect(arrows.length).toBeGreaterThan(1);
+    expect(new Set(arrows)).toEqual(new Set(['hm-mtile-arrow"']));
+  });
+
   it("moves a yield in basis points and gives it no ticker page", () => {
     expect(html).toContain("home.market_bp");
     expect(html).toContain(
-      '<div class="hm-mtile"><span class="hm-mtile-label">home.market_tile_us10y',
+      '<div class="hm-mtile"><span class="hm-mtile-label" title="home.market_tile_us10y">',
     );
     expect(html).not.toContain("DGS10");
     expect(html).toContain("home.market_vix_pct");

@@ -2008,6 +2008,7 @@ a.hm-mtile:focus-visible {
 }
 
 .hm-mtile-arrow {
+  color: var(--ag-text-muted);
   font-size: var(--ag-fs-2xs, 0.6875rem);
 }
 
