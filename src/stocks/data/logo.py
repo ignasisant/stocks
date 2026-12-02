@@ -28,6 +28,7 @@ next deploy instead of being run again, a few seconds each, on its first page.
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
@@ -301,14 +302,35 @@ def _persist_quiet(path: Path) -> None:
         storage.persist(path)
 
 
+# Folder -> (its mtime, stem -> file name). A glob per ticker re-read the
+# whole 1576-file folder each time: 0.5 s for a cold page of 40 logos
+# (PERF-08). Read again when the folder changes, and dropped on every write
+# here so a coarse clock never hides a logo this process just stored.
+_listings: dict[Path, tuple[int, dict[str, str]]] = {}
+
+
+def _forget_listing(static_dir: Path) -> None:
+    _listings.pop(static_dir, None)
+
+
 def _local(stem: str, static_dir: Path) -> str | None:
     """The file already mirrored for `stem` on this host, if any."""
-    if static_dir.is_dir():
-        for existing in static_dir.glob(f"{stem}.*"):
-            # Exact stem: the glob for BRK also matches BRK.B's logo.
-            if existing.name.rpartition(".")[0] == stem:
-                return existing.name
-    return None
+    try:
+        stamp = static_dir.stat().st_mtime_ns
+    except OSError:
+        return None
+    held = _listings.get(static_dir)
+    if held is None or held[0] != stamp:
+        names: dict[str, str] = {}
+        try:
+            with os.scandir(static_dir) as entries:
+                for entry in entries:
+                    # Exact stem: "BRK.B.png" is BRK.B's logo, not BRK's.
+                    names.setdefault(entry.name.rpartition(".")[0], entry.name)
+        except OSError:
+            return None
+        held = _listings[static_dir] = (stamp, names)
+    return held[1].get(stem)
 
 
 # A mark that comes white on transparent (UNH, IBM, DIS — 74 of 1576 mirrored,
@@ -415,6 +437,7 @@ def _mirror(stem: str, resolve_url, static_dir: Path) -> str | None:
     if local := _local(stem, static_dir):
         return local
     if restored := _restore_quiet(static_dir, stem):
+        _forget_listing(static_dir)
         _heal(static_dir / restored)
         return restored
     url = resolve_url()
@@ -434,6 +457,7 @@ def _mirror(stem: str, resolve_url, static_dir: Path) -> str | None:
     # In one step: the page asks for the file the moment its name is known,
     # and StaticFiles reading it half-written answered a 500 (ADBE, 10-13).
     atomic.write_bytes(out, data)
+    _forget_listing(static_dir)
     _persist_quiet(out)
     return out.name
 

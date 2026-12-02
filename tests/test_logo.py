@@ -1,5 +1,7 @@
 """Logo domain parsing, probe semantics and same-origin mirroring — no network."""
 
+import time
+
 import pytest
 
 import stocks.data.logo as logo_mod
@@ -408,3 +410,44 @@ def test_a_mark_that_already_fits_is_restored_untouched(tmp_path, monkeypatch):
     assert logo_mod.mirror_logo("KO", tmp_path) == "KO.png"
     assert (tmp_path / "KO.png").read_bytes() == small
     assert pushed == []
+
+
+def test_a_page_of_logos_reads_the_folder_once(tmp_path, monkeypatch):
+    """PERF-08: a cold /market/profiles for 40 tickers globbed the 1576-file
+    logo folder once per ticker (~0.5 s). The folder is read once, and again
+    only after it changes."""
+    import os
+
+    for t in ("AAPL", "MSFT", "BRK.B", "NVDA"):
+        (tmp_path / f"{t}.png").write_bytes(b"x")
+    reads = []
+    real = os.scandir
+    monkeypatch.setattr(os, "scandir", lambda p=".": reads.append(p) or real(p))
+
+    asked = ("AAPL", "MSFT", "BRK", "NVDA", "ZZZ")
+    names = [logo_mod.mirrored_logo(t, tmp_path) for t in asked]
+    assert names == ["AAPL.png", "MSFT.png", None, "NVDA.png", None]
+    assert len(reads) == 1
+
+    time.sleep(0.01)  # a coarse clock still sees the folder change
+    (tmp_path / "BRK.png").write_bytes(b"k")
+    assert logo_mod.mirrored_logo("BRK", tmp_path) == "BRK.png"
+    (tmp_path / "AAPL.png").unlink()
+    assert logo_mod.mirrored_logo("AAPL", tmp_path) is None
+
+
+def test_a_logo_this_process_mirrors_is_found_at_once(tmp_path, monkeypatch):
+    """The folder listing is dropped on every write, so a logo mirrored a
+    moment ago is never asked of the bucket or the logo host again."""
+    logo_mod.mirrored_logo("AAPL", tmp_path)  # the empty folder is read
+    calls = []
+    monkeypatch.setattr(logo_mod, "logo_url", lambda t: "https://x/AAPL.png")
+
+    def fetch(url, **kw):
+        calls.append(url)
+        return b"p", "image/png"
+
+    monkeypatch.setattr(logo_mod, "get_bytes_and_type", fetch)
+    assert logo_mod.mirror_logo("AAPL", tmp_path) == "AAPL.png"
+    assert logo_mod.mirror_logo("AAPL", tmp_path) == "AAPL.png"
+    assert len(calls) == 1
