@@ -190,9 +190,10 @@ def _turn(client: TestClient, message: str) -> list[dict]:
     }
     response = client.post("/v1/chat/runs", json=body)
     assert response.status_code == 200, response.text
-    return [json.loads(b.strip()[len("data: "):])
-            for b in response.text.split("\n\n")
-            if b.strip() and not b.strip().startswith(":")]
+    # A run's events carry an `id:` line first, for a reader to resume from.
+    blocks = [b.strip() for b in response.text.split("\n\n")]
+    return [json.loads(b[b.index("data: ") + len("data: "):])
+            for b in blocks if b and not b.startswith(":")]
 
 
 def _stored(client: TestClient) -> list[dict]:
