@@ -26,7 +26,7 @@ export function Eyebrow({
 }) {
   return (
     <span className="im-eyebrow" id={id}>
-      {n !== undefined ? `${n} · ` : null}
+      {n !== undefined ? <span className="im-eyebrow-n">{`${n} · `}</span> : null}
       {children}
     </span>
   );
