@@ -408,7 +408,8 @@ GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
                  "dividends-and-withholding")),
     ("year-end", ("year-end-checklist", "offsetting-losses", "tax-calendar")),
     ("start", ("what-is-a-stock", "funds-and-etfs", "brokers-and-exchanges",
-               "order-types", "costs-of-investing", "market-hours")),
+               "order-types", "costs-of-investing", "market-hours",
+               "ai-portfolio-analysis")),
     ("returns", ("total-return", "twr-vs-irr", "volatility-and-drawdown",
                  "value-at-risk", "beta-and-benchmarks", "currency-risk")),
 )

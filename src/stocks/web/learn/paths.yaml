@@ -14,6 +14,7 @@ paths:
       - order-types
       - costs-of-investing
       - market-hours
+      - ai-portfolio-analysis
   - id: returns
     icon: show_chart
     lessons:
