@@ -13,9 +13,19 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { get, send } from "../../shell/api";
+import { get } from "../../shell/api";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useT } from "../../shell/i18n";
+import {
+  type InvestorProfile,
+  loadProfileOptions,
+  NOTES_MAX,
+  optionKey,
+  type ProfileField,
+  type ProfileOptions,
+  saveProfile,
+  toggled,
+} from "../../shell/investorProfile";
 import { useApi } from "../../shell/useApi";
 import { useSession } from "../../shell/session";
 import { residenceClash } from "../../shell/residence";
@@ -25,42 +35,18 @@ import { Segmented } from "../../ui/Segmented";
 import { Card, describe, Failure, MultiChips, Row } from "../../ui/Settings";
 import "./plan.css";
 
-/** `GET /profile` — `set` is false until the account has saved once. */
-type InvestorProfile = {
-  risk: string;
-  horizon: string;
-  focus: string[];
-  constraints: string[];
-  notes: string;
-  set: boolean;
-  /**
-   * The sentence the assistant is actually given, built server-side from the
-   * fields above. Read rather than rebuilt here: it is assembled in Python
-   * from an enum table, and a second copy in TypeScript is a second place for
-   * that wording to drift.
-   */
-  persona: string;
-};
-
-/** `GET /profile-options` — which answers each field offers, in offering order. */
-type Options = {
-  risk: string[];
-  horizon: string[];
-  focus: string[];
-  constraints: string[];
-};
-
-/** The longest note the server stores (`api/routes/prefs._MAX_NOTES`). */
-const NOTES_MAX = 2000;
-
-type Loadedbits = { options: Options; profile: InvestorProfile };
+// `persona` in `GET /profile` is the sentence the assistant is actually given,
+// built server-side from the five fields. Read rather than rebuilt here: it is
+// assembled in Python from an enum table, and a second copy in TypeScript is a
+// second place for that wording to drift.
+type Loadedbits = { options: ProfileOptions; profile: InvestorProfile };
 
 /** `rail`: cards stacked under the summary (Mi plan puts the memory there). */
 export function Investor({ rail }: { rail?: ReactNode } = {}) {
   const query = useApi<Loadedbits>(async () => {
     const [options, profile] = await Promise.all([
-      get<Options>("/profile-options"),
-      get<InvestorProfile>("/profile"),
+      loadProfileOptions(),
+      get("/profile"),
     ]);
     return { options, profile };
   }, []);
@@ -76,7 +62,7 @@ function Form({
   stored,
   rail,
 }: {
-  options: Options;
+  options: ProfileOptions;
   stored: InvestorProfile;
   rail?: ReactNode;
 }) {
@@ -84,6 +70,9 @@ function Form({
   const [profile, setProfile] = useState(stored);
   const [saving, setSaving] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  // What the server last said it holds: the page loads once and then saves
+  // many times, so the profile it loaded is soon not the stored one.
+  const held = useRef(stored);
 
   // PUT is a whole-object replace, so every change sends the whole thing. That
   // is the endpoint's shape and the right one here: these five fields are read
@@ -93,25 +82,22 @@ function Form({
     setProfile(next);
     setSaving(field);
     setFailure(null);
-    send("PUT", "/profile", {
-      risk: next.risk,
-      horizon: next.horizon,
-      focus: next.focus,
-      constraints: next.constraints,
-      notes: next.notes,
-    })
-      .then((saved) => setProfile(saved))
+    saveProfile(next)
+      .then((saved) => {
+        held.current = saved;
+        setProfile(saved);
+      })
       .catch((error: unknown) => {
         // Put back what the server still holds: a control left showing a value
         // that was not stored is the one lie a form must not tell.
-        setProfile(stored);
+        setProfile(held.current);
         setFailure(describe(error, t("common.offline")));
       })
       .finally(() => setSaving(null));
   }
 
-  const label = (group: string) => (option: string) =>
-    t(`profile.iv_${group}_${option}`);
+  const label = (field: ProfileField) => (option: string) =>
+    t(optionKey(field, option));
   // Said here and on Preferences; neither side is changed for the reader.
   const clash = residenceClash(useSession().prefs.tax_residence, profile.constraints);
 
@@ -161,13 +147,11 @@ function Form({
               options={options.focus}
               labelOf={label("focus")}
               disabled={saving === "focus"}
-              onToggle={(option, on) =>
+              onToggle={(option) =>
                 commit(
                   {
                     ...profile,
-                    focus: on
-                      ? [...profile.focus, option]
-                      : profile.focus.filter((f) => f !== option),
+                    focus: toggled(profile.focus, option),
                   },
                   "focus",
                 )
@@ -183,13 +167,11 @@ function Form({
               options={options.constraints}
               labelOf={label("constraints")}
               disabled={saving === "constraints"}
-              onToggle={(option, on) =>
+              onToggle={(option) =>
                 commit(
                   {
                     ...profile,
-                    constraints: on
-                      ? [...profile.constraints, option]
-                      : profile.constraints.filter((c) => c !== option),
+                    constraints: toggled(profile.constraints, option),
                   },
                   "constraints",
                 )

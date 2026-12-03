@@ -41,6 +41,15 @@ import {
 
 import { get, send } from "./api";
 import { useT } from "./i18n";
+import {
+  type InvestorProfile,
+  loadProfileOptions,
+  NOTES_MAX,
+  optionKey,
+  type ProfileOptions,
+  saveProfile,
+  toggled,
+} from "./investorProfile";
 import { useSession } from "./session";
 import { claimNudge, isTouring, onTouring, whenFirstLoadDecided } from "./tourPark";
 import { useDialog } from "./useDialog";
@@ -49,22 +58,6 @@ import { Help } from "../ui/Kpi";
 import { Options } from "../ui/Options";
 import { Segmented } from "../ui/Segmented";
 import { ToggleChip, ToggleRow } from "../ui/Toggle";
-
-type Options = {
-  risk: string[];
-  horizon: string[];
-  focus: string[];
-  constraints: string[];
-};
-
-type Profile = {
-  risk: string;
-  horizon: string;
-  focus: string[];
-  constraints: string[];
-  notes: string;
-  set: boolean;
-};
 
 const SEEN = "profilePromptSeen";
 
@@ -115,9 +108,10 @@ export function ProfilePrompt() {
   const touring = useSyncExternalStore(onTouring, isTouring);
   const guided = touring || prefs.tour_offer === true;
   const wasGuided = useRef(false);
-  const [loaded, setLoaded] = useState<{ options: Options; profile: Profile } | null>(
-    null,
-  );
+  const [loaded, setLoaded] = useState<{
+    options: ProfileOptions;
+    profile: InvestorProfile;
+  } | null>(null);
 
   // Declared first, so it has run by the time the one below reads it.
   useEffect(() => {
@@ -135,8 +129,8 @@ export function ProfilePrompt() {
         // when it ends.
         if (interrupted || !alive || isTouring()) return;
         const [options, profile] = await Promise.all([
-          get<Options>("/profile-options"),
-          get<Profile>("/profile"),
+          loadProfileOptions(),
+          get("/profile"),
         ]);
         if (!alive || isTouring() || wasGuided.current) return;
         if (profile.set || !claimNudge()) return;
@@ -168,8 +162,8 @@ function Dialog({
   initial,
   onDone,
 }: {
-  options: Options;
-  initial: Profile;
+  options: ProfileOptions;
+  initial: InvestorProfile;
   onDone: () => void;
 }) {
   const t = useT();
@@ -193,13 +187,7 @@ function Dialog({
   function save() {
     setBusy(true);
     setFailed(false);
-    send("PUT", "/profile", {
-      risk: profile.risk,
-      horizon: profile.horizon,
-      focus: profile.focus,
-      constraints: profile.constraints,
-      notes: profile.notes.trim(),
-    })
+    saveProfile(profile)
       .then(onDone)
       // Kept open with what was chosen: the reader answered five questions and
       // a failed save must not throw the answers away.
@@ -216,9 +204,6 @@ function Dialog({
       .then(reload)
       .catch(() => undefined);
   }
-
-  const toggle = (list: string[], option: string) =>
-    list.includes(option) ? list.filter((x) => x !== option) : [...list, option];
 
   return (
     <div ref={scrim} className="ag-tour-scrim" role="presentation" onClick={onDone}>
@@ -241,7 +226,7 @@ function Dialog({
             label={t("profile.iv_risk")}
             items={options.risk.map((o) => ({
               id: o,
-              label: t(`profile.iv_risk_${o}`),
+              label: t(optionKey("risk", o)),
               line: t(`profile.iv_risk_${o}_line`),
             }))}
             value={profile.risk || null}
@@ -254,7 +239,7 @@ function Dialog({
             label={t("profile.iv_horizon")}
             items={options.horizon.map((o) => ({
               id: o,
-              label: t(`profile.iv_horizon_${o}`),
+              label: t(optionKey("horizon", o)),
             }))}
             value={profile.horizon || null}
             onPick={(horizon) => setProfile({ ...profile, horizon })}
@@ -264,18 +249,18 @@ function Dialog({
           label={t("profile.iv_focus")}
           help={t("profile.iv_focus_help")}
           options={options.focus}
-          labelOf={(o) => t(`profile.iv_focus_${o}`)}
+          labelOf={(o) => t(optionKey("focus", o))}
           on={(o) => profile.focus.includes(o)}
-          onPick={(o) => setProfile({ ...profile, focus: toggle(profile.focus, o) })}
+          onPick={(o) => setProfile({ ...profile, focus: toggled(profile.focus, o) })}
         />
         <Chips
           label={t("profile.iv_constraints")}
           help={t("profile.iv_constraints_help")}
           options={options.constraints}
-          labelOf={(o) => t(`profile.iv_constraints_${o}`)}
+          labelOf={(o) => t(optionKey("constraints", o))}
           on={(o) => profile.constraints.includes(o)}
           onPick={(o) =>
-            setProfile({ ...profile, constraints: toggle(profile.constraints, o) })
+            setProfile({ ...profile, constraints: toggled(profile.constraints, o) })
           }
         />
         <label className="ag-pp-field">
@@ -283,9 +268,7 @@ function Dialog({
           <textarea
             className="ag-fb-text"
             rows={3}
-            // The API's own ceiling (`routes/prefs._MAX_NOTES`): the notes ride
-            // in every system prompt the account sends.
-            maxLength={2000}
+            maxLength={NOTES_MAX}
             value={profile.notes}
             placeholder={t("profile.iv_notes_ph")}
             onChange={(event) => setProfile({ ...profile, notes: event.target.value })}

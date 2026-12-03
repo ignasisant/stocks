@@ -34,6 +34,14 @@ import { useSettings } from "../pages/profile/prefs";
 import { AiLogo } from "./aiLogos";
 import { get, send } from "./api";
 import { useLang, useT } from "./i18n";
+import {
+  loadProfileOptions,
+  NOTES_MAX,
+  optionKey,
+  type ProfileOptions,
+  saveProfile,
+  toggled,
+} from "./investorProfile";
 import { canonical } from "./pages";
 import { useRoute } from "./router";
 import { landing } from "./Tour";
@@ -78,12 +86,6 @@ const GROUPS: [string, string[]][] = [
   ["assets", ["etf", "crypto", "commod"]],
 ];
 
-type Options = {
-  risk: string[];
-  horizon: string[];
-  focus: string[];
-  constraints: string[];
-};
 type Connections = { url: string | null; connections: unknown[] };
 type Statement = { text: string; kind: string };
 type Preview = { statements: Statement[]; over: number; room: number };
@@ -208,9 +210,6 @@ function Card({
   );
 }
 
-const toggle = (list: string[], option: string) =>
-  list.includes(option) ? list.filter((o) => o !== option) : [...list, option];
-
 export function Welcome({
   steps,
   onClose,
@@ -243,7 +242,7 @@ export function Welcome({
   const [focus, setFocus] = useState<string[]>([]);
   const [constraints, setConstraints] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
-  const [options, setOptions] = useState<Options | null>(null);
+  const [options, setOptions] = useState<ProfileOptions | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [saved, setSaved] = useState(0);
@@ -256,7 +255,7 @@ export function Welcome({
   const kept = shown.filter((_, k) => !off.includes(k));
 
   useEffect(() => {
-    get<Options>("/profile-options").then(setOptions, () => undefined);
+    loadProfileOptions().then(setOptions, () => undefined);
     get<Jurisdictions>("/jurisdictions").then(setPlaces, () => undefined);
   }, []);
 
@@ -351,7 +350,7 @@ export function Welcome({
     if (!anyProfile()) return move("done");
     setBusy(true);
     setFailed(false);
-    send("PUT", "/profile", { risk, horizon, focus, constraints, notes: notes.trim() })
+    saveProfile({ risk, horizon, focus, constraints, notes })
       .then(() => setAt("done"))
       .catch(() => setFailed(true))
       .finally(() => setBusy(false));
@@ -361,13 +360,7 @@ export function Welcome({
   function skipAll() {
     note("all", "skipped", since.current, at);
     if (!anyProfile()) return move("done");
-    send("PUT", "/profile", {
-      risk,
-      horizon,
-      focus,
-      constraints,
-      notes: notes.trim(),
-    }).catch(() => undefined);
+    saveProfile({ risk, horizon, focus, constraints, notes }).catch(() => undefined);
     move("done");
   }
 
@@ -402,7 +395,7 @@ export function Welcome({
     done: saved ? t("tour.wz_done_saved", { n: saved }) : t("tour.wz_done_sub"),
   };
 
-  const area = (name: string) => t(`profile.iv_focus_${name}`);
+  const area = (name: string) => t(optionKey("focus", name));
   const offered = options?.focus ?? [];
   const known = new Set(GROUPS.flatMap(([, list]) => list));
   const stray = offered.filter((o) => !known.has(o));
@@ -658,7 +651,7 @@ export function Welcome({
               answered(o.toLowerCase());
               next();
             }}
-            title={t(`profile.iv_${at}_${o}`)}
+            title={t(optionKey(at, o))}
             line={at === "risk" ? t(`profile.iv_risk_${o}_line`) : undefined}
           />
         ))}
@@ -679,7 +672,7 @@ export function Welcome({
                     type="button"
                     className={focus.includes(o) ? "ag-wz-chip ag-wz-on" : "ag-wz-chip"}
                     aria-pressed={focus.includes(o)}
-                    onClick={() => setFocus(toggle(focus, o))}
+                    onClick={() => setFocus(toggled(focus, o))}
                   >
                     {area(o)}
                   </button>
@@ -709,9 +702,9 @@ export function Welcome({
             type="button"
             className={constraints.includes(o) ? "ag-wz-chip ag-wz-on" : "ag-wz-chip"}
             aria-pressed={constraints.includes(o)}
-            onClick={() => setConstraints(toggle(constraints, o))}
+            onClick={() => setConstraints(toggled(constraints, o))}
           >
-            {t(`profile.iv_constraints_${o}`)}
+            {t(optionKey("constraints", o))}
           </button>
         ))}
       </div>
@@ -732,7 +725,7 @@ export function Welcome({
         <textarea
           className="ag-wz-text"
           rows={5}
-          maxLength={2000}
+          maxLength={NOTES_MAX}
           value={notes}
           placeholder={t("profile.iv_notes_ph")}
           aria-label={t("tour.wz_notes_q")}
