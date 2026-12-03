@@ -1511,14 +1511,29 @@ async def edit_book(
     return await _run("edit_book", work, write=True)
 
 
-Confirm = Annotated[bool, Field(
-    description="false previews what would be undone; true does it.")]
+def _token(*parts: object) -> str:
+    """A plan token binding an apply to what its preview showed: any change
+    to `parts` in between and the apply is refused."""
+    import hashlib
+
+    blob = json.dumps(parts, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(blob.encode()).hexdigest()[:32]
+
+
+def _stamp(paths: UserPaths) -> list[int]:
+    """Moves whenever a row is added, deleted or edited through the journal."""
+    from stocks.portfolio import edits
+
+    book = _rows(paths)
+    newest = edits.history(paths.db, 1)
+    return [len(book), max((t.id or 0 for t in book), default=0),
+            newest[0].id if newest else 0]
 
 
 async def undo_change(
     change_id: Annotated[int | None, Field(
         description="From change_history; omitted is the newest not undone.")] = None,
-    confirm: Confirm = False,
+    plan_token: PlanToken = None,
 ) -> CallToolResult:
     def work(paths: UserPaths) -> dict:
         from stocks.api.routes.portfolio.ledger import change_view
@@ -1533,11 +1548,16 @@ async def undo_change(
                            if c.id == change_id), None)
             if target is None:
                 raise _Refused(f"There is no change {change_id}.")
-        if not confirm:
+        token = _token("undo", target.id, _stamp(paths))
+        if plan_token is None:
             return {"kind": "undo_plan", "applied": False,
-                    **_plain(change_view(target)),
-                    "next": "Nothing was written. Call again with confirm true "
-                            "to put these rows back as they were."}
+                    **_plain(change_view(target)), "plan_token": token,
+                    "next": "Nothing was written. Show the person these rows; "
+                            "if they agree, call again with the same change_id "
+                            "and this plan_token to put them back as they were."}
+        if plan_token != token:
+            raise _Refused("The book changed since the preview. Preview the "
+                           "undo again and show the person the new plan.")
         done = edits.undo(target.id, path=paths.db)
         obs.event("ledger.undone", rows=len(done.changes), via="mcp")
         return {"kind": "undo_done", "applied": True, **_plain(change_view(done))}
@@ -1563,13 +1583,7 @@ class BookRow(BaseModel):
 
 def _book_token(rows: list[BookRow], broker: str, paths: UserPaths) -> str:
     """Binds a commit to the rows previewed and the book they were read against."""
-    import hashlib
-
-    book = _rows(paths)
-    stamp = [len(book), max((t.id or 0 for t in book), default=0)]
-    blob = json.dumps([[r.model_dump() for r in rows], broker, stamp],
-                      sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(blob.encode()).hexdigest()[:32]
+    return _token([r.model_dump() for r in rows], broker, _stamp(paths))
 
 
 async def import_book(
@@ -1578,9 +1592,7 @@ async def import_book(
         min_length=1, max_length=40,
         description="Lowercase broker the rows come from, e.g. ibkr or "
                     "trade_republic.")],
-    confirm_token: Annotated[str | None, Field(
-        description="The token the preview returned. Without it nothing is "
-                    "written.")] = None,
+    plan_token: PlanToken = None,
 ) -> CallToolResult:
     def work(paths: UserPaths) -> dict:
         from stocks.api.routes.import_statement import statements, validation
@@ -1589,7 +1601,7 @@ async def import_book(
 
         wanted = [StatementRow(**r.model_dump()) for r in rows]
         token = _book_token(rows, broker, paths)
-        if confirm_token is None:
+        if plan_token is None:
             parsed = ParseResult(
                 transactions=[validation._statement_row(r) for r in wanted])
             checked, _ = validation._validated(paths, parsed)
@@ -1604,13 +1616,13 @@ async def import_book(
                 "rejected": [_plain(validation._row(c)) for c in checked.rejected],
                 "tickers": dict(sorted(per_ticker.items(), key=lambda kv: -kv[1])),
                 "first_rows": [_plain(validation._row(c)) for c in fresh[:BOOK_SHOWN]],
-                "confirm_token": token,
+                "plan_token": token,
                 "next": "Nothing was written. Show the person how many rows are "
                         "new, which were already in the book and which were "
                         "rejected and why. If they agree, call import_book "
-                        "again with the same rows, broker and this confirm_token.",
+                        "again with the same rows, broker and this plan_token.",
             }
-        if confirm_token != token:
+        if plan_token != token:
             raise _Refused("The book or the rows changed since the preview. "
                            "Preview again and show the person the new plan.")
         try:
@@ -1632,15 +1644,22 @@ async def import_book(
 
 
 
-async def undo_last_import(confirm: Confirm = False) -> CallToolResult:
+async def undo_last_import(plan_token: PlanToken = None) -> CallToolResult:
     def work(paths: UserPaths) -> dict:
         from stocks.api.routes import import_statement
 
-        if not confirm:
-            return {"kind": "import_undo_plan", "applied": False,
-                    **_plain(import_statement.last(paths)),
-                    "next": "Nothing was written. Call again with confirm true "
-                            "to delete these rows."}
+        planned = _plain(import_statement.last(paths))
+        token = _token("undo_import", planned.get("imported_at"),
+                       sorted(t["id"] for t in planned.get("transactions") or []))
+        if plan_token is None:
+            return {"kind": "import_undo_plan", "applied": False, **planned,
+                    "plan_token": token,
+                    "next": "Nothing was written. Show the person these rows; "
+                            "if they agree, call again with this plan_token "
+                            "to delete them."}
+        if plan_token != token:
+            raise _Refused("The last import changed since the preview. "
+                           "Preview again and show the person the new plan.")
         return {"kind": "import_undone", "applied": True,
                 **_plain(import_statement.undo(paths))}
 
@@ -2265,7 +2284,8 @@ TOOLS: tuple[Spec, ...] = (
          "Any combination of row edits as one undoable change, for what the "
          "other tools cannot say. Preview first.", write=True, destructive=True),
     Spec(undo_change, "Undo an edit",
-         "Put back the rows one edit changed. confirm false previews.",
+         "Put back the rows one edit changed. Preview first: without "
+         "plan_token nothing is written.",
          write=True, destructive=True),
     Spec(import_book, "Import a whole book",
          f"Send a person's whole transaction history (up to {BOOK_MAX} rows) "
@@ -2274,13 +2294,13 @@ TOOLS: tuple[Spec, ...] = (
          "invent a trade, price, date or fee, and ask once if something is "
          "missing. One row per trade: ISO date, ticker as listed, positive "
          "quantity and price, 3-letter currency, broker named once. Preview "
-         "first: without confirm_token nothing is written; show the person "
-         "the counts and first rows, and confirm with the returned "
-         "confirm_token only after they say yes. undo_last_import reverses "
+         "first: without plan_token nothing is written; show the person "
+         "the counts and first rows, and apply with the returned "
+         "plan_token only after they say yes. undo_last_import reverses "
          "the batch.", write=True),
     Spec(undo_last_import, "Undo the last import",
-         "Delete exactly the rows the last statement import added. confirm "
-         "false previews.", write=True, destructive=True),
+         "Delete exactly the rows the last statement import added. Preview "
+         "first: without plan_token nothing is written.", write=True, destructive=True),
     Spec(apply_splits, "Apply splits",
          "Write the splits missing_splits reported, named by ticker and date. "
          "Preview first: without plan_token nothing is written.",

@@ -593,9 +593,14 @@ def test_an_edit_previews_then_applies_under_its_token_and_undoes(
     preview = ok(call(site, editor, "undo_change"))
     assert preview["applied"] is False and preview["id"] == done["id"]
     assert sale not in ids(book)
-    ok(call(site, editor, "undo_change", change_id=done["id"], confirm=True))
+    # One spelling for every two-call write (API-10): a token, not a bool.
+    forged = call(site, editor, "undo_change", change_id=done["id"], plan_token="x")
+    assert forged["isError"] is True and sale not in ids(book)
+    ok(call(site, editor, "undo_change", change_id=done["id"],
+            plan_token=preview["plan_token"]))
     assert ledger.all_transactions(book.db) == before
-    again = call(site, editor, "undo_change", change_id=done["id"], confirm=True)
+    again = call(site, editor, "undo_change", change_id=done["id"],
+                 plan_token=preview["plan_token"])
     assert again["isError"] is True
 
 
@@ -688,20 +693,40 @@ def test_import_book_previews_then_writes_one_undoable_batch(site, editor, book)
     assert plan["applied"] is False and plan["importable"] == 2
     assert len(ledger.all_transactions(book.db)) == before  # preview writes nothing
     done = ok(call(site, editor, "import_book", rows=rows, broker="Revolut",
-                   confirm_token=plan["confirm_token"]))
+                   plan_token=plan["plan_token"]))
     assert done["applied"] is True and done["imported"] == 2
     assert len(ledger.all_transactions(book.db)) == before + 2
     assert ledger.all_transactions(book.db)[-1].note.startswith("revolut")
-    undone = ok(call(site, editor, "undo_last_import", confirm=True))
+    undo = ok(call(site, editor, "undo_last_import"))
+    assert undo["applied"] is False and undo["still_here"] == 2
+    assert len(ledger.all_transactions(book.db)) == before + 2
+    stale = call(site, editor, "undo_last_import", plan_token="x")
+    assert stale["isError"] is True
+    undone = ok(call(site, editor, "undo_last_import", plan_token=undo["plan_token"]))
     assert undone["applied"] is True
     assert len(ledger.all_transactions(book.db)) == before
+
+
+def test_an_import_undo_previewed_before_the_batch_changed_is_refused(
+        site, editor, book):
+    plan = ok(call(site, editor, "import_book", rows=_book_rows(), broker="revolut"))
+    ok(call(site, editor, "import_book", rows=_book_rows(), broker="revolut",
+            plan_token=plan["plan_token"]))
+    undo = ok(call(site, editor, "undo_last_import"))
+    gone = undo["transactions"][0]["id"]
+    drop = ok(call(site, editor, "delete_transactions", ids=[gone]))
+    ok(call(site, editor, "delete_transactions", ids=[gone],
+            plan_token=drop["plan_token"]))
+    stale = call(site, editor, "undo_last_import", plan_token=undo["plan_token"])
+    assert stale["isError"] is True
+    assert len(ok(call(site, editor, "undo_last_import"))["transactions"]) == 1
 
 
 def test_import_book_leaves_out_what_the_book_already_holds(site, editor, book):
     rows = _book_rows()
     plan = ok(call(site, editor, "import_book", rows=rows, broker="revolut"))
     ok(call(site, editor, "import_book", rows=rows, broker="revolut",
-            confirm_token=plan["confirm_token"]))
+            plan_token=plan["plan_token"]))
     again = ok(call(site, editor, "import_book", rows=rows, broker="revolut"))
     assert again["importable"] == 0 and again["already_in_book"] == 2
 
@@ -710,7 +735,7 @@ def test_import_book_refuses_a_token_for_other_rows(site, editor, book):
     plan = ok(call(site, editor, "import_book", rows=_book_rows(), broker="revolut"))
     other = _book_rows()[:1]
     result = call(site, editor, "import_book", rows=other, broker="revolut",
-                  confirm_token=plan["confirm_token"])
+                  plan_token=plan["plan_token"])
     assert result["isError"] is True
 
 
@@ -1258,5 +1283,7 @@ def test_a_split_is_previewed_applied_on_the_token_and_undone(
     assert done["applied"] is True
     assert [(t.ticker, t.quantity) for t in ledger.all_transactions(book.db)
             if t.action == "split"] == [("AAPL", 10.0)]
-    ok(call(site, editor, "undo_change", change_id=done["id"], confirm=True))
+    undo = ok(call(site, editor, "undo_change", change_id=done["id"]))
+    ok(call(site, editor, "undo_change", change_id=done["id"],
+            plan_token=undo["plan_token"]))
     assert not [t for t in ledger.all_transactions(book.db) if t.action == "split"]
