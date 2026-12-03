@@ -768,14 +768,16 @@ def _date_markup(raw: bytes) -> str:
     <meta> or JSON-LD block in the body, and <time> elements. htmldate's fast
     mode otherwise falls back to the first bare date in the prose, which is
     whatever day the article talks about."""
-    from lxml import etree
     from lxml import html as lxml_html
+
+    def markup(e) -> str:
+        return lxml_html.tostring(e, encoding="unicode", with_tail=False)
 
     doc = lxml_html.fromstring(raw)
     keep = doc.xpath("//head/*|//body//meta|//script[@type='application/ld+json']")
     times = doc.xpath("//time")
-    head = "".join(etree.tostring(e, encoding="unicode", with_tail=False) for e in keep)
-    body = "".join(etree.tostring(e, encoding="unicode", with_tail=False) for e in times)
+    head = "".join(markup(e) for e in keep)
+    body = "".join(markup(e) for e in times)
     return f"<html><head>{head}</head><body>{body}</body></html>"
 
 
