@@ -14,12 +14,15 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="backoffice", description=__doc__)
     parser.add_argument("--port", type=int, default=8600)
     parser.add_argument("--days", type=int, default=collect.DAYS)
-    parser.add_argument("--refresh", action="store_true",
-                        help="rebuild the snapshot before serving")
-    parser.add_argument("--no-open", action="store_true",
-                        help="do not open the browser")
-    parser.add_argument("--once", action="store_true",
-                        help="rebuild the snapshot, print the totals and exit")
+    parser.add_argument(
+        "--refresh", action="store_true", help="rebuild the snapshot before serving"
+    )
+    parser.add_argument("--no-open", action="store_true", help="do not open the browser")
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="rebuild the snapshot, print the totals and exit",
+    )
     args = parser.parse_args(argv)
 
     # The app reads secrets.toml from the working directory and its data
@@ -28,16 +31,26 @@ def main(argv: list[str] | None = None) -> None:
 
     os.chdir(PROJECT_ROOT)
     collect.guard()
-    print(f"accounts from: {collect.source()}"
-          + ("" if collect.source() == "bucket" else
-             "  (no [storage] keys here: this checkout's data/users, not production)"),
-          file=sys.stderr)
+    print(
+        f"accounts from: {collect.source()}"
+        + (
+            ""
+            if collect.source() == "bucket"
+            else "  (no [storage] keys here: this checkout's data/users, not production)"
+        ),
+        file=sys.stderr,
+    )
 
     if args.refresh or args.once:
-        data = collect.snapshot(args.days, progress=lambda s: print(f"… {s}", file=sys.stderr))
+        data = collect.snapshot(
+            args.days, progress=lambda s: print(f"… {s}", file=sys.stderr)
+        )
         logs = data["logs"]
-        print(f"logs: {logs['status']} · {logs['lines']} lines since {logs['oldest'][:10]}"
-              + (f" · {logs['error']}" if logs["error"] else ""), file=sys.stderr)
+        print(
+            f"logs: {logs['status']} · {logs['lines']} lines since {logs['oldest'][:10]}"
+            + (f" · {logs['error']}" if logs["error"] else ""),
+            file=sys.stderr,
+        )
         if args.once:
             import json
 

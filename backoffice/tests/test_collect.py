@@ -27,8 +27,9 @@ def line(ts: str, user: str, event: str = "client.vital", **extra) -> dict:
 
 
 def fold(rows, lines=(), items=(), owner_slug=None, days=30, source="local"):
-    return collect.fold(rows, owner_slug, lines, items, today=TODAY, days=days,
-                        source=source)
+    return collect.fold(
+        rows, owner_slug, lines, items, today=TODAY, days=days, source=source
+    )
 
 
 def by_id(data: dict) -> dict[str, dict]:
@@ -64,7 +65,12 @@ def test_tokens_and_cost_keep_unpriced_answers_apart():
     ]
     data = fold([row("ana")], lines)
     ana = by_id(data)["ana"]
-    assert (ana["chats"], ana["tokens"], ana["usd"], ana["unpriced"]) == (2, 1500, 0.002, 2)
+    assert (ana["chats"], ana["tokens"], ana["usd"], ana["unpriced"]) == (
+        2,
+        1500,
+        0.002,
+        2,
+    )
     assert ana["ai_by_day"] == [
         {"day": "2026-12-02", "chats": 1, "tokens": 1000},
         {"day": "2026-12-03", "chats": 1, "tokens": 500},
@@ -75,16 +81,20 @@ def test_tokens_and_cost_keep_unpriced_answers_apart():
 
 
 def test_imports_and_book_feed_the_portfolio_figures():
-    lines = [line("2026-12-01T10:00:00Z", "ana", "import.committed",
-                  broker="degiro", first=True)]
+    lines = [
+        line(
+            "2026-12-01T10:00:00Z", "ana", "import.committed", broker="degiro", first=True
+        )
+    ]
     rows = [
         row("ana", book={"transactions": 12, "positions": 4, "tickers": ["A"]}),
         row("bob"),
     ]
     data = fold(rows, lines)
     ana = by_id(data)["ana"]
-    assert ana["imports"] == [{"ts": "2026-12-01T10:00:00Z", "broker": "degiro",
-                               "first": True}]
+    assert ana["imports"] == [
+        {"ts": "2026-12-01T10:00:00Z", "broker": "degiro", "first": True}
+    ]
     assert data["totals"]["imported"] == 1
     assert data["daily"][-3]["imports"] == 1
 
@@ -102,7 +112,12 @@ def test_owner_logs_land_on_the_owner_row():
 def test_account_without_logs_is_listed_with_zeros_not_dropped():
     users = by_id(fold([row("quiet", email="q@x.com")]))
     q = users["quiet"]
-    assert (q["active_days_30"], q["chats"], q["last_active"], q["gone"]) == (0, 0, "", False)
+    assert (q["active_days_30"], q["chats"], q["last_active"], q["gone"]) == (
+        0,
+        0,
+        "",
+        False,
+    )
 
 
 def test_an_account_only_in_the_logs_is_deleted_when_the_folders_are_the_buckets():
@@ -140,9 +155,12 @@ def test_jobs_writing_for_an_account_are_not_its_use():
 
 def test_devices_seen_counts_as_last_use():
     seen = time.mktime((2026, 12, 3, 11, 0, 0, 0, 0, 0))
-    r = row("ana", devices=[{"device": "Safari", "sessions": 1, "created": 0, "seen": seen}])
-    assert by_id(fold([r], [line("2026-11-20T08:00:00Z", "ana")]))["ana"]["last_active"] \
-        .startswith("2026-12-03")
+    r = row(
+        "ana", devices=[{"device": "Safari", "sessions": 1, "created": 0, "seen": seen}]
+    )
+    assert by_id(fold([r], [line("2026-11-20T08:00:00Z", "ana")]))["ana"][
+        "last_active"
+    ].startswith("2026-12-03")
 
 
 def test_signups_count_only_known_dates_in_the_window():
@@ -199,17 +217,20 @@ def test_a_page_fanning_out_into_calls_is_one_visit():
     assert by_id(fold([row("ana")], lines))["ana"]["pages"] == {"/ticker": 2, "/home": 1}
 
 
-@pytest.mark.parametrize(("page", "want"), [
-    ("/ticker?ticker=X", "/ticker"),
-    ("ticker", "/ticker"),
-    ("/ticker/", "/ticker"),
-    ("/#top", "/home"),
-    ("/", "/home"),
-    ("/home", "/home"),
-    ("/import_transactions", "/import"),
-    ("", ""),
-    (None, ""),
-])
+@pytest.mark.parametrize(
+    ("page", "want"),
+    [
+        ("/ticker?ticker=X", "/ticker"),
+        ("ticker", "/ticker"),
+        ("/ticker/", "/ticker"),
+        ("/#top", "/home"),
+        ("/", "/home"),
+        ("/home", "/home"),
+        ("/import_transactions", "/import"),
+        ("", ""),
+        (None, ""),
+    ],
+)
 def test_section(page, want):
     assert collect.section(page) == want
 
@@ -217,7 +238,13 @@ def test_section(page, want):
 def test_feedback_notes_and_votes_per_account_guests_left_out():
     items = [
         {"user": "ana", "kind": "rating", "vote": "down"},
-        {"user": "ana", "kind": "bug", "text": "x" * 900, "ts": "2026-12-02", "stars": None},
+        {
+            "user": "ana",
+            "kind": "bug",
+            "text": "x" * 900,
+            "ts": "2026-12-02",
+            "stars": None,
+        },
         {"user": "guest", "kind": "idea", "text": "hi"},
     ]
     users = by_id(fold([row("ana")], items=items))
@@ -242,19 +269,32 @@ def tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(collect, "owner_paths", lambda: paths_in(data / "no_owner"))
     folder = data / "users" / "ana_x_com_1"
     folder.mkdir(parents=True)
-    (folder / "prefs.json").write_text(json.dumps({
-        "email": "ana@x.com", "first_seen": "2026-11-01T00:00:00+00:00"}))
+    (folder / "prefs.json").write_text(
+        json.dumps({"email": "ana@x.com", "first_seen": "2026-11-01T00:00:00+00:00"})
+    )
     session = {"expires": NOW + 3600, "created": NOW - 100, "seen": NOW - 10}
-    (folder / "devices.json").write_text(json.dumps({"sessions": {
-        "a": {**session, "device": "Safari · iOS"},
-        "b": {**session, "device": "Safari · iOS", "seen": NOW - 5},
-        "c": {**session, "device": ""},
-        "d": {**session, "device": "Old", "expires": NOW - 1},
-    }}))
+    (folder / "devices.json").write_text(
+        json.dumps(
+            {
+                "sessions": {
+                    "a": {**session, "device": "Safari · iOS"},
+                    "b": {**session, "device": "Safari · iOS", "seen": NOW - 5},
+                    "c": {**session, "device": ""},
+                    "d": {**session, "device": "Old", "expires": NOW - 1},
+                }
+            }
+        )
+    )
     (folder / "push.json").write_text(json.dumps({"subscriptions": {"x": {}, "y": {}}}))
-    (folder / "last_import.json").write_text(json.dumps({
-        "imported_at": "2026-11-02T00:00:00+00:00", "platform": "revolut",
-        "tx_ids": [1, 2, 3]}))
+    (folder / "last_import.json").write_text(
+        json.dumps(
+            {
+                "imported_at": "2026-11-02T00:00:00+00:00",
+                "platform": "revolut",
+                "tx_ids": [1, 2, 3],
+            }
+        )
+    )
     (data / "users" / "_guest").mkdir()
     (data / "users" / "_guest" / "prefs.json").write_text("{}")
     return data
@@ -267,11 +307,17 @@ def test_accounts_read_the_account_files_through_the_cache(tree: Path):
     ana = rows[0]
     assert ana["email"] == "ana@x.com"
     assert ana["push"] == 2
-    assert ana["import"] == {"at": "2026-11-02T00:00:00+00:00", "broker": "revolut", "rows": 3}
+    assert ana["import"] == {
+        "at": "2026-11-02T00:00:00+00:00",
+        "broker": "revolut",
+        "rows": 3,
+    }
     assert ana["book"] == {"transactions": 0, "positions": 0, "tickers": []}
     # One phone with two live sessions, one unnamed device; the expired one is gone.
     assert [(d["device"], d["sessions"]) for d in ana["devices"]] == [
-        ("Safari · iOS", 2), ("", 1)]
+        ("Safari · iOS", 2),
+        ("", 1),
+    ]
     assert (tree / "backoffice" / "cache" / "ana_x_com_1" / "prefs.json").is_file()
 
 
@@ -280,7 +326,9 @@ def test_a_file_the_account_lost_is_dropped_from_the_cache(tree: Path):
     (tree / "users" / "ana_x_com_1" / "last_import.json").unlink()
     rows, _ = collect.accounts()
     assert rows[0]["import"] is None
-    assert not (tree / "backoffice" / "cache" / "ana_x_com_1" / "last_import.json").exists()
+    assert not (
+        tree / "backoffice" / "cache" / "ana_x_com_1" / "last_import.json"
+    ).exists()
 
 
 def test_accounts_never_change_the_account_folder(tree: Path):
@@ -311,6 +359,7 @@ def runner(entries: list[dict]):
 
 def recent(hours: float) -> str:
     from datetime import UTC, datetime, timedelta
+
     return (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
 
 
@@ -321,8 +370,12 @@ def test_logs_top_up_from_the_newest_cached_line(tree: Path):
     assert status["status"] == "ok" and status["lines"] == 1  # no-user line dropped
     assert first.calls[0][first.calls[0].index("read") + 1].count("timestamp>") == 0
 
-    second = runner([entry(old, "ana", event="http"),  # already cached
-                     entry(recent(1), "bob", event="chat.answered")])
+    second = runner(
+        [
+            entry(old, "ana", event="http"),  # already cached
+            entry(recent(1), "bob", event="chat.answered"),
+        ]
+    )
     lines, status = collect.logs(run=second)
     query = second.calls[0][second.calls[0].index("read") + 1]
     assert f'timestamp>"{lines[0]["ts"]}"' in query
@@ -353,19 +406,23 @@ def test_logs_failure_with_no_cache_writes_nothing(tree: Path):
 def test_logs_at_the_limit_are_flagged_truncated(tree: Path, monkeypatch):
     monkeypatch.setattr(collect, "LOG_LIMIT", 2)
     collect.logs(run=runner([entry(recent(30), "old")]))
-    lines, status = collect.logs(run=runner([entry(recent(2), "a"), entry(recent(1), "b")]))
+    lines, status = collect.logs(
+        run=runner([entry(recent(2), "a"), entry(recent(1), "b")])
+    )
     assert status["status"] == "truncated"
     assert [r["user"] for r in lines] == ["a", "b"]  # the cache before the gap is dropped
 
 
 def test_logs_older_than_the_window_fall_off(tree: Path):
-    lines, _ = collect.logs(days=1, run=runner([entry(recent(30), "a"), entry(recent(2), "b")]))
+    lines, _ = collect.logs(
+        days=1, run=runner([entry(recent(30), "a"), entry(recent(2), "b")])
+    )
     assert [r["user"] for r in lines] == ["b"]
 
 
 def test_the_log_query_leaves_out_lines_with_no_account():
     q = collect.log_filter()
-    assert "jsonPayload.user:*" in q and 'NOT jsonPayload.user=(' in q and '"guest"' in q
+    assert "jsonPayload.user:*" in q and "NOT jsonPayload.user=(" in q and '"guest"' in q
 
 
 # ------------------------------------------------------------ read-only
@@ -396,17 +453,21 @@ def bucket(tree: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
     root = tree.parent
     db = root / "built.db"
     monkeypatch.setattr(storage, "persist", lambda _p: None)
-    ledger.add_many([
-        Transaction("2026-11-02", "AAPL", "buy", 10, 200.0, "USD", 0.0, "revolut"),
-        Transaction("2026-11-03", "MSFT", "buy", 5, 400.0, "USD", 0.0, "revolut"),
-        Transaction("2026-11-20", "MSFT", "sell", 5, 420.0, "USD", 0.0, "revolut"),
-    ], db)
+    ledger.add_many(
+        [
+            Transaction("2026-11-02", "AAPL", "buy", 10, 200.0, "USD", 0.0, "revolut"),
+            Transaction("2026-11-03", "MSFT", "buy", 5, 400.0, "USD", 0.0, "revolut"),
+            Transaction("2026-11-20", "MSFT", "sell", 5, 420.0, "USD", 0.0, "revolut"),
+        ],
+        db,
+    )
     folder = "data/users/bob_y_com_2"
     keys = {
         f"{folder}/prefs.json": json.dumps({"email": "bob@y.com"}).encode(),
         f"{folder}/portfolio.db": db.read_bytes(),
         "data/feedback/20261201-1.json": json.dumps(
-            {"kind": "rating", "vote": "up", "user": "bob_y_com_2", "turn": "t1"}).encode(),
+            {"kind": "rating", "vote": "up", "user": "bob_y_com_2", "turn": "t1"}
+        ).encode(),
     }
 
     def read(path: Path) -> bytes | None:
@@ -418,8 +479,9 @@ def bucket(tree: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
     monkeypatch.setattr(storage, "enabled", lambda: True)
     monkeypatch.setattr(storage, "read", read)
     monkeypatch.setattr(storage, "read_key", keys.get)
-    monkeypatch.setattr(storage, "list_keys",
-                        lambda prefix="": [k for k in keys if k.startswith(prefix)])
+    monkeypatch.setattr(
+        storage, "list_keys", lambda prefix="": [k for k in keys if k.startswith(prefix)]
+    )
     monkeypatch.setattr(store, "FEEDBACK_DIR", root / "no_local_feedback")
     for name in collect._WRITERS:
         monkeypatch.setattr(storage, name, getattr(storage, name))  # restored after
@@ -455,53 +517,76 @@ def test_a_refused_write_is_never_swallowed(bucket, monkeypatch):
 # ------------------------------------------------- who an account is
 
 
-@pytest.mark.parametrize("email", [
-    "ana.ruiz@gmail.com",
-    "joan_puig-vidal@gmail.com",
-    "e2e+4242.1@example.com",
-    "a@b.co.uk",
-])
+@pytest.mark.parametrize(
+    "email",
+    [
+        "ana.ruiz@gmail.com",
+        "joan_puig-vidal@gmail.com",
+        "e2e+4242.1@example.com",
+        "a@b.co.uk",
+    ],
+)
 def test_an_address_comes_back_from_its_folder_name(email):
     from stocks.accounts import slug
+
     assert collect.email_from_slug(slug(email)) == email
 
 
-@pytest.mark.parametrize("uid", ["owner", "ana", "no_digest_here", "x_gmail_com_00000000"])
+@pytest.mark.parametrize(
+    "uid", ["owner", "ana", "no_digest_here", "x_gmail_com_00000000"]
+)
 def test_a_folder_name_that_is_not_a_slug_gives_no_address(uid):
     assert collect.email_from_slug(uid) == ""
 
 
 def test_a_logs_only_account_is_labelled_with_its_guessed_address():
     from stocks.accounts import slug
+
     uid = slug("ana.ruiz@gmail.com")
     u = by_id(fold([], [line("2026-12-03T08:00:00Z", uid)]))[uid]
     assert (u["label"], u["guessed"], u["test"]) == ("ana.ruiz@gmail.com", True, False)
 
 
-@pytest.mark.parametrize(("email", "uid", "want"), [
-    ("jane@example.com", "", True),
-    ("ai_eval@topstocks.eval", "", True),
-    ("qa@shop.test", "", True),
-    ("ana@gmail.com", "", False),
-    ("", "jane_example_com_8c87b489", True),
-    ("", "ana_gmail_com_8c87b489", False),
-])
+@pytest.mark.parametrize(
+    ("email", "uid", "want"),
+    [
+        ("jane@example.com", "", True),
+        ("ai_eval@topstocks.eval", "", True),
+        ("qa@shop.test", "", True),
+        ("ana@gmail.com", "", False),
+        ("", "jane_example_com_8c87b489", True),
+        ("", "ana_gmail_com_8c87b489", False),
+    ],
+)
 def test_test_accounts(email, uid, want):
     assert collect.is_test(email, uid) is want
 
 
 def test_test_accounts_are_listed_but_never_counted():
-    rows = [row("ana", email="ana@x.com"),
-            row("jane", email="jane@example.com",
-                first_seen="2026-12-02T10:00:00+00:00",
-                book={"transactions": 3, "positions": 1, "tickers": ["A"]})]
-    lines = [line("2026-12-03T08:00:00Z", "jane", "chat.answered"),
-             line("2026-12-03T08:00:01Z", "jane", "chat.cost", tokens=900),
-             line("2026-12-03T09:00:00Z", "ana")]
+    rows = [
+        row("ana", email="ana@x.com"),
+        row(
+            "jane",
+            email="jane@example.com",
+            first_seen="2026-12-02T10:00:00+00:00",
+            book={"transactions": 3, "positions": 1, "tickers": ["A"]},
+        ),
+    ]
+    lines = [
+        line("2026-12-03T08:00:00Z", "jane", "chat.answered"),
+        line("2026-12-03T08:00:01Z", "jane", "chat.cost", tokens=900),
+        line("2026-12-03T09:00:00Z", "ana"),
+    ]
     data = fold(rows, lines)
     assert by_id(data)["jane"]["test"] is True
     t = data["totals"]
-    assert (t["accounts"], t["tests"], t["dau"], t["chats"], t["tokens"]) == (1, 1, 1, 0, 0)
+    assert (t["accounts"], t["tests"], t["dau"], t["chats"], t["tokens"]) == (
+        1,
+        1,
+        1,
+        0,
+        0,
+    )
     assert (t["new_30d"], t["imported"]) == (0, 0)
     assert data["daily"][-1]["active"] == 1 and data["daily"][-1]["chats"] == 0
     assert data["funnel"]["signups"] == 0
@@ -513,8 +598,11 @@ def test_test_accounts_are_listed_but_never_counted():
 def test_the_funnel_follows_the_windows_signups():
     rows = [
         # Joined 20 days ago, imported, asked, came back after its first week.
-        row("a", first_seen="2026-11-13T10:00:00+00:00",
-            book={"transactions": 5, "positions": 2, "tickers": []}),
+        row(
+            "a",
+            first_seen="2026-11-13T10:00:00+00:00",
+            book={"transactions": 5, "positions": 2, "tickers": []},
+        ),
         # Joined 10 days ago, never came back.
         row("b", first_seen="2026-11-23T10:00:00+00:00"),
         # Joined 2 days ago: its first week is not over, so it is not judged.
@@ -533,31 +621,58 @@ def test_the_funnel_follows_the_windows_signups():
 
 
 def test_cohorts_count_each_signups_own_weeks():
-    rows = [row("a", first_seen="2026-11-13T10:00:00+00:00"),   # Fri, week of Mon 11-09
-            row("b", first_seen="2026-11-11T10:00:00+00:00")]   # Wed, same week
-    lines = [line("2026-11-13T10:00:00Z", "a"), line("2026-11-11T10:00:00Z", "b"),
-             line("2026-11-21T10:00:00Z", "a"),                  # a's week 1
-             line("2026-12-02T10:00:00Z", "b")]                  # b's week 3
+    rows = [
+        row("a", first_seen="2026-11-13T10:00:00+00:00"),  # Fri, week of Mon 11-09
+        row("b", first_seen="2026-11-11T10:00:00+00:00"),
+    ]  # Wed, same week
+    lines = [
+        line("2026-11-13T10:00:00Z", "a"),
+        line("2026-11-11T10:00:00Z", "b"),
+        line("2026-11-21T10:00:00Z", "a"),  # a's week 1
+        line("2026-12-02T10:00:00Z", "b"),
+    ]  # b's week 3
     (c,) = fold(rows, lines)["cohorts"]
     assert (c["week"], c["size"]) == ("2026-11-09", 2)
     # a reached weeks 0-2 by 12-03; b reached weeks 0-3.
     assert [(w["eligible"], w["active"], w["open"]) for w in c["weeks"]] == [
-        (2, 2, False), (2, 1, False), (2, 0, True), (1, 1, True)]
+        (2, 2, False),
+        (2, 1, False),
+        (2, 0, True),
+        (1, 1, True),
+    ]
 
 
 # ------------------------------------------------------ feedback detail
 
 
 def test_ratings_keep_question_answer_and_an_iso_date():
-    items = [{"user": "ana", "kind": "rating", "vote": "down", "reason": "wrong",
-              "ts": "2026-11-29T13-37-59Z", "question": "¿PER de Meta?",
-              "answer": "y" * 3000, "provider": "groq"},
-             {"user": "ana", "kind": "bug", "ts": "2026-11-30T08-00-00Z", "text": "x",
-              "page": "/ticker?ticker=META"}]
+    items = [
+        {
+            "user": "ana",
+            "kind": "rating",
+            "vote": "down",
+            "reason": "wrong",
+            "ts": "2026-11-29T13-37-59Z",
+            "question": "¿PER de Meta?",
+            "answer": "y" * 3000,
+            "provider": "groq",
+        },
+        {
+            "user": "ana",
+            "kind": "bug",
+            "ts": "2026-11-30T08-00-00Z",
+            "text": "x",
+            "page": "/ticker?ticker=META",
+        },
+    ]
     ana = by_id(fold([row("ana")], items=items))["ana"]
     (r,) = ana["ratings"]
     assert (r["ts"], r["vote"], r["reason"], r["question"]) == (
-        "2026-11-29T13:37:59+00:00", "down", "wrong", "¿PER de Meta?")
+        "2026-11-29T13:37:59+00:00",
+        "down",
+        "wrong",
+        "¿PER de Meta?",
+    )
     assert len(r["answer"]) == 1500
     assert ana["feedback"][0]["ts"] == "2026-11-30T08:00:00+00:00"
     assert ana["feedback"][0]["page"] == "/ticker"
@@ -577,10 +692,12 @@ KEY = b"k" * 32
 
 def test_pseudonyms_go_back_to_their_slug_with_the_key():
     ana = "ana_gmail_com_8c87b489"
-    lines = [line("2026-12-01T08:00:00Z", ana),             # before SEC-12
-             line("2026-12-03T08:00:00Z", collect.pseudonym(ana, KEY)),
-             line("2026-12-03T09:00:00Z", collect.pseudonym("bea_x_com_00000000", KEY)),
-             line("2026-12-03T09:00:00Z", "owner")]
+    lines = [
+        line("2026-12-01T08:00:00Z", ana),  # before SEC-12
+        line("2026-12-03T08:00:00Z", collect.pseudonym(ana, KEY)),
+        line("2026-12-03T09:00:00Z", collect.pseudonym("bea_x_com_00000000", KEY)),
+        line("2026-12-03T09:00:00Z", "owner"),
+    ]
     users = [ln["user"] for ln in collect.unmask(lines, ["bea_x_com_00000000"], KEY)]
     assert users == [ana, ana, "bea_x_com_00000000", "owner"]
     assert collect.unmask(lines, [ana], None) == lines
@@ -588,18 +705,27 @@ def test_pseudonyms_go_back_to_their_slug_with_the_key():
 
 def test_the_recipe_is_productions():
     from stocks import obs
+
     if not hasattr(obs, "pseudonym"):
         pytest.skip("this checkout's stocks predates SEC-12")
     key = obs._pseudonym_key()
     assert collect.pseudonym("ana_gmail_com_8c87b489", key) == obs.pseudonym(
-        "ana_gmail_com_8c87b489")
+        "ana_gmail_com_8c87b489"
+    )
 
 
 def test_an_unresolved_pseudonym_is_activity_but_not_an_account():
-    lines = [line("2026-12-03T08:00:00Z", "ana"),
-             line("2026-12-03T09:00:00Z", "u_3a89668e8226")]
+    lines = [
+        line("2026-12-03T08:00:00Z", "ana"),
+        line("2026-12-03T09:00:00Z", "u_3a89668e8226"),
+    ]
     data = fold([row("ana")], lines, source="bucket")
     u = by_id(data)["u_3a89668e8226"]
-    assert (u["pseudonym"], u["gone"], u["guessed"], u["test"]) == (True, False, False, False)
+    assert (u["pseudonym"], u["gone"], u["guessed"], u["test"]) == (
+        True,
+        False,
+        False,
+        False,
+    )
     t = data["totals"]
     assert (t["accounts"], t["deleted"], t["pseudonyms"], t["dau"]) == (1, 0, 1, 2)

@@ -66,20 +66,44 @@ MAX_GUESSES = 50_000
 # The middleware's stand-ins for "no account" (logs_query._NOBODY), excluded
 # in the query itself so the month fits in one read.
 _NOBODY = ("", "-", "?", "anon", "guest", "session", "token")
-_FIELDS = ("event", "user", "page", "tokens", "usd", "broker", "platform",
-           "first", "device", "kind", "vote")
+_FIELDS = (
+    "event",
+    "user",
+    "page",
+    "tokens",
+    "usd",
+    "broker",
+    "platform",
+    "first",
+    "device",
+    "kind",
+    "vote",
+)
 # What the timeline shows.
-TIMELINE_EVENTS = frozenset({
-    "auth.signup", "auth.login", "session.start", "app.launch", "chat.answered",
-    "import.committed", "feedback", "chat.rated", "share.created", "push.opened",
-    "mcp.tool",
-})
+TIMELINE_EVENTS = frozenset(
+    {
+        "auth.signup",
+        "auth.login",
+        "session.start",
+        "app.launch",
+        "chat.answered",
+        "import.committed",
+        "feedback",
+        "chat.rated",
+        "share.created",
+        "push.opened",
+        "mcp.tool",
+    }
+)
 # Only these make a day active: the nightly jobs, the morning brief and the
 # Friday e-mail stamp the account on their own lines (quotes, email.sent…)
 # while nobody is there. A line the request middleware gave a device is a
 # person too.
 PERSON_EVENTS = TIMELINE_EVENTS | {
-    "http.request", "client.vital", "import.upload", "import.preview",
+    "http.request",
+    "client.vital",
+    "import.upload",
+    "import.preview",
 }
 
 
@@ -90,8 +114,15 @@ class ReadOnly(RuntimeError):
     """Something in this process tried to write to, or restore from, the bucket."""
 
 
-_WRITERS = ("persist", "write_key", "delete_key", "copy_key", "restore",
-            "restore_stem", "restore_once")
+_WRITERS = (
+    "persist",
+    "write_key",
+    "delete_key",
+    "copy_key",
+    "restore",
+    "restore_stem",
+    "restore_once",
+)
 
 
 def guard() -> None:
@@ -225,7 +256,8 @@ def _account(label: str, folder: Path) -> dict:
             continue
         name = str(v.get("device") or "")
         row = by_device.setdefault(
-            name, {"device": name, "sessions": 0, "created": float("inf"), "seen": 0.0})
+            name, {"device": name, "sessions": 0, "created": float("inf"), "seen": 0.0}
+        )
         row["sessions"] += 1
         row["created"] = min(row["created"], float(v.get("created") or 0))
         row["seen"] = max(row["seen"], float(v.get("seen") or 0))
@@ -244,19 +276,26 @@ def _account(label: str, folder: Path) -> dict:
             "at": str(record.get("imported_at") or ""),
             "broker": str(record.get("platform") or ""),
             "rows": len(record.get("tx_ids") or []),
-        } if record else None,
+        }
+        if record
+        else None,
         "book": _book(folder / "portfolio.db"),
     }
 
 
 def accounts() -> tuple[list[dict], str | None]:
     """Every account's own files, read; and the owner's log id (its slug)."""
-    rows = [_account(label, _fetch(label, paths_in(DATA_DIR / "users" / label)))
-            for label in _labels()]
+    rows = [
+        _account(label, _fetch(label, paths_in(DATA_DIR / "users" / label)))
+        for label in _labels()
+    ]
     owner = configured_owner()
     owner_paths_ = owner_paths()
-    has_owner = (storage.read(owner_paths_.prefs) is not None if storage.enabled()
-                 else owner_paths_.prefs.is_file())
+    has_owner = (
+        storage.read(owner_paths_.prefs) is not None
+        if storage.enabled()
+        else owner_paths_.prefs.is_file()
+    )
     if has_owner:
         row = _account(OWNER, _fetch(OWNER, owner_paths_))
         if owner and not row["email"]:
@@ -298,10 +337,20 @@ def fetch_logs(since: str | None, days: int = DAYS, run: Runner = _gcloud) -> li
     """Lines newer than `since` (or the whole window), flattened, oldest first."""
     fields = ",".join(f"jsonPayload.{f}" for f in _FIELDS)
     cmd = [
-        "gcloud", "logging", "read", log_filter(since),
-        "--project", PROJECT, "--freshness", f"{days}d",
-        "--limit", str(LOG_LIMIT), "--order", "desc",
-        "--format", f"json(timestamp,{fields})",
+        "gcloud",
+        "logging",
+        "read",
+        log_filter(since),
+        "--project",
+        PROJECT,
+        "--freshness",
+        f"{days}d",
+        "--limit",
+        str(LOG_LIMIT),
+        "--order",
+        "desc",
+        "--format",
+        f"json(timestamp,{fields})",
     ]
     raw = json.loads(run(cmd) or "[]")
     out = []
@@ -348,7 +397,9 @@ def logs(days: int = DAYS, run: Runner = _gcloud) -> tuple[list[dict], dict]:
         fresh = []
         status.update(status="error", error=str(exc)[:500])
     seen = {(r["ts"], r.get("user"), r.get("event")) for r in cached}
-    lines = cached + [r for r in fresh if (r["ts"], r.get("user"), r.get("event")) not in seen]
+    lines = cached + [
+        r for r in fresh if (r["ts"], r.get("user"), r.get("event")) not in seen
+    ]
     lines = [r for r in lines if r["ts"] >= cutoff]
     lines.sort(key=lambda r: r["ts"])
     if status["status"] != "error" or lines:
@@ -385,8 +436,15 @@ def _iso(epoch: float) -> str:
 
 def _blank(uid: str) -> dict:
     return {
-        "id": uid, "email": "", "first_seen": "", "estimated": False, "source": "",
-        "last_login": "", "devices": [], "push": 0, "import": None,
+        "id": uid,
+        "email": "",
+        "first_seen": "",
+        "estimated": False,
+        "source": "",
+        "last_login": "",
+        "devices": [],
+        "push": 0,
+        "import": None,
         "book": {"transactions": 0, "positions": 0, "tickers": []},
     }
 
@@ -396,7 +454,7 @@ _ALIASES = {"/": "/home", "/import_transactions": "/import"}
 
 
 def section(page: object) -> str:
-    """"/ticker?ticker=X", "ticker" and "/ticker" are one section: "/ticker";
+    """ "/ticker?ticker=X", "ticker" and "/ticker" are one section: "/ticker";
     "/" is Inicio, so it is "/home"."""
     raw = str(page or "").split("?", 1)[0].split("#", 1)[0].strip()
     if not raw:
@@ -412,8 +470,11 @@ def section_names() -> dict[str, str]:
         labels = json.loads(nav.read_text())
     except (OSError, ValueError):
         return {}
-    return {"/" + k.removeprefix("nav."): v for k, v in labels.items()
-            if k.startswith("nav.") and isinstance(v, str)}
+    return {
+        "/" + k.removeprefix("nav."): v
+        for k, v in labels.items()
+        if k.startswith("nav.") and isinstance(v, str)
+    }
 
 
 def email_from_slug(uid: str) -> str:
@@ -477,7 +538,11 @@ def pseudonym_key() -> bytes | None:
     from stocks.secrets_env import secret
 
     root = secret("AUTH_COOKIE_SECRET", "auth", "cookie_secret")
-    return hmac.new(root.encode(), _PSEUDONYM_INFO, hashlib.sha256).digest() if root else None
+    return (
+        hmac.new(root.encode(), _PSEUDONYM_INFO, hashlib.sha256).digest()
+        if root
+        else None
+    )
 
 
 def pseudonym(slug: str, key: bytes) -> str:
@@ -493,10 +558,14 @@ def unmask(lines: list[dict], slugs: Iterable[str], key: bytes | None) -> list[d
     if not key:
         return lines
     named = {str(ln.get("user") or "") for ln in lines}
-    names = {pseudonym(s, key): s
-             for s in {*slugs, *(n for n in named if n and not PSEUDONYM.fullmatch(n))}}
-    return [{**ln, "user": names[u]} if (u := str(ln.get("user") or "")) in names else ln
-            for ln in lines]
+    names = {
+        pseudonym(s, key): s
+        for s in {*slugs, *(n for n in named if n and not PSEUDONYM.fullmatch(n))}
+    }
+    return [
+        {**ln, "user": names[u]} if (u := str(ln.get("user") or "")) in names else ln
+        for ln in lines
+    ]
 
 
 def fold(
@@ -523,11 +592,22 @@ def fold(
         return OWNER if owner_slug and user == owner_slug else user
 
     users = {r["id"]: {**r, "gone": False} for r in rows}
-    per: dict[str, dict] = defaultdict(lambda: {
-        "days": set(), "chats": 0, "tokens": 0, "usd": 0.0, "unpriced": 0,
-        "imports": [], "pages": Counter(), "last": 0.0, "first": "", "timeline": [],
-        "launches": 0, "by_day": defaultdict(lambda: {"chats": 0, "tokens": 0}),
-    })
+    per: dict[str, dict] = defaultdict(
+        lambda: {
+            "days": set(),
+            "chats": 0,
+            "tokens": 0,
+            "usd": 0.0,
+            "unpriced": 0,
+            "imports": [],
+            "pages": Counter(),
+            "last": 0.0,
+            "first": "",
+            "timeline": [],
+            "launches": 0,
+            "by_day": defaultdict(lambda: {"chats": 0, "tokens": 0}),
+        }
+    )
     last_visit: dict[tuple[str, str], float] = {}
     # The log's signup is production's word; a stale local copy lacks the
     # newer accounts' folders, so their first_seen cannot be the only source.
@@ -565,18 +645,34 @@ def fold(
             else:
                 p["usd"] += float(line["usd"])
         elif event == "import.committed":
-            p["imports"].append({"ts": ts, "broker": str(line.get("broker") or ""),
-                                 "first": bool(line.get("first"))})
+            p["imports"].append(
+                {
+                    "ts": ts,
+                    "broker": str(line.get("broker") or ""),
+                    "first": bool(line.get("first")),
+                }
+            )
         elif event == "app.launch":
             p["launches"] += 1
         elif event == "auth.signup":
             signed_up[uid] = min(signed_up.get(uid, ts), ts)
         if event in TIMELINE_EVENTS:
-            p["timeline"].append({"ts": ts, "event": event, "page": page,
-                                  **{k: line[k] for k in ("broker", "device", "kind", "vote")
-                                     if line.get(k) not in (None, "")}})
+            p["timeline"].append(
+                {
+                    "ts": ts,
+                    "event": event,
+                    "page": page,
+                    **{
+                        k: line[k]
+                        for k in ("broker", "device", "kind", "vote")
+                        if line.get(k) not in (None, "")
+                    },
+                }
+            )
 
-    fb: dict[str, dict] = defaultdict(lambda: {"up": 0, "down": 0, "notes": [], "ratings": []})
+    fb: dict[str, dict] = defaultdict(
+        lambda: {"up": 0, "down": 0, "notes": [], "ratings": []}
+    )
     for it in items:
         uid = str(it.get("user") or "")
         if not uid or uid == "guest":
@@ -586,19 +682,27 @@ def fold(
         if it.get("kind") == "rating":
             vote = "up" if it.get("vote") == "up" else "down"
             fb[uid][vote] += 1
-            fb[uid]["ratings"].append({
-                "ts": ts, "vote": vote, "reason": str(it.get("reason") or ""),
-                "text": str(it.get("text") or "")[:400],
-                "question": str(it.get("question") or "")[:300],
-                "answer": str(it.get("answer") or "")[:1500],
-                "provider": str(it.get("provider") or ""),
-            })
+            fb[uid]["ratings"].append(
+                {
+                    "ts": ts,
+                    "vote": vote,
+                    "reason": str(it.get("reason") or ""),
+                    "text": str(it.get("text") or "")[:400],
+                    "question": str(it.get("question") or "")[:300],
+                    "answer": str(it.get("answer") or "")[:1500],
+                    "provider": str(it.get("provider") or ""),
+                }
+            )
         else:
-            fb[uid]["notes"].append({
-                "ts": ts, "kind": str(it.get("kind") or ""),
-                "text": str(it.get("text") or "")[:400],
-                "stars": it.get("stars"), "page": section(it.get("page")),
-            })
+            fb[uid]["notes"].append(
+                {
+                    "ts": ts,
+                    "kind": str(it.get("kind") or ""),
+                    "text": str(it.get("text") or "")[:400],
+                    "stars": it.get("stars"),
+                    "page": section(it.get("page")),
+                }
+            )
 
     for uid in set(per) | set(fb):
         if uid not in users:
@@ -615,7 +719,8 @@ def fold(
         if uid in signed_up:
             u.update(first_seen=signed_up[uid], estimated=False)
         elif (first := per[uid]["first"] if uid in per else "") and (
-                not u["first_seen"] or first < u["first_seen"]):
+            not u["first_seen"] or first < u["first_seen"]
+        ):
             # Used before the date its folder gives: the folder was made again
             # (a local copy), so the real signup is older than anything known.
             u.update(first_seen=first, estimated=True)
@@ -630,28 +735,37 @@ def fold(
         seen = max((d["seen"] for d in u["devices"]), default=0.0)
         last = max(seen, p["last"] if p else 0.0)
         f = fb.get(uid, {"up": 0, "down": 0, "notes": [], "ratings": []})
-        out.append({
-            **u,
-            "label": u["email"] or uid,
-            "last_active": _iso(last),
-            "active_days_7": sum(1 for d in (p["days"] if p else ()) if d >= week),
-            "active_days_30": len(p["days"]) if p else 0,
-            "active_days": sorted(p["days"]) if p else [],
-            "launches": p["launches"] if p else 0,
-            "chats": p["chats"] if p else 0,
-            "tokens": p["tokens"] if p else 0,
-            "usd": round(p["usd"], 4) if p else 0.0,
-            "unpriced": p["unpriced"] if p else 0,
-            "imports": p["imports"] if p else [],
-            "pages": dict(p["pages"].most_common()) if p else {},
-            "ai_by_day": [{"day": d, **v} for d, v in sorted(p["by_day"].items())] if p else [],
-            "timeline": sorted(p["timeline"], key=lambda r: r["ts"], reverse=True)[:TIMELINE]
-            if p else [],
-            "thumbs_up": f["up"],
-            "thumbs_down": f["down"],
-            "ratings": sorted(f["ratings"], key=lambda r: r["ts"], reverse=True)[:RATINGS],
-            "feedback": sorted(f["notes"], key=lambda r: r["ts"], reverse=True),
-        })
+        out.append(
+            {
+                **u,
+                "label": u["email"] or uid,
+                "last_active": _iso(last),
+                "active_days_7": sum(1 for d in (p["days"] if p else ()) if d >= week),
+                "active_days_30": len(p["days"]) if p else 0,
+                "active_days": sorted(p["days"]) if p else [],
+                "launches": p["launches"] if p else 0,
+                "chats": p["chats"] if p else 0,
+                "tokens": p["tokens"] if p else 0,
+                "usd": round(p["usd"], 4) if p else 0.0,
+                "unpriced": p["unpriced"] if p else 0,
+                "imports": p["imports"] if p else [],
+                "pages": dict(p["pages"].most_common()) if p else {},
+                "ai_by_day": [{"day": d, **v} for d, v in sorted(p["by_day"].items())]
+                if p
+                else [],
+                "timeline": sorted(p["timeline"], key=lambda r: r["ts"], reverse=True)[
+                    :TIMELINE
+                ]
+                if p
+                else [],
+                "thumbs_up": f["up"],
+                "thumbs_down": f["down"],
+                "ratings": sorted(f["ratings"], key=lambda r: r["ts"], reverse=True)[
+                    :RATINGS
+                ],
+                "feedback": sorted(f["notes"], key=lambda r: r["ts"], reverse=True),
+            }
+        )
     out.sort(key=lambda r: r["last_active"], reverse=True)
 
     # Every figure below is people's: test accounts are listed, never counted.
@@ -664,8 +778,10 @@ def fold(
         r["deleted"] = r["gone"] and source == "bucket"
     kept = [r for r in known if not r["deleted"]]
 
-    daily = {d: {"day": d, "active": 0, "signups": 0, "chats": 0, "tokens": 0,
-                 "imports": 0} for d in window}
+    daily = {
+        d: {"day": d, "active": 0, "signups": 0, "chats": 0, "tokens": 0, "imports": 0}
+        for d in window
+    }
     for r in real:
         for d in r["active_days"]:
             if d in daily:
@@ -712,8 +828,9 @@ def fold(
     }
 
 
-def activation(cohort: list[dict], signup_day: Callable[[dict], str],
-               today: date) -> dict:
+def activation(
+    cohort: list[dict], signup_day: Callable[[dict], str], today: date
+) -> dict:
     """What the window's signups went on to do, and week by week who came back.
 
     funnel: of the signups, how many imported, asked the AI, and — among
@@ -721,6 +838,7 @@ def activation(cohort: list[dict], signup_day: Callable[[dict], str],
     cohorts: signups grouped by the week (Monday) they joined; cell k is how
     many were active in their own k-th week, of those who have reached it.
     """
+
     def start(r: dict) -> date:
         return date.fromisoformat(signup_day(r))
 
@@ -734,8 +852,9 @@ def activation(cohort: list[dict], signup_day: Callable[[dict], str],
         "imported": sum(1 for r in cohort if imported(r)),
         "asked": sum(1 for r in cohort if r["chats"] > 0),
         "eligible": len(ripe),
-        "returned": sum(1 for r in ripe
-                        if active_between(r, start(r) + timedelta(days=7), today)),
+        "returned": sum(
+            1 for r in ripe if active_between(r, start(r) + timedelta(days=7), today)
+        ),
     }
     weeks: dict[str, list[dict]] = defaultdict(list)
     for r in cohort:
@@ -748,20 +867,33 @@ def activation(cohort: list[dict], signup_day: Callable[[dict], str],
             reached = [r for r in members if start(r) + timedelta(days=7 * k) <= today]
             if not reached:
                 break
-            cells.append({
-                "eligible": len(reached),
-                "active": sum(1 for r in reached
-                              if active_between(r, start(r) + timedelta(days=7 * k),
-                                                start(r) + timedelta(days=7 * k + 6))),
-                # Someone's week still running: the cell can only go up.
-                "open": any(start(r) + timedelta(days=7 * k + 6) >= today for r in reached),
-            })
+            cells.append(
+                {
+                    "eligible": len(reached),
+                    "active": sum(
+                        1
+                        for r in reached
+                        if active_between(
+                            r,
+                            start(r) + timedelta(days=7 * k),
+                            start(r) + timedelta(days=7 * k + 6),
+                        )
+                    ),
+                    # Someone's week still running: the cell can only go up.
+                    "open": any(
+                        start(r) + timedelta(days=7 * k + 6) >= today for r in reached
+                    ),
+                }
+            )
         cohorts.append({"week": monday, "size": len(members), "weeks": cells})
     return {"funnel": funnel, "cohorts": cohorts}
 
 
-def snapshot(days: int = DAYS, run: Runner = _gcloud,
-             progress: Callable[[str], None] = lambda _s: None) -> dict:
+def snapshot(
+    days: int = DAYS,
+    run: Runner = _gcloud,
+    progress: Callable[[str], None] = lambda _s: None,
+) -> dict:
     """Read everything, fold it, keep it in SNAPSHOT_FILE; return it."""
     guard()
     progress("accounts")
@@ -769,7 +901,9 @@ def snapshot(days: int = DAYS, run: Runner = _gcloud,
     progress("logs")
     lines, log_status = logs(days, run)
     key = pseudonym_key()
-    lines = unmask(lines, [r["id"] for r in rows] + ([owner_slug] if owner_slug else []), key)
+    lines = unmask(
+        lines, [r["id"] for r in rows] + ([owner_slug] if owner_slug else []), key
+    )
     progress("feedback")
     try:
         items, fb_error = feedback(), ""

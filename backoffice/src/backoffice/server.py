@@ -114,7 +114,8 @@ def create(days: int = collect.DAYS, dist: Path = DIST) -> FastAPI:
                 raise HTTPException(status_code=404)
             # Read per request: a rebuild of web/ shows on the next reload.
             html = (dist / "index.html").read_text(encoding="utf-8")
-            return HTMLResponse(html.replace(MARKER, tokens, 1),
-                                headers={"Cache-Control": "no-cache"})
+            return HTMLResponse(
+                html.replace(MARKER, tokens, 1), headers={"Cache-Control": "no-cache"}
+            )
 
     return app
