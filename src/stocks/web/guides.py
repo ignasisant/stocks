@@ -883,10 +883,13 @@ def _index_main(lang: str) -> str:
     ]
     total = sum(len(xs) for _, xs in grouped)
     h1 = re.sub(r"\[(.+?)\]", r'<span class="grad">\1</span>', esc(ui["h1"]))
+    from stocks.web import stock_page  # it builds on this module
+
+    stocks = stock_page.index_group(lang)
     jump = "".join(
         f'<a href="#{key}">{esc(ui["groups"][key][0])}</a>'
         for key in [*(k for k, _ in grouped), "glossary"]
-    )
+    ) + (stock_page.index_jump(lang) if stocks else "")
     facts = "".join(
         f"<li>{_ICON_CHECK}{esc(f.format(n=total))}</li>" for f in ui["facts"]
     )
@@ -900,7 +903,7 @@ def _index_main(lang: str) -> str:
         f'<ul class="cards">{"".join(_card(x, lang, recent_from) for x in xs)}</ul>'
         "</section>"
         for key, xs in grouped
-    ) + _glossary_group(lang)
+    ) + _glossary_group(lang) + stocks
     calc = esc(calculator_href(lang))
     return (
         '<div class="hero-bg"><div class="glow" aria-hidden="true"><i></i><i></i></div>'
