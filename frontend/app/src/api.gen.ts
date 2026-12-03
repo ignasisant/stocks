@@ -2361,6 +2361,7 @@ export type Movers = {
   "amount": number | null;
   "positions": number;
   "unpriced": number;
+  "waiting": number;
   "as_of": string | null;
   "basket": number | null;
   "quoted_at": string | null;

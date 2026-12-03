@@ -383,12 +383,14 @@ def _tax_year_net(paths, prefs: dict, ccy: str, day: date):
         return None
 
 
-def _day_move(tbl, hist) -> tuple[float, float] | None:
+def _day_move(tbl, hist, db: str, mtime: float) -> tuple[float, float] | None:
     """The "Today" figure Home's tile shows (`book_moves.day`), so the card
-    cannot contradict it."""
+    cannot contradict it: the names the quotes have not reached left out the
+    same way (`book_moves.settled`)."""
     if tbl is None or tbl.empty or hist is None or hist.empty:
         return None
-    return book_moves.day(hist, book_moves.session_quotes(hist))
+    quotes = book_moves.session_quotes(hist)
+    return book_moves.day(book_moves.settled(hist, quotes, db, mtime)[0], quotes)
 
 
 def _attribution(tbl, hist, year: dict, ccy: str, moved) -> dict | None:
@@ -493,7 +495,7 @@ def build_facts(paths, prefs: dict, day: date, stored) -> dict | None:
     investor = plans.load(prefs)
     risk = (prefs.get("investor_profile") or {}).get("risk")
     against = _plan(investor, tbl, entries, rules, ccy, day)
-    moved = _day_move(tbl, hist)
+    moved = _day_move(tbl, hist, db, mtime)
 
     return daily.build_facts(
         tbl,

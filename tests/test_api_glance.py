@@ -664,3 +664,82 @@ def test_crypto_and_unstarred_names_are_not_scanned(client, account, monkeypatch
     )
     payload = client.get("/v1/extremes", params=WHO, headers=AUTH).json()
     assert payload == {"extremes": [], "scanned": 0}
+
+
+def test_a_shut_name_the_quote_burst_missed_is_waiting_not_flat(
+    client, account, monkeypatch
+):
+    """A cold quote board before the US open: the burst came back with one
+    name of three. The others' newest row is yesterday's close carried onto a
+    day they have not traded (crypto and Europe gave the frame a row today),
+    so close-to-close read 0 % — on neither side of the tally and dragging
+    the book's day toward flat. "1 up · 6 down" on a 47-name book.
+
+    A shut name whose own bar is today's (a Paris listing after its close)
+    still has a real move, quote or not; only the carried bar is unknown."""
+    days = [date(2024, 3, 1) + timedelta(days=i) for i in range(3)]
+    index = pd.to_datetime(days)
+    frame = pd.DataFrame(
+        {
+            "AAPL": pd.Series([100.0] * 3, index=index),
+            "MSFT": pd.Series([200.0] * 3, index=index),
+            "RMS.PA": pd.Series([50.0, 50.0, 51.0], index=index),
+            "BTC-EUR": pd.Series([10.0, 10.0, 9.0], index=index),
+        }
+    )
+    closes = {
+        "AAPL": pd.Series([100.0, 100.0], index=index[:2]),
+        "MSFT": pd.Series([200.0, 200.0], index=index[:2]),
+        "RMS.PA": pd.Series([50.0, 50.0, 51.0], index=index),
+        "BTC-EUR": pd.Series([10.0, 10.0, 9.0], index=index),
+    }
+    patch_loaders(monkeypatch, "basket_values", lambda db, mtime, base="EUR": frame)
+    patch_loaders(monkeypatch, "held_closes", lambda db, mtime: closes)
+    monkeypatch.setattr(book_moves, "us_market_open", lambda: False)
+    live = lambda ticker: ticker == "BTC-EUR"  # noqa: E731
+    monkeypatch.setattr(book_moves, "market_live", live)
+    monkeypatch.setattr(glance, "market_live", live)
+    patch_loaders(
+        monkeypatch, "quotes",
+        lambda tickers: {"MSFT": {"pct": -0.01, "session": None}}
+        if "MSFT" in tickers else {},
+    )
+    payload = client.get(
+        "/v1/movers", params=WHO | {"all": "true"}, headers=AUTH
+    ).json()
+    rows = {m["ticker"]: m["pct"] for m in payload["gainers"] + payload["losers"]}
+    assert set(rows) == {"MSFT", "RMS.PA", "BTC-EUR"}
+    assert rows["RMS.PA"] == pytest.approx(0.02)
+    assert payload["waiting"] == 1
+    # The book's day is measured over the names it has a move for: AAPL's
+    # 100 is in neither side of it rather than in both at 0 %.
+    opening = 200 / 0.99 + 50 + 10
+    assert payload["amount"] == pytest.approx(200 + 51 + 9 - opening)
+    assert payload["basket"] == pytest.approx((260 - opening) / opening)
+
+
+def test_the_book_moves_recipe_leaves_the_missed_name_out_too(monkeypatch):
+    """Home's tile and the daily card read the day off one recipe; the card
+    cannot keep the carried 0 % the tile dropped."""
+    index = pd.to_datetime([date(2024, 3, 1) + timedelta(days=i) for i in range(3)])
+    frame = pd.DataFrame(
+        {
+            "AAPL": pd.Series([100.0] * 3, index=index),
+            "BTC-EUR": pd.Series([10.0, 10.0, 9.0], index=index),
+        }
+    )
+    closes = {
+        "AAPL": pd.Series([100.0, 100.0], index=index[:2]),
+        "BTC-EUR": pd.Series([10.0, 10.0, 9.0], index=index),
+    }
+    patch_loaders(monkeypatch, "basket_values", lambda db, mtime, base="EUR": frame)
+    patch_loaders(monkeypatch, "held_closes", lambda db, mtime: closes)
+    patch_loaders(
+        monkeypatch, "history", lambda db, mtime, base="EUR": (pd.DataFrame(), None)
+    )
+    monkeypatch.setattr(book_moves, "us_market_open", lambda: False)
+    monkeypatch.setattr(book_moves, "market_live", lambda t: t == "BTC-EUR")
+    patch_loaders(monkeypatch, "quotes", lambda tickers: {})
+    amount, pct = book_moves.moves("book.db", 1.0, "EUR")["day"]
+    assert amount == pytest.approx(-1.0)
+    assert pct == pytest.approx(-0.10)
