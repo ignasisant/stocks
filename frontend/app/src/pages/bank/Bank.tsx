@@ -372,7 +372,7 @@ function AddBank({
   const start = () => {
     setBusy(true);
     onNotice(null);
-    void send<BankAuth>("POST", "/bank/auth", { country, name: chosen })
+    void send("POST", "/bank/auth", { country, name: chosen })
       .then(setAuth)
       .catch((error: unknown) => onNotice(failure(error, t, "bank.connect_failed")))
       .finally(() => setBusy(false));
@@ -555,7 +555,7 @@ function Bank() {
     }
     if (!code || !returned) return;
     landed.current = true;
-    void send<BankState>("POST", "/bank/session", { code, state: returned })
+    void send("POST", "/bank/session", { code, state: returned })
       .then((answer) => {
         const bank = answer.connections.at(-1)?.name ?? "";
         notify({ tone: "ok", text: t("bank.connected_toast", { bank }) });

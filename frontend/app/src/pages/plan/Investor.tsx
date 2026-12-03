@@ -93,7 +93,7 @@ function Form({
     setProfile(next);
     setSaving(field);
     setFailure(null);
-    send<InvestorProfile>("PUT", "/profile", {
+    send("PUT", "/profile", {
       risk: next.risk,
       horizon: next.horizon,
       focus: next.focus,

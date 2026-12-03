@@ -22,9 +22,6 @@ import { signOut } from "../../shell/keep";
 import { useAccount } from "../../shell/session";
 import { Failure, Prose, Row } from "../../ui/Settings";
 
-/** `DELETE /account` — `routes.account.Erased`. */
-type Erased = { ok: boolean; sign_out: string };
-
 /** Same shape the server compares: trimmed, case-folded. */
 function names(typed: string, email: string): boolean {
   return typed.trim().toLowerCase() === email.trim().toLowerCase() && email !== "";
@@ -51,7 +48,7 @@ function Dialog({ email, onClose }: { email: string; onClose: () => void }) {
   const erase = () => {
     setBusy(true);
     setRefused(null);
-    send<Erased>("DELETE", "/account", { confirm: typed.trim() }).then(
+    send("DELETE", "/account", { confirm: typed.trim() }).then(
       (done) => {
         // A path on this deployment and nothing else: "//elsewhere" is a URL
         // the browser reads as another origin, and a sign-out that a response

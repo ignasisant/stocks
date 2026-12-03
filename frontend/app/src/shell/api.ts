@@ -12,7 +12,7 @@
  * write, and it is why `send` never falls back to a form encoding.
  */
 
-import type { Responses } from "../api.gen";
+import type { Responses, Writes } from "../api.gen";
 import { begin } from "./activity";
 import { noteFreshness, noteRefreshing, noteUpdating } from "./freshness";
 import { keepable, landed, recall } from "./keep";
@@ -450,6 +450,37 @@ export type SendOptions = {
   touches?: readonly string[];
 };
 
+type Write<P extends keyof Writes, V> = V extends keyof Writes[P]
+  ? Writes[P][V]
+  : never;
+/** The body and options a write takes: none for a write without a body. */
+type Sent<W> = W extends { body: infer B }
+  ? [B] extends [undefined]
+    ? [body?: undefined, options?: SendOptions]
+    : [body: B, options?: SendOptions]
+  : never;
+
+/**
+ * `verb` `path` under `/api/v1`, with `body` as JSON.
+ *
+ * A path and verb the API's schema knows (`Writes` in `api.gen.ts`) take its
+ * body and answer its model, so a page cannot send a field the route drops or
+ * misread what comes back. `send<T>(…)` is the escape hatch, as for `get()`:
+ * a path built at run time, or an answer a page narrows on purpose. Without
+ * `<T>`, a known path called with the wrong body or verb is an error rather
+ * than a silent fall back to it.
+ */
+export function send<P extends keyof Writes, V extends Verb & keyof Writes[P]>(
+  verb: V,
+  path: P,
+  ...rest: Sent<Write<P, V>>
+): Promise<Write<P, V> extends { answer: infer A } ? A : never>;
+export function send<T = unknown, P extends string = string>(
+  verb: Verb,
+  path: P extends keyof Writes ? never : P,
+  body?: unknown,
+  options?: SendOptions,
+): Promise<T>;
 export async function send<T>(
   verb: Verb,
   path: string,

@@ -77,3 +77,42 @@ def test_a_flood_is_dropped_quietly(client, caplog):
 def test_extra_fields_are_refused(client):
     response = client.post("/v1/client-error", json={"message": "x", "book": [1]})
     assert response.status_code == 422
+
+
+# OBS-08: the server's revision says which server answered, not which code
+# threw. A tab opened before a deploy runs the old bundle against the new
+# revision, so each report names its bundle and the line says if it is stale.
+
+
+def test_a_report_names_its_bundle_and_whether_it_is_the_one_served(
+    client, caplog, monkeypatch
+):
+    caplog.set_level(logging.WARNING)
+    monkeypatch.setattr(route, "served_bundle", lambda: "app-NEW1.js")
+    for bundle in ("app-NEW1.js", "app-OLD1.js"):
+        client.post("/v1/client-error", json={"message": bundle, "bundle": bundle})
+    current, old = _logged(caplog)
+    assert (current.bundle, current.stale_bundle) == ("app-NEW1.js", False)
+    assert (old.bundle, old.stale_bundle) == ("app-OLD1.js", True)
+
+
+def test_a_report_without_a_bundle_says_nothing_about_staleness(client, caplog):
+    caplog.set_level(logging.WARNING)
+    client.post("/v1/client-error", json={"message": "x"})
+    [record] = _logged(caplog)
+    assert record.bundle is None and record.stale_bundle is None
+
+
+def test_a_bundle_that_is_not_a_file_name_is_not_logged(client, caplog):
+    caplog.set_level(logging.WARNING)
+    client.post("/v1/client-error", json={"message": "x", "bundle": "<script>a b"})
+    [record] = _logged(caplog)
+    assert record.bundle is None
+
+
+def test_the_served_bundle_is_the_builds_entry():
+    import json
+
+    manifest = json.loads(route._MANIFEST.read_text())
+    assert route.served_bundle() == manifest["index.html"]["file"].rsplit("/", 1)[-1]
+    assert route.served_bundle().endswith(".js")

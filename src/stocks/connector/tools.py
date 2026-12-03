@@ -83,6 +83,14 @@ WRITES = ToolAnnotations(
     idempotent_hint=False,
     open_world_hint=False,
 )
+# Writes nothing of the person's, but spends their daily model allowance and
+# reads the open web: not read-only, so a host asks before each call.
+SPENDS = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=False,
+    idempotent_hint=False,
+    open_world_hint=True,
+)
 # Takes something away: a row, a followed ticker, a memory, an import.
 DESTROYS = ToolAnnotations(
     read_only_hint=False,
@@ -185,7 +193,18 @@ def _tickers(rows: list) -> list[str]:
     return seen
 
 
-def _fit(data: dict) -> tuple[dict, str]:
+def _only(status: dict, wanted: list[str],
+          same: Callable[[str, str], bool]) -> dict:
+    """`status` (`journal.criteria_status`) narrowed to the names in `wanted`."""
+    def keep(name: str) -> bool:
+        return any(same(name.upper(), w) for w in wanted)
+
+    return {key: [row for row in rows
+                  if keep(row["ticker"] if isinstance(row, dict) else row)]
+            for key, rows in status.items()}
+
+
+def _fit(data: dict, page: tuple[str, int] | None = None) -> tuple[dict, str]:
     """`data` and its JSON, longest lists halved until it fits `TEXT_LIMIT`.
 
     Lists are built most-important-first (largest holding, newest trade), so
@@ -194,9 +213,15 @@ def _fit(data: dict) -> tuple[dict, str]:
     another order (alphabetical, say) otherwise just stops, and the reader
     cannot tell a holding with no rule from one that was cut (prod
     2026-11-09: `kill_criteria_status` ended at METIS-EUR).
+
+    `page` names a paged tool's list and the offset it started at: when that
+    list is the one cut, `omitted.next_offset` is where to ask from next, so
+    the rest is reachable rather than only counted (API-09).
     """
     text = _dump(data)
     rows, names = 0, []
+    paged = data.get(page[0]) if page else None
+    full = len(paged) if isinstance(paged, list) else 0
     while len(text) > TEXT_LIMIT:
         data.pop("omitted", None)
         biggest = _longest(data)
@@ -210,6 +235,8 @@ def _fit(data: dict) -> tuple[dict, str]:
         data["truncated"] = True
         data["omitted"] = {"rows": rows, **(
             {"tickers": names[:_OMITTED_NAMES]} if names else {})}
+        if page and isinstance(paged, list) and len(paged) < full:
+            data["omitted"]["next_offset"] = page[1] + len(paged)
         text = _dump(data)
     if len(text) > TEXT_LIMIT:
         text = text[:TEXT_LIMIT] + "…"
@@ -217,7 +244,8 @@ def _fit(data: dict) -> tuple[dict, str]:
 
 
 async def _run(tool: str, work: Callable[[UserPaths], dict], *,
-               write: bool = False) -> CallToolResult:
+               write: bool = False,
+               page: tuple[str, int] | None = None) -> CallToolResult:
     token = get_access_token()
     email = token.subject if token is not None else None
     if not email:
@@ -252,7 +280,7 @@ async def _run(tool: str, work: Callable[[UserPaths], dict], *,
                 data["updating_since"] = datetime.fromtimestamp(
                     holder["old"], tz=UTC
                 ).isoformat(timespec="seconds")
-            data, text = _fit(_compact(data))
+            data, text = _fit(_compact(data), page)
             return CallToolResult(
                 content=[TextContent(type="text", text=text)], structured_content=data
             )
@@ -446,7 +474,7 @@ async def list_transactions(
         )
         return {"kind": "transactions", **_plain(page)}
 
-    return await _run("list_transactions", work)
+    return await _run("list_transactions", work, page=("transactions", offset))
 
 
 async def income_report(
@@ -759,7 +787,7 @@ async def investor_context() -> CallToolResult:
             "profile": _plain(profile_routes.profile(paths)),
             # The lines the reader drew: mix, caps, contribution, reserve,
             # with today's mix beside the targets (`GET /plan`).
-            "plan": _plain(profile_routes.plan(paths)),
+            "plan": _plain(profile_routes.plan(paths, Response())),
             # The checklist every buy or add is held to, and the principles
             # behind it in their words (`GET /plan/entry`).
             "entry_criteria": _plain(profile_routes.entry_criteria(paths)),
@@ -907,7 +935,12 @@ async def check_thesis(
     return await _run("check_thesis", work)
 
 
-async def kill_criteria_status() -> CallToolResult:
+async def kill_criteria_status(
+    tickers: Annotated[list[str], Field(
+        default_factory=list, max_length=_OMITTED_NAMES,
+        description="Only these holdings (any line of the company), e.g. the "
+                    "`omitted.tickers` a cut answer named. Empty: all.")],
+) -> CallToolResult:
     """Every live exit rule by holding, with what its last check found, and
     the holdings left without any rule or without a thesis rule."""
     def work(paths: UserPaths) -> dict:
@@ -915,8 +948,10 @@ async def kill_criteria_status() -> CallToolResult:
         from stocks.views import briefing
 
         held = briefing.held_symbols(paths)
-        return {"kind": "criteria_status",
-                **journal.criteria_status(journal.load(paths.journal), held)}
+        status = journal.criteria_status(journal.load(paths.journal), held)
+        if wanted := [t.strip().upper() for t in tickers if t.strip()]:
+            status = _only(status, wanted, journal.same_name)
+        return {"kind": "criteria_status", **status}
 
     return await _run("kill_criteria_status", work)
 
@@ -1211,7 +1246,8 @@ async def get_alerts(ticker: Ticker) -> CallToolResult:
     def work(paths: UserPaths) -> dict:
         from stocks.api.routes import watchlist_edit
 
-        return {"kind": "alerts", **_plain(watchlist_edit.alerts(paths, _symbol(ticker)))}
+        rules = watchlist_edit.alerts(paths, _symbol(ticker), Response())
+        return {"kind": "alerts", **_plain(rules)}
 
     return await _run("get_alerts", work)
 
@@ -1475,14 +1511,29 @@ async def edit_book(
     return await _run("edit_book", work, write=True)
 
 
-Confirm = Annotated[bool, Field(
-    description="false previews what would be undone; true does it.")]
+def _token(*parts: object) -> str:
+    """A plan token binding an apply to what its preview showed: any change
+    to `parts` in between and the apply is refused."""
+    import hashlib
+
+    blob = json.dumps(parts, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(blob.encode()).hexdigest()[:32]
+
+
+def _stamp(paths: UserPaths) -> list[int]:
+    """Moves whenever a row is added, deleted or edited through the journal."""
+    from stocks.portfolio import edits
+
+    book = _rows(paths)
+    newest = edits.history(paths.db, 1)
+    return [len(book), max((t.id or 0 for t in book), default=0),
+            newest[0].id if newest else 0]
 
 
 async def undo_change(
     change_id: Annotated[int | None, Field(
         description="From change_history; omitted is the newest not undone.")] = None,
-    confirm: Confirm = False,
+    plan_token: PlanToken = None,
 ) -> CallToolResult:
     def work(paths: UserPaths) -> dict:
         from stocks.api.routes.portfolio.ledger import change_view
@@ -1497,11 +1548,16 @@ async def undo_change(
                            if c.id == change_id), None)
             if target is None:
                 raise _Refused(f"There is no change {change_id}.")
-        if not confirm:
+        token = _token("undo", target.id, _stamp(paths))
+        if plan_token is None:
             return {"kind": "undo_plan", "applied": False,
-                    **_plain(change_view(target)),
-                    "next": "Nothing was written. Call again with confirm true "
-                            "to put these rows back as they were."}
+                    **_plain(change_view(target)), "plan_token": token,
+                    "next": "Nothing was written. Show the person these rows; "
+                            "if they agree, call again with the same change_id "
+                            "and this plan_token to put them back as they were."}
+        if plan_token != token:
+            raise _Refused("The book changed since the preview. Preview the "
+                           "undo again and show the person the new plan.")
         done = edits.undo(target.id, path=paths.db)
         obs.event("ledger.undone", rows=len(done.changes), via="mcp")
         return {"kind": "undo_done", "applied": True, **_plain(change_view(done))}
@@ -1527,13 +1583,7 @@ class BookRow(BaseModel):
 
 def _book_token(rows: list[BookRow], broker: str, paths: UserPaths) -> str:
     """Binds a commit to the rows previewed and the book they were read against."""
-    import hashlib
-
-    book = _rows(paths)
-    stamp = [len(book), max((t.id or 0 for t in book), default=0)]
-    blob = json.dumps([[r.model_dump() for r in rows], broker, stamp],
-                      sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(blob.encode()).hexdigest()[:32]
+    return _token([r.model_dump() for r in rows], broker, _stamp(paths))
 
 
 async def import_book(
@@ -1542,9 +1592,7 @@ async def import_book(
         min_length=1, max_length=40,
         description="Lowercase broker the rows come from, e.g. ibkr or "
                     "trade_republic.")],
-    confirm_token: Annotated[str | None, Field(
-        description="The token the preview returned. Without it nothing is "
-                    "written.")] = None,
+    plan_token: PlanToken = None,
 ) -> CallToolResult:
     def work(paths: UserPaths) -> dict:
         from stocks.api.routes.import_statement import statements, validation
@@ -1553,7 +1601,7 @@ async def import_book(
 
         wanted = [StatementRow(**r.model_dump()) for r in rows]
         token = _book_token(rows, broker, paths)
-        if confirm_token is None:
+        if plan_token is None:
             parsed = ParseResult(
                 transactions=[validation._statement_row(r) for r in wanted])
             checked, _ = validation._validated(paths, parsed)
@@ -1568,13 +1616,13 @@ async def import_book(
                 "rejected": [_plain(validation._row(c)) for c in checked.rejected],
                 "tickers": dict(sorted(per_ticker.items(), key=lambda kv: -kv[1])),
                 "first_rows": [_plain(validation._row(c)) for c in fresh[:BOOK_SHOWN]],
-                "confirm_token": token,
+                "plan_token": token,
                 "next": "Nothing was written. Show the person how many rows are "
                         "new, which were already in the book and which were "
                         "rejected and why. If they agree, call import_book "
-                        "again with the same rows, broker and this confirm_token.",
+                        "again with the same rows, broker and this plan_token.",
             }
-        if confirm_token != token:
+        if plan_token != token:
             raise _Refused("The book or the rows changed since the preview. "
                            "Preview again and show the person the new plan.")
         try:
@@ -1596,15 +1644,22 @@ async def import_book(
 
 
 
-async def undo_last_import(confirm: Confirm = False) -> CallToolResult:
+async def undo_last_import(plan_token: PlanToken = None) -> CallToolResult:
     def work(paths: UserPaths) -> dict:
         from stocks.api.routes import import_statement
 
-        if not confirm:
-            return {"kind": "import_undo_plan", "applied": False,
-                    **_plain(import_statement.last(paths)),
-                    "next": "Nothing was written. Call again with confirm true "
-                            "to delete these rows."}
+        planned = _plain(import_statement.last(paths))
+        token = _token("undo_import", planned.get("imported_at"),
+                       sorted(t["id"] for t in planned.get("transactions") or []))
+        if plan_token is None:
+            return {"kind": "import_undo_plan", "applied": False, **planned,
+                    "plan_token": token,
+                    "next": "Nothing was written. Show the person these rows; "
+                            "if they agree, call again with this plan_token "
+                            "to delete them."}
+        if plan_token != token:
+            raise _Refused("The last import changed since the preview. "
+                           "Preview again and show the person the new plan.")
         return {"kind": "import_undone", "applied": True,
                 **_plain(import_statement.undo(paths))}
 
@@ -1620,15 +1675,23 @@ async def apply_splits(
     splits: Annotated[list[SplitPick], Field(
         min_length=1, max_length=200,
         description="Which splits missing_splits reported, by ticker and date.")],
+    plan_token: PlanToken = None,
 ) -> CallToolResult:
+    # A split multiplies every share held before it, so it is a ledger edit
+    # like any other: previewed, applied on the token, undoable (API-10).
     def work(paths: UserPaths) -> dict:
-        from stocks.api.routes import import_statement
+        from dataclasses import asdict
 
-        body = import_statement.ApplySplits(splits=[
-            import_statement.SplitPick(ticker=s.ticker, date=s.date) for s in splits
+        from stocks.api.routes.import_statement import splits as split_routes
+        from stocks.portfolio.edits import FIELDS
+
+        picked = split_routes.picked_splits(paths, [
+            split_routes.SplitPick(ticker=s.ticker, date=s.date) for s in splits
         ])
-        return {"kind": "splits_applied",
-                **_plain(import_statement.splits_apply(paths, body))}
+        ops = [{"op": "add", "row": {k: v for k, v in asdict(gap.tx).items()
+                                     if k in FIELDS}} for gap in picked]
+        done = _edit(paths, ops, plan_token, f"Apply {len(picked)} split(s)")
+        return {**done, "splits": [_plain(split_routes.gap_view(gap)) for gap in picked]}
 
     return await _run("apply_splits", work, write=True)
 
@@ -1661,8 +1724,15 @@ async def unfollow_ticker(ticker: Ticker) -> CallToolResult:
         from stocks.api.routes import watchlist_edit
 
         code = _symbol(ticker)
+        # What went, so the person can have it back (API-10).
+        entry = watchlist_edit._entry(paths.watchlist, code)
+        rules = watchlist_edit._alerts(paths.watchlist, code)
         watchlist_edit.drop(paths, code)
-        return {"kind": "unfollowed", "ticker": code}
+        removed = {"favorite": entry.favorite, "tags": entry.tags} if entry else {}
+        return {"kind": "unfollowed", "ticker": code,
+                "removed": {**removed, "alerts": [_plain(r) for r in rules]},
+                "next": "To undo: follow_ticker with these favorite and tags, "
+                        "then set_alerts with these alerts."}
 
     return await _run("unfollow_ticker", work, write=True)
 
@@ -1675,9 +1745,12 @@ async def set_alerts(
     def work(paths: UserPaths) -> dict:
         from stocks.api.routes import watchlist_edit
 
+        code = _symbol(ticker)
+        before = watchlist_edit._alerts(paths.watchlist, code)
         body = watchlist_edit.AlertsBody(alerts=alerts)
-        done = watchlist_edit.set_alerts(paths, _symbol(ticker), body)
-        return {"kind": "alerts", **_plain(done)}
+        done = watchlist_edit.set_alerts(paths, code, body, Response())
+        # The set it replaced, so a dropped rule is not lost (API-10).
+        return {"kind": "alerts", **_plain(done), "replaced": [_plain(r) for r in before]}
 
     return await _run("set_alerts", work, write=True)
 
@@ -1703,10 +1776,15 @@ async def forget(
                                     description="From investor_context.")],
 ) -> CallToolResult:
     def work(paths: UserPaths) -> dict:
-        from stocks.api.routes import chat_memory
+        from stocks.chat import learnings
 
-        chat_memory.drop(memory_id, paths)
-        return {"kind": "forgotten", "id": memory_id}
+        gone = learnings.drop(paths.learnings, memory_id)
+        if gone is None:
+            raise _Refused(f"No memory {memory_id}; read investor_context for ids.")
+        # Its words, so `remember` can bring it back (API-10).
+        return {"kind": "forgotten", "id": memory_id, "text": gone.text,
+                "memory_kind": gone.kind,
+                "next": "To undo: remember with this text."}
 
     return await _run("forget", work, write=True)
 
@@ -1960,9 +2038,11 @@ async def set_plan(
         })
         if body == prefs.PlanWrite():
             raise _Refused("Name at least one part of the plan.")
+        before = accounts.load_prefs(paths.prefs).get(PREFS_KEY)
         accounts.update_prefs(paths.prefs, {PREFS_KEY: {**body.model_dump(),
                                                         "set": True}})
-        return {"kind": "plan", **body.model_dump()}
+        # Written whole, so the plan it replaced comes back with it (API-10).
+        return {"kind": "plan", **body.model_dump(), "replaced": before}
 
     return await _run("set_plan", work, write=True)
 
@@ -2007,13 +2087,17 @@ class Spec:
     # Listed and run only for a token granted `store.WRITE_SCOPE`.
     write: bool = False
     destructive: bool = False
+    # Spends the account's model allowance (`SPENDS`).
+    spends: bool = False
 
     @property
     def name(self) -> str:
         return self.fn.__name__  # ty: ignore[missing-attribute]
 
     def kwargs(self) -> dict[str, Any]:
-        if not self.write:
+        if self.spends:
+            annotations = SPENDS
+        elif not self.write:
             annotations = READ_ONLY
         else:
             annotations = DESTROYS if self.destructive else WRITES
@@ -2066,7 +2150,7 @@ TOOLS: tuple[Spec, ...] = (
          "and show what it would show the model, each pillar's verdict "
          "(watch or damaged, with the quote) and whether the rule would be "
          "met. Writes nothing; spends one judgement of the person's free "
-         "allowance. Use it to test pillars before set_kill_criteria."),
+         "allowance. Use it to test pillars before set_kill_criteria.", spends=True),
     Spec(daily_brief, "Today's briefing",
          "This morning's card (headline, bullets, focus tickers, the book "
          "against the index, news, insiders, comparisons) and the Today "
@@ -2200,7 +2284,8 @@ TOOLS: tuple[Spec, ...] = (
          "Any combination of row edits as one undoable change, for what the "
          "other tools cannot say. Preview first.", write=True, destructive=True),
     Spec(undo_change, "Undo an edit",
-         "Put back the rows one edit changed. confirm false previews.",
+         "Put back the rows one edit changed. Preview first: without "
+         "plan_token nothing is written.",
          write=True, destructive=True),
     Spec(import_book, "Import a whole book",
          f"Send a person's whole transaction history (up to {BOOK_MAX} rows) "
@@ -2209,16 +2294,17 @@ TOOLS: tuple[Spec, ...] = (
          "invent a trade, price, date or fee, and ask once if something is "
          "missing. One row per trade: ISO date, ticker as listed, positive "
          "quantity and price, 3-letter currency, broker named once. Preview "
-         "first: without confirm_token nothing is written; show the person "
-         "the counts and first rows, and confirm with the returned "
-         "confirm_token only after they say yes. undo_last_import reverses "
+         "first: without plan_token nothing is written; show the person "
+         "the counts and first rows, and apply with the returned "
+         "plan_token only after they say yes. undo_last_import reverses "
          "the batch.", write=True),
     Spec(undo_last_import, "Undo the last import",
-         "Delete exactly the rows the last statement import added. confirm "
-         "false previews.", write=True, destructive=True),
+         "Delete exactly the rows the last statement import added. Preview "
+         "first: without plan_token nothing is written.", write=True, destructive=True),
     Spec(apply_splits, "Apply splits",
-         "Write the splits missing_splits reported, named by ticker and date.",
-         write=True),
+         "Write the splits missing_splits reported, named by ticker and date. "
+         "Preview first: without plan_token nothing is written.",
+         write=True, destructive=True),
     Spec(follow_ticker, "Follow a ticker",
          "Add a ticker to the watchlist, or set its favorite flag and tags.",
          write=True),

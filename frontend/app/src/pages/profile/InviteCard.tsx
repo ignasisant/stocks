@@ -17,8 +17,6 @@ import { ShareDialog } from "../../share/ShareDialog";
 import { absolute, nativeFirst } from "../../share/link";
 import { Card } from "../../ui/Settings";
 
-type Invite = { code: string; path: string };
-
 export function InviteCard() {
   const t = useT();
   const [url, setUrl] = useState<string | null>(null);
@@ -40,7 +38,7 @@ export function InviteCard() {
     if (url) return out(url);
     setBusy(true);
     setFailed(false);
-    send<Invite>("POST", "/invite", undefined, { touches: [] })
+    send("POST", "/invite", undefined, { touches: [] })
       .then((body) => {
         const link = absolute(body.path);
         setUrl(link);

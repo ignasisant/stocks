@@ -521,3 +521,49 @@ def test_a_book_whose_prices_were_never_kept_names_nothing(
     add_many([BUY], account.db)
     monkeypatch.setattr(loader, "_stored_base", lambda db: None)
     assert signed_in.get("/v1/import/checkup").json()["prices"] == []
+
+
+def test_a_retry_landing_mid_write_does_not_write_the_sales_twice(
+    client, account, monkeypatch
+):
+    """API-02: a client that timed out retries while the first try is still
+    writing; the second must find the sales gone, not still held."""
+    import threading
+
+    from fastapi import HTTPException
+
+    from stocks.api.routes.import_statement import book_checkup
+
+    add_many([BUY, SPLIT], account.db)
+    held.keep(refused(SELL), "clicktrade", account.db)
+    [sale] = held.held(account.db)
+    writing, release = threading.Event(), threading.Event()
+    real = book_checkup.add_many
+
+    def slow(rows, path):
+        if not writing.is_set():
+            writing.set()
+            release.wait(5)
+        return real(rows, path)
+
+    monkeypatch.setattr(book_checkup, "add_many", slow)
+    pick = book_checkup.HeldPick(ids=[sale.id])
+    outcomes: list[object] = []
+
+    def apply():
+        try:
+            outcomes.append(book_checkup.held_apply(account, pick).applied)
+        except HTTPException as exc:
+            outcomes.append(exc.status_code)
+
+    first = threading.Thread(target=apply)
+    first.start()
+    assert writing.wait(5)
+    retry = threading.Thread(target=apply)
+    retry.start()
+    retry.join(0.3)
+    release.set()
+    first.join(5)
+    retry.join(5)
+    assert sorted(outcomes, key=str) == [1, 409]
+    assert [t.action for t in all_transactions(account.db)] == ["buy", "split", "sell"]

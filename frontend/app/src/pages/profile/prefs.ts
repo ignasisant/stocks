@@ -79,7 +79,7 @@ export function useSettings(offline: string): Settings {
       setSaving(field);
       setFailure(null);
       const sent = queue.current.then(() =>
-        send<Prefs>("PATCH", "/prefs", { [field]: value }),
+        send("PATCH", "/prefs", { [field]: value }),
       );
       queue.current = sent.catch(() => undefined);
       sent.then(

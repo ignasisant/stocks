@@ -261,7 +261,7 @@ export function Feedback() {
     attached()
       .catch(() => null)
       .then((file) =>
-        send<{ statement?: boolean }>("POST", "/feedback", {
+        send("POST", "/feedback", {
           text: body,
           kind,
           page: where,

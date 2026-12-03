@@ -36,3 +36,17 @@ def test_generated_types_match_the_schema():
         "api.gen.ts is stale: run `npm run gen:api` in frontend/app"
     )
 
+
+
+def test_writes_carry_their_body_and_answer():
+    # API-08: a write's body and answer are typed like a GET's answer, and a
+    # body schema an answer also uses gets an `…Input` twin whose defaulted
+    # fields a page may leave out.
+    text = _generator().render(app.openapi())
+    assert '"/plan": {\n    PUT: { body: PlanWrite; answer: InvestorPlan };' in text
+    assert '"/push/test": {\n    POST: { body: Endpoint; answer: void };' in text
+    assert '"mix"?: PlanMixInput | null;' in text
+    twin = text.split("export type PlanMixInput = ")[1].split("\n};\n")[0]
+    whole = text.split("export type PlanMix = ")[1].split("\n};\n")[0]
+    assert "?:" in twin
+    assert "?:" not in whole

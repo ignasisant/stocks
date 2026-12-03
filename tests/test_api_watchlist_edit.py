@@ -413,3 +413,44 @@ def test_a_suggestion_route_is_not_a_ticker_called_suggestions(
 ):
     """It sits ahead of `/{ticker}`, which would otherwise swallow the word."""
     assert signed_in.get("/v1/watchlist/suggestions").status_code == 200
+
+
+def test_rules_saved_elsewhere_since_the_read_are_not_overwritten(
+    client, account, signed_in
+):
+    """API-02: the set is replaced whole, so a save from a stale read would
+    drop the rule another tab (or the assistant) added meanwhile."""
+    read = signed_in.get("/v1/watchlist/AAPL/alerts").headers["ETag"]
+    other = signed_in.put(
+        "/v1/watchlist/AAPL/alerts",
+        json={"alerts": [
+            {"type": "above", "price": 250}, {"type": "below", "price": 150},
+        ]},
+    )
+    assert other.status_code == 200
+    stale = signed_in.put(
+        "/v1/watchlist/AAPL/alerts",
+        json={"alerts": [{"type": "above", "price": 260}]},
+        headers={"If-Match": read},
+    )
+    assert stale.status_code == 412, stale.text
+    assert stale.headers["ETag"] == other.headers["ETag"]
+    kept = signed_in.get("/v1/watchlist/AAPL/alerts")
+    assert [r["price"] for r in kept.json()["alerts"]] == [250.0, 150.0]
+
+    again = signed_in.put(
+        "/v1/watchlist/AAPL/alerts",
+        json={"alerts": [{"type": "above", "price": 260}]},
+        headers={"If-Match": kept.headers["ETag"]},
+    )
+    assert again.status_code == 200, again.text
+    reread = signed_in.get("/v1/watchlist/AAPL/alerts")
+    assert again.headers["ETag"] == reread.headers["ETag"]
+
+
+def test_rules_saved_without_a_tag_are_applied_as_before(client, account, signed_in):
+    first = signed_in.get("/v1/watchlist/AAPL/alerts").headers["ETag"]
+    assert first == signed_in.get("/v1/watchlist/AAPL/alerts").headers["ETag"]
+    saved = signed_in.put("/v1/watchlist/AAPL/alerts", json={"alerts": []})
+    assert saved.status_code == 200
+    assert saved.headers["ETag"] != first

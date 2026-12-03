@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import calendar as _calendar
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -270,6 +270,10 @@ def _prefer_window(
         found.add(day)
 
 
+# One name's (dates, results), the shape `fetch_earnings` answers.
+Fetch = Callable[[str], tuple[list[date], list[EarningsResult]]]
+
+
 def earnings_dates(ticker: str) -> list[date]:
     """Known earnings dates (past + future) for one ticker, via yfinance."""
     return fetch_earnings(ticker)[0]
@@ -315,7 +319,7 @@ def _window_symbol(ticker: str) -> str | None:
 
 
 def _gather(
-    tickers: list[str], ref: date, max_workers: int
+    tickers: list[str], ref: date, max_workers: int, fetch: Fetch | None = None
 ) -> list[tuple[list[date], list[EarningsResult]]]:
     """(dates, results) per ticker, in the order given.
 
@@ -324,6 +328,9 @@ def _gather(
     Yahoo in parallel, one `fetch_earnings` each. A name the window carries
     but holds no upcoming date for is not taken as "no date": Yahoo may still
     know one, and asking costs what it always cost.
+
+    `fetch` stands in for `fetch_earnings` on the Yahoo path, so a caller
+    holding a per-name memo can hand it in.
     """
     from stocks.data.crypto import is_crypto
     from stocks.data.funds import is_fund
@@ -343,7 +350,9 @@ def _gather(
     rest = list(dict.fromkeys(t for t in tickers if t not in answers))
     if rest:
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            answers.update(zip(rest, pool.map(fetch_earnings, rest), strict=True))
+            answers.update(
+                zip(rest, pool.map(fetch or fetch_earnings, rest), strict=True)
+            )
     return [answers[t] for t in tickers]
 
 
@@ -448,6 +457,7 @@ def calendar_events(
     holdings: list[Holding] | None = None,
     ref: date | None = None,
     max_workers: int = 8,
+    fetch: Fetch | None = None,
 ) -> tuple[list[EarningsEvent], list[EarningsResult]]:
     """(upcoming events, past reported results) for the watchlist, one fetch.
 
@@ -455,12 +465,12 @@ def calendar_events(
     so past prints ride along for free. Results are strictly before `ref` (a
     same-day print still counts as upcoming) sorted newest-first. From the
     window they reach `finnhub.WINDOW_BACK_DAYS` back; from Yahoo, twelve
-    prints.
+    prints. `fetch` as in `_gather`.
     """
     holdings = holdings if holdings is not None else load_watchlist()
     ref = ref or date.today()
     tickers = [h.ticker for h in holdings]
-    fetched = _gather(tickers, ref, max_workers)
+    fetched = _gather(tickers, ref, max_workers, fetch)
     dated = {t: dates for t, (dates, _) in zip(tickers, fetched, strict=True)}
     results = [r for _, rs in fetched for r in rs if r.date < ref]
     events = build_events(dated, ref, within_days=None)
