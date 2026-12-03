@@ -5,6 +5,8 @@ title: Riesgo de divisa: invertir en dólares desde euros
 minutes: 3
 as_of: 2026-10-25
 published: 2026-10-25
+slug: riesgo-divisa-acciones-en-dolares
+description: Invertir en acciones de EE. UU. desde euros: cómo el tipo de cambio altera tu rentabilidad, la moneda base y los ETF cubiertos.
 terms: currency_risk, currency_hedging, base_currency
 app: portfolio?tab=positions
 ---

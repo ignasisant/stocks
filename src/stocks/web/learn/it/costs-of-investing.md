@@ -5,6 +5,8 @@ title: I costi dell'investire e l'effetto dell'1 % annuo
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: costi-investire-commissioni
+description: Commissioni, spread, cambio valuta, custodia e costi dei fondi: quanto costa ciascuno e quanto pesa l'1 % annuo in 20 anni.
 terms: commission, fx_conversion, custody_fee
 app: portfolio?tab=fees
 ---

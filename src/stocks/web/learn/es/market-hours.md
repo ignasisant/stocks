@@ -5,6 +5,8 @@ title: Horarios de mercado, pre-market y gaps
 minutes: 3
 as_of: 2026-10-25
 published: 2026-10-25
+slug: horario-bolsa-premarket-gaps
+description: Cuándo abren BME, Xetra, NYSE y Nasdaq, qué son el pre-market y el after-hours, y por qué el precio abre con un gap tras una noticia.
 terms: trading_session, premarket, after_hours, gap, market_holiday
 app: earnings
 try: Mira qué bolsas están abiertas ahora. => today

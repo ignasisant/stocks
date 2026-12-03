@@ -5,6 +5,8 @@ title: Índice de referencia, beta y diversificación
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: beta-indice-referencia-diversificacion
+description: Índice de referencia, beta, correlación, alfa y ratio de Sharpe: cómo saber si tu resultado es habilidad, mercado o más riesgo.
 terms: benchmark, beta, correlation, alpha, sharpe_ratio
 app: portfolio?tab=risk
 ---

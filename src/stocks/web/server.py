@@ -81,6 +81,7 @@ from stocks.web import (
     attribution,
     calculator,
     csp,
+    glossary,
     guides,
     landing,
     landing_static,
@@ -1021,7 +1022,8 @@ async def robots(request: Request) -> Response:
 
 async def llms(request: Request) -> Response:
     return Response(
-        seo.llms_txt(base_url(request), guides.llms_lessons()),
+        seo.llms_txt(base_url(request),
+                     [*guides.llms_lessons(), glossary.llms_entry()]),
         media_type="text/markdown; charset=utf-8",
         headers={"Cache-Control": "public, max-age=3600"},
     )
@@ -1052,7 +1054,8 @@ async def service_worker(request: Request) -> Response:
 async def sitemap(request: Request) -> Response:
     return Response(
         seo.sitemap_xml(base_url(request), lastmod=_lastmod(),
-                        pages=[*guides.sitemap_pages(), *calculator.sitemap_pages()]),
+                        pages=[*guides.sitemap_pages(), *calculator.sitemap_pages(),
+                               *glossary.sitemap_pages()]),
         media_type="application/xml",
         headers={"Cache-Control": "public, max-age=3600"},
     )
@@ -1178,6 +1181,8 @@ async def guide_page(request: Request) -> Response:
         lesson_id, document = "", guides.index(lang, base)
     elif calculator.find(slug, lang):
         lesson_id, document = "tool-fifo", calculator.page(lang, base)
+    elif glossary.find(slug, lang):
+        lesson_id, document = "glossary", glossary.page(lang, base)
     elif (lesson := guides.find(slug, lang)) is not None:
         lesson_id, document = lesson.id, guides.page(lesson.id, lang, base)
     else:

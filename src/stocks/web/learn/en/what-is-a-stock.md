@@ -5,6 +5,8 @@ title: What a stock is and how you earn from it
 minutes: 3
 as_of: 2026-10-25
 published: 2026-10-25
+slug: what-is-a-stock-and-how-you-earn
+description: What owning a share means, the two ways it pays (price and dividends), market cap, ticker and ISIN, with a worked example in euros.
 terms: stock, dividend, market_cap, ipo, ticker_symbol, isin
 app: ticker
 try: Open **NVDA** and find its market cap. => ticker | Compare it with **AMD**: which is worth more as a whole? => ticker

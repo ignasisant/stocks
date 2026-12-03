@@ -5,6 +5,8 @@ title: Broker y bolsa: quién hace qué con tu dinero
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: broker-y-bolsa-diferencia
+description: Qué hace tu bróker y qué hace la bolsa: custodia, Fondo de Garantía de Inversiones, días de liquidación y fracciones de acción.
 terms: broker, exchange, custody, investor_protection, settlement, fractional_shares
 app: import
 ---

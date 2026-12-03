@@ -5,6 +5,8 @@ title: Cos'è un'azione e come si guadagna
 minutes: 3
 as_of: 2026-10-25
 published: 2026-10-25
+slug: cos-e-un-azione
+description: Cosa vuol dire possedere un'azione, i due modi di guadagnare (prezzo e dividendi), capitalizzazione, ticker e ISIN, con un esempio in euro.
 terms: stock, dividend, market_cap, ipo, ticker_symbol, isin
 app: ticker
 try: Apri **NVDA** e trova la sua capitalizzazione. => ticker | Confrontala con **AMD**: quale vale di più per intero? => ticker

@@ -5,6 +5,8 @@ title: TWR y TIR: dos rentabilidades, dos preguntas
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: twr-vs-tir-rentabilidad-cartera
+description: Por qué tu cartera puede subir un 8 % y hacerte perder dinero: rentabilidad ponderada por tiempo (TWR) frente a la TIR, con un ejemplo.
 terms: twr, irr, benchmark, cash_flow
 app: portfolio?tab=risk
 try: Abre tu rentabilidad: ¿se parecen TWR y TIR? => portfolio?tab=risk | Si no, busca el mes en que más aportaste. => portfolio?tab=risk

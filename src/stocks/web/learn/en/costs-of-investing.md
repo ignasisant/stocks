@@ -5,6 +5,8 @@ title: The costs of investing and the 1 % a year effect
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: investing-costs-fees-explained
+description: Commissions, spread, currency conversion, custody and fund fees: what each one costs and how 1 % a year adds up over 20 years.
 terms: commission, fx_conversion, custody_fee
 app: portfolio?tab=fees
 ---

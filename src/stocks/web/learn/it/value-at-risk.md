@@ -5,6 +5,8 @@ title: Value at risk (VaR): una brutta giornata "normale"
 minutes: 3
 as_of: 2026-10-25
 published: 2026-10-25
+slug: value-at-risk-var-spiegato
+description: Il VaR storico a 1 giorno al 95 %: cosa dice di una brutta giornata normale e le quattro cose che quel numero non copre.
 terms: var, confidence_level
 app: portfolio?tab=risk
 try: Guarda il VaR del tuo portafoglio, in euro. => portfolio?tab=risk

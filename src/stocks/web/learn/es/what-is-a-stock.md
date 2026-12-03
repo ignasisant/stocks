@@ -5,6 +5,8 @@ title: Qué es una acción y cómo se gana con ella
 minutes: 3
 as_of: 2026-10-25
 published: 2026-10-25
+slug: que-es-una-accion
+description: Qué es tener una acción, las dos formas de ganar (revalorización y dividendos), la capitalización, el ticker y el ISIN, con un ejemplo en euros.
 terms: stock, dividend, market_cap, ipo, ticker_symbol, isin
 app: ticker
 try: Abre **NVDA** y busca su capitalización. => ticker | Compárala con **AMD**: ¿cuál vale más entera? => ticker

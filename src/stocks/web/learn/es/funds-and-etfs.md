@@ -5,6 +5,8 @@ title: Acciones, fondos, ETFs e índices
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: acciones-fondos-etf-indices
+description: Acciones, fondos de inversión, fondos indexados y ETF: qué cesta compra cada uno, el TER que pagas cada año y acumulación o distribución.
 terms: etf, mutual_fund, index_fund, index, ter, ucits, accumulating_distributing
 app: portfolio?tab=positions
 ---

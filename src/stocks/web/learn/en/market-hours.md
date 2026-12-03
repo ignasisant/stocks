@@ -5,6 +5,8 @@ title: Market hours, pre-market and gaps
 minutes: 3
 as_of: 2026-10-25
 published: 2026-10-25
+slug: stock-market-hours-premarket-gaps
+description: When Madrid, Frankfurt and New York trade, what pre-market and after-hours are, and why a price can open with a gap after news.
 terms: trading_session, premarket, after_hours, gap, market_holiday
 app: earnings
 try: See which exchanges are open right now. => today
