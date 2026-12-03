@@ -397,13 +397,13 @@ def _crumbs_for(
 # around the reading column (`page`, `_LESSON_CSS`).
 
 # The guides in the order a reader looks for them: their broker first (the 720
-# sits there because all three broker guides end on it), then how a sale is
+# sits there because every broker guide ends on it), then how a sale is
 # taxed, then what is still decidable before 31 December; after the tax, the
 # first steps and then return and risk. Every published lesson is in exactly
 # one group (`tests/test_guides.py`).
 GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("broker", ("revolut-tax-return", "trade-republic-tax-return",
-                "ibkr-tax-return", "forms-720-721")),
+                "ibkr-tax-return", "degiro-tax-return", "forms-720-721")),
     ("selling", ("savings-base", "fifo", "two-month-rule",
                  "dividends-and-withholding")),
     ("year-end", ("year-end-checklist", "offsetting-losses", "tax-calendar")),
@@ -418,6 +418,7 @@ _BROKERS = {
     "revolut-tax-return": ("Revolut", "b-rev"),
     "trade-republic-tax-return": ("Trade Republic", "b-tr"),
     "ibkr-tax-return": ("Interactive Brokers", "b-ibkr"),
+    "degiro-tax-return": ("DEGIRO", "b-dg"),
 }
 
 # A review this close to the newest one reads as recent (green): in tax, the
@@ -728,7 +729,7 @@ body.gu { margin: 0; background: var(--page); color-scheme: dark;
   border-radius: 999px; padding: 3px 9px; }
 .chip i { width: 8px; height: 8px; border-radius: 50%; }
 .b-rev i { background: #4C8DFF; } .b-tr i { background: #F9F9FA;
-  } .b-ibkr i { background: #D81222; }
+  } .b-ibkr i { background: #D81222; } .b-dg i { background: #00A6E2; }
 .final { background: var(--band); border-top: 1px solid var(--card); position: relative;
   isolation: isolate; overflow: hidden; }
 .final-in { padding-block: 56px; display: flex; flex-direction: column;

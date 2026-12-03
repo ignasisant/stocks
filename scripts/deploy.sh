@@ -402,6 +402,15 @@ if [ "$ENV" = prod ] && gcloud run jobs describe "$JOB" --project "$PROJECT" \
     gcloud "${JOB_ARGS[@]}" >/dev/null
 fi
 
+# Tell Bing (via IndexNow) which public pages this build changed, so ChatGPT
+# search and Copilot, which read Bing's index, see them without waiting for a
+# crawl. Best effort: a refusal there is no reason to fail a healthy deploy.
+if [ "$ENV" = prod ]; then
+    echo
+    echo "IndexNow: pushing the pages that changed today"
+    uv run --quiet stocks indexnow || echo "IndexNow push failed (deploy is fine)" >&2
+fi
+
 echo
 echo "$URL"
 echo "Serving: $REVISION"

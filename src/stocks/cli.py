@@ -1406,6 +1406,44 @@ def cmd_feedback_reply(args: argparse.Namespace) -> None:
           else "push: not delivered (no device took it)")
 
 
+def cmd_indexnow(args: argparse.Namespace) -> None:
+    """Push the public pages that changed to IndexNow (Bing and the rest).
+
+    Reads the live sitemap, so what is pushed is what the deployed site serves,
+    not this checkout. `--since` compares against each URL's lastmod."""
+    from datetime import datetime
+
+    import httpx
+
+    from stocks.config import public_origin
+    from stocks.web import indexnow
+
+    origin = (args.origin or public_origin() or "https://mybrainstock.com").rstrip("/")
+    since = None if args.all else (
+        args.since or datetime.now(UTC).strftime("%Y-%m-%d"))
+    with httpx.Client(timeout=30, follow_redirects=True) as client:
+        live_key = client.get(f"{origin}{indexnow.KEY_PATH}")
+        if live_key.status_code != 200 or live_key.text.strip() != indexnow.KEY:
+            sys.exit(f"{origin}{indexnow.KEY_PATH} does not serve the key "
+                     f"(HTTP {live_key.status_code}); deploy first")
+        sitemap = client.get(f"{origin}/sitemap.xml")
+        sitemap.raise_for_status()
+        urls = indexnow.changed_urls(sitemap.text, since)
+        batches = indexnow.payloads(origin, urls)
+        sent = sum(len(b["urlList"]) for b in batches)
+        print(f"{sent} URL(s) changed since {since or 'ever'} on {origin}")
+        if args.dry_run:
+            for b in batches:
+                print("\n".join(b["urlList"]))
+            return
+        for body in batches:
+            reply = client.post(indexnow.ENDPOINT, json=body)
+            # 200 = received, 202 = received, key check pending.
+            if reply.status_code not in (200, 202):
+                sys.exit(f"IndexNow refused: HTTP {reply.status_code} {reply.text[:200]}")
+            print(f"IndexNow: HTTP {reply.status_code}, {len(body['urlList'])} URL(s)")
+
+
 def cmd_users(args: argparse.Namespace) -> None:
     """Account roster with signup dates (notify.fanout.iter_accounts).
 
@@ -2035,6 +2073,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_fr.add_argument("--page", default="",
                       help="where the push opens (e.g. import_transactions); home")
     p_fr.set_defaults(func=cmd_feedback_reply)
+
+    p_in = sub.add_parser(
+        "indexnow",
+        help="push the public pages that changed to IndexNow (Bing, Yandex…)",
+    )
+    p_in.add_argument("--since",
+                      help="lastmod on or after YYYY-MM-DD (default today, UTC)")
+    p_in.add_argument("--all", action="store_true", help="every URL in the sitemap")
+    p_in.add_argument("--origin", help="site origin (default [app] public_url)")
+    p_in.add_argument("--dry-run", action="store_true",
+                      help="list the URLs, send nothing")
+    p_in.set_defaults(func=cmd_indexnow)
 
     p_ra = sub.add_parser(
         "review-answer",
