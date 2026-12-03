@@ -91,6 +91,7 @@ from stocks.web import (
     precompress,
     seo,
     shortlinks,
+    stock_page,
     unsubscribe,
     upstream,
 )
@@ -166,6 +167,7 @@ _MARKETING_PREFIXES = (
     ASSET_BASE, "/robots.txt", "/sitemap.xml", "/llms.txt", "/favicon.ico",
     "/livez", "/healthz",
     "/status", "/legal/", landing.PATH_GUIDES_EN, seo.OG_PREFIX,
+    *stock_page.PATHS.values(),
 )
 
 # A Host header ends up inside canonical and Open Graph URLs, so it is checked
@@ -1023,7 +1025,8 @@ async def robots(request: Request) -> Response:
 async def llms(request: Request) -> Response:
     return Response(
         seo.llms_txt(base_url(request),
-                     [*guides.llms_lessons(), glossary.llms_entry()]),
+                     [*guides.llms_lessons(), glossary.llms_entry(),
+                      *filter(None, [stock_page.llms_entry()])]),
         media_type="text/markdown; charset=utf-8",
         headers={"Cache-Control": "public, max-age=3600"},
     )
@@ -1055,7 +1058,8 @@ async def sitemap(request: Request) -> Response:
     return Response(
         seo.sitemap_xml(base_url(request), lastmod=_lastmod(),
                         pages=[*guides.sitemap_pages(), *calculator.sitemap_pages(),
-                               *glossary.sitemap_pages()]),
+                               *glossary.sitemap_pages(),
+                               *stock_page.sitemap_pages()]),
         media_type="application/xml",
         headers={"Cache-Control": "public, max-age=3600"},
     )
@@ -1189,6 +1193,40 @@ async def guide_page(request: Request) -> Response:
         return not_found(request)
     if request.method == "GET":
         obs.event("guide.view", lesson=lesson_id, lang=lang, **_attribution(request))
+    return Response(
+        document,
+        media_type=_HTML,
+        headers={
+            "Cache-Control": "public, max-age=3600",
+            "Vary": "Accept-Encoding",
+            "Content-Security-Policy": guides.policy(document),
+        },
+    )
+
+
+async def stock_view(request: Request) -> Response:
+    """A screened stock's public page (`web/stock_page.py`), or the hub of
+    them all. A symbol in another case is sent to its one address."""
+    lang = next(
+        (code for code, p in stock_page.PATHS.items()
+         if code != "en" and request.url.path.startswith(p)),
+        "en",
+    )
+    base = base_url(request)
+    raw = request.path_params.get("symbol")
+    if raw is None:
+        document, view = stock_page.hub(lang, base), "stocks"
+    else:
+        symbol = seo.ticker_symbol(raw)
+        if symbol is None or not stock_page.find(symbol):
+            return not_found(request)
+        if symbol != raw:
+            return RedirectResponse(stock_page.path(symbol, lang), status_code=301)
+        document, view = stock_page.page(symbol, lang, base), f"stock:{symbol}"
+    if document is None:
+        return not_found(request)
+    if request.method == "GET":
+        obs.event("guide.view", lesson=view, lang=lang, **_attribution(request))
     return Response(
         document,
         media_type=_HTML,
@@ -1715,6 +1753,9 @@ routes = [
     Route("/status", status, methods=["GET", "HEAD"]),
     Route("/legal/{doc:str}", legal_page, methods=["GET", "HEAD"]),
     *(Route(p, guide_page, methods=["GET", "HEAD"]) for p in guides.PATHS.values()),
+    *(Route(p, stock_view, methods=["GET", "HEAD"]) for p in stock_page.PATHS.values()),
+    *(Route(f"{p}{{symbol:str}}", stock_view, methods=["GET", "HEAD"])
+      for p in stock_page.PATHS.values()),
     *(Route(f"{p}{{slug:str}}", guide_page, methods=["GET", "HEAD"])
       for p in guides.PATHS.values()),
     Route(f"{ASSET_BASE}{{path:path}}", asset, methods=["GET", "HEAD"]),
