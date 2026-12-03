@@ -7,7 +7,7 @@ from typing import Annotated, Literal, cast, get_args
 from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
-from stocks import loaders, obs
+from stocks import loaders, obs, userstore
 from stocks.api.deps import Account, Writer
 from stocks.api.routes.import_statement.validation import _real_rows
 from stocks.jsonsafe import num as _num
@@ -195,15 +195,20 @@ def _prices(db) -> list[PriceMismatch]:
 @router.post("/held/apply", response_model=HeldApplied, summary="Write held sales")
 def held_apply(account: Writer, body: Annotated[HeldPick, ...]) -> HeldApplied:
     """Write the named held sales, if the book can carry all of them now; a
-    409 and nothing written otherwise (one is gone, or would oversell)."""
-    picked = held.take(sorted(set(body.ids)), account.db)
-    if picked is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="the book cannot carry these sales now — check again",
-        )
-    ids = add_many(picked, account.db)
-    held.drop(sorted(set(body.ids)), account.db)
+    409 and nothing written otherwise (one is gone, or would oversell).
+
+    Taken, written and dropped as one: a retry landing while the first try
+    is still writing would otherwise find the sales still held and write
+    them a second time."""
+    with userstore.lock(account.db):
+        picked = held.take(sorted(set(body.ids)), account.db)
+        if picked is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="the book cannot carry these sales now — check again",
+            )
+        ids = add_many(picked, account.db)
+        held.drop(sorted(set(body.ids)), account.db)
     obs.event("import.held_applied", n=len(ids), via="api")
     return HeldApplied(applied=len(ids), tx_ids=ids)
 

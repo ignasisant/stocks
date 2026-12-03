@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from stocks import userstore
 from stocks import watchlist as wl
+from stocks.api import preconditions
 from stocks.api.deps import Account, Writer
 from stocks.config import load_watchlist
 from stocks.data.crypto import is_crypto
@@ -293,23 +294,39 @@ def _alerts(path, ticker: str) -> list[AlertRule]:
 
 
 @router.get("/{symbol}/alerts", response_model=Alerts, summary="One ticker's rules")
-def alerts(account: Account, ticker: Symbol) -> Alerts:
+def alerts(account: Account, ticker: Symbol, response: Response) -> Alerts:
+    """The rules, with an `ETag` a replacing PUT can send back in `If-Match`."""
     if _entry(account.watchlist, ticker) is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"{ticker.upper()} is not on this watchlist",
         )
     symbol = ticker.strip().upper()
-    return Alerts(ticker=symbol, alerts=_alerts(account.watchlist, symbol))
+    rules = _alerts(account.watchlist, symbol)
+    response.headers["ETag"] = preconditions.etag(rules)
+    return Alerts(ticker=symbol, alerts=rules)
 
 
-@router.put("/{symbol}/alerts", response_model=Alerts, summary="Replace them")
-def set_alerts(account: Writer, ticker: Symbol, body: AlertsBody) -> Alerts:
+@router.put(
+    "/{symbol}/alerts",
+    response_model=Alerts,
+    summary="Replace them",
+    responses=preconditions.REFUSED,
+)
+def set_alerts(
+    account: Writer,
+    ticker: Symbol,
+    body: AlertsBody,
+    response: Response,
+    if_match: preconditions.IfMatch = None,
+) -> Alerts:
     """Replace a ticker's whole rule set; an empty list clears it.
 
     A PUT and not a PATCH because that is what the underlying edit is: the rules
     have no identity of their own, so "change the second one" is not a request
-    anything here could honour. Send the set you want.
+    anything here could honour. Send the set you want — with `If-Match` set to
+    the tag the read answered, so a set someone else saved since is not
+    overwritten unseen (412).
     """
     symbol = ticker.strip().upper()
     # Checked and written as one: a DELETE landing in between would otherwise
@@ -320,6 +337,9 @@ def set_alerts(account: Writer, ticker: Symbol, body: AlertsBody) -> Alerts:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"{ticker.upper()} is not on this watchlist",
             )
+        preconditions.check(
+            if_match, preconditions.etag(_alerts(account.watchlist, symbol))
+        )
         try:
             rules = wl.replace_alerts(
                 [rule.model_dump(exclude_none=True) for rule in body.alerts]
@@ -329,4 +349,6 @@ def set_alerts(account: Writer, ticker: Symbol, body: AlertsBody) -> Alerts:
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
             ) from exc
         wl.set_alerts(account.watchlist, ticker, rules)
-        return Alerts(ticker=symbol, alerts=_alerts(account.watchlist, symbol))
+        stored = _alerts(account.watchlist, symbol)
+    response.headers["ETag"] = preconditions.etag(stored)
+    return Alerts(ticker=symbol, alerts=stored)

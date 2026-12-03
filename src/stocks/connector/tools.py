@@ -759,7 +759,7 @@ async def investor_context() -> CallToolResult:
             "profile": _plain(profile_routes.profile(paths)),
             # The lines the reader drew: mix, caps, contribution, reserve,
             # with today's mix beside the targets (`GET /plan`).
-            "plan": _plain(profile_routes.plan(paths)),
+            "plan": _plain(profile_routes.plan(paths, Response())),
             # The checklist every buy or add is held to, and the principles
             # behind it in their words (`GET /plan/entry`).
             "entry_criteria": _plain(profile_routes.entry_criteria(paths)),
@@ -1211,7 +1211,8 @@ async def get_alerts(ticker: Ticker) -> CallToolResult:
     def work(paths: UserPaths) -> dict:
         from stocks.api.routes import watchlist_edit
 
-        return {"kind": "alerts", **_plain(watchlist_edit.alerts(paths, _symbol(ticker)))}
+        rules = watchlist_edit.alerts(paths, _symbol(ticker), Response())
+        return {"kind": "alerts", **_plain(rules)}
 
     return await _run("get_alerts", work)
 
@@ -1676,7 +1677,7 @@ async def set_alerts(
         from stocks.api.routes import watchlist_edit
 
         body = watchlist_edit.AlertsBody(alerts=alerts)
-        done = watchlist_edit.set_alerts(paths, _symbol(ticker), body)
+        done = watchlist_edit.set_alerts(paths, _symbol(ticker), body, Response())
         return {"kind": "alerts", **_plain(done)}
 
     return await _run("set_alerts", work, write=True)
