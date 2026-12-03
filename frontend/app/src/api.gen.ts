@@ -3612,6 +3612,7 @@ export type State = {
   "preferred": string | null;
   "free_left": number | null;
   "free_cap": number | null;
+  "free_out": boolean;
   "deep_units": number;
   "cap_reason": string | null;
   "skills": SkillInfo[];

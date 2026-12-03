@@ -639,6 +639,18 @@ def test_an_exhausted_chain_still_ends_the_stream(
     assert finished(stream)["code"] == "chat.free_exhausted"
 
 
+def test_a_refusal_naming_a_provider_carries_it_to_the_panel(
+    client, account, signed_in, monkeypatch
+):
+    # The panel says "Gemini is overloaded" only if the frame names Gemini.
+    patch_engine(monkeypatch, "answer_stream", lambda **kw: iter([
+        ("done", engine.Reply(error="chat.provider_busy", provider_id="gemini"))]))
+    stream = events(signed_in.post("/v1/chat/runs", json=run("hola")).text)
+    end = finished(stream)
+    assert end["code"] == "chat.provider_busy"
+    assert end["metadata"] == {"provider": "gemini"}
+
+
 def test_a_busy_free_chain_ends_with_the_wait_to_count_down(
     client, account, signed_in, monkeypatch
 ):

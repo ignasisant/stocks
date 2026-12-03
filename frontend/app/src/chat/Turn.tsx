@@ -1045,6 +1045,7 @@ function Failed({
   cap,
   when,
   provider,
+  providerName,
   onRetry,
   onDrop,
   switchTo,
@@ -1057,6 +1058,8 @@ function Failed({
   cap: number | null;
   when: string;
   provider?: string;
+  /** The provider's name, for a refusal that names it. */
+  providerName?: string;
   onRetry: () => void;
   onDrop?: () => void;
   onReport?: () => void;
@@ -1098,7 +1101,10 @@ function Failed({
     // Another provider that could answer this minute beats discarding: the
     // one that failed may stay down a while. Only on the newest turn, the one
     // the panel lets the reader act on.
-    const other = onDrop && onSwitch ? switchTo[0] : undefined;
+    // Never the provider that just refused: "Try with Gemini" under
+    // "Gemini is overloaded" is the same wall again.
+    const other =
+      onDrop && onSwitch ? switchTo.find((p) => p.id !== provider) : undefined;
     if (other && !waiting) {
       acts.push({
         key: "switch",
@@ -1120,7 +1126,7 @@ function Failed({
           {waiting ? (
             <Countdown error={error} wait={turn.wait ?? 0} onRetry={onRetry} />
           ) : (
-            capMessage(t, error, cap)
+            capMessage(t, error, cap, providerName)
           )}
         </p>
         {/* A memory command before the question was carried out whether or
@@ -1272,12 +1278,18 @@ export function Turn({
       : "";
 
   if (turn.error) {
+    // A provider's own refusal names the provider that refused — the reader's
+    // key behind a spent free chain — not the one the turn was sent to.
+    const refused = PROVIDER.has(turn.error)
+      ? turn.by || turn.chose
+      : (turn.chose ?? turn.by);
     return (
       <Failed
         turn={turn}
         cap={cap}
         when={when}
-        provider={turn.chose ?? turn.by}
+        provider={refused}
+        providerName={refused ? providerLabel(providers, refused) : ""}
         onRetry={onRetry}
         onDrop={onDrop}
         switchTo={switchTo}

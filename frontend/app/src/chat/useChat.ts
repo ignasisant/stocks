@@ -560,6 +560,7 @@ export function useChat(live: boolean) {
           ts: Date.now(),
           took,
           ...(done.error ? { error: done.error } : {}),
+          ...(done.error && done.provider ? { by: done.provider } : {}),
           // The free chain only busy: the error counts this down and asks
           // again by itself (`Countdown`).
           ...(done.error && done.wait !== undefined ? { wait: done.wait } : {}),
@@ -607,6 +608,11 @@ export function useChat(live: boolean) {
           const list = await refresh();
           const open = list.find((c) => c.active);
           if (open && mine()) setActiveId(open.id);
+        } else {
+          // The refusal may have just found the free models spent for the
+          // day: the header says so now, not "30/30" beside it.
+          const next = await readState().catch(() => null);
+          if (next && mine()) setState(next);
         }
       }
 
