@@ -529,9 +529,9 @@ function rememberBasis(value: Basis) {
  * anyway — a flat day still deserves the card when the week moved.
  *
  * Nothing is cut. This is the card a reader checks through the day to see
- * what went up and what went down, so every name is on it, ranked on money by
- * default — a 6 % move on a 0.5 % position is not the day's story — with the
- * percentage one press away, and a side filter for "just the losers".
+ * what went up and what went down, so every name is on it, ranked on the
+ * percentage by default — how hard each name moved, whatever its size — with
+ * the money one press away, and a side filter for "just the losers".
  */
 function MoversCard({
   movers,
@@ -553,7 +553,7 @@ function MoversCard({
     "all",
     among(SIDES.map(({ key }) => key)),
   );
-  const [sort, setSort] = useKept<SortBy>("home.glance.sort", "money", among(SORT_BY));
+  const [sort, setSort] = useKept<SortBy>("home.glance.sort", "pct", among(SORT_BY));
   const [scope, setScope] = useKept<Scope>(
     "home.glance.scope",
     "all",

@@ -211,7 +211,9 @@ def seen(body: Seen, account: Writer, caller: Who) -> Onboarding:
     because the card was interrupting somebody who came to look at their
     portfolio, and showing it a second time is worse than not showing it at
     all. `done` additionally retires the guided tour, which is what stops it
-    auto-opening on later sessions; the welcome sends it on its first load.
+    auto-opening on later sessions; the first-run wizard sends it once
+    answered (its last screen reached), not when it opens, so it stays owed
+    across reloads until then.
 
     `walked` is the section guide answered — finished, skipped, or its Home
     offer turned down. It is a field of this route rather than a setting so

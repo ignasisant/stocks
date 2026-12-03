@@ -195,6 +195,17 @@ export function firstLoad(
   /** Open the short first-login welcome instead of the tour. */
   welcome?: boolean;
 } {
+  // The card surface: a newcomer gets the first-run wizard (`Welcome`),
+  // which ends on the import and the section guide and opens neither. It is
+  // owed until answered — its last screen reached — and only that retires the
+  // automatic tour, so a reload half-way brings it back where it was left.
+  // Whether the account is still new, and so spared "what's new", is the
+  // server's to say (`onboarding.newcomer`), not this flag's. It goes ahead
+  // of a parked strip: a guide parked in this tab before the wizard was
+  // answered waits in storage for a later load.
+  if (guide.surface === "card" && !state.tour_done) {
+    return { place: null, interrupted: true, welcome: true };
+  }
   // A tour parked in this tab outlives a reload, as the strip, exactly where
   // it was left — rather than re-opening at step one over the page the reader
   // went to look at. A strip is not an interruption.
@@ -216,14 +227,6 @@ export function firstLoad(
   // that is the first load's interruption, and the modal stays shut.
   if (guide.surface === "chat" && !guide.finished) {
     return { place: null, interrupted: true, forget };
-  }
-  // The card surface: a newcomer gets three rows in a pop-up (`Welcome`),
-  // which offers the import and the section guide and opens neither. Opening
-  // it retires the automatic tour, so a reload does not bring the pop-up
-  // back; whether the account is still new, and so spared "what's new", is
-  // the server's to say (`onboarding.newcomer`), not this flag's.
-  if (guide.surface === "card" && !state.tour_done) {
-    return { place: null, interrupted: true, forget, welcome: true };
   }
   // The walkthrough for an account that never finished it, "what's new" for
   // one that did.
@@ -257,7 +260,13 @@ export function Tour() {
   // Null: nothing running. `open: false`: parked in the strip above the page.
   const [place, setPlace] = useState<Place | null>(null);
   const [welcome, setWelcome] = useState(false);
+  // The account's own first run, as opposed to a `?tour=welcome` replay: only
+  // it stamps the account when answered.
+  const [firstRun, setFirstRun] = useState(false);
   const closeWelcome = useCallback(() => setWelcome(false), []);
+  const welcomeAnswered = useCallback(() => {
+    void send("POST", "/onboarding/seen", { done: true }, SEEN).catch(() => undefined);
+  }, []);
 
   const asked = params.get("tour");
   // The automatic decisions — restore a parked strip, open for a newcomer,
@@ -302,12 +311,11 @@ export function Tour() {
           const decided = firstLoad(next, guide, readPark());
           if (decided.forget) writePark(null);
           if (decided.welcome) {
-            // Stamped on open, not on close: a welcome seen twice is no longer
-            // one, and a reload before closing it must not bring it back.
+            // Not stamped here: the wizard asks what the assistant and the tax
+            // tab run on, so it stays owed — a reload brings it back — until
+            // its last screen is reached (`welcomeAnswered`).
+            setFirstRun(true);
             setWelcome(true);
-            void send("POST", "/onboarding/seen", { done: true }, SEEN).catch(
-              () => undefined,
-            );
           }
           firstLoadInterrupted(decided.interrupted);
           setPlace(decided.place);
@@ -426,6 +434,7 @@ export function Tour() {
       <Welcome
         steps={state.steps}
         onClose={closeWelcome}
+        onFinished={firstRun ? welcomeAnswered : undefined}
         onTour={() => {
           setWelcome(false);
           setPlace({ mode: "tour", at: 0, open: true });
