@@ -5,6 +5,8 @@ title: Currency risk: investing in dollars from euros
 minutes: 3
 as_of: 2026-10-25
 published: 2026-10-25
+slug: currency-risk-us-stocks-from-euros
+description: Investing in US stocks from euros: how the exchange rate changes your return, base currency, hedged ETFs and companies with global sales.
 terms: currency_risk, currency_hedging, base_currency
 app: portfolio?tab=positions
 ---

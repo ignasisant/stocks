@@ -5,6 +5,8 @@ title: Total return: price, dividends and time
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: total-return-dividends-cagr
+description: Total return adds price and dividends. How to annualise it (CAGR), how compounding works and how to strip out inflation, with an example.
 terms: total_return, capital_gain, dividend_yield, compounding, annualised_return, cagr, real_return, inflation
 app: portfolio?tab=overview
 ---

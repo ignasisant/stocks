@@ -1,4 +1,4 @@
-"""The public guides: the Spanish-tax lessons as indexable pages.
+"""The public guides: the learn lessons as indexable pages.
 
 These pages exist to be found from a search box, so what is checked here is
 what a search result and a crawler read: a title and a description that fit, a
@@ -6,6 +6,7 @@ canonical and hreflang pair that point at each other, structured data that
 parses, and a body that cannot carry markup a lesson file did not mean.
 """
 
+import html as htmlmod
 import json
 import re
 
@@ -42,10 +43,9 @@ def test_slugs_are_unique_within_a_language(lang):
         assert guides.find(slug, lang).slug == slug
 
 
-def test_a_lesson_outside_the_public_paths_has_no_page():
-    private = next(
-        i for p in learn.paths() if p.id not in guides.PUBLIC for i in p.lessons
-    )
+def test_a_lesson_outside_the_public_paths_has_no_page(monkeypatch):
+    monkeypatch.setattr(guides, "PUBLIC", ("tax-es",))
+    private = next(i for p in learn.paths() if p.id == "start" for i in p.lessons)
     assert guides.find(learn.lesson(private, "en").slug, "en") is None
     assert guides.find("no-such-guide", "es") is None
 
@@ -58,7 +58,8 @@ def _head(html: str) -> str:
 def test_each_page_carries_what_a_result_line_needs(lang):
     for lesson_id in guides.lesson_ids():
         html = guides.page(lesson_id, lang, BASE)
-        title = re.search(r"<title>(.*?)</title>", html).group(1)
+        # What a result line shows: the text, not its HTML escapes.
+        title = htmlmod.unescape(re.search(r"<title>(.*?)</title>", html).group(1))
         assert len(title) <= guides.TITLE_MAX, title
         assert f'<html lang="{lang}">' in html
         assert 'name="robots"' not in _head(html), "guides are meant to be indexed"
@@ -130,10 +131,28 @@ def test_no_cta_points_at_the_retired_guest_demo(lang):
 
 
 @pytest.mark.parametrize("lang", LANGS)
-def test_every_guide_offers_the_calculator_to_a_reader_not_ready_to_sign_up(lang):
+def test_every_guide_offers_a_free_next_step_to_a_reader_not_ready_to_sign_up(lang):
+    """A tax guide offers the FIFO calculator; a first-steps or a returns
+    guide, whose reader has no sale to work out, the glossary (SEO-08)."""
     calc = f'href="{guides.calculator_href(lang)}"'
+    gloss = f'href="{guides.glossary_href(lang)}"'
     for lesson_id in guides.lesson_ids():
-        assert calc in _cta(guides.page(lesson_id, lang, BASE))
+        html = guides.page(lesson_id, lang, BASE)
+        side = html.split('<aside class="l-side">')[1].split("</aside>")[0]
+        tax = guides.path_of(lesson_id) == guides.TAX_PATH
+        want, other = (calc, gloss) if tax else (gloss, calc)
+        assert want in _cta(html) and want in side, (lang, lesson_id)
+        assert other not in _cta(html) and other not in side, (lang, lesson_id)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_a_learning_guide_never_promises_the_tax_sums(lang):
+    """The FIFO pitch belongs to the tax guides only."""
+    for lesson_id in guides.lesson_ids():
+        if guides.path_of(lesson_id) == guides.TAX_PATH:
+            continue
+        cta = _cta(guides.page(lesson_id, lang, BASE))
+        assert "FIFO" not in cta, (lang, lesson_id)
 
 
 @pytest.mark.parametrize("lang", LANGS)
@@ -218,7 +237,8 @@ def test_the_index_copy_has_the_same_keys_in_every_language():
     keys = {lang: set(guides._INDEX_UI[lang]) for lang in LANGS}
     assert all(k == keys["en"] for k in keys.values())
     for lang in LANGS:
-        assert set(guides._INDEX_UI[lang]["groups"]) == {g for g, _ in guides.GROUPS}
+        assert set(guides._INDEX_UI[lang]["groups"]) == {
+            *(g for g, _ in guides.GROUPS), "glossary"}
 
 
 @pytest.mark.parametrize("lang", LANGS)

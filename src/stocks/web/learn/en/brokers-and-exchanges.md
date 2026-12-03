@@ -5,6 +5,8 @@ title: Broker and exchange: who does what with your money
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: broker-vs-stock-exchange
+description: What your broker does and what the exchange does: custody, investor protection, settlement days and fractional shares.
 terms: broker, exchange, custody, investor_protection, settlement, fractional_shares
 app: import
 ---

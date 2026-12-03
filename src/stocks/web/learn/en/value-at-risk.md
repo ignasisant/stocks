@@ -5,6 +5,8 @@ title: Value at risk (VaR): a "normal" bad day
 minutes: 3
 as_of: 2026-10-25
 published: 2026-10-25
+slug: value-at-risk-var-explained
+description: Historical one-day 95 % value at risk (VaR): what that number says about a normal bad day, and the four things it does not cover.
 terms: var, confidence_level
 app: portfolio?tab=risk
 try: Look at your portfolio's VaR, in euros. => portfolio?tab=risk

@@ -5,6 +5,8 @@ title: Azioni, fondi, ETF e indici
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: azioni-fondi-etf-indici
+description: Azioni, fondi comuni, fondi indicizzati ed ETF: cosa contiene ogni paniere, il TER che paghi ogni anno e accumulazione o distribuzione.
 terms: etf, mutual_fund, index_fund, index, ter, ucits, accumulating_distributing
 app: portfolio?tab=positions
 ---

@@ -5,6 +5,8 @@ title: Benchmark, beta e diversificazione
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: beta-benchmark-diversificazione
+description: Benchmark, beta, correlazione, alfa e indice di Sharpe: come capire se un risultato viene da bravura, mercato o rischio in più.
 terms: benchmark, beta, correlation, alpha, sharpe_ratio
 app: portfolio?tab=risk
 ---

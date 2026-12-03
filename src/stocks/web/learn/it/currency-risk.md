@@ -5,6 +5,8 @@ title: Rischio di cambio: investire in dollari partendo dagli euro
 minutes: 3
 as_of: 2026-10-25
 published: 2026-10-25
+slug: rischio-di-cambio-azioni-in-dollari
+description: Investire in azioni USA partendo dagli euro: come il cambio modifica il rendimento, la valuta base, gli ETF coperti e i ricavi globali.
 terms: currency_risk, currency_hedging, base_currency
 app: portfolio?tab=positions
 ---

@@ -1,10 +1,12 @@
 ---
 id: volatility-and-drawdown
 path: returns
-title: Volatility and drawdown: how much it moves, how much it hurts
+title: Volatility and drawdown: how much it moves and hurts
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: volatility-and-maximum-drawdown
+description: Volatility (standard deviation) and maximum drawdown: how much an investment moves, how deep it falls and what it takes to recover.
 terms: volatility, standard_deviation, drawdown
 app: portfolio?tab=risk
 ---

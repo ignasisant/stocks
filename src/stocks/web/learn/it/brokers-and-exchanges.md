@@ -5,6 +5,8 @@ title: Broker e borsa: chi fa cosa con i tuoi soldi
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: broker-e-borsa-differenza
+description: Cosa fa il tuo broker e cosa fa la borsa: custodia, tutela dell'investitore, giorni di regolamento e frazioni di azione.
 terms: broker, exchange, custody, investor_protection, settlement, fractional_shares
 app: import
 ---

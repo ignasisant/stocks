@@ -5,6 +5,8 @@ title: Tipos de orden: mercado, limitada y stop
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: tipos-de-orden-mercado-limitada-stop
+description: Órdenes a mercado, limitadas y stop: la horquilla bid-ask, la liquidez y qué orden usar para no operar a un precio que no esperabas.
 terms: market_order, limit_order, stop_order, bid_ask_spread, liquidity
 app: ticker
 quiz_q: Pones una compra limitada a 10,05 y la acción cotiza a 10,20. ¿Qué pasa?

@@ -5,6 +5,8 @@ title: Orari di mercato, pre-mercato e gap
 minutes: 3
 as_of: 2026-10-25
 published: 2026-10-25
+slug: orari-borsa-pre-mercato-gap
+description: Quando aprono Madrid, Francoforte e New York, cosa sono pre-mercato e after-hours e perché il prezzo apre con un gap dopo una notizia.
 terms: trading_session, premarket, after_hours, gap, market_holiday
 app: earnings
 try: Guarda quali borse sono aperte adesso. => today

@@ -1,4 +1,4 @@
-"""The Spanish-tax lessons as public, indexable pages: `/es/guias/`, `/guides/`.
+"""The public lessons as indexable pages: `/es/guias/`, `/guides/`.
 
 The Learn page (`stocks.learn`) is a page of the app, and the app is a
 JavaScript shell kept out of search indexes. Its tax path is also exactly what
@@ -51,8 +51,16 @@ PATHS = {"en": PATH_GUIDES_EN, "es": PATH_GUIDES_ES, "it": PATH_GUIDES_IT}
 _HOMES = {"en": PATH_EN, "es": PATH_ES, "it": PATH_IT}
 _OG_LOCALE = {"en": "en_US", "es": "es_ES", "it": "it_IT"}
 
-# The learn paths published here: the tax path is the one people search for.
-PUBLIC = ("tax-es",)
+# The learn paths published here: the tax path is the one people search for,
+# and the first steps and the returns-and-risk ones answer the questions a
+# new investor types ("qué es un ETF", "TWR vs TIR") (SEO-08).
+PUBLIC = ("tax-es", "start", "returns")
+# The path whose readers are one click from the FIFO calculator; every other
+# path's reader is offered the glossary instead.
+TAX_PATH = "tax-es"
+
+# The glossary's public slug in each language (`web/glossary.py`).
+GLOSSARY_SLUGS = {"en": "glossary", "es": "glosario", "it": "glossario"}
 
 # Where an unmatched locale lands: these guides are written for Spanish
 # residents first, so the Spanish page is the source.
@@ -66,7 +74,8 @@ _UI = {
     "en": {
         "index_title": "Spanish tax guides for investors",
         "index_body": "Short guides to declaring shares, ETFs and dividends "
-                      "on a Spanish tax return, with worked examples in euros.",
+                      "on a Spanish tax return, and to reading return, risk and "
+                      "costs, with worked examples in euros.",
         "home": "Guides",
         "minutes": "{n} min read",
         "related": "More guides",
@@ -78,11 +87,19 @@ _UI = {
         "read_in": "Read in English",
         "calc_title": "FIFO share calculator",
         "calc_body": "Paste your trades: FIFO gain, two-month rule, estimated tax.",
+        "learn_cta_title": "See these numbers on your own portfolio",
+        "learn_cta_body": "Import your broker's statement: real return (TWR and "
+                          "IRR), risk, dividends and currency, worked out for you.",
+        "cta_gloss": "Or look a term up in the glossary",
+        "gloss_title": "Investing glossary",
+        "gloss_body": "{n} terms in plain words, each linked to the guide "
+                      "that explains it.",
     },
     "es": {
         "index_title": "Guías de fiscalidad para inversores en España",
         "index_body": "Guías cortas para declarar acciones, ETF y dividendos "
-                      "en la renta, con ejemplos en euros.",
+                      "en la renta y para entender rentabilidad, riesgo y "
+                      "costes, con ejemplos en euros.",
         "home": "Guías",
         "minutes": "{n} min de lectura",
         "related": "Más guías",
@@ -94,11 +111,19 @@ _UI = {
         "read_in": "Leer en español",
         "calc_title": "Calculadora FIFO de acciones",
         "calc_body": "Pega tus operaciones: ganancia FIFO, dos meses, impuesto.",
+        "learn_cta_title": "Mira estas cifras en tu propia cartera",
+        "learn_cta_body": "Importa el extracto de tu bróker: rentabilidad real "
+                          "(TWR y TIR), riesgo, dividendos y divisa, ya calculados.",
+        "cta_gloss": "O busca un término en el glosario",
+        "gloss_title": "Glosario de inversión",
+        "gloss_body": "{n} términos en palabras sencillas, cada uno enlazado a "
+                      "la guía que lo explica.",
     },
     "it": {
         "index_title": "Guide al fisco spagnolo per investitori",
         "index_body": "Guide brevi per dichiarare azioni, ETF e dividendi "
-                      "nella dichiarazione dei redditi spagnola, con esempi in euro.",
+                      "nella dichiarazione dei redditi spagnola e per capire "
+                      "rendimento, rischio e costi, con esempi in euro.",
         "home": "Guide",
         "minutes": "{n} min di lettura",
         "related": "Altre guide",
@@ -110,6 +135,14 @@ _UI = {
         "read_in": "Leggi in italiano",
         "calc_title": "Calcolatore FIFO per azioni",
         "calc_body": "Incolla le operazioni: plusvalenza FIFO, due mesi, imposta.",
+        "learn_cta_title": "Guarda questi numeri sul tuo portafoglio",
+        "learn_cta_body": "Importa l'estratto conto del tuo broker: rendimento "
+                          "reale (TWR e IRR), rischio, dividendi e valuta, "
+                          "già calcolati.",
+        "cta_gloss": "Oppure cerca un termine nel glossario",
+        "gloss_title": "Glossario degli investimenti",
+        "gloss_body": "{n} termini in parole semplici, ognuno collegato alla "
+                      "guida che lo spiega.",
     },
 }
 
@@ -270,6 +303,17 @@ def _signin_href(lang: str, src: str) -> str:
     return f"/?signin=1{tail}"
 
 
+def glossary_href(lang: str) -> str:
+    """The glossary's public path in `lang`."""
+    lang = _lang(lang)
+    return PATHS[lang] + GLOSSARY_SLUGS[lang]
+
+
+def path_of(lesson_id: str) -> str:
+    """The learn path a lesson belongs to ("" when none lists it)."""
+    return next((p.id for p in learn.paths() if lesson_id in p.lessons), "")
+
+
 def calculator_href(lang: str) -> str:
     """The FIFO calculator's public path in `lang`."""
     lang = _lang(lang)
@@ -354,14 +398,19 @@ def _crumbs_for(
 
 # The guides in the order a reader looks for them: their broker first (the 720
 # sits there because all three broker guides end on it), then how a sale is
-# taxed, then what is still decidable before 31 December. Every published
-# lesson is in exactly one group (`tests/test_guides.py`).
+# taxed, then what is still decidable before 31 December; after the tax, the
+# first steps and then return and risk. Every published lesson is in exactly
+# one group (`tests/test_guides.py`).
 GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("broker", ("revolut-tax-return", "trade-republic-tax-return",
                 "ibkr-tax-return", "forms-720-721")),
     ("selling", ("savings-base", "fifo", "two-month-rule",
                  "dividends-and-withholding")),
     ("year-end", ("year-end-checklist", "offsetting-losses", "tax-calendar")),
+    ("start", ("what-is-a-stock", "funds-and-etfs", "brokers-and-exchanges",
+               "order-types", "costs-of-investing", "market-hours")),
+    ("returns", ("total-return", "twr-vs-irr", "volatility-and-drawdown",
+                 "value-at-risk", "beta-and-benchmarks", "currency-risk")),
 )
 
 # A broker guide's chip: name and the class that colours its dot.
@@ -381,7 +430,7 @@ _INDEX_UI: dict[str, dict[str, Any]] = {
     "en": {
         "h1": "Spanish [tax] guides for investors",
         "eyebrow": "Guides · 2026 tax return",
-        "facts": ("{n} guides and a calculator", "Reviewed for the 2026 return",
+        "facts": ("{n} guides and a calculator", "Tax reviewed for the 2026 return",
                   "Free, no sign-up"),
         "jump": "Jump to",
         "groups": {
@@ -392,18 +441,25 @@ _INDEX_UI: dict[str, dict[str, Any]] = {
                         "The rules that set your gain and your tax"),
             "year-end": ("Losses and year end",
                          "What you can still decide before 31 December"),
+            "start": ("Getting started",
+                      "Stocks, funds, brokers, orders and what each one costs"),
+            "returns": ("Returns and risk",
+                        "How much you really made, and how much it can move"),
+            "glossary": ("Glossary", "Every term, in one or two lines"),
         },
         "calc_tag": "Free tool · no sign-up",
         "steps": ("Paste buys and sells", "FIFO gain in euros",
                   "Tax and two-month rule"),
         "calc_open": "Open the calculator",
+        "gloss_open": "Open the glossary",
+        "gloss_tag": "Free · no sign-up",
         "read": "Read",
         "reviewed_on": "Reviewed",
         "min": "{n} min",
         "months": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
                    "Sep", "Oct", "Nov", "Dec"),
         "date": "{m} {d}, {y}",
-        "nav": ("Product", "Tax guides", "FIFO calculator"),
+        "nav": ("Product", "Guides", "FIFO calculator"),
         "sections": "Sections",
         "language": "Language",
         "home": "Home",
@@ -414,7 +470,7 @@ _INDEX_UI: dict[str, dict[str, Any]] = {
     "es": {
         "h1": "Guías de [fiscalidad] para inversores en España",
         "eyebrow": "Guías · Renta 2026",
-        "facts": ("{n} guías y una calculadora", "Revisadas para la Renta 2026",
+        "facts": ("{n} guías y una calculadora", "Fiscalidad revisada para la Renta 2026",
                   "Gratis, sin registro"),
         "jump": "Ir a",
         "groups": {
@@ -425,18 +481,25 @@ _INDEX_UI: dict[str, dict[str, Any]] = {
                         "Las reglas que deciden tu ganancia y tu impuesto"),
             "year-end": ("Pérdidas y fin de año",
                          "Lo que aún puedes decidir antes del 31 de diciembre"),
+            "start": ("Para empezar a invertir",
+                      "Acciones, fondos, brókers, órdenes y lo que cuesta cada cosa"),
+            "returns": ("Rentabilidad y riesgo",
+                        "Cuánto ganas de verdad y cuánto se puede mover"),
+            "glossary": ("Glosario", "Cada término, en una o dos líneas"),
         },
         "calc_tag": "Herramienta gratis · sin registro",
         "steps": ("Pega compras y ventas", "Ganancia FIFO en euros",
                   "Impuesto y regla de dos meses"),
         "calc_open": "Abrir la calculadora",
+        "gloss_open": "Abrir el glosario",
+        "gloss_tag": "Gratis · sin registro",
         "read": "Leer",
         "reviewed_on": "Revisada",
         "min": "{n} min",
         "months": ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago",
                    "sep", "oct", "nov", "dic"),
         "date": "{d} {m} {y}",
-        "nav": ("Producto", "Guías fiscales", "Calculadora FIFO"),
+        "nav": ("Producto", "Guías", "Calculadora FIFO"),
         "sections": "Secciones",
         "language": "Idioma",
         "home": "Inicio",
@@ -448,7 +511,7 @@ _INDEX_UI: dict[str, dict[str, Any]] = {
         "h1": "Guide al [fisco] spagnolo per investitori",
         "eyebrow": "Guide · Dichiarazione 2026",
         "facts": ("{n} guide e un calcolatore",
-                  "Riviste per la dichiarazione 2026",
+                  "Fisco rivisto per la dichiarazione 2026",
                   "Gratis, senza registrazione"),
         "jump": "Vai a",
         "groups": {
@@ -459,18 +522,25 @@ _INDEX_UI: dict[str, dict[str, Any]] = {
                         "Le regole che decidono plusvalenza e imposta"),
             "year-end": ("Minusvalenze e fine anno",
                          "Cosa puoi ancora decidere prima del 31 dicembre"),
+            "start": ("Per iniziare",
+                      "Azioni, fondi, broker, ordini e quanto costa ognuno"),
+            "returns": ("Rendimento e rischio",
+                        "Quanto hai guadagnato davvero e quanto può muoversi"),
+            "glossary": ("Glossario", "Ogni termine, in una o due righe"),
         },
         "calc_tag": "Strumento gratuito · senza registrazione",
         "steps": ("Incolla acquisti e vendite", "Plusvalenza FIFO in euro",
                   "Imposta e regola dei due mesi"),
         "calc_open": "Apri il calcolatore",
+        "gloss_open": "Apri il glossario",
+        "gloss_tag": "Gratis · senza registrazione",
         "read": "Leggi",
         "reviewed_on": "Rivista",
         "min": "{n} min",
         "months": ("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago",
                    "set", "ott", "nov", "dic"),
         "date": "{d} {m} {y}",
-        "nav": ("Prodotto", "Guide fiscali", "Calcolatore FIFO"),
+        "nav": ("Prodotto", "Guide", "Calcolatore FIFO"),
         "sections": "Sezioni",
         "language": "Lingua",
         "home": "Home",
@@ -484,6 +554,10 @@ _ICON_CALC = (
     '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14"'
     ' height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h0M16 11h0M8 15h2M12 15h0'
     'M16 15v3"/></svg>'
+)
+_ICON_BOOK = (
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16'
+    'H6a2 2 0 0 0-2 2V5z"/><path d="M4 19a2 2 0 0 0 2 2h13M9 8h6M9 12h4"/></svg>'
 )
 _ICON_ARROW = (
     '<svg viewBox="0 0 24 24" aria-hidden="true">'
@@ -782,6 +856,24 @@ def _index_bar(
     )
 
 
+def _glossary_group(lang: str) -> str:
+    """The index's last group: one card into the glossary."""
+    ui, base = _INDEX_UI[lang], _UI[lang]
+    title, sub = ui["groups"]["glossary"]
+    n = len(learn.glossary(lang))
+    return (
+        '<section class="group" id="glossary" aria-labelledby="glossary-h">'
+        f'<div class="group-h"><h2 id="glossary-h">{esc(title)}</h2>'
+        f"<p>{esc(sub)}</p></div>"
+        f'<ul class="cards"><li><a class="card" href="{esc(glossary_href(lang))}">'
+        f"<h3>{esc(base['gloss_title'])}</h3>"
+        f"<p>{esc(base['gloss_body'].format(n=n))}</p>"
+        f'<span class="meta"><span class="go" aria-hidden="true">'
+        f'{esc(ui["gloss_open"])}{_ICON_ARROW}</span></span></a></li></ul>'
+        "</section>"
+    )
+
+
 def _index_main(lang: str) -> str:
     ui, base = _INDEX_UI[lang], _UI[lang]
     recent_from = _recent_from()
@@ -792,7 +884,8 @@ def _index_main(lang: str) -> str:
     total = sum(len(xs) for _, xs in grouped)
     h1 = re.sub(r"\[(.+?)\]", r'<span class="grad">\1</span>', esc(ui["h1"]))
     jump = "".join(
-        f'<a href="#{key}">{esc(ui["groups"][key][0])}</a>' for key, _ in grouped
+        f'<a href="#{key}">{esc(ui["groups"][key][0])}</a>'
+        for key in [*(k for k, _ in grouped), "glossary"]
     )
     facts = "".join(
         f"<li>{_ICON_CHECK}{esc(f.format(n=total))}</li>" for f in ui["facts"]
@@ -807,7 +900,7 @@ def _index_main(lang: str) -> str:
         f'<ul class="cards">{"".join(_card(x, lang, recent_from) for x in xs)}</ul>'
         "</section>"
         for key, xs in grouped
-    )
+    ) + _glossary_group(lang)
     calc = esc(calculator_href(lang))
     return (
         '<div class="hero-bg"><div class="glow" aria-hidden="true"><i></i><i></i></div>'
@@ -1028,7 +1121,51 @@ def _lesson_more(lesson: learn.Lesson, lang: str, recent_from: str) -> str:
     )
 
 
-@lru_cache(maxsize=64)
+def _lesson_cta(lesson: learn.Lesson, lang: str, src: str) -> str:
+    """The closing call: a tax guide's reader is offered the sums and the FIFO
+    calculator; any other guide's, their own portfolio and the glossary."""
+    base = _UI[lang]
+    if path_of(lesson.id) == TAX_PATH:
+        title, body = base["cta_title"], base["cta_body"]
+        alt, alt_href = base["cta_calc"], calculator_href(lang)
+    else:
+        title, body = base["learn_cta_title"], base["learn_cta_body"]
+        alt, alt_href = base["cta_gloss"], glossary_href(lang)
+    return (
+        '<aside class="cta">'
+        f"<h2>{esc(title)}</h2><p>{esc(body)}</p>"
+        '<div class="row">'
+        f'<a class="cta-btn" href="{esc(_signin_href(lang, src))}">'
+        f'{_ICON_G}{esc(base["cta_signin"])}</a>'
+        f'<a class="alt" href="{esc(alt_href)}">{esc(alt)}</a></div></aside>'
+    )
+
+
+def _lesson_tool(lesson: learn.Lesson, lang: str) -> str:
+    """The wide screen's side card: the calculator beside a tax guide, the
+    glossary beside any other."""
+    ui, base = _INDEX_UI[lang], _UI[lang]
+    if path_of(lesson.id) == TAX_PATH:
+        link, icon = calculator_href(lang), _ICON_CALC
+        title, body = base["calc_title"], base["calc_body"]
+        tag, go = ui["calc_tag"], ui["calc_open"]
+    else:
+        link, icon = glossary_href(lang), _ICON_BOOK
+        title = base["gloss_title"]
+        body = base["gloss_body"].format(n=len(learn.glossary(lang)))
+        tag, go = ui["gloss_tag"], ui["gloss_open"]
+    return (
+        f'<aside class="l-side"><a class="l-tool" href="{esc(link)}">'
+        f'<span class="tool-ico">{icon}</span><b>{esc(title)}</b>'
+        f'<span class="d">{esc(body)}</span>'
+        f"<small>{esc(tag)}</small>"
+        f'<span class="go">{esc(go)}{_ICON_ARROW}</span>'
+        "</a></aside>"
+    )
+
+
+# 23 guides × 3 languages, each page cached once per host.
+@lru_cache(maxsize=128)
 def page(lesson_id: str, lang: str, base_url: str) -> str:
     """One lesson's public page, in the index's bar, faces and footer."""
     lang = _lang(lang)
@@ -1046,7 +1183,6 @@ def page(lesson_id: str, lang: str, base_url: str) -> str:
     toc_items = "".join(
         f'<li><a href="#{hid}">{esc(_plain(text))}</a></li>' for hid, text in heads
     )
-    calc = esc(calculator_href(lang))
     main = (
         '<div class="wrap lesson"><header class="l-head">'
         f"{crumbs}{chip}<h1>{esc(lesson.title)}</h1>"
@@ -1062,18 +1198,8 @@ def page(lesson_id: str, lang: str, base_url: str) -> str:
         f'<nav class="toc" aria-label="{esc(ui["toc"])}"><p>{esc(ui["toc"])}</p>'
         f"<ol>{toc_items}</ol></nav>"
         f'<div class="l-col"><article class="l-body">{render_body(lesson.body)}</article>'
-        '<aside class="cta">'
-        f"<h2>{esc(base['cta_title'])}</h2><p>{esc(base['cta_body'])}</p>"
-        '<div class="row">'
-        f'<a class="cta-btn" href="{esc(_signin_href(lang, src))}">'
-        f'{_ICON_G}{esc(base["cta_signin"])}</a>'
-        f'<a class="alt" href="{calc}">{esc(base["cta_calc"])}</a></div></aside></div>'
-        f'<aside class="l-side"><a class="l-tool" href="{calc}">'
-        f'<span class="tool-ico">{_ICON_CALC}</span><b>{esc(base["calc_title"])}</b>'
-        f'<span class="d">{esc(base["calc_body"])}</span>'
-        f'<small>{esc(ui["calc_tag"])}</small>'
-        f'<span class="go">{esc(ui["calc_open"])}{_ICON_ARROW}</span>'
-        "</a></aside></div>"
+        f"{_lesson_cta(lesson, lang, src)}</div>"
+        f"{_lesson_tool(lesson, lang)}</div>"
         f"{_lesson_more(lesson, lang, recent_from)}"
     )
     image = seo.guide_image_path(lang, lesson.id)

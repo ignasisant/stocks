@@ -5,6 +5,8 @@ title: TWR and IRR: two returns, two questions
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: twr-vs-irr-portfolio-return
+description: Why a portfolio can be up 8 % and still have lost you money: time-weighted return (TWR) versus internal rate of return (IRR).
 terms: twr, irr, benchmark, cash_flow
 app: portfolio?tab=risk
 try: Open your returns: are TWR and IRR close? => portfolio?tab=risk | If not, find the month you added the most money. => portfolio?tab=risk

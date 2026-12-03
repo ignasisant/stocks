@@ -5,6 +5,8 @@ title: Stocks, funds, ETFs and indices
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: stocks-funds-etfs-and-indices
+description: Stocks, mutual funds, index funds and ETFs compared: what each basket holds, the TER you pay each year, and accumulating vs distributing.
 terms: etf, mutual_fund, index_fund, index, ter, ucits, accumulating_distributing
 app: portfolio?tab=positions
 ---

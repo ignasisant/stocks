@@ -5,6 +5,8 @@ title: Los costes de invertir y el efecto del 1 % anual
 minutes: 4
 as_of: 2026-10-25
 published: 2026-10-25
+slug: costes-de-invertir-comisiones
+description: Comisiones, horquilla, cambio de divisa, custodia y gastos de fondos: cuánto cuesta cada uno y cuánto pesa un 1 % anual a 20 años.
 terms: commission, fx_conversion, custody_fee
 app: portfolio?tab=fees
 ---
