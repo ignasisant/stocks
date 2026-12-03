@@ -83,6 +83,7 @@ from stocks.web import (
     csp,
     glossary,
     guides,
+    indexnow,
     landing,
     landing_static,
     legal,
@@ -165,7 +166,7 @@ API_PREFIX = f"{api.MOUNT_PATH}/"
 _MARKETING_PREFIXES = (
     *(p for p in LANDING_PATHS if p != PATH_EN),
     ASSET_BASE, "/robots.txt", "/sitemap.xml", "/llms.txt", "/favicon.ico",
-    "/livez", "/healthz",
+    indexnow.KEY_PATH, "/livez", "/healthz",
     "/status", "/legal/", landing.PATH_GUIDES_EN, seo.OG_PREFIX,
     *stock_page.PATHS.values(),
 )
@@ -1035,6 +1036,16 @@ async def llms(request: Request) -> Response:
     )
 
 
+async def indexnow_key(request: Request) -> Response:
+    """`/<key>.txt` — the IndexNow key, served where the protocol looks for it
+    to prove a submission came from this site's owner (`web/indexnow.py`)."""
+    return Response(
+        indexnow.KEY,
+        media_type="text/plain; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
 async def favicon(request: Request) -> Response:
     """`/favicon.ico` — what a browser, a feed reader or a search result asks
     the root for when a page names no icon (the JSON API, a PDF, a bookmark
@@ -1749,6 +1760,7 @@ routes = [
     Route("/robots.txt", robots, methods=["GET", "HEAD"]),
     Route("/sitemap.xml", sitemap, methods=["GET", "HEAD"]),
     Route("/llms.txt", llms, methods=["GET", "HEAD"]),
+    Route(indexnow.KEY_PATH, indexnow_key, methods=["GET", "HEAD"]),
     Route("/favicon.ico", favicon, methods=["GET", "HEAD"]),
     Route("/sw.js", service_worker, methods=["GET", "HEAD"]),
     Route("/livez", healthz, methods=["GET", "HEAD"]),
