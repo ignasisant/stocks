@@ -1335,25 +1335,56 @@ def _queue(wait: float, halt: threading.Event | None) -> Iterator[tuple[str, obj
             time.sleep(min(_QUEUE_TICK_S, left))
 
 
+# What a reader's own key can say about itself that beats any free-chain wall:
+# the key is what they would be told to add, and they already have one.
+_OWN_WALLS = ("chat.provider_busy", "chat.no_credits", "chat.invalid_key")
+
+
+def _own_wall(provider: Provider, exc: Exception) -> tuple[str, str] | None:
+    """(provider id, locale key) when a key of the reader's own failed in a way
+    the refusal can name — saturated, out of credit, refused — else None."""
+    if provider.id == "free":
+        return None
+    read = getattr(provider, "error_key", None)  # test doubles may lack one
+    key = read(exc) if read else None
+    return (provider.id, key) if key in _OWN_WALLS else None
+
+
 def _exhausted(prefs: dict, atts: list[tuple[Provider, str, str]],
                capped: bool, learned: tuple[dict, ...] = (),
-               dry: Exception | None = None) -> Reply:
+               dry: Exception | None = None,
+               own: tuple[str, str] | None = None,
+               missed: tuple[str, ...] = ()) -> Reply:
     """The Reply for a chain that ran out — and which wall it hit.
 
     `learned` is a memory command the turn already carried out: it stands
     whether or not anybody answered the question after it, so the refusal
     still says what was saved (and still offers the undo). `dry` is how the
     free chain ran out, when it did: busy for a minute (high demand — the
-    panel counts down and asks again by itself) or spent for the day."""
+    panel counts down and asks again by itself) or spent for the day. `own`
+    is the last of the reader's keys to fail, as (provider id, locale key):
+    past a free chain that is only busy, it names the refusal — "add your
+    own key" at someone whose Gemini key just answered 503 is wrong twice.
+    `missed` ("<provider>:<why>" per failure) catches the ways a key fails
+    without a refusal to name (a timeout, an empty answer): still never the
+    allowance wall, only a plain error with Retry."""
+    if own is None:
+        mine = [m.split(":", 1)[0] for m in missed]
+        mine = [pid for pid in mine if pid != "free"]
+        if mine:
+            own = (mine[-1], "chat.api_error")
     reason = ("free_cap" if capped
               else "busy" if isinstance(dry, llm.FreeTierBusy)
               else "spent" if isinstance(dry, llm.FreeTierSpent)
               else "api_error")
     obs.warn("chat.failed", reason=reason,
-             providers=[p.id for p, _k, _m in atts])
+             providers=[p.id for p, _k, _m in atts],
+             own=f"{own[0]}:{own[1]}" if own else None)
     if isinstance(dry, llm.FreeTierBusy) and not capped:
         return Reply(error="chat.free_busy", learned=learned,
                      wait=max(1, math.ceil(dry.wait)))
+    if own is not None:
+        return Reply(error=own[1], provider_id=own[0], learned=learned)
     if reason == "spent":
         return Reply(error="chat.free_exhausted", learned=learned)
     if not capped:
@@ -1444,6 +1475,7 @@ def _answer(*, prefs: dict, prefs_path: Path, chat_path: Path,
     tried: set[tuple[str, str]] = set()
     missed: list[str] = []  # for `llm.byok_to_free`
     dry: Exception | None = None
+    own: tuple[str, str] | None = None  # the reader's own key's last refusal
     while pending:
         provider, key, model = pending.pop(0)
         model = model or provider.default_model
@@ -1464,6 +1496,7 @@ def _answer(*, prefs: dict, prefs_path: Path, chat_path: Path,
             # before the call that never answered, so it goes back.
             if isinstance(exc, llm.FreeTierExhausted):
                 dry = exc
+            own = _own_wall(provider, exc) or own
             _provider_failed(exc, provider, model, key)
             missed.append(f"{provider.id}:{type(exc).__name__}")
             _refund(prefs, prefs_path, provider, turn.units)
@@ -1490,7 +1523,7 @@ def _answer(*, prefs: dict, prefs_path: Path, chat_path: Path,
                                  polish=polish, grace=learn_grace)
 
     return turn, _exhausted(prefs, turn.attempts, capped, tuple(turn.learned),
-                            dry=dry)
+                            dry=dry, own=own, missed=tuple(missed))
 
 
 def answer_stream(*, prefs: dict, prefs_path: Path, chat_path: Path,
@@ -1654,6 +1687,7 @@ def _answer_stream(*, prefs: dict, prefs_path: Path, chat_path: Path,
     tried: set[tuple[str, str]] = set()
     missed: list[str] = []  # for `llm.byok_to_free`
     dry: Exception | None = None  # how the free chain last ran out, if it did
+    own: tuple[str, str] | None = None  # the reader's own key's last refusal
     queued = 0.0  # seconds this turn already stood in the free chain's queue
     # The longest answer a provider died in the middle of, withdrawn for the
     # next one to write whole: what the reader gets, marked as cut, if no
@@ -1720,6 +1754,7 @@ def _answer_stream(*, prefs: dict, prefs_path: Path, chat_path: Path,
             if not parts:
                 if isinstance(exc, llm.FreeTierExhausted):
                     dry = exc
+                own = _own_wall(provider, exc) or own
                 missed.append(f"{provider.id}:{type(exc).__name__}")
                 _refund(prefs, prefs_path, provider, turn.units)
                 if checkpoint is not None:
@@ -1820,4 +1855,5 @@ def _answer_stream(*, prefs: dict, prefs_path: Path, chat_path: Path,
                                polish=polish))
         return
     yield ("done", _exhausted(prefs, turn.attempts, capped,
-                              tuple(turn.learned), dry=dry))
+                              tuple(turn.learned), dry=dry, own=own,
+                              missed=tuple(missed)))

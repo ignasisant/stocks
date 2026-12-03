@@ -242,6 +242,30 @@ describe("the events it reads", () => {
     expect(busy.wait).toBe(23);
   });
 
+  it("keeps the provider a refusal names", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        stream([
+          {
+            type: "RUN_ERROR",
+            message: "x",
+            code: "chat.provider_busy",
+            metadata: { provider: "gemini" },
+          },
+        ]),
+      ),
+    );
+    const done = await run(
+      runInput({ message: "hola" }, {}),
+      () => {},
+      () => {},
+      () => {},
+    );
+    expect(done.error).toBe("chat.provider_busy");
+    expect(done.provider).toBe("gemini");
+  });
+
   it("reads a run error as its locale key, and a cut stream as a failed one", async () => {
     vi.stubGlobal(
       "fetch",

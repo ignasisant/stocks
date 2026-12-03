@@ -65,12 +65,17 @@ def _frame(event: BaseEvent) -> str:
 
 def _run_error(reply: engine.Reply) -> RunErrorEvent:
     """A refused turn: its locale key, plus the wait the panel counts down
-    before it asks again by itself when the free chain is only busy."""
+    before it asks again by itself when the free chain is only busy, and the
+    provider a refusal names ("Gemini is overloaded") when it names one."""
     assert reply.error
-    if reply.wait is None:
+    meta: dict = {}
+    if reply.wait is not None:
+        meta["wait"] = reply.wait
+    if reply.provider_id:
+        meta["provider"] = reply.provider_id
+    if not meta:
         return RunErrorEvent(message=reply.error, code=reply.error)
-    return RunErrorEvent(message=reply.error, code=reply.error,
-                         metadata={"wait": reply.wait})
+    return RunErrorEvent(message=reply.error, code=reply.error, metadata=meta)
 
 
 def _call(call_id: str, name: str, args: dict, parent: str) -> Iterator[str]:

@@ -420,7 +420,7 @@ type Wire =
       type: "RUN_ERROR";
       message: string;
       code?: string;
-      metadata?: { wait?: number };
+      metadata?: { wait?: number; provider?: string };
     };
 
 /**
@@ -845,6 +845,9 @@ async function follow(
             ...(typeof event.metadata?.wait === "number"
               ? { wait: event.metadata.wait }
               : {}),
+            // "Gemini is overloaded": the reader's own key, named by the
+            // refusal, not the provider the turn was first sent to.
+            ...(event.metadata?.provider ? { provider: event.metadata.provider } : {}),
           };
           break;
       }

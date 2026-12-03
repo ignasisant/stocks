@@ -119,6 +119,10 @@ class State(BaseModel):
     preferred: str | None
     free_left: int | None
     free_cap: int | None
+    # The free models themselves are out for the day upstream (`llm.
+    # free_spent_today`): a wall the allowance above cannot see, so the header
+    # says so instead of "30/30 left" beside a refusal that they are spent.
+    free_out: bool = False
     # What an "in depth" question takes from that allowance (`DEEP_UNITS`).
     deep_units: int
     cap_reason: str | None  # locale key, set only when there is a wall
@@ -313,6 +317,7 @@ def _state(paths: UserPaths, held: dict[str, str] | None = None) -> State:
         preferred=prefs.get("llm_provider") or llm.default_provider_id(),
         free_left=left,
         free_cap=engine.free_daily_cap(prefs) if eligible else None,
+        free_out=eligible and llm.free_spent_today(),
         deep_units=engine.DEEP_UNITS,
         # Only when there is actually a wall: a reader with allowance left does
         # not need to be told which one they have not hit.
