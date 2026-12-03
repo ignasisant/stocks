@@ -867,6 +867,8 @@ WRITES = {
     ("/v1/chat/conversations", "post"),
     ("/v1/chat/conversations/{cid}", "patch"),
     ("/v1/chat/conversations/{cid}", "delete"),
+    # A verdict on a whole thread copies its last messages to the operator.
+    ("/v1/chat/conversations/{cid}/rating", "put"),
     ("/v1/chat/settings", "patch"),
     # A thumbs on an answer copies the question and answer to the operator.
     ("/v1/chat/turns/{tid}/rating", "put"),

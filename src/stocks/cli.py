@@ -1218,6 +1218,8 @@ def _replay_import(diagnostic_id: str) -> None:
 
 def cmd_feedback(args: argparse.Namespace) -> None:
     """Print stored user feedback (local files + the bucket's copies)."""
+    from collections import Counter
+
     from stocks import storage
     from stocks.web import feedback
 
@@ -1250,9 +1252,15 @@ def cmd_feedback(args: argparse.Namespace) -> None:
             head += f"  via {it.get('provider') or '?'}"
         if it.get("kind") == feedback.APP_RATING:
             head += f"  {'★' * int(it.get('stars') or 0)}"
+        if it.get("kind") == feedback.THREAD_RATING:
+            head += f"  {it.get('score', '?')}  {it.get('turns', '?')} turns"
         print(head)
         for line in str(it.get("text", "")).splitlines():
             print(f"    {line}")
+        if it.get("kind") == feedback.THREAD_RATING:
+            for h in it.get("history") or []:
+                who = "U" if h.get("role") == "user" else "A"
+                print(f"    {who}: {' '.join(str(h.get('content', '')).split())[:120]}")
         if it.get("kind") == "rating":
             # The turns above the rated answer, oldest first, one line each.
             for h in it.get("history") or []:
@@ -1280,6 +1288,11 @@ def cmd_feedback(args: argparse.Namespace) -> None:
               if it.get("kind") == feedback.APP_RATING and it.get("stars")]
     if scores:
         print(f"app rating: {sum(scores) / len(scores):.1f}★ from {len(scores)}")
+    verdicts = Counter(str(it.get("score")) for it in items
+                       if it.get("kind") == feedback.THREAD_RATING)
+    if verdicts:
+        print("conversations: " + ", ".join(
+            f"{verdicts[k]} {k}" for k in feedback.THREAD_SCORES if verdicts[k]))
 
 
 def _account_named(name: str) -> str:
@@ -1995,7 +2008,8 @@ def build_parser() -> argparse.ArgumentParser:
     # ---- feedback: read what users sent through the in-app widget ----------
     p_fb = sub.add_parser("feedback", help="print user feedback (in-app widget)")
     p_fb.add_argument("--kind", action="append", default=[],
-                      choices=("bug", "idea", "other", "rating", "app_rating"),
+                      choices=("bug", "idea", "other", "rating", "app_rating",
+                               "thread_rating"),
                       help="only this kind (repeatable): a week of thumbs on "
                            "answers buries the one bug report")
     p_fb.add_argument("--user", default="",

@@ -849,5 +849,10 @@
   "chat.starter_sector_1": "¿Qué empresa de este sector está más barata?",
   "chat.starter_sector_2": "¿Por qué va peor que el índice este sector?",
   "chat.starter_earnings_1": "¿Qué publica resultados esta semana?",
-  "chat.starter_earnings_2": "¿Qué espera el consenso de mis valores?"
+  "chat.starter_earnings_2": "¿Qué espera el consenso de mis valores?",
+  "chat.thread_rate_ask": "¿Qué tal esta conversación?",
+  "chat.thread_rate_bad": "Mal",
+  "chat.thread_rate_fine": "Regular",
+  "chat.thread_rate_good": "Bien",
+  "chat.thread_rate_thanks": "Gracias por contárnoslo."
 }

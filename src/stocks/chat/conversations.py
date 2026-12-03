@@ -314,6 +314,7 @@ def list_conversations(path: Path, cards: bool = True) -> list[dict]:
             "daily": str(c.get("daily") or ""),
             "scheduled": str(c.get("scheduled") or ""),
             "topics": list(c.get("topics") or []),
+            "rated": str(c.get("rated") or ""),
         }
         for c in book["conversations"]
         if cards or c["id"] == book["active"] or c.get("scheduled")
@@ -486,6 +487,34 @@ def rate_turn(tid: str, vote: str | None, path: Path) -> dict | None:
                                  "content": str(q.get("content") or "")}
                                 for q in msgs[:at or 0]]}
     return None
+
+
+# How the reader found a whole conversation, asked above the field once it has
+# run a few turns (chat/ThreadRate.tsx). "dismissed" is the close button: the
+# thread is not asked again, and nothing is copied for the operator.
+THREAD_SCORES = ("good", "fine", "bad", "dismissed")
+
+
+@_locked
+def rate_thread(cid: str, score: str, path: Path) -> dict | None:
+    """Keep the reader's verdict on conversation `cid` as its `rated`.
+
+    Returns {"thread": id, "turns": n, "history": the messages, oldest first},
+    or None for an id no thread holds. `updated` is left alone, as a thumbs
+    leaves it: a verdict is not a use."""
+    if score not in THREAD_SCORES:
+        raise ValueError(f"unknown score {score!r}")
+    book = load_book(path)
+    conv = next((c for c in book["conversations"] if c["id"] == cid), None)
+    if conv is None:
+        return None
+    conv["rated"] = score
+    save_book(book, path)
+    msgs = conv["messages"]
+    return {"thread": cid,
+            "turns": sum(1 for m in msgs if m.get("role") == "user"),
+            "history": [{"role": str(m.get("role") or ""),
+                         "content": str(m.get("content") or "")} for m in msgs]}
 
 
 def find_answer(tid: str, path: Path) -> dict | None:

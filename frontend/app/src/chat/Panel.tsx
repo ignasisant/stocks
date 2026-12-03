@@ -44,6 +44,7 @@ import { Tabs } from "./Tabs";
 import { END_PX, forget, left, note, recall } from "./spot";
 import { close as closeTab, fit, readTabs, same, saveTabs } from "./strip";
 import { Threads } from "./Threads";
+import { ThreadRate } from "./ThreadRate";
 import { Status } from "../ui/Status";
 import { toast } from "../ui/toast";
 import { SharedPanel } from "./SharedPanel";
@@ -938,6 +939,14 @@ export default function Panel({
               onSettings={() => setView("settings")}
               drops={drops}
               thread={chat.activeId}
+              above={
+                <ThreadRate
+                  thread={open}
+                  asked={chat.turns.filter((turn) => turn.role === "user").length}
+                  finished={!!last && rates(last)}
+                  idle={!chat.busy && !chat.reading}
+                />
+              }
             />
           ) : (
             // The field needs the state (lenses, voice, upload types); the
