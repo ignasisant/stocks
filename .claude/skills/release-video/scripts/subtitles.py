@@ -68,7 +68,17 @@ def build_cues(scenes: list[dict], max_chars: int, max_lines: int) -> list[dict]
                 and (sc['offset'] + w['end']) - (sc['offset'] + cur[0]['start']) > 6.0
             )
             if cur and (not fits or too_long):
+                # Cut at the last comma or sentence end inside the cue, not mid-phrase:
+                # "…attach your | holdings" or an orphan "day." reads badly on a phone.
+                k = max(
+                    (i for i, x in enumerate(cur[:-1]) if x['text'].endswith((',', ';', *SENTENCE_END))),
+                    default=-1,
+                )
+                tail = cur[k + 1 :] if k >= 1 else []
+                if tail:
+                    cur[:] = cur[: k + 1]
                 flush()
+                cur.extend(tail)
             cur.append(w)
             text = ' '.join(x['text'] for x in cur)
             if w['text'].endswith(SENTENCE_END) and len(text) >= 18:
@@ -240,7 +250,7 @@ def write_ass(
     for c in cues:
         where = 'Top' if c.get('top') else 'Bottom'
         events = (
-            karaoke_events(c, _ass_color(accent))
+            karaoke_events(c, _ass_color(c.get('accent') or accent))
             if accent
             else [(c['start'], c['end'], r'\N'.join(_esc(ln) for ln in c['lines']))]
         )

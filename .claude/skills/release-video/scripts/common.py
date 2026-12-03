@@ -29,6 +29,7 @@ OUT_W, OUT_H = (1080, 1920) if VERTICAL else (1920, 1080)
 # above it and a caption band below it; the top and bottom keep clear of the platform's own UI
 # (approximate: Reels/TikTok/Shorts differ, so these are constants to tune, not a spec).
 STAGE = (0, 250, 1080, 1200) if VERTICAL else (0, 0, 1920, 1080)
+HEADLINE_Y = 70                          # vertical: scene headline in the empty band above the stage
 BADGE_Y = 196 if VERTICAL else 26          # vertical: centred above the stage; 16:9: top right
 CAPTION_BOTTOM = 330 if VERTICAL else 58   # ASS MarginV of the bottom caption style
 SUFFIX = '_9x16' if VERTICAL else ''       # deliverables and per-format build folders
@@ -146,6 +147,14 @@ def load_storyboard(work: Path) -> dict:
     for sc in board['scenes']:
         for key in ('setup', 'steps'):
             sc[key] = _flatten(sc.get(key, []))
+        card = sc.get('card')
+        if VERTICAL and isinstance(card, dict) and card.get('shot_portrait'):
+            card['shot'] = card['shot_portrait']  # the 9:16 take's own capture
+        mob = sc.get('mobile')
+        if isinstance(mob, dict):
+            for key in ('setup', 'steps'):
+                if key in mob:
+                    mob[key] = _flatten(mob[key])
     ids = [s['id'] for s in board['scenes']]
     if len(ids) != len(set(ids)):
         sys.exit('escenas.yaml: scene ids must be unique')

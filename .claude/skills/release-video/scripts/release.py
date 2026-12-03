@@ -91,6 +91,64 @@ def cmd_gather(a: argparse.Namespace, cfg: dict) -> None:
     )
 
 
+# card.html geometry. 16:9 card canvas is 1440x810: the shot sits right: 72, top: 150, the text
+# column ends at x 632 and subtitles start near y 690. 9:16 is 1080x1920: shot top 890, subtitles
+# start near y 1470.
+SHOT_DEFAULT = {'16x9': (728, 500), '9x16': (936, 440)}
+SHOT_MAX = {'16x9': (696, 530), '9x16': (936, 560)}
+
+
+def _png_size(path: Path) -> tuple[int, int] | None:
+    """
+    Read a PNG's pixel size from its header.
+
+    :param path: Path, image file
+    :return: tuple[int, int] | None, (width, height), None when not a PNG
+    """
+    import struct
+
+    head = path.read_bytes()[:24]
+    if head[:8] != b'\x89PNG\r\n\x1a\n':
+        return None
+    return struct.unpack('>II', head[16:24])
+
+
+def _shot_box_errors(sc: dict, image: Path) -> list[str]:
+    """
+    Check a card shot's box: it must keep the image's proportions (the box uses object-fit: cover,
+    so any other ratio crops the top/bottom or sides) and, on a plain card, stay inside the free
+    area so it covers neither the title nor the subtitles.
+
+    :param sc: dict, card scene
+    :param image: Path, shot image
+    :return: list[str], errors
+    """
+    size = _png_size(image)
+    if not size:
+        return []
+    card = sc.get('card', {})
+    ratio = size[0] / size[1]
+    out = []
+    pairs = (('16x9', 'shot_size'), ('9x16', 'shot_size_portrait'))
+    if card.get('shot_portrait'):  # one image per format: check only this format's box
+        pairs = pairs[1:] if VERTICAL else pairs[:1]
+    for fmt, key in pairs:
+        w, h = card.get(key) or SHOT_DEFAULT[fmt]
+        if abs(w / h - ratio) / ratio > 0.04:
+            fit = (w, round(w / ratio)) if w / ratio <= h else (round(h * ratio), h)
+            out.append(
+                f'{sc["id"]}: {key} {w}x{h} crops {image.name} ({size[0]}x{size[1]}); '
+                f'use the same ratio, e.g. [{fit[0]}, {fit[1]}]'
+            )
+        mw, mh = SHOT_MAX[fmt]
+        if sc['kind'] in ('card', 'outro') and (w > mw or h > mh):
+            out.append(
+                f'{sc["id"]}: {key} {w}x{h} leaves the free area ({mw}x{mh} max in {fmt}): '
+                'it covers the title or the subtitles'
+            )
+    return out
+
+
 def cmd_check(a: argparse.Namespace, cfg: dict) -> None:
     """
     Validate escenas.yaml: kinds, word budget, `on` words present, ui scenes have steps.
@@ -146,6 +204,8 @@ def cmd_check(a: argparse.Namespace, cfg: dict) -> None:
             elif isinstance(ref, str) and ref.lower().endswith(IMAGE_EXT):
                 if not (a.work / ref).exists():
                     errs.append(f'{sc["id"]}: shot image {ref} not found')
+                else:
+                    errs += _shot_box_errors(sc, a.work / ref)
             elif ids.get(ref) != 'ui':
                 errs.append(f'{sc["id"]}: shot {ref!r} is not a ui scene')
     if VERTICAL:
@@ -316,6 +376,7 @@ def cmd_build(a: argparse.Namespace, cfg: dict) -> None:
             sc.get('auto_zoom', True),
             focus,
             src,
+            sc.get('headline'),
         )
         print(
             f'CLIP {sc["id"]:<14} {meta["duration"]:5.1f}s  cut_holds={meta["cut_holds"]}s overrun={meta["overrun"]}s'
@@ -351,6 +412,34 @@ def cmd_clean(a: argparse.Namespace, cfg: dict) -> None:
     d = CACHE / 'builds' / a.work.resolve().name
     shutil.rmtree(d, ignore_errors=True)
     print(f'removed {d}')
+
+
+def apply_language(cfg: dict, work: Path | None) -> None:
+    """
+    Switch voice, pronunciation lexicon, browser locale and demo account to the release's language.
+
+    `release.language` in escenas.yaml (default: the config's `language`) picks an entry of
+    `languages:`; an English release gets an English voice and UI, never the Spanish lexicon.
+
+    :param cfg: dict, merged config, changed in place
+    :param work: Path | None, release work directory
+    :return: None
+    """
+    lang = cfg.get('language', 'es-ES')
+    if work and (Path(work) / 'escenas.yaml').exists():
+        lang = (load_storyboard(Path(work)).get('release') or {}).get('language') or lang
+    spec = (cfg.get('languages') or {}).get(lang)
+    if spec is None:
+        raise SystemExit(f'language {lang!r} has no entry under `languages:` in the config')
+    cfg['language'] = lang
+    cfg['voice']['edge']['voice'] = spec['voice']
+    if spec.get('rate'):
+        cfg['voice']['edge']['rate'] = spec['rate']
+    cfg['lexicon'] = spec.get('lexicon')
+    cfg['timezone'] = spec.get('timezone', 'Europe/Madrid')
+    for envc in (cfg.get('environments') or {}).values():
+        if envc.get('demo_email') and spec.get('demo_email'):
+            envc['demo_email'] = spec['demo_email']
 
 
 def main() -> None:
@@ -414,6 +503,7 @@ def main() -> None:
     sub.add_parser('clean', parents=[work])
     a = p.parse_args()
     cfg = load_config(a.config)
+    apply_language(cfg, getattr(a, 'work', None))
     {
         'init': cmd_init,
         'gather': cmd_gather,
