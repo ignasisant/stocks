@@ -35,7 +35,7 @@ import {
   type JournalEntry,
 } from "../../ui/Journal";
 import type { RuleQuote } from "../../ui/ruleReading";
-import { entryFigure, entryText } from "../review/format";
+import { checklistLines } from "../review/format";
 import { complete, draft, duplicateAt, payload, summary } from "./alerts";
 import {
   follow,
@@ -529,15 +529,7 @@ export function Actions({
   const say = useRef(t);
   say.current = t;
   const checklist = useCallback(async (): Promise<ChecklistLine[] | null> => {
-    const fit = await getEntryFit(ticker);
-    if (!fit.set || !fit.lines.length) return null;
-    return fit.lines.map((line) => ({
-      rule: line.rule,
-      level: line.level,
-      text: entryText(line, say.current, lang),
-      shown: line.value === null ? null : entryFigure(line.rule, line.value, lang),
-      state: line.state,
-    }));
+    return checklistLines(await getEntryFit(ticker), say.current, lang);
   }, [ticker, lang]);
   const rulesContext = useMemo(() => ({ quote, checklist }), [quote, checklist]);
   const [rules, setRules] = useState<AlertRule[]>([]);

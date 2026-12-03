@@ -252,6 +252,33 @@ export function entryText(
   });
 }
 
+/**
+ * The buy checklist on a name in words, line by line against today
+ * (`/ticker/{s}/entry`); null when the reader has none.
+ */
+export function checklistLines(
+  fit: { set: boolean; lines: EntryCheck[] },
+  t: (key: string, values?: Record<string, string | number>) => string,
+  lang: string,
+):
+  | {
+      rule: string;
+      level: number;
+      text: string;
+      shown: string | null;
+      state: EntryCheck["state"];
+    }[]
+  | null {
+  if (!fit.set || !fit.lines.length) return null;
+  return fit.lines.map((line) => ({
+    rule: line.rule,
+    level: line.level,
+    text: entryText(line, t, lang),
+    shown: line.value === null ? null : entryFigure(line.rule, line.value, lang),
+    state: line.state,
+  }));
+}
+
 /** A figure in a checklist line's own unit: "2.5%" for a yield, "30×" for a P/E. */
 export function entryFigure(rule: string, value: number, lang: string): string {
   const digits = Number.isInteger(value) ? 0 : 1;

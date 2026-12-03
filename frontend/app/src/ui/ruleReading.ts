@@ -16,6 +16,9 @@ export type RuleQuote = {
   price: number | null;
   /** The 52-week high, the peak a drawdown rule is measured from. */
   high: number | null;
+  /** The holding's share of the book in percent, for a weight cap; absent
+   * where the page does not know it. */
+  weight?: number | null;
 };
 
 type RuleKind = "met" | "near" | "far" | "unread" | "watch";
@@ -71,6 +74,21 @@ export function readRule(
     rel: null,
     checked: null,
   };
+  const weight = sameLine ? num(quote?.weight) : null;
+  if (rule === "weight_above" && weight !== null && level !== null) {
+    const onLine = weight >= level;
+    const rel = Math.abs(weight - level) / Math.max(Math.abs(level), 1e-9);
+    return {
+      ...base,
+      kind: met ? "met" : onLine || rel <= NEAR ? "near" : "far",
+      group: "daily",
+      unit: "pct",
+      value: weight,
+      dir: "ge",
+      onLine: onLine && !met,
+      rel,
+    };
+  }
   if (NEWS.has(rule) || BOOK.has(rule)) {
     return {
       ...base,

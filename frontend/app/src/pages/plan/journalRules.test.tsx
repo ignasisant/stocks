@@ -7,8 +7,39 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Coverage, CoverageRow, CoverageRule } from "../../api.gen";
-import { Holding, RulesBoard, draftKey } from "./JournalRules";
+import type {
+  Coverage,
+  CoverageRow,
+  CoverageRule,
+  EntryFit,
+  Quote,
+} from "../../api.gen";
+import { Holding, RulesBoard, draftKey, eachStands, tally } from "./JournalRules";
+
+// An opened row reads its rules against the live quote and the buy checklist.
+// Each fetch is tagged with its answer, and `useApi` hands that answer back
+// as loaded, so a static render shows the row as it reads once both are in.
+const live: { quote: Partial<Quote> | null; fit: Partial<EntryFit> | null } = {
+  quote: null,
+  fit: null,
+};
+const tagged = <T,>(data: T) => Object.assign(Promise.resolve(data), { data });
+
+vi.mock("../ticker/data", () => ({
+  getQuote: () => tagged(live.quote),
+  getEntryFit: () => tagged(live.fit),
+}));
+vi.mock("../../shell/session", async (original) => ({
+  ...(await original<typeof import("../../shell/session")>()),
+  useCurrency: () => "EUR",
+}));
+vi.mock("../../shell/useApi", () => ({
+  useApi: (fetcher: () => Promise<unknown> & { data?: unknown }) => ({
+    state: "loaded",
+    data: fetcher().data ?? null,
+    reload: () => {},
+  }),
+}));
 
 beforeEach(() => {
   vi.stubGlobal("window", {
@@ -18,7 +49,11 @@ beforeEach(() => {
     removeEventListener: () => {},
   });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  live.quote = null;
+  live.fit = null;
+});
 
 const noop = () => {};
 
@@ -161,27 +196,92 @@ describe("the board", () => {
 });
 
 describe("an opened row", () => {
-  it("offers to sell on a met rule and to adjust a stale one", () => {
-    const out = renderToStaticMarkup(
-      <Holding
-        row={row({
-          status: "hit",
-          rules: [
-            rule({ id: "a", state: "hit" }),
-            rule({ id: "b", rule: "weight_above", level: 10, flag: "cap" }),
-          ],
-        })}
-        open
-        onToggle={noop}
-        onRetire={noop}
-      />,
+  const open = (r: CoverageRow) =>
+    renderToStaticMarkup(<Holding row={r} open onToggle={noop} onRetire={noop} />);
+
+  it("puts a met rule first, as a decision to sell, rewrite or retire", () => {
+    const out = open(
+      row({
+        status: "hit",
+        rules: [
+          rule({
+            id: "a",
+            rule: "thesis",
+            family: "thesis",
+            state: "hit",
+            pillar: "Cloud demand",
+            quote: "Capex guidance cut by a third",
+            source: "Reuters",
+            source_day: "2026-11-20",
+          }),
+          rule({ id: "b" }),
+        ],
+      }),
     );
     expect(out).toContain('aria-expanded="true"');
-    expect(out).toContain("journal.cov_sell");
-    expect(out).toContain("journal.cov_rewrite");
-    expect(out).toContain("journal.cov_adjust");
+    const card = out.slice(out.indexOf("jc-x-dec"), out.indexOf("jc-x-cols"));
+    expect(card).toContain("journal.cov_status_hit");
+    expect(card).toContain("journal.cov_rule_maybe");
+    expect(card).toContain("journal.pillar_hit");
+    expect(card).toContain("<q>Capex guidance cut by a third</q>");
+    expect(card).toContain("Reuters");
+    expect(card).toContain("journal.cov_sell");
+    expect(card).toContain("journal.cov_rewrite");
+    expect(card).toContain("journal.cov_x_retire");
+    // The met rule is the card; the list below holds only the open one.
+    expect(out.match(/class="ag-jr-rule"/g)?.length).toBe(1);
+  });
+
+  it("reads a price rule against the live quote, with its track", () => {
+    live.quote = { price: 100, high_52w: 120 };
+    const out = open(row({ rules: [rule({ level: 95 })] }));
+    expect(out).toContain("ag-jr-track-dot");
+    expect(out).toContain("journal.gap_fall");
+    expect(out).toContain("journal.read_today");
+  });
+
+  it("flags a stale cap and offers to adjust it", () => {
+    const out = open(
+      row({
+        status: "review",
+        weight: 0.04,
+        rules: [rule({ id: "b", rule: "weight_above", level: 10, flag: "cap" })],
+      }),
+    );
+    expect(out).toContain('data-kind="review"');
+    expect(out).toContain("journal.cov_rule_review");
     expect(out).toContain("journal.cov_flag_cap");
-    expect(out.match(/journal\.criteria_retire/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(out).toContain("journal.cov_adjust");
+    // The weight is known, so the cap gets a track too.
+    expect(out).toContain("ag-jr-track-dot");
+    // Today's line says what it weighs, not how far it sits under a peak.
+    expect(out).toContain("journal.read_weight");
+    expect(out).not.toContain("journal.read_drawdown");
+  });
+
+  it("asks for what the exit side lacks, and for a buy zone in its own column", () => {
+    const out = open(row({ status: "gap", missing: ["thesis"], rules: [rule()] }));
+    expect(out).toContain("journal.cov_want");
+    expect(out).toContain("journal.cov_x_exit");
+    expect(out).toContain("journal.cov_x_buy");
+    expect(out).toContain("journal.cov_x_no_buy");
+  });
+
+  it("starts a holding with no exit rule in the sell column, not a banner", () => {
+    const out = open(row({ status: "none", missing: ["thesis", "price"] }));
+    expect(out).not.toContain("jc-want");
+    expect(out).toContain("journal.criteria_empty");
+  });
+
+  it("closes the add side on the buy checklist, for a stock only", () => {
+    live.fit = {
+      set: true,
+      lines: [{ rule: "pe_fwd_max", level: 30, value: 25, state: "pass", basis: null }],
+    };
+    expect(open(row())).toContain("ag-jr-check");
+    expect(open(row({ kind: "fund", applies: ["price", "buy"] }))).not.toContain(
+      "ag-jr-check",
+    );
   });
 
   it("stays folded until asked", () => {
@@ -212,5 +312,52 @@ describe("the drafting question", () => {
       ),
     ).toBe("journal.criteria_prompt");
     expect(draftKey(row({ rules: [rule(), thesisOnly] }))).toBe("journal.entry_prompt");
+  });
+});
+
+describe("the index's tally", () => {
+  it("counts met rules, holdings with no exit rule and the covered share", () => {
+    const book = coverage(
+      [
+        row({
+          ticker: "NVDA",
+          rules: [rule({ id: "a", state: "hit" }), rule({ id: "b" })],
+        }),
+        row({ ticker: "MSFT", rules: [rule({ id: "c", side: "buy", family: "buy" })] }),
+        row({ ticker: "AAPL" }),
+      ],
+      0.426,
+    );
+    expect(tally(book)).toEqual({ rows: 3, hit: 1, bare: 2, covered: 43 });
+  });
+});
+
+describe("where the rules by holding stand", () => {
+  const say = (key: string, vars?: Record<string, string | number>) =>
+    `${key}${vars ? JSON.stringify(vars) : ""}`;
+  const loaded = (data: Coverage) => ({ state: "loaded" as const, data, reload: noop });
+
+  it("names met rules first, then names with none, then the covered share", () => {
+    const hit = row({ ticker: "NVDA", rules: [rule({ state: "hit" })] });
+    const bare = row({ ticker: "AAPL" });
+    const kept = row({ ticker: "AMD", rules: [rule()] });
+    expect(eachStands(say, loaded(coverage([hit, bare])))).toEqual({
+      value: 'profile.rules_idx_hit{"n":1}',
+      warn: true,
+    });
+    expect(eachStands(say, loaded(coverage([kept, bare])))).toEqual({
+      value: 'profile.rules_idx_bare{"n":1}',
+      warn: true,
+    });
+    expect(eachStands(say, loaded(coverage([kept], 1)))).toEqual({
+      value: 'profile.rules_idx_covered{"pct":100}',
+    });
+  });
+
+  it("says so when nothing is held, and waits while it loads", () => {
+    expect(eachStands(say, loaded(coverage([])))).toEqual({
+      value: "profile.rules_idx_empty",
+    });
+    expect(eachStands(say, { state: "loading" })).toEqual({ value: "—" });
   });
 });

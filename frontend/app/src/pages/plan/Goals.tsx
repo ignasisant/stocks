@@ -40,7 +40,7 @@ import { formatter, num, numberLang } from "../../shell/numbers";
 import { Link } from "../../shell/router";
 import { useApi } from "../../shell/useApi";
 import { MixBar } from "../../ui/MixBar";
-import { Card, describe, Failure, Row, Select } from "../../ui/Settings";
+import { Card, describe, Failure, Inline, Row, Select } from "../../ui/Settings";
 import type { Projection } from "../portfolio/api";
 import { Notes } from "./Investor";
 import "./plan.css";
@@ -721,28 +721,43 @@ type EntryLine = { rule: string; level: number };
 /** `GET /plan/entry` — the checklist; `PUT` takes it whole, without `set`. */
 type EntryCriteria = { rules: EntryLine[]; note: string; set: boolean };
 
-/** Mi plan → Reglas, "to buy": the checklist, read on its own. */
-export function Entry() {
+/**
+ * Mi plan → Reglas, "to buy": the checklist, read on its own. `onLines` hears
+ * how many lines it holds, saved or not, for the tab's index.
+ */
+export function Entry({ onLines }: { onLines?: (lines: number) => void }) {
   const query = useApi(() => get<EntryCriteria>("/plan/entry"), []);
   return (
     <Loaded query={query} skeleton={<Skeleton rows={4} />}>
-      {(stored) => <EntryForm stored={stored} />}
+      {(stored) => <EntryForm stored={stored} onLines={onLines} />}
     </Loaded>
   );
 }
 
 /**
- * The checklist, one field per line: blank is no line. Each field and the
- * note commit when left, the whole checklist each time, as `PUT /plan/entry`
- * replaces it.
+ * The checklist, a grid of lines — label, why, field — as many across as the
+ * page has room for, then the note the width of the card: nine rows of a
+ * settings card made the tab two screens long and hid the rules by holding
+ * under it. Blank is no line. Each field and the note commit when left, the
+ * whole checklist each time, as `PUT /plan/entry` replaces it.
  */
-export function EntryForm({ stored }: { stored: EntryCriteria }) {
+export function EntryForm({
+  stored,
+  onLines,
+}: {
+  stored: EntryCriteria;
+  onLines?: (lines: number) => void;
+}) {
   const t = useT();
   const [entry, setEntry] = useState(stored);
   const saved = useRef(stored);
   const [failure, setFailure] = useState<string | null>(null);
   const level = (rule: string) =>
     entry.rules.find((line) => line.rule === rule)?.level ?? null;
+  const lines = entry.rules.length;
+  useEffect(() => {
+    onLines?.(lines);
+  }, [onLines, lines]);
 
   function commit(rules: EntryLine[], note: string) {
     setEntry({ ...entry, rules, note });
@@ -768,24 +783,27 @@ export function EntryForm({ stored }: { stored: EntryCriteria }) {
   };
 
   return (
-    <Card id="plan-entry" title={t("profile.entry_title")} sub={t("profile.entry_sub")}>
-      <EntryAsk />
-      {ENTRY_RULES.map(({ rule, unit, rules }) => (
-        <Row
-          key={rule}
-          label={t(`profile.entry_${rule}`)}
-          help={t(`profile.entry_${rule}_help`)}
-        >
-          <FigureField
-            label={t(`profile.entry_${rule}`)}
-            value={level(rule)}
-            placeholder="—"
-            suffix={unit === "pct" ? "%" : "×"}
-            onCommit={line(rule)}
-            {...rules}
-          />
-        </Row>
-      ))}
+    <Card>
+      <div className="pl-crit">
+        {ENTRY_RULES.map(({ rule, unit, rules }) => (
+          <div key={rule} className="pl-crit-cell">
+            <div className="pl-crit-l">
+              <span className="pr-row-lab">{t(`profile.entry_${rule}`)}</span>
+              <span className="pr-row-help">
+                <Inline text={t(`profile.entry_${rule}_help`)} />
+              </span>
+            </div>
+            <FigureField
+              label={t(`profile.entry_${rule}`)}
+              value={level(rule)}
+              placeholder="—"
+              suffix={unit === "pct" ? "%" : "×"}
+              onCommit={line(rule)}
+              {...rules}
+            />
+          </div>
+        ))}
+      </div>
       <Row label={t("profile.entry_note")} help={t("profile.entry_note_help")}>
         <Notes
           value={entry.note}
@@ -800,25 +818,22 @@ export function EntryForm({ stored }: { stored: EntryCriteria }) {
 }
 
 /**
- * "Propose with AI", at the top of the checklist: a new conversation with a
+ * "Propose with AI", in the checklist's heading: a new conversation with a
  * request the chat's entry builder hears (`chat/entry_builder.wants`), which
  * drafts the lines from the profile and the plan's position cap into fields
  * the reader adjusts and saves there.
  */
-function EntryAsk() {
+export function EntryAsk() {
   const t = useT();
   return (
-    <div className="pl-ask pl-ask-entry">
-      <p className="pl-ask-sub">{t("profile.entry_ask_sub")}</p>
-      <button
-        type="button"
-        className="ag-btn ag-ai pl-ask-btn"
-        onClick={() => askAssistant(t("profile.entry_ask_prompt"), { topic: "entry" })}
-      >
-        <Icon name="auto_awesome" size={18} />
-        <span>{t("profile.entry_ask")}</span>
-      </button>
-    </div>
+    <button
+      type="button"
+      className="ag-btn ag-ai pl-ask-btn"
+      onClick={() => askAssistant(t("profile.entry_ask_prompt"), { topic: "entry" })}
+    >
+      <Icon name="auto_awesome" size={18} />
+      <span>{t("profile.entry_ask")}</span>
+    </button>
   );
 }
 
@@ -930,7 +945,7 @@ const SECTIONS = [
  * where it was. Nothing without an observer — the index still jumps, it just
  * marks nothing.
  */
-function useActive(ids: readonly string[]): string | null {
+export function useActive(ids: readonly string[]): string | null {
   const [active, setActive] = useState<string | null>(null);
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
@@ -957,7 +972,7 @@ function useActive(ids: readonly string[]): string | null {
  * One line of the index: the section and where it stands, pressed to land on
  * its card. The card takes focus so the keyboard carries on from there.
  */
-function Section({
+export function Section({
   id,
   active,
   label,

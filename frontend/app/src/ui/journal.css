@@ -506,6 +506,11 @@
   color: var(--ag-warn);
 }
 
+.ag-jr-reading[data-kind="review"] {
+  background: var(--ag-warn-fill-soft);
+  color: var(--ag-warn);
+}
+
 .ag-jr-reading[data-kind="unread"] {
   font-weight: 400;
 }
@@ -598,6 +603,22 @@
   font-variant-numeric: tabular-nums;
   color: var(--ag-text-secondary);
   white-space: nowrap;
+}
+
+/* What the page adds under a rule: why it is due a look, and the fix. */
+.ag-jr-rule-note {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+}
+
+.ag-jr-written {
+  align-self: center;
+  margin-right: 0.25rem;
+  font-size: var(--ag-fs-xs);
+  color: var(--ag-text-muted);
 }
 
 .ag-jr-rule-acts {
@@ -782,6 +803,7 @@ li[data-state="fail"] .ag-jr-check-mark {
 }
 
 .ag-jr-all {
+  padding-block: 0.25rem;
   font-size: var(--ag-fs-sm);
   color: var(--ag-brand-accent);
   text-decoration: none;
@@ -834,6 +856,12 @@ li[data-state="fail"] .ag-jr-check-mark {
   .ag-jr-link,
   .ag-jr-btn,
   .ag-jr-propose {
+    min-height: 44px;
+  }
+
+  .ag-jr-all {
+    display: inline-flex;
+    align-items: center;
     min-height: 44px;
   }
 

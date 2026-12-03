@@ -198,13 +198,6 @@
   margin-bottom: 20px;
 }
 
-/* Inside the checklist card it sits under the head, on the rows' gutter; the
-   first row's hairline sets it off from the lines. */
-.pl-ask-entry {
-  margin: 0;
-  padding: 0 24px 16px;
-}
-
 .pl-ask-sub {
   margin: 0;
   max-width: 60ch;
@@ -452,22 +445,16 @@
    instead of floating beside them, and stops being sticky — a sticky block
    under the content would only cover it. */
 @container ag-main (max-width: 60rem) {
-  /* Except the plan's: an index under the six cards it indexes is no use, so
-     it leads, as a grouped list of settings does. */
+  /* Except the plan's and the rules': an index under the cards it indexes is
+     no use, so it leads, as a grouped list of settings does. */
   .pl-rail {
     order: -1;
   }
 }
 
-/* Then the rows stack — control under its label — with a narrower gutter,
-   down to a phone or a page beside the drawer. */
-@container ag-main (max-width: 44rem) {
-  .pl-ask-entry {
-    padding: 0 12px 14px;
-  }
-}
-
-/* Mi plan → Reglas: two blocks by reach, each a heading over its cards. */
+/* Mi plan → Reglas: two blocks by reach, each a heading over its cards, the
+   index's targets. The heading carries the block's AI press on its right; on a
+   narrow column the press goes under the line, full width. */
 .pl-rules {
   display: flex;
   flex-direction: column;
@@ -477,6 +464,16 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  scroll-margin-top: 4rem;
+}
+.pl-block:focus:not(:focus-visible) {
+  outline: none;
+}
+.pl-blockhead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
 }
 .pl-blockhead h2 {
   margin: 0;
@@ -489,4 +486,67 @@
   max-width: 68ch;
   font-size: var(--ag-fs-sm);
   color: var(--ag-text-muted);
+}
+
+/* The checklist: one cell per line — what it is and why on the left, the
+   figure on the right — as many across as the card has room for. The hairline
+   above each cell is the rows' divider; the first row's is pulled under the
+   card's edge and clipped, as the row count per line is not known to CSS. The
+   note's row follows under its own. */
+.pl-crit {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+  column-gap: 28px;
+  padding: 0 24px 6px;
+  overflow: hidden;
+}
+.pl-crit-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: -1px;
+  padding: 14px 0;
+  border-top: 1px solid var(--ag-border);
+  min-width: 0;
+}
+.pl-crit-cell .pl-num {
+  width: 4.5rem;
+}
+.pl-crit-l {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pl-crit-cell .pr-row-help {
+  line-height: 1.4;
+}
+/* The figure keeps its unit beside it; the words wrap instead, and so does
+   a reason under it, rather than widening the field into the label. */
+.pl-crit-cell > .pl-field {
+  flex: none;
+  width: min-content;
+}
+.pl-crit-cell .pr-chips {
+  flex-wrap: nowrap;
+}
+
+@container ag-main (max-width: 44rem) {
+  .pl-crit {
+    padding: 0 12px 4px;
+  }
+  .pl-crit-cell {
+    padding: 12px 0;
+  }
+}
+
+@container ag-main (max-width: 40rem) {
+  .pl-blockhead {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pl-blockhead .pl-ask-btn {
+    justify-content: center;
+  }
 }
