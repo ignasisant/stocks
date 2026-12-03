@@ -596,6 +596,9 @@ export function Settings({
                   </span>
                 </p>
                 <progress className="ag-chat-bar" value={left} max={cap || 1} />
+                {/* The allowance above is the app's; the models behind it
+                    can be spent upstream with all of it still unused. */}
+                {state.free_out && <p className="ag-chat-hint">{t("chat.free_out")}</p>}
                 <p className="ag-chat-hint">{t("chat.free_note")}</p>
               </>
             )

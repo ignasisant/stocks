@@ -28,6 +28,7 @@ import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path
 
 from stocks import obs
@@ -164,6 +165,9 @@ class Quote:
     as_of: str = ""
     # The regular session's close, beside an extended-hours price.
     close: float | None = None
+    # When the close `prev_close` is fell, ISO with the venue's offset: news
+    # out before it was already in the price (`websearch.for_the_day`).
+    since: str = ""
 
     @property
     def day_pct(self) -> float | None:
@@ -200,7 +204,10 @@ class Quote:
         if self.year_low is not None and self.year_high is not None:
             bits.append(f"52w range {n(self.year_low, 2)}–{n(self.year_high, 2)}")
         if self.market_cap:
-            bits.append(f"market cap {n(self.market_cap / 1e9, 1)}B")
+            # In words: a bare "B" came back as "M" in a Spanish answer
+            # (live run 2026-12-03), and a Spanish "billón" is a million million.
+            bits.append(f"market cap {n(self.market_cap / 1e9, 1)} thousand "
+                        f"million {self.currency}".rstrip())
         if self.context:
             bits.append(self.context)
         return f"- {head}: " + " | ".join(bits) if bits else f"- {head}: no data"
@@ -563,6 +570,7 @@ def _fetch_quote(ticker: str) -> Quote | None:
 
 def _session_quote(ticker: str) -> Quote | None:
     from stocks.analysis.portfolio import quote_snapshot
+    from stocks.analysis.portfolio.clock import close_at
     from stocks.data.quotes import quote as live_quote
 
     row = live_quote(ticker)
@@ -587,7 +595,16 @@ def _session_quote(ticker: str) -> Quote | None:
         session=basis if basis in ("pre", "post") else "",
         as_of=str(snap.get("as_of") or ""),
         close=snap.get("regular") if basis in ("pre", "post") else None,
+        since=close_at(ticker, str(snap.get("ref_close") or "")),
     )
+
+
+def move_since(found: Iterable[Quote]) -> str:
+    """When the move on screen began: the earliest `since` among `found`, or
+    '' when no quote says. The earliest, so a page that explains any of the
+    names' moves stays."""
+    return min((q.since for q in found if q.since), default="",
+               key=lambda s: datetime.fromisoformat(s))
 
 
 def quotes(

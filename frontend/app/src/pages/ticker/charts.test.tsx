@@ -198,4 +198,73 @@ describe("insider card", () => {
     expect(html).not.toContain("tk-table");
     expect(html).not.toContain("tk-stack-card");
   });
+
+  it("names a foreign issuer when it has no Form 4, not an idle one", () => {
+    dom();
+    const empty = { ...insiders, source: null, trades: [], summary: null };
+    expect(
+      renderToStaticMarkup(
+        <InsidersSection insiders={{ ...empty, foreign_issuer: true }} />,
+      ),
+    ).toContain("ticker.no_form4_foreign");
+    expect(
+      renderToStaticMarkup(
+        <InsidersSection insiders={{ ...empty, foreign_issuer: false }} />,
+      ),
+    ).toContain("ticker.no_form4<");
+  });
+
+  it("says which sells it left out, and which it could not read yet", () => {
+    dom();
+    const summary = {
+      window_days: 180,
+      buy_count: 0,
+      sell_count: 2,
+      buy_shares: 0,
+      sell_shares: 20,
+      buy_value: 0,
+      sell_value: 2000,
+      buyers: 0,
+      sellers: 1,
+      net_value: -2000,
+      cluster_buy: false,
+      planned_sell_count: 5,
+      planned_sell_value: 50000,
+      unread_sell_count: 1,
+    };
+    const html = renderToStaticMarkup(
+      <InsidersSection insiders={{ ...insiders, summary }} />,
+    );
+    expect(html).toContain("ticker.insider_planned_note");
+    expect(html).toContain("ticker.insider_unread_note");
+    const quiet = renderToStaticMarkup(
+      <InsidersSection
+        insiders={{
+          ...insiders,
+          summary: { ...summary, planned_sell_count: 0, unread_sell_count: 0 },
+        }}
+      />,
+    );
+    expect(quiet).not.toContain("ticker.insider_planned_note");
+    expect(quiet).not.toContain("ticker.insider_unread_note");
+  });
+
+  it("keeps planned and tax sells out of the monthly bars", () => {
+    dom();
+    const planned = {
+      ...insiders,
+      trades: insiders.trades.map((trade) => ({
+        ...trade,
+        code: "S",
+        value: -1000,
+        basis: "plan",
+      })),
+    };
+    expect(renderToStaticMarkup(<InsiderFlow insiders={planned} />)).toBe("");
+    const own = {
+      ...planned,
+      trades: planned.trades.map((x) => ({ ...x, basis: "own" })),
+    };
+    expect(renderToStaticMarkup(<InsiderFlow insiders={own} />)).not.toBe("");
+  });
 });

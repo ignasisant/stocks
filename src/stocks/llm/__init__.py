@@ -1281,6 +1281,20 @@ def _dry(backends, why: str) -> FreeTierExhausted:
     return FreeTierExhausted(why)
 
 
+def free_spent_today() -> bool:
+    """Whether the next free turn would end as `FreeTierSpent`: every model
+    still in the chain has used up its allowance upstream — till midnight for
+    openrouter, often only minutes for groq's rolling per-day window.
+
+    The app's own allowance knows nothing of this, so without it the drawer
+    says "30/30 left" next to a refusal that the free assistant is spent. The
+    marks are this process's memory: another instance may still answer, and
+    a deploy forgets them, which errs towards offering the free chain."""
+    backends = _free_backends()
+    return (bool(backends) and _free_wait(backends) == float("inf")
+            and any(b.id not in _free_dead and _spent(b) for b in backends))
+
+
 @functools.cache
 def installed(module: str) -> bool:
     """Whether `module` can be imported, asked once per process.

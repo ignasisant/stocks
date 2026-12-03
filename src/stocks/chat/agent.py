@@ -219,8 +219,9 @@ class Evidence:
             elif call.name == "read_page" and url.startswith("http"):
                 out.append({"title": url, "url": url})
             elif call.name == "search_web":
+                # A hit's link line ends in its day: "https://… (published …)".
                 for line in call.result.splitlines():
-                    line = line.strip()
+                    line = line.strip().split(" ", 1)[0]
                     if line.startswith("http") and not any(
                             s["url"] == line for s in out):
                         out.append({"title": line, "url": line})

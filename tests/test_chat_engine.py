@@ -1079,7 +1079,7 @@ def test_web_enabled_follows_the_install_alone(monkeypatch):
 def test_a_stored_web_toggle_is_ignored(providers, monkeypatch):
     monkeypatch.setattr(engine.chat_web, "available", lambda: True)
     monkeypatch.setattr(engine.chat_web, "plan", lambda *a: ["nvda news"])
-    monkeypatch.setattr(engine.chat_web, "collect", lambda *a: ["read"])
+    monkeypatch.setattr(engine.chat_web, "collect", lambda *a, **k: ["read"])
     history = [{"role": "user", "content": "news?"}]
     assert engine.ground_web({"chat_web": False}, providers["free"], "",
                              history) == ["read"]
@@ -1114,10 +1114,11 @@ def test_ground_web_reads_planned_and_pasted_pages(providers, monkeypatch):
     monkeypatch.setattr(engine.chat_web, "available", lambda: True)
     monkeypatch.setattr(engine.chat_web, "plan", lambda *a: ["nvda news"])
     monkeypatch.setattr(engine.chat_web, "collect",
-                        lambda queries, message: [(queries, message)])
+                        lambda queries, message, day: [(queries, message, day)])
     history = [{"role": "user", "content": "read https://x.example/a"}]
     assert engine.ground_web({}, providers["free"], "", history) == [
-        (["nvda news"], "read https://x.example/a")
+        # Unfiltered here: the engine filters once the quote has landed.
+        (["nvda news"], "read https://x.example/a", False)
     ]
 
 
@@ -2284,3 +2285,58 @@ def test_a_free_chain_spent_for_the_day_says_so(providers, paths, monkeypatch):
                                      **paths))
     done = next(v for k, v in seen if k == "done")
     assert done.error == "chat.free_exhausted" and done.wait is None
+
+
+class _Spent(FakeProvider):
+    def stream(self, api_key, model, system, messages):
+        from stocks import llm
+
+        raise llm.FreeTierSpent("all spent")
+        yield
+
+    def complete(self, api_key, model, system, messages) -> str:
+        return "".join(self.stream(api_key, model, system, messages))
+
+
+def test_a_spent_free_chain_names_the_readers_own_busy_key(
+        crowded, providers, enc, paths, monkeypatch):
+    # 2026-12-03: free chain spent for the day, the reader's Gemini key 503'd,
+    # and the refusal said "add your own API key" beside "30/30 free today".
+    from stocks import llm
+
+    monkeypatch.setattr(llm, "PROVIDERS", {**llm.PROVIDERS,
+                                           "free": _Spent("free")})
+    crowded.busy = crowded.models
+    prefs = {**BASE_PREFS, **enc("gemini"), "llm_provider": "free"}
+    seen = list(engine.answer_stream(prefs=dict(prefs), message="hola", **paths))
+    done = next(v for k, v in seen if k == "done")
+    assert (done.error, done.provider_id) == ("chat.provider_busy", "gemini")
+    reply = engine.answer(prefs=dict(prefs), message="hola", **paths)
+    assert (reply.error, reply.provider_id) == ("chat.provider_busy", "gemini")
+
+
+def test_an_own_key_failing_unnamed_never_gets_the_add_a_key_wall(
+        crowded, providers, enc, paths, monkeypatch):
+    # A timeout or a 429 the vendor's mapping calls api_error: the reader
+    # still holds a key, so the refusal is a plain error with Retry.
+    from stocks import llm
+
+    monkeypatch.setattr(llm, "PROVIDERS", {**llm.PROVIDERS,
+                                           "free": _Spent("free")})
+    crowded.busy = crowded.models
+    monkeypatch.setattr(type(crowded), "error_key", lambda self, exc: "chat.api_error")
+    reply = engine.answer(prefs={**BASE_PREFS, **enc("gemini")},
+                          message="hola", **paths)
+    assert (reply.error, reply.provider_id) == ("chat.api_error", "gemini")
+
+
+def test_a_refused_own_key_is_named_past_a_spent_free_chain(
+        crowded, providers, enc, paths, monkeypatch):
+    from stocks import llm
+
+    monkeypatch.setattr(llm, "PROVIDERS", {**llm.PROVIDERS,
+                                           "free": _Spent("free")})
+    crowded.refuse = True
+    reply = engine.answer(prefs={**BASE_PREFS, **enc("gemini")},
+                          message="hola", **paths)
+    assert (reply.error, reply.provider_id) == ("chat.invalid_key", "gemini")

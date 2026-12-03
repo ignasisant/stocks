@@ -540,6 +540,12 @@ type InsiderTrade = {
   pattern?: "routine" | "not_routine" | string | null;
   /** Open-market buys only: percent more shares than they held before. */
   stake_pct?: number | null;
+  /**
+   * Open-market SEC lines only: "plan" (a 10b5-1 plan set up beforehand),
+   * "cover" (sold to pay the tax on vesting shares), "own" (a decision of
+   * the day); null when the filing has not been read yet, or not SEC.
+   */
+  basis?: "plan" | "cover" | "own" | string | null;
 };
 
 export type InsiderSummary = {
@@ -559,6 +565,11 @@ export type InsiderSummary = {
   deliberate_buyers?: number;
   /** Buyers whose every purchase was routine. */
   routine_buyers?: number;
+  /** Sells on a 10b5-1 plan or to cover tax: kept out of the sell side. */
+  planned_sell_count?: number;
+  planned_sell_value?: number;
+  /** Sells still counted as own because their filing is not read yet. */
+  unread_sell_count?: number;
 };
 
 type ShortHolderRow = { name: string; pct: number; date: string | null };
@@ -608,6 +619,11 @@ export type Insiders = {
    * issuer that never files Form 4".
    */
   sec_filer: boolean | null;
+  /**
+   * With no trades: true when the issuer files as a foreign private issuer
+   * (20-F, 40-F, 6-K), whose insiders report at home, not to the SEC.
+   */
+  foreign_issuer?: boolean | null;
 };
 
 /** One month of the sell-side split. */

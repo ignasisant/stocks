@@ -140,8 +140,14 @@ export function providerLabel(
  * `{full}` at a reader, an unfillable slot falls back to the plain account
  * wall: the same news, minus the number this client cannot know.
  */
-export function capMessage(t: T, key: string, cap: number | null): string {
+export function capMessage(
+  t: T,
+  key: string,
+  cap: number | null,
+  provider = "",
+): string {
   const slots: Record<string, string | number> = cap === null ? {} : { cap };
+  if (provider) slots.provider = provider;
   const text = t(key, slots);
   if (!text.includes("{")) return text;
   const plain = t("chat.free_cap", slots);

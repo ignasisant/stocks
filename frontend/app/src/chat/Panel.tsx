@@ -518,7 +518,9 @@ export default function Panel({
   // because "0 of 30 left" would tell it that it spent messages it never sent.
   const quota =
     !byok && state && state.free_left !== null && state.free_cap !== null
-      ? t("chat.free_left", { left: state.free_left, cap: state.free_cap })
+      ? state.free_out
+        ? t("chat.free_out")
+        : t("chat.free_left", { left: state.free_left, cap: state.free_cap })
       : null;
 
   return (
@@ -797,7 +799,9 @@ export default function Panel({
                       switchTo={state?.providers.filter(
                         (p) =>
                           p.id !== state.answering &&
-                          (p.needs_key ? p.has_key : (state.free_left ?? 0) > 0),
+                          (p.needs_key
+                            ? p.has_key
+                            : !state.free_out && (state.free_left ?? 0) > 0),
                       )}
                       onSwitch={(provider) => void chat.retryWith(provider)}
                       onPickAi={() => setView("settings")}

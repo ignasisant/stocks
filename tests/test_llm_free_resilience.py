@@ -485,6 +485,31 @@ def test_a_per_day_limit_is_not_asked_again_even_as_the_last_awake(
     assert len(calls) == 2
 
 
+def test_free_spent_today_follows_the_days_marks(monkeypatch):
+    """The drawer's "spent today" line: on while every model has used up its
+    day, off again once the 429's wait has passed."""
+    now = [1000.0]
+    monkeypatch.setattr(llm.time, "monotonic", lambda: now[0])
+
+    def groq(api_key, model, system, messages):
+        raise _HttpError(429, _GROQ_TPD)
+        yield
+
+    monkeypatch.setattr(llm, "_free_backends", lambda: [
+        _FreeBackend("groq", "k", "gpt-oss-120b", groq)])
+    assert not llm.free_spent_today()
+    with pytest.raises(llm.FreeTierSpent):
+        list(llm._free_stream("", "auto", "sys", []))
+    assert llm.free_spent_today()
+    now[0] += 8 * 60
+    assert not llm.free_spent_today()
+
+
+def test_free_spent_today_is_off_without_a_chain(monkeypatch):
+    monkeypatch.setattr(llm, "_free_backends", lambda: [])
+    assert not llm.free_spent_today()
+
+
 def test_openrouters_daily_allowance_sits_out_every_model_on_it(monkeypatch):
     import time as real_time
 

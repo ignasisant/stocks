@@ -188,6 +188,35 @@ describe("switching AI on a refusal", () => {
     expect(out).toContain("groq · provider_busy");
   });
 
+  it("names the reader's own key that refused, not the free chain it was sent to", () => {
+    // 2026-12-03: free chain spent, the reader's Gemini key 503'd.
+    const out = draw(
+      refused({ error: "chat.provider_busy", chose: "free", by: "gemini" }),
+      () => {},
+    );
+    expect(out).toContain("gemini · provider_busy");
+    expect(out).not.toContain("chat.free_add_key");
+    expect(out).toContain("chat.retry");
+  });
+
+  it("never offers the provider that just refused", () => {
+    const out = renderToStaticMarkup(
+      <Turn
+        turn={refused({ error: "chat.provider_busy", chose: "free", by: "gemini" })}
+        skills={[]}
+        providers={[{ id: "gemini", label: "Gemini" } as never]}
+        cap={null}
+        onRetry={() => {}}
+        onDrop={() => {}}
+        switchTo={[{ id: "gemini", label: "Gemini" }]}
+        onSwitch={() => {}}
+        onPickAi={() => {}}
+      />,
+    );
+    expect(out).not.toContain("chat.try_with");
+    expect(out).toContain("chat.pick_ai");
+  });
+
   it("is not offered under a failed attachment", () => {
     expect(draw(refused({ action: "import" }), () => {})).not.toContain("chat.pick_ai");
   });

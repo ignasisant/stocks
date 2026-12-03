@@ -1,6 +1,7 @@
 """Insider Form 4 tests — pure parse + aggregation, no network."""
 
-from datetime import date
+from dataclasses import replace
+from datetime import date, timedelta
 
 import pytest
 
@@ -496,3 +497,272 @@ def test_the_role_pass_runs_with_the_cpu_held(_insider_roles_offline, monkeypatc
     assert spawned == ["insider-roles"]
     assert ran == [("EXPL", {"NEW FACE"})]
     insiders._roles_running.discard("EXPL")  # the stub pass does not clear it
+
+
+# ------------------------------------------------- why a sale was made
+# An S line on its own says nothing about why. The filing does: a footnote
+# naming a Rule 10b5-1 plan, one saying the shares were sold to pay the tax
+# on vesting units, or the document-level 10b5-1 box. Those sales were set
+# up in advance or forced, so they leave the sell side of the reading.
+# Footnote wording below is copied from real filings (NVIDIA, Elastic).
+PLAN_NOTE = (
+    "The reported transaction was effected pursuant to a Rule 10b5-1 trading "
+    "plan adopted by the Reporting Person on May 22, 2026."
+)
+COVER_NOTE = (
+    "The ordinary shares were sold to satisfy the Reporting Person's tax "
+    "obligations in connection with the vesting of restricted stock units "
+    '("RSUs") and performance-based RSUs. The sales were mandated by the '
+    "Issuer's equity incentive plan which requires the satisfaction of tax "
+    'withholding obligations to be funded by a "sell to cover" transaction and '
+    "does not represent a discretionary trade by the Reporting Person."
+)
+PRICE_NOTE = (
+    "The price reported in Column 4 represents a weighted average sales price "
+    "of $86.5511. These shares were sold in multiple transactions."
+)
+
+
+def _sale(shares: int, notes: tuple[str, ...] = (), day: str = "2026-07-01") -> str:
+    refs = "".join(f'<footnoteId id="{n}"/>' for n in notes)
+    return f"""
+    <nonDerivativeTransaction>
+      <securityTitle><value>Common Stock</value></securityTitle>
+      <transactionDate><value>{day}</value></transactionDate>
+      <transactionCoding><transactionCode>S</transactionCode>{refs}</transactionCoding>
+      <transactionAmounts>
+        <transactionShares><value>{shares}</value></transactionShares>
+        <transactionPricePerShare><value>100</value>{refs}</transactionPricePerShare>
+        <transactionAcquiredDisposedCode><value>D</value></transactionAcquiredDisposedCode>
+      </transactionAmounts>
+      <postTransactionAmounts>
+        <sharesOwnedFollowingTransaction><value>5000</value></sharesOwnedFollowingTransaction>
+      </postTransactionAmounts>
+    </nonDerivativeTransaction>"""
+
+
+def _form4(
+    lines: str,
+    notes: dict[str, str],
+    box: str = "0",
+    remarks: str = "",
+    issuer_cik: str = "0001234567",
+) -> str:
+    foot = "".join(f'<footnote id="{k}">{v}</footnote>' for k, v in notes.items())
+    return f"""<?xml version="1.0"?>
+<ownershipDocument>
+  <aff10b5One>{box}</aff10b5One>
+  <issuer><issuerCik>{issuer_cik}</issuerCik><issuerTradingSymbol>EXPL</issuerTradingSymbol></issuer>
+  <reportingOwner>
+    <reportingOwnerId><rptOwnerName>COOK JANE D</rptOwnerName></reportingOwnerId>
+    <reportingOwnerRelationship><isOfficer>1</isOfficer><officerTitle>CFO</officerTitle></reportingOwnerRelationship>
+  </reportingOwner>
+  <nonDerivativeTable>{lines}</nonDerivativeTable>
+  <footnotes>{foot}</footnotes>
+  <remarks>{remarks}</remarks>
+</ownershipDocument>"""
+
+
+def test_a_footnoted_sell_to_cover_line_is_cover_and_its_neighbours_own():
+    # Elastic, Jan 2026: the first line pays the RSU tax, the rest are sales
+    # the officer chose, footnoted for price only.
+    xml = _form4(
+        _sale(1200, ("F1", "F2")) + _sale(800, ("F3",)) + _sale(500, ("F3",)),
+        {"F1": COVER_NOTE, "F2": PRICE_NOTE, "F3": PRICE_NOTE},
+    )
+    assert [t.basis for t in parse_form4(xml)] == ["cover", "own", "own"]
+
+
+def test_shares_the_issuer_withheld_for_tax_under_code_s_are_cover():
+    # Meta, 2026: the line is coded S, the footnote says it was no sale.
+    note = (
+        "Represents the number of shares of Class A Common Stock that have been "
+        "withheld by the Issuer to satisfy its income tax withholding and "
+        "remittance obligations in connection with the net settlement of the "
+        'Reporting Person\'s Restricted Stock Units ("RSUs") and does not '
+        "represent an open market sale."
+    )
+    xml = _form4(_sale(2127, ("F1",)), {"F1": note})
+    assert [t.basis for t in parse_form4(xml)] == ["cover"]
+
+
+def test_a_footnoted_10b5_1_plan_is_plan():
+    xml = _form4(_sale(1000, ("F1", "F2")), {"F1": PLAN_NOTE, "F2": PRICE_NOTE}, box="1")
+    assert [t.basis for t in parse_form4(xml)] == ["plan"]
+
+
+def test_the_box_alone_marks_every_sale_plan_when_no_line_says_which():
+    xml = _form4(_sale(1000, ("F1",)) + _sale(400), {"F1": PRICE_NOTE}, box="1")
+    assert [t.basis for t in parse_form4(xml)] == ["plan", "plan"]
+
+
+def test_with_the_plan_footnoted_the_box_does_not_spread_to_other_lines():
+    # The box is ticked for the filing; the footnote says which line it is.
+    xml = _form4(
+        _sale(1000, ("F1",)) + _sale(400, ("F2",)),
+        {"F1": PLAN_NOTE, "F2": PRICE_NOTE},
+        box="1",
+    )
+    assert [t.basis for t in parse_form4(xml)] == ["plan", "own"]
+
+
+def test_a_plan_named_in_the_remarks_counts_like_the_box():
+    xml = _form4(_sale(1000), {}, remarks="Sales made under a Rule 10b5-1 plan.")
+    assert [t.basis for t in parse_form4(xml)] == ["plan"]
+
+
+def test_a_footnote_saying_not_a_plan_is_own():
+    note = "This sale was not made pursuant to a Rule 10b5-1 trading plan."
+    xml = _form4(_sale(1000, ("F1",)), {"F1": note})
+    assert [t.basis for t in parse_form4(xml)] == ["own"]
+
+
+def test_a_grant_carries_no_basis():
+    assert all(t.basis is None for t in parse_form4(FORM4_XML) if not t.is_open_market)
+
+
+def _tx(code, shares, basis=None, filing="", day=date(2026, 7, 1), source="SEC"):
+    return InsiderTx(
+        insider="A", relationship="CFO", date=day, code=code,
+        shares=abs(shares), price=100.0, acquired=code == "P",
+        basis=basis, filing=filing, source=source,
+    )
+
+
+def test_planned_sells_leave_the_sell_side_but_are_counted():
+    s = summarize(
+        [_tx("S", 100, "plan"), _tx("S", 50, "cover"),
+         _tx("S", 10, "own"), _tx("P", 20, "own")],
+        ref=REF,
+    )
+    assert (s.sell_count, s.sell_value) == (1, 1000.0)
+    assert (s.planned_sell_count, s.planned_sell_value) == (2, 15000.0)
+    assert s.net_value == 2000.0 - 1000.0
+    assert s.unread_sell_count == 0
+
+
+def test_an_unread_sec_sell_stays_a_sell_and_is_counted_as_unread():
+    s = summarize([_tx("S", 10), _tx("S", 10, source="BaFin")], ref=REF)
+    assert s.sell_count == 2
+    assert s.unread_sell_count == 1  # a register with no basis is not "unread"
+
+
+def test_only_planned_sells_is_not_activity():
+    assert not summarize([_tx("S", 100, "plan")], ref=REF).has_activity
+
+
+def test_a_feed_line_takes_its_basis_from_the_same_line_of_its_filing():
+    from stocks.data.insiders import annotate_basis
+
+    feed = [_tx("S", 1200, filing="000123"), _tx("S", 800, filing="000123"),
+            _tx("S", 5, filing="000999")]
+    doc = parse_form4(
+        _form4(_sale(1200, ("F1",)) + _sale(800), {"F1": COVER_NOTE})
+    )
+    out = annotate_basis(feed, {"000123": doc})
+    assert [t.basis for t in out] == ["cover", "own", None]
+
+
+def test_with_basis_reads_the_memo_and_queues_only_what_it_lacks(tmp_path, monkeypatch):
+    from stocks.data import insiders
+
+    monkeypatch.setattr(insiders, "FORM4_CACHE", tmp_path / "form4.json")
+    insiders.clear_form4_cache()
+    url = "https://www.sec.gov/Archives/edgar/data/1234/000123/form4.xml"
+    planned = parse_form4(_form4(_sale(1200, ("F1",)), {"F1": PLAN_NOTE}))
+    insiders._remember_form4({url: planned})
+    queued = []
+    monkeypatch.setattr(
+        insiders, "_read_basis_later", lambda t, accs: queued.append((t, accs))
+    )
+    today = date.today()
+    feed = [
+        _tx("S", 1200, filing="000123", day=date(2026, 7, 1)),
+        _tx("S", 10, filing="000456", day=today),
+        _tx("S", 10, filing="000789",
+            day=today - timedelta(days=insiders.BASIS_DAYS + 5)),
+    ]
+    out = insiders.with_basis("expl", feed)
+    assert out[0].basis == "plan"
+    assert queued == [("EXPL", ["000456"])]  # read, and too old, are not asked
+    insiders.clear_form4_cache()
+
+
+def test_a_memoised_filing_without_a_basis_is_read_again(tmp_path, monkeypatch):
+    # Filings memoised before the basis was parsed look unread, not "own".
+    from stocks.data import insiders
+
+    monkeypatch.setattr(insiders, "FORM4_CACHE", tmp_path / "form4.json")
+    insiders.clear_form4_cache()
+    url = "https://www.sec.gov/Archives/edgar/data/1234/000123/form4.xml"
+    old = [replace(t, basis=None) for t in parse_form4(_form4(_sale(10), {}))]
+    insiders._remember_form4({url: old})
+    assert insiders._read_docs({"000123"}) == {}
+    insiders.clear_form4_cache()
+
+
+def test_the_edgar_path_drops_filings_about_another_issuer(tmp_path, monkeypatch):
+    # A company that owns a stake elsewhere files Form 4 as that issuer's
+    # owner; those lines are not its own insiders'.
+    import json
+
+    from stocks.data import finnhub, insiders
+
+    monkeypatch.setattr(finnhub, "api_key", lambda: None)
+    monkeypatch.setattr(insiders, "FORM4_CACHE", tmp_path / "form4.json")
+    insiders.clear_form4_cache()
+    monkeypatch.setattr(insiders, "cik_for", lambda ticker: "0001234567")
+    index = json.dumps({"filings": {"recent": {
+        "form": ["4", "4"],
+        "accessionNumber": ["0001-26-000001", "0001-26-000002"],
+        "primaryDocument": ["a.xml", "b.xml"],
+    }}}).encode()
+    docs = {
+        "a.xml": _form4(_sale(10), {}),
+        "b.xml": _form4(_sale(99), {}, issuer_cik="0009999999"),
+    }
+
+    def get(url: str) -> bytes:
+        if url.startswith("https://data.sec.gov/"):
+            return index
+        return docs[url.rsplit("/", 1)[1]].encode()
+
+    monkeypatch.setattr(insiders, "_get", get)
+    txs = insiders.insider_transactions("EXPL")
+    assert [(t.shares, t.filing) for t in txs] == [(10, "000126000001")]
+    insiders.clear_form4_cache()
+
+
+# ------------------------------------------------- foreign private issuers
+def test_an_issuer_filing_20f_or_6k_reports_as_foreign():
+    from stocks.data.insiders import files_as_foreign_issuer
+
+    def subs(*forms):
+        return {"filings": {"recent": {"form": list(forms)}}}
+
+    assert files_as_foreign_issuer(subs("6-K", "6-K", "20-F"))
+    assert files_as_foreign_issuer(subs("40-F"))
+    assert not files_as_foreign_issuer(subs("10-K", "8-K", "4"))
+    assert not files_as_foreign_issuer({})
+
+
+def test_foreign_issuer_is_none_when_edgar_cannot_say(monkeypatch):
+    import urllib.error
+
+    from stocks.data import insiders
+
+    insiders._foreign_memo.clear()
+    monkeypatch.setattr(insiders, "cik_for", lambda t: "0000001234")
+
+    def down(url):
+        raise urllib.error.URLError("down")
+
+    monkeypatch.setattr(insiders, "_get", down)
+    assert insiders.foreign_issuer("td") is None
+    monkeypatch.setattr(
+        insiders, "_get", lambda url: b'{"filings": {"recent": {"form": ["40-F"]}}}'
+    )
+    assert insiders.foreign_issuer("td") is True  # a failure is not remembered
+    monkeypatch.setattr(insiders, "_get", lambda url: pytest.fail("asked twice"))
+    assert insiders.foreign_issuer("TD") is True
+    insiders._foreign_memo.clear()

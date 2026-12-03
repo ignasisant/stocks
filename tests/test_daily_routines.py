@@ -872,3 +872,23 @@ def test_the_filed_thread_bolds_each_line_s_tickers_so_the_chat_links_them():
     assert "- **FICO** is in your buy zone: forward PER 15.00" in text
     assert "- **BRK.B** reports in 2 days; **BRK** too. Not BRKX." in text
     assert "- **MNDY** is 1.5% from your exit rule (**MNDY**.)" in text
+
+
+def test_an_insider_fact_counts_planned_sales_apart_and_flags_a_foreign_name(
+    monkeypatch,
+):
+    from stocks.chat import daily_routines
+    from stocks.data import insiders
+    from stocks.data.insiders import InsiderTx
+
+    day = date(2026, 10, 15)
+    plan = InsiderTx(date=day, insider="A", relationship="CFO", code="S",
+                     acquired=False, shares=100, price=10.0, basis="plan")
+    fact = daily_routines.insider_fact("NVDA", [plan], day)
+    assert fact["sells"] == 0 and fact["planned_sells"] == 1
+    assert fact["planned_sell_value"] == 1000.0
+
+    monkeypatch.setattr(insiders, "foreign_issuer", lambda t: t == "TD")
+    assert daily_routines._sec_insider_fact("TD", [], day)["foreign_issuer"] is True
+    assert "foreign_issuer" not in daily_routines._sec_insider_fact("AAPL", [], day)
+    assert "foreign_issuer" not in daily_routines._sec_insider_fact("TD", [plan], day)

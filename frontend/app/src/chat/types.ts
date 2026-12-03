@@ -397,6 +397,11 @@ export type ChatState = {
   preferred: string | null;
   free_left: number | null;
   free_cap: number | null;
+  /**
+   * The free models are out for the day upstream — a wall `free_left` cannot
+   * see. The header says so rather than "30/30" beside a refusal.
+   */
+  free_out?: boolean;
   /** What an "in depth" question takes from the free allowance. */
   deep_units: number;
   cap_reason: string | null;

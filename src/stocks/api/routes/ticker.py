@@ -64,6 +64,7 @@ from stocks.data.funds import is_fund
 from stocks.data.insiders import (
     CODE_LABELS,
     buy_pattern,
+    foreign_issuer,
     stake_change,
     summarize,
     with_roles,
@@ -1232,12 +1233,16 @@ def insiders(symbol: Symbol) -> Insiders:
                 is_open_market=t.is_open_market,
                 currency=getattr(t, "currency", None),
                 filed=str(t.filed) if t.filed else None,
+                basis=getattr(t, "basis", None) if t.is_open_market else None,
                 pattern=buy_pattern(t, trades),
                 stake_pct=stake(t),
             )
             for t in shown
         ],
         sec_filer=filer,
+        # An SEC filer with no Form 4 at all may be a foreign issuer whose
+        # insiders report at home: asked only then, one cached request.
+        foreign_issuer=foreign_issuer(ticker) if not trades and filer else None,
     )
 
 
@@ -1324,6 +1329,9 @@ def _insider_summary(trades) -> InsiderSummary:
         cluster_buy=summary.cluster_buy,
         deliberate_buyers=summary.deliberate_buyers,
         routine_buyers=summary.routine_buyers,
+        planned_sell_count=summary.planned_sell_count,
+        planned_sell_value=summary.planned_sell_value,
+        unread_sell_count=summary.unread_sell_count,
     )
 
 
