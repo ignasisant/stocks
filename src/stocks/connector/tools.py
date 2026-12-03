@@ -83,6 +83,14 @@ WRITES = ToolAnnotations(
     idempotent_hint=False,
     open_world_hint=False,
 )
+# Writes nothing of the person's, but spends their daily model allowance and
+# reads the open web: not read-only, so a host asks before each call.
+SPENDS = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=False,
+    idempotent_hint=False,
+    open_world_hint=True,
+)
 # Takes something away: a row, a followed ticker, a memory, an import.
 DESTROYS = ToolAnnotations(
     read_only_hint=False,
@@ -1648,15 +1656,23 @@ async def apply_splits(
     splits: Annotated[list[SplitPick], Field(
         min_length=1, max_length=200,
         description="Which splits missing_splits reported, by ticker and date.")],
+    plan_token: PlanToken = None,
 ) -> CallToolResult:
+    # A split multiplies every share held before it, so it is a ledger edit
+    # like any other: previewed, applied on the token, undoable (API-10).
     def work(paths: UserPaths) -> dict:
-        from stocks.api.routes import import_statement
+        from dataclasses import asdict
 
-        body = import_statement.ApplySplits(splits=[
-            import_statement.SplitPick(ticker=s.ticker, date=s.date) for s in splits
+        from stocks.api.routes.import_statement import splits as split_routes
+        from stocks.portfolio.edits import FIELDS
+
+        picked = split_routes.picked_splits(paths, [
+            split_routes.SplitPick(ticker=s.ticker, date=s.date) for s in splits
         ])
-        return {"kind": "splits_applied",
-                **_plain(import_statement.splits_apply(paths, body))}
+        ops = [{"op": "add", "row": {k: v for k, v in asdict(gap.tx).items()
+                                     if k in FIELDS}} for gap in picked]
+        done = _edit(paths, ops, plan_token, f"Apply {len(picked)} split(s)")
+        return {**done, "splits": [_plain(split_routes.gap_view(gap)) for gap in picked]}
 
     return await _run("apply_splits", work, write=True)
 
@@ -1689,8 +1705,15 @@ async def unfollow_ticker(ticker: Ticker) -> CallToolResult:
         from stocks.api.routes import watchlist_edit
 
         code = _symbol(ticker)
+        # What went, so the person can have it back (API-10).
+        entry = watchlist_edit._entry(paths.watchlist, code)
+        rules = watchlist_edit._alerts(paths.watchlist, code)
         watchlist_edit.drop(paths, code)
-        return {"kind": "unfollowed", "ticker": code}
+        removed = {"favorite": entry.favorite, "tags": entry.tags} if entry else {}
+        return {"kind": "unfollowed", "ticker": code,
+                "removed": {**removed, "alerts": [_plain(r) for r in rules]},
+                "next": "To undo: follow_ticker with these favorite and tags, "
+                        "then set_alerts with these alerts."}
 
     return await _run("unfollow_ticker", work, write=True)
 
@@ -1703,9 +1726,12 @@ async def set_alerts(
     def work(paths: UserPaths) -> dict:
         from stocks.api.routes import watchlist_edit
 
+        code = _symbol(ticker)
+        before = watchlist_edit._alerts(paths.watchlist, code)
         body = watchlist_edit.AlertsBody(alerts=alerts)
-        done = watchlist_edit.set_alerts(paths, _symbol(ticker), body, Response())
-        return {"kind": "alerts", **_plain(done)}
+        done = watchlist_edit.set_alerts(paths, code, body, Response())
+        # The set it replaced, so a dropped rule is not lost (API-10).
+        return {"kind": "alerts", **_plain(done), "replaced": [_plain(r) for r in before]}
 
     return await _run("set_alerts", work, write=True)
 
@@ -1731,10 +1757,15 @@ async def forget(
                                     description="From investor_context.")],
 ) -> CallToolResult:
     def work(paths: UserPaths) -> dict:
-        from stocks.api.routes import chat_memory
+        from stocks.chat import learnings
 
-        chat_memory.drop(memory_id, paths)
-        return {"kind": "forgotten", "id": memory_id}
+        gone = learnings.drop(paths.learnings, memory_id)
+        if gone is None:
+            raise _Refused(f"No memory {memory_id}; read investor_context for ids.")
+        # Its words, so `remember` can bring it back (API-10).
+        return {"kind": "forgotten", "id": memory_id, "text": gone.text,
+                "memory_kind": gone.kind,
+                "next": "To undo: remember with this text."}
 
     return await _run("forget", work, write=True)
 
@@ -1988,9 +2019,11 @@ async def set_plan(
         })
         if body == prefs.PlanWrite():
             raise _Refused("Name at least one part of the plan.")
+        before = accounts.load_prefs(paths.prefs).get(PREFS_KEY)
         accounts.update_prefs(paths.prefs, {PREFS_KEY: {**body.model_dump(),
                                                         "set": True}})
-        return {"kind": "plan", **body.model_dump()}
+        # Written whole, so the plan it replaced comes back with it (API-10).
+        return {"kind": "plan", **body.model_dump(), "replaced": before}
 
     return await _run("set_plan", work, write=True)
 
@@ -2035,13 +2068,17 @@ class Spec:
     # Listed and run only for a token granted `store.WRITE_SCOPE`.
     write: bool = False
     destructive: bool = False
+    # Spends the account's model allowance (`SPENDS`).
+    spends: bool = False
 
     @property
     def name(self) -> str:
         return self.fn.__name__  # ty: ignore[missing-attribute]
 
     def kwargs(self) -> dict[str, Any]:
-        if not self.write:
+        if self.spends:
+            annotations = SPENDS
+        elif not self.write:
             annotations = READ_ONLY
         else:
             annotations = DESTROYS if self.destructive else WRITES
@@ -2094,7 +2131,7 @@ TOOLS: tuple[Spec, ...] = (
          "and show what it would show the model, each pillar's verdict "
          "(watch or damaged, with the quote) and whether the rule would be "
          "met. Writes nothing; spends one judgement of the person's free "
-         "allowance. Use it to test pillars before set_kill_criteria."),
+         "allowance. Use it to test pillars before set_kill_criteria.", spends=True),
     Spec(daily_brief, "Today's briefing",
          "This morning's card (headline, bullets, focus tickers, the book "
          "against the index, news, insiders, comparisons) and the Today "
@@ -2245,8 +2282,9 @@ TOOLS: tuple[Spec, ...] = (
          "Delete exactly the rows the last statement import added. confirm "
          "false previews.", write=True, destructive=True),
     Spec(apply_splits, "Apply splits",
-         "Write the splits missing_splits reported, named by ticker and date.",
-         write=True),
+         "Write the splits missing_splits reported, named by ticker and date. "
+         "Preview first: without plan_token nothing is written.",
+         write=True, destructive=True),
     Spec(follow_ticker, "Follow a ticker",
          "Add a ticker to the watchlist, or set its favorite flag and tags.",
          write=True),

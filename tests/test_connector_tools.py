@@ -130,8 +130,10 @@ def listed(client: TestClient, token: str) -> dict[str, dict]:
 def test_a_read_only_token_is_shown_only_the_reading_tools(site, token):
     shown = listed(site, token)
     assert set(shown) == {spec.name for spec in tools.TOOLS if not spec.write}
-    for tool in shown.values():
-        assert tool["annotations"]["readOnlyHint"] is True
+    for name, tool in shown.items():
+        # One that spends the model allowance is not read-only (API-10).
+        spends = name in {spec.name for spec in tools.TOOLS if spec.spends}
+        assert tool["annotations"]["readOnlyHint"] is not spends, name
         assert tool["annotations"]["destructiveHint"] is False
         assert tool["title"]
         assert tool["description"]
@@ -146,6 +148,11 @@ def test_a_token_allowed_to_edit_sees_every_tool_marked_for_what_it_does(
     assert shown["delete_transactions"]["annotations"]["destructiveHint"] is True
     assert shown["follow_ticker"]["annotations"]["destructiveHint"] is False
     assert shown["list_positions"]["annotations"]["readOnlyHint"] is True
+    # Spends the person's model allowance: a host should ask (API-10).
+    assert shown["check_thesis"]["annotations"]["readOnlyHint"] is False
+    assert shown["check_thesis"]["annotations"]["openWorldHint"] is True
+    # A split multiplies every share held before it.
+    assert shown["apply_splits"]["annotations"]["destructiveHint"] is True
 
 
 def test_nothing_that_wipes_imports_or_wanders_is_exposed(site, editor):
@@ -826,7 +833,14 @@ def test_follow_alert_and_unfollow(site, editor, book):
     ok(call(site, editor, "set_alerts", ticker="MSFT", alerts=[rule]))
     alerts = ok(call(site, editor, "get_alerts", ticker="MSFT"))["alerts"]
     assert [(a["type"], a["price"]) for a in alerts] == [("below", 300.0)]
-    ok(call(site, editor, "unfollow_ticker", ticker="MSFT"))
+    # Replaced or removed, what was there comes back, to restore (API-10).
+    swapped = ok(call(site, editor, "set_alerts", ticker="MSFT", alerts=[]))
+    assert [(a["type"], a["price"]) for a in swapped["replaced"]] == [("below", 300.0)]
+    ok(call(site, editor, "set_alerts", ticker="MSFT", alerts=[rule]))
+    dropped = ok(call(site, editor, "unfollow_ticker", ticker="MSFT"))
+    assert dropped["removed"]["favorite"] is True
+    assert dropped["removed"]["tags"] == ["cloud"]
+    assert [a["price"] for a in dropped["removed"]["alerts"]] == [300.0]
     gone = call(site, editor, "unfollow_ticker", ticker="MSFT")
     assert gone["isError"] is True and "not on this watchlist" in result_text(gone)
 
@@ -836,8 +850,11 @@ def test_remember_and_forget_by_the_id_investor_context_gives(site, editor):
                     kind="routine"))
     memories = ok(call(site, editor, "investor_context"))["memories"]
     assert [(m["id"], m["kind"]) for m in memories] == [(saved["id"], "routine")]
-    ok(call(site, editor, "forget", memory_id=saved["id"]))
+    forgot = ok(call(site, editor, "forget", memory_id=saved["id"]))
+    assert forgot["text"] == "Cada día dime cómo va el Nasdaq"
     assert ok(call(site, editor, "investor_context"))["memories"] == []
+    again = call(site, editor, "forget", memory_id=saved["id"])
+    assert again["isError"] is True
 
 
 def test_preferences_change_only_what_is_named_and_refuse_nonsense(site, editor):
@@ -867,6 +884,9 @@ def test_a_plan_is_written_whole_and_read_back_in_investor_context(site, editor)
     assert plan["mix"]["targets"]["stocks"] == 50
     assert plan["limits"]["max_position_pct"] == 12
     assert plan["contribution"]["amount"] == 400
+    second = ok(call(site, editor, "set_plan", max_position_pct=8))
+    assert second["replaced"]["limits"]["max_position_pct"] == 12
+    assert second["replaced"]["mix"]["targets"]["stocks"] == 50
     bad = call(site, editor, "set_plan", targets={"stocks": 80, "crypto": 30})
     assert bad["isError"] is True and "add up to 100" in result_text(bad)
     empty = call(site, editor, "set_plan")
@@ -1201,3 +1221,28 @@ def test_the_version_names_the_tool_catalog():
     from stocks.connector import server
 
     assert "+tools." in server._version()
+
+
+def test_a_split_is_previewed_applied_on_the_token_and_undone(
+        site, editor, book, monkeypatch):
+    # A split multiplies every share held before it: like any ledger edit it
+    # is shown first, written only on the token, and undoable (API-10).
+    from stocks.data import fetch
+
+    monkeypatch.setattr(fetch, "splits", lambda t: [("2024-06-10", 10.0)]
+                        if t == "AAPL" else [])
+    monkeypatch.setattr(fetch, "close_on", lambda t, day: 13.0)
+    monkeypatch.setattr(fetch, "range_on", lambda t, day: (12.0, 14.0), raising=False)
+    gaps = ok(call(site, editor, "missing_splits"))["splits"]
+    assert [(g["ticker"], g["date"]) for g in gaps] == [("AAPL", "2024-06-10")]
+    pick = [{"ticker": "AAPL", "date": "2024-06-10"}]
+    plan = ok(call(site, editor, "apply_splits", splits=pick))
+    assert plan["applied"] is False and plan["plan_token"]
+    assert not [t for t in ledger.all_transactions(book.db) if t.action == "split"]
+    done = ok(call(site, editor, "apply_splits", splits=pick,
+                   plan_token=plan["plan_token"]))
+    assert done["applied"] is True
+    assert [(t.ticker, t.quantity) for t in ledger.all_transactions(book.db)
+            if t.action == "split"] == [("AAPL", 10.0)]
+    ok(call(site, editor, "undo_change", change_id=done["id"], confirm=True))
+    assert not [t for t in ledger.all_transactions(book.db) if t.action == "split"]
