@@ -185,7 +185,18 @@ def _tickers(rows: list) -> list[str]:
     return seen
 
 
-def _fit(data: dict) -> tuple[dict, str]:
+def _only(status: dict, wanted: list[str],
+          same: Callable[[str, str], bool]) -> dict:
+    """`status` (`journal.criteria_status`) narrowed to the names in `wanted`."""
+    def keep(name: str) -> bool:
+        return any(same(name.upper(), w) for w in wanted)
+
+    return {key: [row for row in rows
+                  if keep(row["ticker"] if isinstance(row, dict) else row)]
+            for key, rows in status.items()}
+
+
+def _fit(data: dict, page: tuple[str, int] | None = None) -> tuple[dict, str]:
     """`data` and its JSON, longest lists halved until it fits `TEXT_LIMIT`.
 
     Lists are built most-important-first (largest holding, newest trade), so
@@ -194,9 +205,15 @@ def _fit(data: dict) -> tuple[dict, str]:
     another order (alphabetical, say) otherwise just stops, and the reader
     cannot tell a holding with no rule from one that was cut (prod
     2026-11-09: `kill_criteria_status` ended at METIS-EUR).
+
+    `page` names a paged tool's list and the offset it started at: when that
+    list is the one cut, `omitted.next_offset` is where to ask from next, so
+    the rest is reachable rather than only counted (API-09).
     """
     text = _dump(data)
     rows, names = 0, []
+    paged = data.get(page[0]) if page else None
+    full = len(paged) if isinstance(paged, list) else 0
     while len(text) > TEXT_LIMIT:
         data.pop("omitted", None)
         biggest = _longest(data)
@@ -210,6 +227,8 @@ def _fit(data: dict) -> tuple[dict, str]:
         data["truncated"] = True
         data["omitted"] = {"rows": rows, **(
             {"tickers": names[:_OMITTED_NAMES]} if names else {})}
+        if page and isinstance(paged, list) and len(paged) < full:
+            data["omitted"]["next_offset"] = page[1] + len(paged)
         text = _dump(data)
     if len(text) > TEXT_LIMIT:
         text = text[:TEXT_LIMIT] + "…"
@@ -217,7 +236,8 @@ def _fit(data: dict) -> tuple[dict, str]:
 
 
 async def _run(tool: str, work: Callable[[UserPaths], dict], *,
-               write: bool = False) -> CallToolResult:
+               write: bool = False,
+               page: tuple[str, int] | None = None) -> CallToolResult:
     token = get_access_token()
     email = token.subject if token is not None else None
     if not email:
@@ -252,7 +272,7 @@ async def _run(tool: str, work: Callable[[UserPaths], dict], *,
                 data["updating_since"] = datetime.fromtimestamp(
                     holder["old"], tz=UTC
                 ).isoformat(timespec="seconds")
-            data, text = _fit(_compact(data))
+            data, text = _fit(_compact(data), page)
             return CallToolResult(
                 content=[TextContent(type="text", text=text)], structured_content=data
             )
@@ -446,7 +466,7 @@ async def list_transactions(
         )
         return {"kind": "transactions", **_plain(page)}
 
-    return await _run("list_transactions", work)
+    return await _run("list_transactions", work, page=("transactions", offset))
 
 
 async def income_report(
@@ -907,7 +927,12 @@ async def check_thesis(
     return await _run("check_thesis", work)
 
 
-async def kill_criteria_status() -> CallToolResult:
+async def kill_criteria_status(
+    tickers: Annotated[list[str], Field(
+        default_factory=list, max_length=QUOTES_MAX,
+        description="Only these holdings (any line of the company), e.g. the "
+                    "`omitted.tickers` a cut answer named. Empty: all.")],
+) -> CallToolResult:
     """Every live exit rule by holding, with what its last check found, and
     the holdings left without any rule or without a thesis rule."""
     def work(paths: UserPaths) -> dict:
@@ -915,8 +940,10 @@ async def kill_criteria_status() -> CallToolResult:
         from stocks.views import briefing
 
         held = briefing.held_symbols(paths)
-        return {"kind": "criteria_status",
-                **journal.criteria_status(journal.load(paths.journal), held)}
+        status = journal.criteria_status(journal.load(paths.journal), held)
+        if wanted := [t.strip().upper() for t in tickers if t.strip()]:
+            status = _only(status, wanted, journal.same_name)
+        return {"kind": "criteria_status", **status}
 
     return await _run("kill_criteria_status", work)
 

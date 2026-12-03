@@ -510,6 +510,23 @@ def test_a_long_answer_is_cut_to_fit_and_says_so():
         f"T{i}" for i in range(first, min(500, first + tools._OMITTED_NAMES))]
 
 
+def test_a_cut_page_says_where_the_next_one_starts():
+    # A paged list cut to fit names the offset to ask from, so the rows that
+    # went are reachable, not only counted (API-09).
+    def rows():
+        return [{"ticker": f"T{i}", "note": "x" * 200} for i in range(200)]
+
+    data, _ = tools._fit({"kind": "transactions", "total": 900,
+                          "transactions": rows()}, ("transactions", 400))
+    assert data["omitted"]["next_offset"] == 400 + len(data["transactions"])
+    # Uncut, or another list cut: no offset to follow.
+    small, _ = tools._fit({"transactions": rows()[:3]}, ("transactions", 0))
+    assert "omitted" not in small
+    other, _ = tools._fit({"transactions": rows()[:3], "positions": rows()},
+                          ("transactions", 0))
+    assert "next_offset" not in other["omitted"]
+
+
 def test_floats_lose_noise_not_meaning():
     assert tools._compact({"v": 0.1 + 0.2, "n": [1 / 3]}) == {
         "v": 0.3, "n": [0.33333333]}
@@ -1129,6 +1146,13 @@ def test_the_status_lists_rules_by_holding_and_the_bare_ones(
     assert data["without_rules"] == ["NVDA"]
     assert data["without_thesis"] == ["MSFT", "NVDA"]
     assert data["not_held"] == ["TSLA"]
+
+    # The names a cut answer listed can be asked for alone (API-09).
+    only = ok(call(site, editor, "kill_criteria_status", tickers=["msft", "nvda"]))
+    assert [h["ticker"] for h in only["holdings"]] == ["MSFT"]
+    assert only["without_rules"] == ["NVDA"]
+    assert only["without_thesis"] == ["MSFT", "NVDA"]
+    assert only["not_held"] == []
 
 
 def test_a_batch_names_each_ticker_once_and_needs_the_write_scope(site, token, editor):
