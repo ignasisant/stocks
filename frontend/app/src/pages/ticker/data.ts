@@ -11,7 +11,7 @@
  * failure.
  */
 
-import type { Change, EditPlan, PriceCheck, Transactions } from "../../api.gen";
+import type { EditPlan, PriceCheck, Transactions } from "../../api.gen";
 import { get, send } from "../../shell/api";
 import { findTickers, forgetSearches } from "../../shell/findTickers";
 import type {
@@ -46,7 +46,6 @@ import type {
   TickerSplitsApplied,
   Trend,
   Valuation,
-  WatchlistEntry,
 } from "./types";
 
 /**
@@ -152,7 +151,7 @@ export type TradeRow = {
 
 /** A typed buy or sale, planned: nothing is written. */
 export const planTrade = (row: TradeRow) =>
-  send<EditPlan>("POST", "/portfolio/changes/plan", { ops: [{ op: "add", row }] });
+  send("POST", "/portfolio/changes/plan", { ops: [{ op: "add", row }] });
 
 /**
  * Whether a typed price fits its day's close (`fits: false` for 70.004 on a
@@ -167,7 +166,7 @@ export const checkPrice = (row: TradeRow) =>
 
 /** Apply a plan the reader saw, under its token: journalled, one undo away. */
 export const commitPlan = (plan: EditPlan, summary: string) =>
-  send<Change>("POST", "/portfolio/changes", {
+  send("POST", "/portfolio/changes", {
     ops: plan.ops,
     token: plan.token,
     summary,
@@ -269,7 +268,7 @@ export const searchTickers = (q: string, limit = 12) =>
 export const follow = (ticker: string, fields: EntryFields) => {
   // A star or a group changes the ticker's own-list row in every search box.
   forgetSearches();
-  return send<WatchlistEntry>("POST", "/watchlist", { ticker, ...fields });
+  return send("POST", "/watchlist", { ticker, ...fields });
 };
 
 export const getAlerts = (ticker: string) =>

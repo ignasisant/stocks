@@ -19,11 +19,12 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, Field, field_validator
 
 from stocks import accounts
 from stocks.accounts import UserPaths
+from stocks.api import preconditions
 from stocks.api.deps import Account, Writer
 from stocks.api.security import Caller, Who
 from stocks.config import CURRENCIES
@@ -703,30 +704,56 @@ def _plan_out(paths: UserPaths, prefs: dict) -> InvestorPlan:
     )
 
 
+def _plan_tag(prefs: dict) -> str:
+    """The `ETag` of the stored plan block — what `PUT /plan` replaces. The
+    goal is kept beside it under its own key, so saving one does not refuse
+    a save of the other."""
+    from stocks.portfolio import plan as plans
+
+    return preconditions.etag(prefs.get(plans.PREFS_KEY))
+
+
 @router.get("/plan", response_model=InvestorPlan, summary="The investor plan")
-def plan(account: Account) -> InvestorPlan:
+def plan(account: Account, response: Response) -> InvestorPlan:
     """The stored plan, read the way the app applies it, with today's mix.
 
     A block that does not hold together is not served (`plan.parse`), so the
-    form never shows a line the app is not drawing.
+    form never shows a line the app is not drawing. The `ETag` is the stored
+    block's, for a replacing PUT to send back in `If-Match`.
     """
-    return _plan_out(account, accounts.load_prefs(account.prefs))
+    prefs = accounts.load_prefs(account.prefs)
+    response.headers["ETag"] = _plan_tag(prefs)
+    return _plan_out(account, prefs)
 
 
-@router.put("/plan", response_model=InvestorPlan, summary="Replace it")
-def save_plan(account: Writer, body: PlanWrite) -> InvestorPlan:
+@router.put("/plan", response_model=InvestorPlan, summary="Replace it",
+            responses=preconditions.REFUSED)
+def save_plan(
+    account: Writer,
+    body: PlanWrite,
+    response: Response,
+    if_match: preconditions.IfMatch = None,
+) -> InvestorPlan:
     """Store the whole plan and mark it set; a merge into prefs.json, like
     the profile, so a setting saved next door survives. The cash block is
     dated here, when an amount changed (`plan.stamp_cash`): the client's own
-    date would be a clock nobody checks."""
+    date would be a clock nobody checks. With `If-Match`, a plan saved by
+    someone else since the read is not overwritten unseen (412)."""
     from datetime import date
 
     from stocks.portfolio import plan as plans
 
-    old = plans.load(accounts.load_prefs(account.prefs)).cash
-    raw = body.model_dump()
-    raw["cash"] = plans.stamp_cash(raw.get("cash"), old, date.today())
-    stored = accounts.update_prefs(account.prefs, {plans.PREFS_KEY: {**raw, "set": True}})
+    # Read, checked and written as one, so the tag checked is the one replaced.
+    with accounts.prefs_lock(account.prefs):
+        prefs = accounts.load_prefs(account.prefs)
+        preconditions.check(if_match, _plan_tag(prefs))
+        raw = body.model_dump()
+        old = plans.load(prefs).cash
+        raw["cash"] = plans.stamp_cash(raw.get("cash"), old, date.today())
+        stored = accounts.update_prefs(
+            account.prefs, {plans.PREFS_KEY: {**raw, "set": True}}
+        )
+    response.headers["ETag"] = _plan_tag(stored)
     return _plan_out(account, stored)
 
 
@@ -734,22 +761,34 @@ def save_plan(account: Writer, body: PlanWrite) -> InvestorPlan:
     "/plan/contribution",
     response_model=InvestorPlan,
     summary="Set only its contribution",
+    responses=preconditions.REFUSED,
 )
-def save_plan_contribution(account: Writer, body: PlanContribution) -> InvestorPlan:
+def save_plan_contribution(
+    account: Writer,
+    body: PlanContribution,
+    response: Response,
+    if_match: preconditions.IfMatch = None,
+) -> InvestorPlan:
     """Replace the plan's contribution and keep every other block as stored —
     the projection's "use in my plan", which knows the amount and nothing of
     the mix or the cash. Saving it sets the plan, as any plan write does."""
     from stocks.portfolio import plan as plans
 
-    stored = accounts.load_prefs(account.prefs).get(plans.PREFS_KEY)
-    raw = dict(stored) if isinstance(stored, dict) else {}
-    raw["contribution"] = body.model_dump()
-    stored = accounts.update_prefs(account.prefs, {plans.PREFS_KEY: {**raw, "set": True}})
+    with accounts.prefs_lock(account.prefs):
+        prefs = accounts.load_prefs(account.prefs)
+        preconditions.check(if_match, _plan_tag(prefs))
+        stored = prefs.get(plans.PREFS_KEY)
+        raw = dict(stored) if isinstance(stored, dict) else {}
+        raw["contribution"] = body.model_dump()
+        stored = accounts.update_prefs(
+            account.prefs, {plans.PREFS_KEY: {**raw, "set": True}}
+        )
+    response.headers["ETag"] = _plan_tag(stored)
     return _plan_out(account, stored)
 
 
 @router.put("/plan/goal", response_model=InvestorPlan, summary="Set only its goal")
-def save_plan_goal(account: Writer, body: PlanGoal) -> InvestorPlan:
+def save_plan_goal(account: Writer, body: PlanGoal, response: Response) -> InvestorPlan:
     """Store the goal under its own key, the plan beside it untouched — the
     form's goal card, and the projection's "save as my goal". A null amount
     clears it; a year the app would not draw to is dropped (`parse_goal`)."""
@@ -757,6 +796,7 @@ def save_plan_goal(account: Writer, body: PlanGoal) -> InvestorPlan:
 
     kept = plans.stored_goal(plans.parse_goal(body.model_dump()))
     stored = accounts.update_prefs(account.prefs, {plans.GOAL_KEY: kept})
+    response.headers["ETag"] = _plan_tag(stored)
     return _plan_out(account, stored)
 
 

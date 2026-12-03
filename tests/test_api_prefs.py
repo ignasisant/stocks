@@ -718,3 +718,99 @@ def test_an_empty_checklist_clears_it(account, signed_in, no_book):
 def test_a_token_cannot_write_entry_criteria(client, account):
     response = client.put("/v1/plan/entry", params=WHO, headers=AUTH, json={})
     assert response.status_code in (401, 403)
+
+
+# ------------------------------------------------------- If-Match (API-02)
+
+PLAN = {
+    "mix": {"targets": {"stocks": 70, "equity_funds": 20, "cash": 10}, "band_pp": 5},
+    "contribution": {"amount": 500, "every": "monthly", "day": 5},
+}
+
+
+def test_a_plan_saved_elsewhere_since_the_read_is_not_overwritten(
+    account, signed_in, no_book
+):
+    read = signed_in.get("/v1/plan").headers["ETag"]
+    assert signed_in.put("/v1/plan", json=PLAN).status_code == 200  # another tab
+
+    stale = signed_in.put(
+        "/v1/plan", json={"limits": {"max_position_pct": 5}}, headers={"If-Match": read}
+    )
+    assert stale.status_code == 412, stale.text
+    assert stale.json()["error"]["code"] == "precondition_failed"
+    stored = json.loads(account.prefs.read_text())["investor_plan"]
+    assert stored["contribution"]["amount"] == 500  # the other tab's save stands
+
+    fresh = stale.headers["ETag"]
+    assert fresh == signed_in.get("/v1/plan").headers["ETag"]
+    again = signed_in.put(
+        "/v1/plan", json={**PLAN, "limits": {"max_position_pct": 5}},
+        headers={"If-Match": fresh},
+    )
+    assert again.status_code == 200, again.text
+    assert again.headers["ETag"] == signed_in.get("/v1/plan").headers["ETag"]
+    assert again.headers["ETag"] != fresh
+
+
+def test_saving_only_the_contribution_moves_the_plan_s_tag(account, signed_in, no_book):
+    form = signed_in.put("/v1/plan", json=PLAN).headers["ETag"]
+    moved = signed_in.put("/v1/plan/contribution", json={"amount": 450})
+    assert moved.headers["ETag"] != form
+    assert signed_in.put(
+        "/v1/plan", json=PLAN, headers={"If-Match": form}
+    ).status_code == 412
+    assert signed_in.put(
+        "/v1/plan/contribution", json={"amount": 300}, headers={"If-Match": form}
+    ).status_code == 412
+
+
+def test_the_goal_saved_beside_it_does_not_refuse_a_plan_save(
+    account, signed_in, no_book
+):
+    from datetime import date
+
+    form = signed_in.put("/v1/plan", json=PLAN).headers["ETag"]
+    year = date.today().year + 10
+    goal = signed_in.put("/v1/plan/goal", json={"amount": 80000, "year": year})
+    assert goal.headers["ETag"] == form
+    saved = signed_in.put("/v1/plan", json=PLAN, headers={"If-Match": form})
+    assert saved.status_code == 200
+
+
+def test_the_tag_does_not_move_with_prices(account, signed_in, monkeypatch):
+    """`actual` moves with every quote; a tag that moved with it would refuse
+    a save nobody raced."""
+    from stocks.api.routes import prefs
+
+    ticks = iter(range(100))
+    monkeypatch.setattr(
+        prefs, "_actual", lambda paths, investable=0.0: {"stocks": float(next(ticks))}
+    )
+    first, second = signed_in.get("/v1/plan"), signed_in.get("/v1/plan")
+    assert first.json()["actual"] != second.json()["actual"]
+    assert first.headers["ETag"] == second.headers["ETag"]
+    assert signed_in.put(
+        "/v1/plan", json=PLAN, headers={"If-Match": first.headers["ETag"]}
+    ).status_code == 200
+
+
+@pytest.mark.parametrize("header", [None, "*"])
+def test_a_save_that_names_no_tag_is_applied_as_before(
+    account, signed_in, no_book, header
+):
+    signed_in.put("/v1/plan", json=PLAN)
+    headers = {"If-Match": header} if header else {}
+    limits = {"limits": {"max_position_pct": 5}}
+    saved = signed_in.put("/v1/plan", json=limits, headers=headers)
+    assert saved.status_code == 200, saved.text
+
+
+def test_a_weak_tag_never_matches(account, signed_in, no_book):
+    tag = signed_in.get("/v1/plan").headers["ETag"]
+    assert signed_in.put(
+        "/v1/plan", json=PLAN, headers={"If-Match": f"W/{tag}"}
+    ).status_code == 412
+    assert signed_in.put(
+        "/v1/plan", json=PLAN, headers={"If-Match": f'"nope", {tag}'}
+    ).status_code == 200

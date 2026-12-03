@@ -315,7 +315,7 @@ export function Welcome({
   function review() {
     setBusy(true);
     setFailed(false);
-    send<Preview>("POST", "/chat/memories/import/preview", { text: memo.trim() })
+    send("POST", "/chat/memories/import/preview", { text: memo.trim() })
       .then((answer) => {
         setFound(answer);
         setOff([]);
@@ -330,7 +330,7 @@ export function Welcome({
   function keep() {
     setBusy(true);
     setFailed(false);
-    send<{ added: number; updated: number }>("POST", "/chat/memories/import", {
+    send("POST", "/chat/memories/import", {
       statements: kept.map((s) => s.text),
     })
       .then((done) => {

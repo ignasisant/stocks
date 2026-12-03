@@ -217,7 +217,7 @@ export function BriefEditor({ onClose }: { onClose: (changed: boolean) => void }
     setWorking("saving");
     setFailed(null);
     try {
-      const saved = await send<Brief>("PUT", "/daily/brief", { text: said });
+      const saved = await send("PUT", "/daily/brief", { text: said });
       setRead(saved);
       setDraft(saved.text);
       setChanged(true);

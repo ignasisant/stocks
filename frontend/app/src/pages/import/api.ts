@@ -419,7 +419,7 @@ export const buyDates = (holding: Holding, price: number) =>
   });
 
 /** Delete exactly the rows the last commit inserted. */
-export const undoLast = () => attempt(() => send<LastImport>("DELETE", "/import/last"));
+export const undoLast = () => attempt(() => send("DELETE", "/import/last"));
 
 /**
  * The MIME types each statement extension goes by. Android's file picker
@@ -538,7 +538,7 @@ export function note(action: UiAction, detail = "", digest = ""): void {
 }
 
 /** Delete the last-import note and nothing else — the rows stay in the book. */
-export const dismissRecord = () => send<LastImport>("DELETE", "/import/record");
+export const dismissRecord = () => send("DELETE", "/import/record");
 
 /**
  * Empty the book. Every row, not one batch — and there is no undo.
@@ -548,7 +548,7 @@ export const dismissRecord = () => send<LastImport>("DELETE", "/import/record");
  * destroying, so no client can do this by accident.
  */
 export const wipeLedger = (confirm: string) =>
-  send<{ removed: number }>("DELETE", "/portfolio/transactions", { confirm });
+  send("DELETE", "/portfolio/transactions", { confirm });
 
 /* ------------------------------------------------------------- the repairs */
 
@@ -582,8 +582,6 @@ export type SplitGaps = {
   throttled: boolean;
 };
 
-export type SplitsApplied = { applied: number; splits: SplitGap[] };
-
 /** One departure and one arrival that are the same shares changing custodian. */
 export type Move = {
   ticker_out: string;
@@ -609,8 +607,6 @@ export type Move = {
 
 export type Moves = { moves: Move[] };
 
-export type MovesApplied = { applied: number; moves: Move[] };
-
 /** Price every holding against Yahoo and report the splits the book lacks. */
 export const scanSplits = () => get<SplitGaps>("/import/splits/scan");
 
@@ -624,7 +620,7 @@ export const scanSplits = () => get<SplitGaps>("/import/splits/scan");
  * ledger no longer misses is a 409 and nothing is written.
  */
 export const applySplits = (picks: { ticker: string; date: string }[]) =>
-  send<SplitsApplied>("POST", "/import/splits/apply", { splits: picks });
+  send("POST", "/import/splits/apply", { splits: picks });
 
 /** One trade of a code, as the preview showed it. */
 export type VenueFill = { date: string; price: number };
@@ -634,22 +630,11 @@ export type VenueOption = {
   symbol: string;
   name: string;
   exchange: string;
-  /** Its close on `VenueOptions.day`; null when Yahoo could not say. */
+  /** Its close on the latest fill's day; null when Yahoo could not say. */
   close: number | null;
   /** Closed near the fills on every sampled day; null when no day had a
    *  close. Only a true one can be picked. */
   agrees: boolean | null;
-};
-
-export type VenueOptions = {
-  code: string;
-  currency: string;
-  /** The latest fill's day, the one each `close` is on, and its price. */
-  day: string;
-  price: number;
-  options: VenueOption[];
-  /** Yahoo was refusing this host, so a null close is not a verdict. */
-  throttled: boolean;
 };
 
 /**
@@ -661,7 +646,7 @@ export const venueOptions = (
   currency: string,
   fills: VenueFill[],
   query: string,
-) => send<VenueOptions>("POST", "/import/venues", { code, currency, fills, query });
+) => send("POST", "/import/venues", { code, currency, fills, query });
 
 /**
  * Price `code` as `symbol` from now on, for every account: the code map is
@@ -675,7 +660,7 @@ export const pickVenue = (
   fills: VenueFill[],
   symbol: string,
 ) =>
-  send<{ code: string; symbol: string }>("POST", "/import/venue", {
+  send("POST", "/import/venue", {
     code,
     currency,
     fills,
@@ -717,7 +702,7 @@ export const scanMoves = () => get<Moves>("/import/moves/scan");
  * accept both.
  */
 export const applyMoves = (picks: { out_ids: number[]; in_id: number | null }[]) =>
-  send<MovesApplied>("POST", "/import/moves/apply", { moves: picks });
+  send("POST", "/import/moves/apply", { moves: picks });
 
 /* ------------------------------------------------------ the example statement */
 
@@ -832,15 +817,13 @@ export type Checkup = {
 export const checkup = () => get<Checkup>("/import/checkup");
 
 /** Write the named held sales; a 409 when the book cannot carry them all now. */
-export const applyHeld = (ids: number[]) =>
-  send<{ applied: number; tx_ids: number[] }>("POST", "/import/held/apply", { ids });
+export const applyHeld = (ids: number[]) => send("POST", "/import/held/apply", { ids });
 
 export const dismissReupload = (key: string) =>
-  send<null>("POST", "/import/reupload/dismiss", { key });
+  send("POST", "/import/reupload/dismiss", { key });
 
 /** Apply a finding's fix as a scan run on the server finds it; 409 once gone. */
-export const applyFix = (key: string) =>
-  send<{ change_id: number; rows: number }>("POST", "/import/fix", { key });
+export const applyFix = (key: string) => send("POST", "/import/fix", { key });
 
 export const undoChange = (changeId: number) =>
   send<unknown>("DELETE", `/portfolio/changes/${changeId}`);

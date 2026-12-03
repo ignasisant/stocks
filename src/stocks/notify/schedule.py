@@ -56,6 +56,7 @@ from __future__ import annotations
 
 import contextvars
 import re
+import threading
 import time as clock
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -64,7 +65,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from stocks import obs
+from stocks import memstat, obs
 from stocks.notify import links
 from stocks.schemas.prefs import parse_time
 
@@ -100,6 +101,11 @@ ACTIVE_DAYS = 3
 WORKERS = 4
 # Seconds between the starts of two runs that write with a model (`_spends`).
 MODEL_GAP_S = 60.0
+# Those same runs are built one at a time, whatever lane they came from: each
+# holds a whole book and its closes (a lone `/api/v1/daily` steps RSS 60-118
+# MB), and three at once took the instance to 953.6 of 1024 MB (2026-11-28
+# 01:32, PERF-16). The memory each leaves is handed back before the next.
+_BUILDING = threading.Lock()
 # The e2e suite's accounts (tests/e2e/conftest.py) and the prod eval's
 # (scripts/eval_prod.py), by address or, before a login stamped one, by slug.
 _SYNTHETIC_EMAIL = re.compile(r"e2e-[\w.-]+@example\.com|[^@\s]+@topstocks\.eval")
@@ -387,12 +393,27 @@ def tick(now: datetime | None = None, budget_s: float = TICK_BUDGET_S) -> dict:
         if str(status).startswith("error"):
             failed.append(f"{account.label}:{job}")
 
+    def build(account: Account, job: str, day: date, spends: bool) -> None:
+        if not spends:
+            done(account, job, run(account, job, day))
+            return
+        with _BUILDING:
+            # The wait for the one before counts against the budget too.
+            if clock.monotonic() - started > budget_s:
+                deferred.append(f"{account.label}:{job}")
+                return
+            try:
+                done(account, job, run(account, job, day))
+            finally:
+                with obs.swallow("schedule.trim"):
+                    memstat.trim()
+
     def one(account: Account) -> None:
         for job, day in account.runs:
             if clock.monotonic() - started > budget_s:
                 deferred.append(f"{account.label}:{job}")
                 continue
-            done(account, job, run(account, job, day))
+            build(account, job, day, _spends(account, job))
 
     def lane(queue: list[Account]) -> None:
         next_at = started
@@ -408,7 +429,7 @@ def tick(now: datetime | None = None, budget_s: float = TICK_BUDGET_S) -> dict:
                 if spends:
                     _pause(start_at - clock.monotonic())
                     next_at = start_at + MODEL_GAP_S
-                done(account, job, run(account, job, day))
+                build(account, job, day, spends)
 
     paced: list[Account] = []
     free: list[Account] = []

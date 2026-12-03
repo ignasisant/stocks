@@ -89,7 +89,23 @@ def earnings_calendar(tickers: tuple[str, ...]):
 
     if not tickers:
         return [], []
-    return calendar_events([Holding(ticker=t) for t in tickers])
+    return calendar_events([Holding(ticker=t) for t in tickers], fetch=one_earnings)
+
+
+# Under `earnings_calendar`, one name at a time (PERF-07). The tuple key is
+# right for the page — one answer per set of names — but a miss on it asked
+# Yahoo about every name again: adding one ticker to a thirty-name watchlist
+# was thirty fetches, and two accounts sharing twenty-nine names shared none
+# of them. Here a name already asked within the six hours answers from memory
+# whatever set it arrived in. A rate limit raises and is not kept. In memory
+# only: the set's answer is already on disk and in the bucket, and a copy per
+# name would be one more bucket write per name per refresh.
+@ttl_cache(21600.0, max_entries=512, stale_s=_HELD_STALE)
+def one_earnings(ticker: str):
+    """One name's (earnings dates, reported results), as `fetch_earnings`."""
+    from stocks.data.earnings import fetch_earnings
+
+    return fetch_earnings(ticker)
 
 
 def calendar_tickers(entries, held) -> tuple[str, ...]:

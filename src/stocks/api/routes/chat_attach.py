@@ -114,7 +114,7 @@ class Broker(BaseModel):
     label: str
 
 
-class Message(BaseModel):
+class FiledTurn(BaseModel):
     """The assistant turn this call filed, so a client need not re-read."""
 
     role: str
@@ -149,7 +149,7 @@ class Attachment(BaseModel):
         return value
 
 
-class Preview(BaseModel):
+class AttachmentPreview(BaseModel):
     """What the file turned out to be, and what committing it would write.
 
     `fresh` is what the button writes. `duplicates` are rows the ledger already
@@ -179,7 +179,7 @@ class Preview(BaseModel):
     rejected: list[Row]
     skipped: list[Skipped]
     note: str
-    message: Message
+    message: FiledTurn
     conversation: str | None = None
     surface: list[dict] | None = Field(
         default=None,
@@ -218,7 +218,7 @@ class Committed(BaseModel):
     total: int = Field(description="Rows in the ledger afterwards.")
     broker: str
     imported_at: str
-    message: Message
+    message: FiledTurn
     rejected: list[Row] = Field(
         default_factory=list,
         description=(
@@ -280,7 +280,7 @@ def _file_at(paths: UserPaths, cid: str | None) -> None:
     conversations.set_active_conversation(cid, paths.chat)
 
 
-def _say(paths: UserPaths, content: str) -> Message:
+def _say(paths: UserPaths, content: str) -> FiledTurn:
     """File one assistant turn on the active thread and hand it back."""
     from stocks.chat import conversations
 
@@ -293,7 +293,7 @@ def _say(paths: UserPaths, content: str) -> Message:
     history = conversations.load_chat(paths.chat)
     history.append(turn)
     conversations.save_chat(history, paths.chat)
-    return Message(role="assistant", content=content, action="import")
+    return FiledTurn(role="assistant", content=content, action="import")
 
 
 def _row(tx: Transaction, why: str = "") -> Row:
@@ -387,7 +387,7 @@ def _note(lang: str, found: dict, filename: str) -> str:
 
 @router.post(
     "/attachments",
-    response_model=Preview,
+    response_model=AttachmentPreview,
     summary="Read a statement attached to the conversation",
 )
 def attach(
@@ -395,7 +395,7 @@ def attach(
     paths: ChatTurn,
     x_chat_provider: str | None = Header(default=None),
     x_chat_key: str | None = Header(default=None),
-) -> Preview:
+) -> AttachmentPreview:
     """Read, validate and preview one statement. Writes no ledger rows.
 
     A write all the same — it files the assistant's note on the thread, and it
@@ -460,7 +460,7 @@ def attach(
 
     from stocks.chat import conversations
 
-    return Preview(
+    return AttachmentPreview(
         filename=body.filename,
         label=summary["label"],
         platform=found.platform,

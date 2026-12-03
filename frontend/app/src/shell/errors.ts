@@ -110,6 +110,20 @@ export function where(): string {
   return `${pathname.replace(/^\/+/, "") || "home"}${search}`.slice(0, 120);
 }
 
+/**
+ * The build this tab runs: the file name of the document's entry script
+ * (`app-D9hJOWqq.js`). A tab opened before a deploy keeps running the old
+ * bundle while the server is already the new revision, so the server's
+ * revision alone pins an error to the wrong code.
+ */
+export function bundle(): string {
+  if (typeof document === "undefined") return "";
+  const src = document
+    .querySelector<HTMLScriptElement>('script[type="module"][src]')
+    ?.getAttribute("src");
+  return (src ?? "").split("/").pop()?.slice(0, 80) ?? "";
+}
+
 /** Send one error, unless it is ignored, already sent, or one too many. */
 export function report(kind: CrashKind, error: unknown, component = ""): void {
   const { name, message, stack } = described(error);
@@ -134,6 +148,7 @@ export function report(kind: CrashKind, error: unknown, component = ""): void {
       src: src.slice(0, 300),
       stack: stack.slice(0, 4000),
       component: component.trim().slice(0, 2000),
+      bundle: bundle(),
     }),
   }).catch(() => undefined);
 }

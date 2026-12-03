@@ -24,6 +24,7 @@
  */
 
 import { useEffect } from "react";
+import type { Subscription } from "../api.gen";
 import { BASE, get, send } from "./api";
 import { inAppPath } from "./inApp";
 import { appleMobile } from "./install";
@@ -106,7 +107,20 @@ export async function enablePush(key: string, lang: string): Promise<boolean> {
       userVisibleOnly: true,
       applicationServerKey: keyBytes(key),
     }));
-  await send("POST", "/push/subscription", { ...sub.toJSON(), lang }, TOUCHES);
+  const { endpoint, keys } = sub.toJSON();
+  // A subscription always carries both; the server refuses one without them.
+  if (!endpoint || !keys?.p256dh || !keys.auth) return false;
+  await send(
+    "POST",
+    "/push/subscription",
+    {
+      endpoint,
+      keys: { p256dh: keys.p256dh, auth: keys.auth },
+      // `shippedLang` answers only a language the app ships.
+      lang: lang as Subscription["lang"],
+    },
+    TOUCHES,
+  );
   return true;
 }
 

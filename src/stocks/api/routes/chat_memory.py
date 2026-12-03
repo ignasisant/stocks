@@ -93,7 +93,7 @@ class SavedMemory(Memory):
     related: Memory | None = None
 
 
-class Suggestion(BaseModel):
+class TidySuggestion(BaseModel):
     """One change the weekly tidy-up proposes (`memory_review.Proposal`):
     drop the memories in `ids`, merge them into `text`, reword the one in
     `ids` to `text`, or retire it (it ends, and stays listed). `reason` is
@@ -124,7 +124,7 @@ class Memories(BaseModel):
     # The memory a full list offers to let go (`learnings.suggest_drop`);
     # None while there is room.
     suggest_drop: str | None = None
-    suggestions: list[Suggestion] = []
+    suggestions: list[TidySuggestion] = []
 
 
 class _Kinded(BaseModel):
@@ -225,7 +225,7 @@ def memories(paths: Account) -> Memories:
         enabled=engine.memory_on(prefs),
         recall=engine.recall_on(prefs),
         suggest_drop=least.id if least else None,
-        suggestions=[Suggestion(**p.as_dict())
+        suggestions=[TidySuggestion(**p.as_dict())
                      for p in memory_review.pending(paths.learnings)],
     )
 
@@ -275,7 +275,7 @@ class Statement(BaseModel):
     kind: str
 
 
-class Preview(BaseModel):
+class MemoryPreview(BaseModel):
     statements: list[Statement]
     # How many more the summary held than one import keeps.
     over: int
@@ -289,15 +289,15 @@ class Brought(BaseModel):
     left_out: int
 
 
-@router.post("/import/preview", response_model=Preview,
+@router.post("/import/preview", response_model=MemoryPreview,
              summary="Split a pasted summary into memories, saving nothing")
-def import_preview(body: Summary, paths: Writer) -> Preview:
+def import_preview(body: Summary, paths: Writer) -> MemoryPreview:
     """The statements `import` would keep, for the reader to review first:
     every memory rides in every prompt, so what is saved is chosen, never
     poured in. Nothing is written."""
     found = learnings.split(body.text)
     room = max(0, learnings.MAX_ITEMS - len(learnings.load(paths.learnings)))
-    return Preview(
+    return MemoryPreview(
         statements=[Statement(text=t, kind=learnings.import_kind(t))
                     for t in found[:learnings.MAX_IMPORT]],
         over=max(0, len(found) - learnings.MAX_IMPORT), room=room)

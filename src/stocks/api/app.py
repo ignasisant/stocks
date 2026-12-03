@@ -24,6 +24,7 @@ import anyio.to_thread
 import requests
 from curl_cffi.requests import exceptions as curl
 from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 from yfinance.exceptions import YFRateLimitError
 
@@ -33,6 +34,7 @@ from stocks.api import (
     guest,
     guestbook,
     holds,
+    openapi_doc,
     scheduled,
     security,
     warm,
@@ -89,8 +91,9 @@ MOUNT_PATH = "/api"
 API_VERSION = "v1"
 
 DESCRIPTION = """\
-Read-only HTTP access to a MyBrainStock book: positions, totals, the ledger,
-time- and money-weighted returns, the watchlist and live quotes.
+HTTP access to a MyBrainStock book: positions, totals, the ledger, time- and
+money-weighted returns, the watchlist and live quotes to read, and the imports,
+edits and settings the app itself writes with.
 
 Two ways in. A browser signed into the app carries the session cookie and is
 read as that account — `?account=` may only repeat its own address. A headless
@@ -555,6 +558,20 @@ _private.include_router(bank.router)
 
 app.include_router(_public)
 app.include_router(_private)
+
+
+def _openapi() -> dict:
+    """FastAPI's document plus what it cannot derive (`api.openapi_doc`)."""
+    if app.openapi_schema is None:
+        app.openapi_schema = openapi_doc.document(
+            get_openapi(title=app.title, version=app.version,
+                        description=app.description, routes=app.routes),
+            app.routes, gate,
+        )
+    return app.openapi_schema
+
+
+app.openapi = _openapi
 
 
 def _guest_surface_is_real() -> None:

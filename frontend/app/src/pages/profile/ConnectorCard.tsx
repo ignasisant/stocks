@@ -156,7 +156,7 @@ export function setup(app: App, url: string): string | null {
 function copied(what: "url" | "command", app: App): void {
   // A beacon: it changes nothing a screen holds, and a failure is not the
   // reader's problem.
-  send<void>("POST", "/connections/copied", { what, app }, { touches: [] }).catch(
+  send("POST", "/connections/copied", { what, app }, { touches: [] }).catch(
     () => undefined,
   );
 }

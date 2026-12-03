@@ -257,7 +257,7 @@ export function Search({
     // and a failed write must not hold the navigation or surface an error.
     // The name travels with it: the row knows what the ticker is called, and
     // for a non-US listing nothing cheap on the server can find out later.
-    void send<Recents>("POST", "/search/recent", { ticker, name }, { touches: [] })
+    void send("POST", "/search/recent", { ticker, name }, { touches: [] })
       .then((rows) => {
         setRecent(rows.tickers);
         setNames(rows.names ?? {});

@@ -100,7 +100,7 @@ class Feedback(BaseModel):
     lang: str | None = None
 
 
-class Sent(BaseModel):
+class FeedbackSent(BaseModel):
     ok: bool = True
     statement: bool = Field(
         default=False,
@@ -165,11 +165,11 @@ Sender = Annotated[str, Depends(sender)]
 
 @router.post(
     "/feedback",
-    response_model=Sent,
+    response_model=FeedbackSent,
     status_code=status.HTTP_201_CREATED,
     summary="Tell us what is wrong",
 )
-def submit(body: Feedback, from_: Sender) -> Sent:
+def submit(body: Feedback, from_: Sender) -> FeedbackSent:
     """File one submission, signed in or not.
 
     Not `Writer`, which every other write in this API is declared against, and
@@ -232,7 +232,7 @@ def submit(body: Feedback, from_: Sender) -> Sent:
         lang=body.lang or "",
         **({"statement": kept} if kept else {}),
     )
-    return Sent(statement=bool(kept))
+    return FeedbackSent(statement=bool(kept))
 
 
 class Held(BaseModel):
@@ -266,11 +266,11 @@ class AppRating(BaseModel):
 
 @router.post(
     "/feedback/rating",
-    response_model=Sent,
+    response_model=FeedbackSent,
     status_code=status.HTTP_201_CREATED,
     summary="Score the app, with an optional comment",
 )
-def rate_app(body: AppRating, from_: Sender) -> Sent:
+def rate_app(body: AppRating, from_: Sender) -> FeedbackSent:
     """The answer to the one-time rating prompt (`shell/RatePrompt`).
 
     Signed-in only: unlike `/feedback` it is not in `guest.OPEN_WRITES`, since
@@ -280,7 +280,7 @@ def rate_app(body: AppRating, from_: Sender) -> Sent:
     store.rate_app(
         body.stars, body.text, page=body.page, sender=from_, lang=body.lang or ""
     )
-    return Sent()
+    return FeedbackSent()
 
 
 # ------------------------------------------------------------------ replies
@@ -326,10 +326,10 @@ def replies(paths: Writer) -> list[FeedbackReply]:
 
 @router.post(
     "/feedback/replies/seen",
-    response_model=Sent,
+    response_model=FeedbackSent,
     summary="Mark answers as shown",
 )
-def replies_seen(body: RepliesSeen, paths: Writer) -> Sent:
+def replies_seen(body: RepliesSeen, paths: Writer) -> FeedbackSent:
     """Stamped when shown, not when dismissed — like the rating prompt: an
     answer the reader closed, scrolled past or reloaded over has been given."""
     with accounts.prefs_lock(paths.prefs):
@@ -338,4 +338,4 @@ def replies_seen(body: RepliesSeen, paths: Writer) -> Sent:
         if fresh:
             accounts.update_prefs(paths.prefs, {SEEN_KEY: (held + fresh)[-SEEN_MAX:]})
     obs.event("feedback.reply_seen", count=len(body.ids))
-    return Sent()
+    return FeedbackSent()

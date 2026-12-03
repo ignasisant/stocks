@@ -111,7 +111,7 @@ class SplitsApplied(BaseModel):
     )
 
 
-def _gap(gap: corporate.MissingSplit) -> SplitGap:
+def gap_view(gap: corporate.MissingSplit) -> SplitGap:
     return SplitGap(
         ticker=gap.ticker,
         date=gap.tx.date,
@@ -149,7 +149,7 @@ def splits_scan(account: Account) -> SplitGaps:
     """
     found = _missing_splits(account)
     return SplitGaps(
-        splits=[_gap(gap) for gap in found],
+        splits=[gap_view(gap) for gap in found],
         throttled=fetch.throttle_remaining() > 0,
     )
 
@@ -169,10 +169,21 @@ def splits_apply(account: Writer, body: Annotated[ApplySplits, ...]) -> SplitsAp
     A name this scan does not propose is a 409 and nothing is written, rather
     than a silent skip that would read as success.
     """
+    picked = picked_splits(account, body.splits)
+    ids = add_many([gap.tx for gap in picked], account.db)
+    obs.event("import.splits_applied", n=len(ids), via="api")
+    return SplitsApplied(
+        applied=len(ids), tx_ids=ids, splits=[gap_view(gap) for gap in picked]
+    )
+
+
+def picked_splits(account, picks: list[SplitPick]) -> list[corporate.MissingSplit]:
+    """The splits a fresh scan proposes for `picks`, oldest pick first and
+    each once; a 409 for one it does not propose."""
     found = {(gap.ticker, gap.tx.date): gap for gap in _missing_splits(account)}
     picked: list[corporate.MissingSplit] = []
     seen: set[tuple[str, str]] = set()
-    for pick in body.splits:
+    for pick in picks:
         key = (pick.ticker.strip().upper(), pick.date.strip())
         if key in seen:
             continue
@@ -187,8 +198,4 @@ def splits_apply(account: Writer, body: Annotated[ApplySplits, ...]) -> SplitsAp
                 ),
             )
         picked.append(gap)
-    ids = add_many([gap.tx for gap in picked], account.db)
-    obs.event("import.splits_applied", n=len(ids), via="api")
-    return SplitsApplied(
-        applied=len(ids), tx_ids=ids, splits=[_gap(gap) for gap in picked]
-    )
+    return picked
