@@ -68,6 +68,10 @@ export function money(value: Maybe, options: MoneyOptions = {}): string | null {
     text = formatter(lang, shape).format(scaled);
   } else {
     try {
+      // `Intl` reads a code case-blind, so Yahoo's "GBp" (pence) would print
+      // as pounds, a hundred times the amount: a code not in capitals is not
+      // an ISO currency, and keeps its spelling after the figure.
+      if (currency !== currency.toUpperCase()) throw new RangeError(currency);
       text = formatter(lang, { style: "currency", currency, ...shape }).format(scaled);
     } catch {
       text = `${formatter(lang, shape).format(scaled)} ${currency}`;

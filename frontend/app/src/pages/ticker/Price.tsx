@@ -26,14 +26,7 @@ import { Count } from "../../ui/Count";
 import { Fold } from "../../ui/Fold";
 import { Segmented as Seg } from "../../ui/Segmented";
 import type { Query } from "../../shell/useApi";
-import {
-  barsDayPct,
-  currencySymbol,
-  earliest,
-  latest,
-  orElse,
-  type Translate,
-} from "./format";
+import { barsDayPct, earliest, latest, orElse, type Translate } from "./format";
 import type { Mine } from "./Actions";
 import { layout, type MetricId, type Shape } from "./layout";
 import {
@@ -692,16 +685,24 @@ function RangeRow({ one }: { one: Cell }) {
 }
 
 /**
- * The "≈ €12,345.67" under the native price: the figure in the reporting
- * currency, with its mark ahead of the figure, not the code after it.
+ * The "≈ €12,345.67" (es "≈ 12.345,67 €") under the native price: the figure
+ * in the reporting currency, its mark where the reader's language puts it.
  */
 function approx(value: number, base: string | null | undefined): string {
-  return `≈ ${currencySymbol(base)}${money(value, { digits: 2 }) ?? DASH}`;
+  return `≈ ${inMoney(value, base)}`;
 }
 
-/** "+€735,26" / "-$12,00": a signed amount with its currency's mark. */
+/** "€12,345.67" / "12.345,67 €": an amount with its currency's mark. */
+function inMoney(value: number, currency: string | null | undefined): string {
+  return money(value, { currency: currency || undefined, digits: 2 }) ?? DASH;
+}
+
+/** "+€735.26" / "+735,26 €": a signed amount with its currency's mark. */
 function signedMoney(value: number, currency: string | null | undefined): string {
-  return `${value < 0 ? "-" : "+"}${currencySymbol(currency)}${money(Math.abs(value), { digits: 2 }) ?? DASH}`;
+  return (
+    money(value, { currency: currency || undefined, digits: 2, signed: "always" }) ??
+    DASH
+  );
 }
 
 /** The local calendar day, as the API writes dates. */
@@ -1287,8 +1288,7 @@ function positionTiles(
     valueBase = position.value;
     approxValue = true;
   }
-  const money_ = (value: number) =>
-    `${currencySymbol(base)}${money(value, { digits: 2 }) ?? DASH}`;
+  const money_ = (value: number) => inMoney(value, base);
 
   // Today's move in the reader's money: the value now against the value
   // before the day's change, off the same percentage the price tile shows.
@@ -1304,7 +1304,7 @@ function positionTiles(
       valueBase === null
         ? valueNative === null
           ? DASH
-          : `${money(valueNative, { digits: 2 }) ?? DASH} ${native}`.trim()
+          : inMoney(valueNative, native)
         : `${approxValue ? "≈ " : ""}${money_(valueBase)}`,
     chip:
       todayBase === null
@@ -1316,7 +1316,7 @@ function positionTiles(
           ),
     note:
       valueBase !== null && valueNative !== null && !sameMoney
-        ? `${money(valueNative, { digits: 2 }) ?? DASH} ${native}`.trim()
+        ? inMoney(valueNative, native)
         : "",
   };
 
@@ -1342,7 +1342,7 @@ function positionTiles(
       gainBase !== null
         ? signedMoney(gainBase, base)
         : gainNative !== null
-          ? `${decimal(gainNative, { digits: 2, signed: "always" }) ?? DASH} ${native}`.trim()
+          ? signedMoney(gainNative, native)
           : DASH,
     chip: chipFor(
       gainPct,
@@ -1352,7 +1352,7 @@ function positionTiles(
     ),
     note: isNum(position.avg_cost_native)
       ? t("ticker.avg_cost_note", {
-          avg: `${money(position.avg_cost_native, { digits: 2 }) ?? DASH} ${native}`.trim(),
+          avg: inMoney(position.avg_cost_native, native),
         })
       : "",
   };

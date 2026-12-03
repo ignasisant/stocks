@@ -940,7 +940,7 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
         if losses.candidates:
             activities.append(a2ui.activity(
                 harvest.SURFACE_ID,
-                harvest.surface(losses, lambda k, **kw: _tr(k, lang, **kw)),
+                harvest.surface(losses, lambda k, **kw: _tr(k, lang, **kw), lang),
             ))
     if isinstance(moved, rebalance.Reweigh):
         steps.append(_rebalance_step(moved, lang))

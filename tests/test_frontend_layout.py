@@ -478,3 +478,14 @@ def test_import_on_a_phone_offers_a_button_and_counts_once():
     assert _display(narrow_rules, ".im-eyebrow-n") == "none"
     card = (APP / "pages/import/Card.tsx").read_text()
     assert 'className="im-eyebrow-n"' in card
+
+
+def test_the_profile_form_keeps_its_buttons_in_reach():
+    """The investor-profile nudge runs longer than a phone screen (UX-01): its
+    Save and Not now stay pinned to the dialog's foot, not at the end of the
+    scroll where a reader who only meant to dismiss it has to go looking."""
+    css = (APP / "shell/shell.css").read_text()
+    foot = _block(css, ".ag-pp > .ag-tour-foot")
+    assert re.search(r"position:\s*sticky", foot)
+    assert re.search(r"bottom:\s*-22px", foot), "flush with the dialog's 22px padding"
+    assert re.search(r"background:\s*var\(--ag-surface-raised\)", foot)

@@ -367,6 +367,18 @@
   font-size: var(--ag-fs-sm);
 }
 
+/* The form runs longer than a phone screen: its buttons stay pinned to the
+   dialog's foot, flush with its 22px padding, instead of at the end of the
+   scroll. */
+.ag-pp > .ag-tour-foot {
+  position: sticky;
+  bottom: -22px;
+  margin: 4px -22px -22px;
+  padding: 12px 22px 22px;
+  border-top: 1px solid var(--ag-border);
+  background: var(--ag-surface-raised);
+}
+
 /* Feedback: the row of optional extras under the text box, and the preview. */
 .ag-fb-tools {
   display: flex;

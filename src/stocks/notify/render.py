@@ -14,6 +14,7 @@ from __future__ import annotations
 from datetime import date
 
 from stocks.config import currency_symbol
+from stocks.formatting import MONTHS
 
 # What a notification body shows before the device folds it: two or three
 # lines on Android, fewer on a watch. Past this the reader opens the page.
@@ -46,14 +47,7 @@ WEEKDAYS = {
     "es": ("lun", "mar", "mié", "jue", "vie", "sáb", "dom"),
     "it": ("lun", "mar", "mer", "gio", "ven", "sab", "dom"),
 }
-MONTHS = {
-    "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
-           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
-    "es": ("ene", "feb", "mar", "abr", "may", "jun",
-           "jul", "ago", "sep", "oct", "nov", "dic"),
-    "it": ("gen", "feb", "mar", "apr", "mag", "giu",
-           "lug", "ago", "set", "ott", "nov", "dic"),
-}
+
 
 
 def clip(text: str, limit: int = LINE_CHARS) -> str:
