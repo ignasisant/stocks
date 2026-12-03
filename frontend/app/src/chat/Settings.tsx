@@ -39,6 +39,7 @@ import { forgetKey, readModels, readState, revealKey, storeKey } from "./api";
 import { ConnectFailed, connectUrl, finishConnect, type ConnectAsk } from "./connect";
 import { keyError, providerLabel, providerTag } from "./format";
 import { phone } from "./GuideCard";
+import { Markdown } from "./markdown";
 import { Glyph } from "../ui/Glyph";
 import { ProviderMark } from "./icons";
 import { dropSessionKey, holdSessionKey, readSessionKey } from "./sessionKey";
@@ -631,12 +632,12 @@ export function Settings({
       {thread && <Group>{t("chat.sec_thread")}</Group>}
       {!thread ? null : confirming ? (
         <div className="ag-chat-confirm">
-          <p>
-            {t("chat.delete_confirm", {
+          <Markdown
+            text={t("chat.delete_confirm", {
               title: thread.title || t("chat.untitled"),
               n: thread.messages,
             })}
-          </p>
+          />
           <div className="ag-chat-import-acts">
             <button
               type="button"
