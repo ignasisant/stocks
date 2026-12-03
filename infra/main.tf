@@ -48,6 +48,27 @@ resource "cloudflare_r2_bucket" "stocks" {
   location   = var.r2_location
 }
 
+# The snapshots (src/stocks/backup.py) share the bucket and the token with the
+# live data, so a leaked token could delete both. A lock no S3 key can lift
+# keeps every snapshot for LOCKED_DAYS: nothing deletes or overwrites one
+# younger than that, the app's token included. Only the stamped trees
+# ("backups/2026-…/"), not the markers beside them, which every run rewrites.
+# Prune keeps 30 daily stamps, so it only ever reaches ones past the lock;
+# tests/test_backup.py pins both numbers to backup.py.
+resource "cloudflare_r2_bucket_lock" "snapshots" {
+  account_id  = var.cloudflare_account_id
+  bucket_name = cloudflare_r2_bucket.stocks.name
+  rules = [{
+    id      = "snapshots-21d"
+    enabled = true
+    prefix  = "backups/2"
+    condition = {
+      type            = "Age"
+      max_age_seconds = 1814400 # 21 days
+    }
+  }]
+}
+
 # --- R2 S3 credentials: account token scoped to the bucket --------------------
 #
 # Cloudflare derives S3-compatible credentials from an API token:

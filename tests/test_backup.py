@@ -292,3 +292,27 @@ def test_an_unreachable_bucket_never_breaks_the_watch(bucket, logged, monkeypatc
     monkeypatch.setattr(backup.storage, "read_key", boom)
     assert backup.watch() == {}
     assert logged == []
+
+
+# SEC-11: the snapshots share the bucket and the token with the live data, so
+# a bucket lock (infra/main.tf) keeps them. These pin the lock to this module.
+def test_the_bucket_lock_covers_every_snapshot_and_no_marker():
+    import re
+    from pathlib import Path
+
+    tf = (Path(__file__).parents[1] / "infra" / "main.tf").read_text()
+    block = tf[tf.index('resource "cloudflare_r2_bucket_lock" "snapshots"'):]
+    block = block[:block.index("\n}\n")]
+    prefix = re.search(r'prefix\s*=\s*"([^"]*)"', block).group(1)
+    age = int(re.search(r"max_age_seconds\s*=\s*(\d+)", block).group(1))
+    assert age == backup.LOCKED_DAYS * 86400
+    stamp = backup._stamp()
+    assert f"{backup.PREFIX}{stamp}/data/users/x/portfolio.db".startswith(prefix)
+    assert not backup.MARKER.startswith(prefix)
+    assert not backup.DRILL.startswith(prefix)
+
+
+def test_prune_never_reaches_a_locked_snapshot():
+    # Daily snapshots: the oldest one prune deletes is KEEP_DEFAULT days old,
+    # with a week's margin for runs by hand.
+    assert backup.KEEP_DEFAULT - 7 >= backup.LOCKED_DAYS

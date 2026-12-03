@@ -46,7 +46,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from stocks import cache, loaders, obs
+from stocks import cache, courtesy, loaders, obs
 from stocks.api import security
 from stocks.config import CURRENCIES, load_watchlist
 
@@ -92,16 +92,22 @@ def warm_account(db: str, watchlist: str | Path, base: str) -> None:
     repair_splits(db)
     heal_book(db)
     mtime = loaders.db_mtime(db)
+    courtesy.step()
     loaders.held_closes(db, mtime)
+    courtesy.step()
     tbl = loaders.positions_table(db, mtime, base)
+    courtesy.step()
     loaders.history(db, mtime, base)
+    courtesy.step()
     loaders.basket_values(db, mtime, base)
+    courtesy.step()
     entries = load_watchlist(Path(watchlist))
     owned = set(loaders.held(db, mtime))
     # Through `year_closes`, as Home asks: it downloads only the names the
     # book's own prices do not cover, and that smaller tuple is the key Home
     # reads. Warming the whole tuple filled an entry nobody ever asked for.
     year_closes(closes_tuple(entries, owned), db, mtime)
+    courtesy.step()
     warm_today(tbl)
 
 
@@ -245,6 +251,7 @@ def warm_more(db: str, watchlist: str | Path, base: str) -> None:
         ("earnings", lambda: loaders.earnings_calendar(reporting)),
         ("dividends", lambda: loaders.dividend_payments(db, mtime, base)),
     ):
+        courtesy.step()
         try:
             fill()
         except Exception as exc:  # noqa: BLE001 — see above
@@ -314,6 +321,7 @@ def warm_recent(today: date | None = None, *, budget_s: float | None = None) -> 
 
     homed = []
     for i, user in enumerate(recent):
+        courtesy.step()
         if spent(warmed, len(recent) - i, "home"):
             break
         with obs.timed("api.warm", account=user.label) as rec:
@@ -332,6 +340,7 @@ def warm_recent(today: date | None = None, *, budget_s: float | None = None) -> 
     # Only the accounts whose Home is warm: a ledger that would not price
     # has nothing for the backtest or the calendar either.
     for i, user in enumerate(homed):
+        courtesy.step()
         if spent(more, len(homed) - i, "more"):
             break
         with obs.timed("api.warm_more", account=user.label) as rec:
@@ -356,6 +365,7 @@ def warm_recent(today: date | None = None, *, budget_s: float | None = None) -> 
     swept = 0
     dormant = [u for u in users if u not in recent]
     for i, user in enumerate(dormant):
+        courtesy.step()
         if spent(swept, len(dormant) - i, "splits"):
             break
         repair_splits(str(user.db))
@@ -404,7 +414,8 @@ def warm_now(
     started = time.monotonic()
     token = cache.SYNC.set(True)
     try:
-        warmed = warm_recent(budget_s=WARM_BUDGET_S)
+        with courtesy.allowance():
+            warmed = warm_recent(budget_s=WARM_BUDGET_S)
     finally:
         cache.SYNC.reset(token)
         _running.release()

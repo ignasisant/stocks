@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+from stocks import obs
 from stocks.notify import fanout, nudge
 from stocks.notify import state as state_mod
 from stocks.notify import weekly as weekly_mod
@@ -182,7 +183,9 @@ def test_fanout_dry_run_sends_nothing(local, monkeypatch, capsys):
     )
     status = nudge.run_nudge_fanout(dry_run=True, today=TODAY)
     assert status == {"jane_ab12cd34": "dry-run"}
-    assert "jane_ab12cd34" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert obs.pseudonym("jane_ab12cd34") in out
+    assert "jane" not in out, "stdout is a public Actions log: no slug in it"
     assert not (local / "users/jane_ab12cd34/alerts_state.json").exists()
 
 

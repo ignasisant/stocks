@@ -21,7 +21,8 @@ _RANKS: dict[str, int] = {
     **dict.fromkeys(
         (
             "config obs atomic storage secrets_env accounts userstore userprefs"
-            " i18n llm baml_client cache cpu_hold frames formatting fuzzy jsonsafe"
+            " i18n llm baml_client cache courtesy cpu_hold frames formatting fuzzy"
+            " jsonsafe"
             " schemas revocation session devices progress memstat watchlist search"
             " navigation learn backup ratelimit"
         ).split(),

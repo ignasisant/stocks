@@ -65,7 +65,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from stocks import memstat, obs
+from stocks import courtesy, memstat, obs
 from stocks.notify import links
 from stocks.schemas.prefs import parse_time
 
@@ -410,6 +410,7 @@ def tick(now: datetime | None = None, budget_s: float = TICK_BUDGET_S) -> dict:
 
     def one(account: Account) -> None:
         for job, day in account.runs:
+            courtesy.step()
             if clock.monotonic() - started > budget_s:
                 deferred.append(f"{account.label}:{job}")
                 continue
@@ -421,6 +422,7 @@ def tick(now: datetime | None = None, budget_s: float = TICK_BUDGET_S) -> dict:
             for job, day in account.runs:
                 # Asked as each run comes up: a card just written by this
                 # account's run before leaves its briefing nothing to write.
+                courtesy.step()
                 spends = _spends(account, job)
                 start_at = max(clock.monotonic(), next_at if spends else started)
                 if start_at - started > budget_s:

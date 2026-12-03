@@ -32,6 +32,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from stocks import obs
 from stocks.config import DATA_DIR
 from stocks.web.attribution import is_bot
 
@@ -89,7 +90,10 @@ def build_filter(
     if event:
         parts.append(f'jsonPayload.event="{event}"')
     if user:
-        parts.append(f'jsonPayload.user="{user}"')
+        # Lines name an account by its pseudonym (`obs.pseudonym`); those
+        # written before it by the slug. Either spelling finds both.
+        names = sorted({user, obs.pseudonym(user)})
+        parts.append("(" + " OR ".join(f'jsonPayload.user="{n}"' for n in names) + ")")
     if revision:
         parts.append(f'resource.labels.revision_name="{revision}"')
     if grep:
@@ -484,7 +488,7 @@ def usage(entries: Iterable[dict]) -> dict:
             continue
         body = payload(entry)
         d = row(day)
-        user = str(body.get("user") or "")
+        user = obs.pseudonym(body.get("user") or "")
         if user not in _NOBODY:
             d["users"].add(user)
             all_users.add(user)
@@ -625,7 +629,7 @@ def funnel(entries: Iterable[dict]) -> dict:
         if body.get("bot"):
             continue
         day = str(entry.get("timestamp", ""))[:10] or "-"
-        user = str(body.get("user") or "")
+        user = obs.pseudonym(body.get("user") or "")
         if day != "-":
             last = max(last, day)
             if user and user != "-":
@@ -748,7 +752,7 @@ def connector(entries: Iterable[dict]) -> dict:
     for entry in entries:
         body = payload(entry)
         name = str(body.get("event") or "")
-        user = str(body.get("user") or "")
+        user = obs.pseudonym(body.get("user") or "")
         if name == "mcp.grant":
             grants += 1
             continue
@@ -858,7 +862,7 @@ def wizard(entries: Iterable[dict]) -> dict:
         body = payload(entry)
         if body.get("event") != "wizard.step":
             continue
-        user = str(body.get("user") or "")
+        user = obs.pseudonym(body.get("user") or "")
         if not user or user in ("-", "anon", "?"):
             continue
         step = str(body.get("step") or "")
@@ -1012,7 +1016,7 @@ def shares(entries: Iterable[dict]) -> dict:
             continue
         name = str(body.get("event") or "")
         share_id = str(body.get("share") or "")
-        user = str(body.get("user") or "")
+        user = obs.pseudonym(body.get("user") or "")
         src = str(body.get("src") or "")
         if name == "invite.asked":
             asked.add(str(body.get("code") or ""))
@@ -1108,7 +1112,7 @@ def installs(entries: Iterable[dict]) -> dict:
         body = payload(entry)
         if body.get("event") != "app.launch":
             continue
-        user = str(body.get("user") or "")
+        user = obs.pseudonym(body.get("user") or "")
         if user in _NO_ACCOUNT:
             guests += 1
             continue
@@ -1183,7 +1187,7 @@ def shots(entries: Iterable[dict]) -> dict:
          "opened", "questions", "used"), 0)
 
     def row(body: dict, stamp: str) -> dict:
-        user = str(body.get("user") or "")
+        user = obs.pseudonym(body.get("user") or "")
         who = "(guests)" if user in _NO_ACCOUNT else user
         r = rows.setdefault(who, {
             "user": who, "read": 0, "refused": 0, "used": 0, "opened": 0,

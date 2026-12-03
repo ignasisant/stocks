@@ -42,10 +42,10 @@ def test_event_lands_in_json_payload(cloud_lines):
 
 
 def test_bound_context_rides_every_record(cloud_lines):
-    obs.bind(user="u_1", session="s_1")
+    obs.bind(user="u_0123456789ab", session="s_1")
     obs.event("one")
     obs.event("two", page="Cartera")
-    assert [ln["user"] for ln in cloud_lines] == ["u_1", "u_1"]
+    assert [ln["user"] for ln in cloud_lines] == ["u_0123456789ab"] * 2
     assert cloud_lines[1]["page"] == "Cartera"
     obs.unbind("session")
     obs.event("three")

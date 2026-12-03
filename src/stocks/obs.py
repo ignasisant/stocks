@@ -7,7 +7,7 @@ through" was to eyeball a wall of prints. This module turns those lines into
 one JSON object per event, which Cloud Run parses into structured fields:
 
     {"severity": "INFO", "message": "page.render", "event": "page.render",
-     "duration_ms": 812, "page": "Cartera", "user": "a_b_c_com_1f2e3d4c"}
+     "duration_ms": 812, "page": "Cartera", "user": "u_3f9a0c12be47"}
 
 Anything under a top-level key lands in `jsonPayload.<key>`, so the query side
 (``stocks logs``, see stocks.logs_query) can filter on it directly instead of
@@ -33,6 +33,8 @@ setup.
 from __future__ import annotations
 
 import contextvars
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -156,6 +158,76 @@ def _extras(record: logging.LogRecord) -> dict:
     return {k: v for k, v in record.__dict__.items() if k not in _STD_ATTRS}
 
 
+# ------------------------------------------------------------ whose line it is
+# A line names its account by a keyed pseudonym, never by the slug: the slug
+# spells the email out ("a_b_c_com_1f2e3d4c"), and lines travel further than
+# the bucket does — the GitHub Actions crons print theirs in a public repo.
+# The key derives from the app's cookie secret, so every process holding it
+# (the service, the Cloud Run job, `stocks logs` on the owner's machine) names
+# one account the same way and the funnels still count it once. A process
+# without it (the Actions crons) names it with a key that dies with the
+# process: its lines can be read, never joined to anyone.
+IDENTITY_FIELDS = ("user", "account")
+# What stands in for an account (`api.app._log_user`, `security.Caller.kind`,
+# the cron roster's "owner") names nobody and stays as it is.
+_NOT_AN_ACCOUNT = frozenset({"", "-", "?", "anon", "guest", "session", "token", "owner"})
+_PSEUDONYM = re.compile(r"u_[0-9a-f]{12}")
+_PROCESS_KEY = os.urandom(32)
+_keys: dict[str, bytes] = {}
+
+
+_reading_key = threading.local()
+
+
+def _pseudonym_key() -> bytes:
+    from stocks.secrets_env import secret
+
+    # Reading the secrets file can log (an unreadable file warns), and that
+    # line is formatted here too: the inner one names its account with the
+    # process key rather than recursing.
+    if getattr(_reading_key, "on", False):
+        return _PROCESS_KEY
+    _reading_key.on = True
+    try:
+        root = secret("AUTH_COOKIE_SECRET", "auth", "cookie_secret")
+    finally:
+        _reading_key.on = False
+    if not root:
+        return _PROCESS_KEY
+    key = _keys.get(root)
+    if key is None:
+        key = hmac.new(root.encode(), b"stocks.obs.user/v1", hashlib.sha256).digest()
+        _keys.clear()
+        _keys[root] = key
+    return key
+
+
+def pseudonym(who: object) -> str:
+    """How a log line names the account `who` (a slug, or an email).
+
+    Stand-ins and names already pseudonymous pass through, so applying it
+    twice — a line written before this existed, read back by `stocks logs` —
+    lands on the same name as once.
+    """
+    text = str(who if who is not None else "")
+    if text in _NOT_AN_ACCOUNT or _PSEUDONYM.fullmatch(text):
+        return text
+    if "@" in text:
+        from stocks.accounts import slug
+
+        text = slug(text)
+    digest = hmac.new(_pseudonym_key(), text.encode(), hashlib.sha256).hexdigest()
+    return f"u_{digest[:12]}"
+
+
+def _named(fields: dict) -> dict:
+    """`fields` with every account in it pseudonymous."""
+    for name in IDENTITY_FIELDS:
+        if name in fields:
+            fields[name] = pseudonym(fields[name])
+    return fields
+
+
 class CloudLoggingFormatter(logging.Formatter):
     """One JSON object per line, in the shape Cloud Run's agent destructures."""
 
@@ -167,6 +239,7 @@ class CloudLoggingFormatter(logging.Formatter):
         }
         payload.update(_fields())
         payload.update(_extras(record))
+        _named(payload)
         trace = payload.pop("trace", None)
         if trace:
             payload["logging.googleapis.com/trace"] = (
@@ -201,7 +274,7 @@ class PlainFormatter(logging.Formatter):
     """Human-readable dev output: `12:04:31 WARN stocks.llm msg k=v`."""
 
     def format(self, record: logging.LogRecord) -> str:
-        fields = {**_fields(), **_extras(record)}
+        fields = _named({**_fields(), **_extras(record)})
         fields.pop("event", None)  # already the message
         fields.pop("trace", None)  # one per request: noise on a terminal
         tail = " ".join(f"{k}={v}" for k, v in fields.items() if v not in (None, ""))

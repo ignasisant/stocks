@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 import re
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from datetime import UTC, datetime
 from urllib.error import URLError
 from urllib.parse import urlsplit
@@ -28,7 +28,7 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 from yfinance.exceptions import YFRateLimitError
 
-from stocks import accounts, cache, cpu_hold, loadtest, memstat, obs
+from stocks import accounts, cache, courtesy, cpu_hold, loadtest, memstat, obs
 from stocks.api import (
     errors,
     guest,
@@ -189,8 +189,13 @@ async def _stale_since(request: Request, call_next):
     hold = cpu_hold.BASE.set(
         cpu_hold.pinned(cpu_hold.base_of(request.scope, str(request.base_url)))
     )
+    # Someone is waiting on this one: the scheduled work steps aside until
+    # it is answered (`stocks.courtesy`). Counted until the response starts,
+    # so a stream's body never holds the cron back.
+    waiting = courtesy.serving() if courtesy.counts(request.url.path) else nullcontext()
     try:
-        response = await call_next(request)
+        with waiting:
+            response = await call_next(request)
         holder = cache.STALE.get() or {}
         if (since := holder.get("since")) is not None:
             response.headers[STALE_HEADER] = _iso(since)

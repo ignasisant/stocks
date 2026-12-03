@@ -39,7 +39,7 @@ def cmd_alerts(args: argparse.Namespace) -> None:
             print("no subscribers with alerts")
             return
         for label, result in status.items():
-            print(f"{label}: {result}")
+            print(f"{obs.pseudonym(label)}: {result}")
         return
 
     from stocks.notify.alerts import check_all
@@ -161,7 +161,7 @@ def cmd_nudge(args: argparse.Namespace) -> None:
         print("no accounts with push notifications on")
         return
     for label, result in status.items():
-        print(f"{label}: {result}")
+        print(f"{obs.pseudonym(label)}: {result}")
 
 
 def cmd_weekly_email(args: argparse.Namespace) -> None:
@@ -227,9 +227,10 @@ def cmd_notify_test(args: argparse.Namespace) -> None:
             )
         users = iter_all_users()
         if args.user:
-            users = [u for u in users if u.label == args.user]
+            users = [u for u in users
+                     if args.user in (u.label, obs.pseudonym(u.label))]
             if not users:
-                have = ", ".join(sorted(u.label for u in iter_all_users()))
+                have = ", ".join(sorted(obs.pseudonym(u.label) for u in iter_all_users()))
                 raise SystemExit(f"unknown user {args.user!r}; have: {have}")
         reached = [(u, webpush.devices(u.push_path)) for u in users]
         reached = [(u, n) for u, n in reached if n]
@@ -250,11 +251,12 @@ def cmd_notify_test(args: argparse.Namespace) -> None:
             ]
             note = f" (notify_{'/'.join(muted)} off)" if muted else ""
             if args.dry_run:
-                print(f"{user.label} -> {devices} device(s) [{user.lang}]{note}: "
+                who = obs.pseudonym(user.label)
+                print(f"{who} -> {devices} device(s) [{user.lang}]{note}: "
                       f"{message['body']}")
                 continue
             took = webpush.send_all(user.push_path, message, topic="test")
-            print(f"{user.label}: {took}/{devices} device(s){note}")
+            print(f"{obs.pseudonym(user.label)}: {took}/{devices} device(s){note}")
         return
 
     from stocks.notify.deliver import configured_channels, deliver
@@ -1231,7 +1233,9 @@ def cmd_feedback(args: argparse.Namespace) -> None:
     if args.kind:
         items = [it for it in items if it.get("kind") in args.kind]
     if args.user:
-        items = [it for it in items if args.user in str(it.get("user", ""))]
+        items = [it for it in items
+                 if args.user in str(it.get("user", ""))
+                 or obs.pseudonym(it.get("user") or "") == args.user]
     if not items:
         print("(nothing of that kind)")
         return
@@ -1278,6 +1282,20 @@ def cmd_feedback(args: argparse.Namespace) -> None:
         print(f"app rating: {sum(scores) / len(scores):.1f}★ from {len(scores)}")
 
 
+def _account_named(name: str) -> str:
+    """The account dir a log line's `user` names: the slug itself, or the one
+    whose pseudonym it is (`obs.pseudonym`), found among every account."""
+    from stocks.notify.fanout import _slugs
+
+    if not name.startswith("u_"):
+        return name
+    for slug in sorted(_slugs()):
+        if obs.pseudonym(slug) == name:
+            return slug
+    raise SystemExit(f"no account is logged as {name} (a key other than the "
+                     "app's cookie secret named it, or the account is gone)")
+
+
 def cmd_review_answer(args: argparse.Namespace) -> None:
     """Print one answer a `chat.review` log line names, with its question —
     from the bucket when one is configured, else the local files. Both files
@@ -1289,7 +1307,8 @@ def cmd_review_answer(args: argparse.Namespace) -> None:
     from stocks.chat import conversations, review
     from stocks.config import DATA_DIR
 
-    paths = accounts.paths_in(DATA_DIR / "users" / args.user)
+    slug = _account_named(args.user)
+    paths = accounts.paths_in(DATA_DIR / "users" / slug)
     remote = storage.enabled()
 
     def current(path: Path) -> bytes | None:
@@ -2007,7 +2026,8 @@ def build_parser() -> argparse.ArgumentParser:
         "review-answer",
         help="print the answer a chat.review log line names, with its question",
     )
-    p_ra.add_argument("user", help="the account slug (the line's `user`)")
+    p_ra.add_argument("user",
+                      help="the line's `user` (its pseudonym) or the account slug")
     p_ra.add_argument("answer", help="the answer id (the line's `answer`)")
     p_ra.set_defaults(func=cmd_review_answer)
 

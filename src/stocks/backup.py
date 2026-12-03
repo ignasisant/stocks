@@ -41,6 +41,11 @@ from stocks import obs, storage
 
 PREFIX = "backups/"
 KEEP_DEFAULT = 30  # snapshots retained by prune (roughly a month of dailies)
+# The bucket lock (infra/main.tf, `cloudflare_r2_bucket_lock.snapshots`): no
+# key deletes or overwrites a snapshot object younger than this, so a leaked
+# token cannot take the history with the live data. Well under KEEP_DEFAULT
+# dailies, so prune never reaches a stamp still locked.
+LOCKED_DAYS = 21
 
 # What the last snapshot and the last restore drill were, one small object
 # each, so the app can tell they happened without listing a month of
