@@ -13,7 +13,7 @@
  * in. The delta tiles lead with money and chip the percentage.
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { get } from "../../shell/api";
 import { useApi, type Query } from "../../shell/useApi";
 import { Skeleton } from "../../shell/Layout";
@@ -27,6 +27,8 @@ import { plain, priceDigits } from "./format";
 import { AverageTile, SPARK_WINDOW, SparkMore } from "./Spark";
 import { Segmented } from "../../ui/Segmented";
 import type {
+  CloseRow,
+  Closes,
   History,
   MarketStatus,
   Mover,
@@ -37,8 +39,8 @@ import type {
   Summary,
   Transactions,
 } from "./types";
-import { money, percent } from "../../shell/format";
-import { TickerCell } from "../../shell/tickers";
+import { decimal, money, percent } from "../../shell/format";
+import { TickerCell, useTickerProfile } from "../../shell/tickers";
 import { currencySymbol } from "../ticker/format";
 import { custodyText } from "../portfolio/format";
 import { quotedTime } from "./liveDay";
@@ -404,6 +406,92 @@ const SIDES = [
 
 type Side = (typeof SIDES)[number]["key"];
 
+/** Whose names the movers card lists: the book's, the watchlist's, or both. */
+const SCOPES = [
+  { key: "all", label: "home.movers_scope_all" },
+  { key: "book", label: "home.movers_scope_book" },
+  { key: "watch", label: "home.movers_scope_watch" },
+] as const;
+
+type Scope = (typeof SCOPES)[number]["key"];
+
+/**
+ * A mover row, or a watchlist name the book does not hold: that one carries
+ * its last close, since there is no position to price it from.
+ */
+export type MoverRow = Mover & { watched?: boolean; close?: number | null };
+
+/** Sessions in a week, read off the month of closes a watchlist row carries. */
+const WEEK_BARS = 5;
+
+/**
+ * The watchlist names the book does not hold, as movers over `range`.
+ *
+ * Off `/home/closes`, the rows the Watchlist card prints, so the two cards
+ * agree on a name: the day close-to-close (the quote's move where the market
+ * is shut), the week five sessions back, the month 21. In the name's own
+ * currency — there is no position to value it in the reader's. A held name is
+ * left to the book's row, which is measured on the money.
+ */
+export function watchMovers(
+  rows: CloseRow[],
+  range: WindowKey,
+  held: Set<string>,
+): { gainers: MoverRow[]; losers: MoverRow[]; still: number } {
+  const out: MoverRow[] = [];
+  let still = 0;
+  for (const row of rows) {
+    if (held.has(row.ticker.toUpperCase())) continue;
+    const pct = watchPct(row, range);
+    if (pct === null || pct === 0) {
+      still += 1;
+      continue;
+    }
+    out.push({
+      ticker: row.ticker,
+      pct,
+      active: range === "day" ? row.active : null,
+      watched: true,
+      close: row.close ?? null,
+    });
+  }
+  return {
+    gainers: out.filter((row) => row.pct > 0).sort((a, b) => b.pct - a.pct),
+    losers: out.filter((row) => row.pct < 0).sort((a, b) => a.pct - b.pct),
+    still,
+  };
+}
+
+function watchPct(row: CloseRow, range: WindowKey): number | null {
+  const value =
+    range === "day"
+      ? row.pct
+      : range === "month"
+        ? row.month_pct
+        : weekMove(row.spark ?? []);
+  return value === null || value === undefined || !Number.isFinite(value)
+    ? null
+    : value;
+}
+
+function weekMove(closes: number[]): number | null {
+  if (closes.length <= WEEK_BARS) return null;
+  const start = closes[closes.length - 1 - WEEK_BARS];
+  const last = closes[closes.length - 1];
+  return start && last !== undefined ? last / start - 1 : null;
+}
+
+/** Two sides put together, each strongest first again. */
+function joinSides(
+  a: { gainers: MoverRow[]; losers: MoverRow[] },
+  b: { gainers: MoverRow[]; losers: MoverRow[] },
+): { gainers: MoverRow[]; losers: MoverRow[] } {
+  return {
+    gainers: [...a.gainers, ...b.gainers].sort((x, y) => y.pct - x.pct),
+    losers: [...a.losers, ...b.losers].sort((x, y) => x.pct - y.pct),
+  };
+}
+
 /** What the rows are ranked on: the money a name moved, or its percentage. */
 export type SortBy = "money" | "pct";
 const SORT_BY: readonly SortBy[] = ["money", "pct"];
@@ -466,7 +554,20 @@ function MoversCard({
     among(SIDES.map(({ key }) => key)),
   );
   const [sort, setSort] = useKept<SortBy>("home.glance.sort", "money", among(SORT_BY));
+  const [scope, setScope] = useKept<Scope>(
+    "home.glance.scope",
+    "all",
+    among(SCOPES.map(({ key }) => key)),
+  );
   const [basis, setBasis] = useState<Basis>(rememberedBasis);
+  // Asked whenever the watchlist is in view, which is by default. The same
+  // read the Watchlist card makes, cached server side, so the two never
+  // disagree on a name; "Cartera" alone skips it.
+  const watching = scope !== "book";
+  const closes = useApi<CloseRow[] | null>(
+    async () => (watching ? (await get<Closes>("/home/closes")).rows : null),
+    [watching],
+  );
   const moved = WINDOWS.some(
     ({ key }) => movers[key].gainers.length > 0 || movers[key].losers.length > 0,
   );
@@ -478,17 +579,46 @@ function MoversCard({
   // The choice exists only while something is quoting before the bell; the
   // rest of the day there is one reading and a remembered "pre" sleeps.
   const early =
+    scope !== "watch" &&
     range === "day" &&
     [...picked.gainers, ...picked.losers].some((row) => row.pre_pct != null);
   const alone = early && basis === "pre";
-  const { gainers, losers } = alone ? preOnly(picked) : picked;
+  const book = alone ? preOnly(picked) : picked;
+  const watch =
+    watching && closes.state === "loaded" && closes.data
+      ? watchMovers(
+          closes.data,
+          range,
+          new Set(positions.map((position) => position.ticker.toUpperCase())),
+        )
+      : null;
+  const empty = { gainers: [] as MoverRow[], losers: [] as MoverRow[] };
+  const { gainers, losers }: { gainers: MoverRow[]; losers: MoverRow[] } =
+    scope === "book"
+      ? book
+      : scope === "watch"
+        ? (watch ?? empty)
+        : joinSides(book, watch ?? empty);
   const worth = (row: Mover) =>
     moveMoney(row.pct, atQuote(held.get(row.ticker)?.value, row));
-  const shown = moverSides({ gainers, losers }, sort, worth);
+  const shown = moverSides(
+    { gainers, losers },
+    scope === "watch" ? "pct" : sort,
+    worth,
+  );
   // The server leaves out a name whose move is exactly zero or unmeasurable
   // (no price, no FX path): "all" must not read as every position when it is
   // not. "Pre only" also leaves out every name whose market is shut.
-  const still = Math.max(0, picked.positions - gainers.length - losers.length);
+  const bookStill = Math.max(
+    0,
+    picked.positions - book.gainers.length - book.losers.length,
+  );
+  const still =
+    (scope !== "watch" ? bookStill : 0) + (scope !== "book" ? (watch?.still ?? 0) : 0);
+  // The watchlist still on its way, or not to be had: the book's rows stand
+  // ("all"), and a line says where the rest is.
+  const pending = watching && closes.state === "loading";
+  const missing = watching && closes.state === "failed";
   const sides = [
     side !== "down" ? (
       <MoverTable
@@ -498,6 +628,7 @@ function MoversCard({
         held={held}
         worth={worth}
         range={range}
+        tagWatched={scope === "all"}
       />
     ) : null,
     side !== "up" ? (
@@ -508,6 +639,7 @@ function MoversCard({
         held={held}
         worth={worth}
         range={range}
+        tagWatched={scope === "all"}
       />
     ) : null,
   ];
@@ -522,27 +654,39 @@ function MoversCard({
           onPick={setRange}
         />
       </div>
-      <MoverTally up={gainers.length} down={losers.length} />
+      {pending && scope === "watch" ? null : (
+        <MoverTally up={gainers.length} down={losers.length} />
+      )}
       <div className="hm-mv-tools">
+        <Segmented
+          label={t("home.movers_scope")}
+          items={SCOPES.map(({ key, label }) => ({ id: key, label: t(label) }))}
+          value={scope}
+          onPick={setScope}
+        />
         <Segmented
           label={t("home.movers_side")}
           items={SIDES.map(({ key, label }) => ({ id: key, label: t(label) }))}
           value={side}
           onPick={setSide}
         />
-        <Segmented
-          label={t("home.movers_sort")}
-          items={[
-            {
-              id: "money" as const,
-              label:
-                currencySymbol(picked.base || currency).trim() || t("home.col_amount"),
-            },
-            { id: "pct" as const, label: "%" },
-          ]}
-          value={sort}
-          onPick={setSort}
-        />
+        {/* The watchlist alone has no money to rank on: no position. */}
+        {scope === "watch" ? null : (
+          <Segmented
+            label={t("home.movers_sort")}
+            items={[
+              {
+                id: "money" as const,
+                label:
+                  currencySymbol(picked.base || currency).trim() ||
+                  t("home.col_amount"),
+              },
+              { id: "pct" as const, label: "%" },
+            ]}
+            value={sort}
+            onPick={setSort}
+          />
+        )}
         {early ? (
           <Segmented
             label={t("home.movers_basis")}
@@ -558,9 +702,18 @@ function MoversCard({
           />
         ) : null}
       </div>
-      <div className={side === "all" ? "hm-split hm-split-tables" : "hm-mv-one"}>
-        {sides}
-      </div>
+      {pending && scope === "watch" ? (
+        <Skeleton shape="table" rows={4} />
+      ) : (
+        <div className={side === "all" ? "hm-split hm-split-tables" : "hm-mv-one"}>
+          {sides}
+        </div>
+      )}
+      {pending && scope === "all" ? (
+        <p className="hm-caption">{t("home.movers_watch_loading")}</p>
+      ) : missing ? (
+        <p className="hm-caption">{t("home.movers_watch_failed")}</p>
+      ) : null}
       {alone ? (
         <p className="hm-caption">{t("home.movers_pre_only")}</p>
       ) : [...shown.gainers, ...shown.losers].some((row) => row.premarket) ? (
@@ -568,7 +721,7 @@ function MoversCard({
       ) : null}
       <p className="hm-caption">
         {[
-          t("home.movers_money_note"),
+          scope !== "watch" ? t("home.movers_money_note") : null,
           range === "day" && stamp ? t("home.movers_updated", { time: stamp }) : null,
           still > 0
             ? t(alone ? "home.movers_idle" : "home.movers_still", { n: still })
@@ -676,15 +829,16 @@ export function preOnly(movers: Pick<Movers, "gainers" | "losers">): {
  * percentage, as the server ranks them, or the money the move was worth
  * (`worth`), a row without that figure last on its side.
  */
-export function moverSides(
-  movers: Pick<Movers, "gainers" | "losers">,
+export function moverSides<R extends Mover>(
+  movers: { gainers: R[]; losers: R[] },
   sort: SortBy = "pct",
-  worth: (row: Mover) => number | null = () => null,
-): { gainers: Mover[]; losers: Mover[] } {
+  worth: (row: R) => number | null = () => null,
+): { gainers: R[]; losers: R[] } {
   if (sort === "pct")
     return { gainers: [...movers.gainers], losers: [...movers.losers] };
   // Biggest money first: the largest gain, or the largest loss (sign flipped).
-  const rank = (rows: Mover[], sign: 1 | -1) =>
+  // A watchlist name has no money: it keeps its place by percentage, after.
+  const rank = (rows: R[], sign: 1 | -1) =>
     rows
       .map((row) => ({ row, money: worth(row) }))
       .sort((a, b) => {
@@ -753,6 +907,7 @@ function MoverTable({
   held,
   worth,
   range,
+  tagWatched = false,
 }: {
   label: string;
   /**
@@ -760,10 +915,12 @@ function MoverTable({
    * outside its market's session it is the last completed one — real, not
    * moving. A week is close-to-close by construction, nothing to dim.
    */
-  rows: Mover[];
+  rows: MoverRow[];
   held: Map<string, Position>;
   worth: (row: Mover) => number | null;
   range: WindowKey;
+  /** Book and watchlist on one list: say which names are only watched. */
+  tagWatched?: boolean;
 }) {
   const t = useT();
   const lang = useLang();
@@ -783,7 +940,11 @@ function MoverTable({
       </div>
     );
   }
-  const price = (row: Mover) => {
+  const price = (row: MoverRow) => {
+    // A watched name's last close, bare as the Watchlist card prints it: no
+    // position says which currency it trades in.
+    if (row.watched)
+      return decimal(row.close, { lang, digits: priceDigits(row.close) });
     const position = held.get(row.ticker);
     return money(atQuote(position?.price, row), {
       currency: position?.currency || currency,
@@ -791,26 +952,23 @@ function MoverTable({
       digits: priceDigits(position?.price),
     });
   };
-  // The total result, as the Positions tab pins it by the symbol: a name up
-  // 3 % today that is still down 30 % on what it cost reads as both. Under
-  // the desk's "Total P/L" heading the chip needs no "P/L" of its own.
-  const pnlChip = (row: Mover, labelled = true) => {
+  // The total result: a name up 3 % today that is still down 30 % on what it
+  // cost reads as both.
+  const pnl = (row: Mover) => {
     const pct = held.get(row.ticker)?.pnl_pct;
-    const text = percent(pct, { lang, signed: "always" });
-    if (text === null) return null;
-    return (
-      <Chip
-        chip={chipFor(pct, labelled ? t("portfolio.chip_pl", { pct: text }) : text)}
-      />
-    );
+    return { pct, text: percent(pct, { lang, signed: "always" }) };
   };
+  const move = (row: Mover) => percent(row.pct, { lang, digits: 2, signed: "always" });
+  // A cell a watched name has nothing for: blank, not "n/a" — nothing is
+  // missing, there is no position.
+  const own = (row: MoverRow, text: ReactNode) => (row.watched ? "" : (text ?? na));
   const tagged = rows.some((row) => row.premarket || row.pre_pct != null);
   return (
     <div>
       {caption}
-      {/* The Positions tab's row, the move swapped in for its "today": the
-          same columns in the same order on a desk, the same two lines on a
-          phone, so a name reads alike on both screens. */}
+      {/* The Positions tab's columns on a desk, the move swapped in for its
+          "today". On a phone the move is the pill by the symbol — it is what
+          this card is for — and the total result goes small under the value. */}
       <Responsive
         wide={
           <table className="hm-table">
@@ -829,6 +987,7 @@ function MoverTable({
             <tbody>
               {rows.map((row) => {
                 const position = held.get(row.ticker);
+                const total = pnl(row);
                 return (
                   <tr key={row.ticker}>
                     <td>
@@ -839,35 +998,46 @@ function MoverTable({
                         ticker={row.ticker}
                         name={false}
                       />
+                      {tagWatched && row.watched ? (
+                        <span className="hm-session">
+                          {" "}
+                          {t("home.movers_watch_tag")}
+                        </span>
+                      ) : null}
                     </td>
                     {/* In the currency the name trades in — a share price is
                     quoted by its own market, unlike the value beside it. */}
                     <td className="hm-num">{price(row) ?? na}</td>
                     <td className="hm-num">
-                      {money(position?.value, { currency, lang }) ?? na}
+                      {own(row, money(position?.value, { currency, lang }))}
                     </td>
                     <td className="hm-num">
-                      {percent(position?.weight, { lang, digits: 1 }) ?? na}
+                      {own(row, percent(position?.weight, { lang, digits: 1 }))}
                     </td>
                     {/* Amount and percentage of the move in one cell, as the
                     Positions tab's "today" column has them. */}
                     <td className="hm-num">
                       <span className="hm-pair">
-                        <MoveMoney
-                          row={row}
-                          amount={worth(row)}
-                          currency={currency}
-                          lang={lang}
-                          na={na}
-                        />
-                        <MoveChip
-                          row={row}
-                          text={percent(row.pct, { lang, digits: 2, signed: "always" })}
-                          reserve={tagged}
-                        />
+                        {row.watched ? null : (
+                          <MoveMoney
+                            row={row}
+                            amount={worth(row)}
+                            currency={currency}
+                            lang={lang}
+                            na={na}
+                          />
+                        )}
+                        <MoveChip row={row} text={move(row)} reserve={tagged} />
                       </span>
                     </td>
-                    <td className="hm-num">{pnlChip(row, false) ?? na}</td>
+                    <td className="hm-num">
+                      {own(
+                        row,
+                        total.text === null ? null : (
+                          <Chip chip={chipFor(total.pct, total.text)} />
+                        ),
+                      )}
+                    </td>
                   </tr>
                 );
               })}
@@ -880,10 +1050,21 @@ function MoverTable({
             rowKey={(row) => row.ticker}
             spec={{
               ticker: (row) => row.ticker,
-              badge: (row) => pnlChip(row),
-              value: (row) => money(held.get(row.ticker)?.value, { currency, lang }),
-              delta: (row) => <MoveLine row={row} amount={worth(row)} />,
+              badge: (row) => <MoveChip row={row} text={move(row)} />,
+              value: (row) =>
+                row.watched
+                  ? price(row)
+                  : money(held.get(row.ticker)?.value, { currency, lang }),
+              delta: (row) =>
+                row.watched ? null : (
+                  <MoveTail row={row} amount={worth(row)} pnl={pnl(row)} />
+                ),
               sub: (row) => {
+                if (row.watched)
+                  return [
+                    <CompanyName key="name" ticker={row.ticker} />,
+                    tagWatched ? t("home.movers_watch_tag") : null,
+                  ];
                 const position = held.get(row.ticker);
                 return [
                   price(row),
@@ -899,25 +1080,49 @@ function MoverTable({
   );
 }
 
+/** A watched name's company, from the profile the row's logo already reads. */
+function CompanyName({ ticker }: { ticker: string }) {
+  const profile = useTickerProfile(ticker);
+  const name = profile?.name;
+  return name && name.toUpperCase() !== (profile?.symbol || ticker).toUpperCase() ? (
+    <>{name}</>
+  ) : null;
+}
+
 /**
- * A phone row's second figure: the money the move was worth and its
- * percentage, coloured by its sign, greyed while its market is shut, and the
- * premarket named beside it as the desk's chip names it.
+ * A phone row's second figure, small under the value: the money the move was
+ * worth, coloured by the move, then the total result labelled "P/L" and
+ * coloured by its own sign — a name up today can still be down on its cost.
  */
-function MoveLine({ row, amount }: { row: Mover; amount: number | null }) {
+function MoveTail({
+  row,
+  amount,
+  pnl,
+}: {
+  row: Mover;
+  amount: number | null;
+  pnl: { pct: number | null | undefined; text: string | null };
+}) {
   const t = useT();
   const lang = useLang();
   const currency = useCurrency();
-  const pct = percent(row.pct, { lang, digits: 2, signed: "always" });
   const cash = money(amount, { currency, lang, signed: "always" });
   const tone = row.active === false ? "flat" : row.pct > 0 ? "up" : "down";
+  const total =
+    pnl.text === null || pnl.pct == null ? null : (
+      <span className={`hm-tone-${pnl.pct > 0 ? "up" : pnl.pct < 0 ? "down" : "flat"}`}>
+        {t("portfolio.chip_pl", { pct: pnl.text })}
+      </span>
+    );
+  if (cash === null) return total;
   return (
     <span className="hm-move">
-      <span className={`hm-tone-${tone}`}>
-        {[cash, pct].filter(Boolean).join(" · ")}
-      </span>
-      {row.premarket || row.pre_pct != null ? (
-        <span className="hm-session">{t("home.movers_pre_tag")}</span>
+      <span className={`hm-tone-${tone}`}>{cash}</span>
+      {total ? (
+        <>
+          <span aria-hidden="true">·</span>
+          {total}
+        </>
       ) : null}
     </span>
   );

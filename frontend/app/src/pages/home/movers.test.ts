@@ -6,8 +6,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import { atQuote, moveMoney, moverSides, preOnly } from "./Glance";
-import type { Mover } from "./types";
+import { atQuote, moveMoney, moverSides, preOnly, watchMovers } from "./Glance";
+import type { CloseRow, Mover } from "./types";
 
 const row = (ticker: string, pct: number): Mover => ({ ticker, pct });
 const pcts = (rows: Mover[]) => rows.map((r) => r.pct);
@@ -190,5 +190,47 @@ describe("atQuote", () => {
   it("makes the premarket alone worth the close value times the move", () => {
     // 1,000 at the close, +2 % before the bell: 20 gained, on 1,020 now.
     expect(moveMoney(0.02, atQuote(1000, { pre_pct: 0.02 }))).toBeCloseTo(20);
+  });
+});
+
+describe("watchMovers", () => {
+  const close = (
+    ticker: string,
+    pct: number | null,
+    month_pct: number | null,
+    spark: number[] = [],
+  ) =>
+    ({
+      ticker,
+      close: spark.at(-1) ?? 100,
+      pct,
+      active: true,
+      month_pct,
+      spark,
+      held: false,
+    }) as CloseRow;
+
+  it("leaves a held name to the book and splits the rest by sign", () => {
+    const rows = [
+      close("aapl", 0.02, null),
+      close("MSFT", -0.01, null),
+      close("NVDA", 0.03, null),
+    ];
+    const { gainers, losers, still } = watchMovers(rows, "day", new Set(["AAPL"]));
+    expect(tickers(gainers)).toEqual(["NVDA"]);
+    expect(tickers(losers)).toEqual(["MSFT"]);
+    expect(gainers[0]).toMatchObject({ watched: true, close: 100 });
+    expect(still).toBe(0);
+  });
+
+  it("reads the week five sessions back and the month off month_pct", () => {
+    const spark = [90, 91, 92, 93, 94, 100, 101, 102, 103, 104, 110];
+    const rows = [close("X", null, -0.05, spark)];
+    expect(watchMovers(rows, "week", new Set()).gainers[0]!.pct).toBeCloseTo(
+      110 / 100 - 1,
+    );
+    expect(watchMovers(rows, "month", new Set()).losers[0]!.pct).toBe(-0.05);
+    // No day figure: counted as still, not drawn.
+    expect(watchMovers(rows, "day", new Set()).still).toBe(1);
   });
 });
