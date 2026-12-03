@@ -1,6 +1,9 @@
 # MyBrainStock
 
-<img src="src/stocks/web/assets/topstocks-logo.svg" alt="MyBrainStock logo" width="270">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="src/stocks/web/assets/topstocks-icon.svg">
+  <img src="src/stocks/web/assets/topstocks-icon-light.svg" alt="MyBrainStock logo" width="200">
+</picture>
 
 **MyBrainStock** is a personal equity tracking toolkit: fetch market
 prices, compute technical indicators, run price alerts, and browse a visual
@@ -753,7 +756,7 @@ watchlist.yaml             stocks I follow + alert thresholds
 uv run pytest      # tests
 uv run ruff check  # lint
 uv run ruff format # format
-uv run scripts/make_og_card.py   # redraw the share card after a brand change
+uv run scripts/make_brand_kit.py   # redraw the share card, icons and docs/brand after a brand change
 ```
 
 ### Agent skills

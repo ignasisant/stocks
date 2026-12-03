@@ -56,7 +56,9 @@ OG_IMAGE_TYPE = "image/png"
 # `web/og_image.py` in the static card's size and type.
 OG_PREFIX = "/og/"
 
-ICON_SVG = f"{ASSET_BASE}topstocks-icon.svg"
+# The tab icon: the mark on a dark plate (`make_brand_kit.py`), so its white
+# half survives a light tab strip.
+ICON_SVG = f"{ASSET_BASE}favicon.svg"
 APPLE_ICON = f"{ASSET_BASE}apple-touch-icon.png"
 # The SVG mark has no background: a launcher that falls back to the favicon
 # (a shortcut made without the manifest) plates it on white. This one is dark.

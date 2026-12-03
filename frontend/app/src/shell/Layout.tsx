@@ -26,6 +26,7 @@ import { createPortal } from "react-dom";
 // until somebody changed one of them. Vite hashes it into the build and emits
 // it beside the bundle; `vite.config.ts` grants the dev server the read.
 import logoUrl from "../../../../src/stocks/web/assets/topstocks-icon.svg?url";
+import logoLightUrl from "../../../../src/stocks/web/assets/topstocks-icon-light.svg?url";
 import { Drawer } from "../chat/Drawer";
 import { useT } from "./i18n";
 import { Feedback } from "./Feedback";
@@ -52,6 +53,7 @@ import { useDeviceClaim, useWorkerOpen } from "./push";
 import { useReloadOnReturn } from "./resume";
 import { isTextField } from "./viewport";
 import { useZoneSync } from "./zone";
+import { useResolvedTheme } from "./themeMode";
 
 // Mounted on every page, shown to almost nobody on any one visit: the tour
 // and what's-new modal (with Welcome, ~24 KB) and two once-in-a-while
@@ -111,6 +113,7 @@ function Back() {
 }
 
 function Nav() {
+  const theme = useResolvedTheme();
   const working = useAssistantWorking();
   const unread = useAssistantUnread();
   const t = useT();
@@ -247,7 +250,15 @@ function Nav() {
           page header already carries the mark — `ag-nav-brand` is hidden
           below 640px, as the labels are. */}
       <div className="ag-nav-brand">
-        <img className="ag-nav-mark" src={logoUrl} alt="" width={24} height={24} />
+        {/* The mark's ink half is white: on the light theme it takes its
+            dark-ink twin, or half the bull disappears into the page. */}
+        <img
+          className="ag-nav-mark"
+          src={theme === "light" ? logoLightUrl : logoUrl}
+          alt=""
+          width={24}
+          height={24}
+        />
         <span className="ag-nav-wordmark">MyBrainStock</span>
         <button
           type="button"
