@@ -9,6 +9,7 @@ import { get } from "../../shell/api";
 import { useApi } from "../../shell/useApi";
 import { useLang, useT } from "../../shell/i18n";
 import { moneyIn, shares as formatShares } from "../../shell/format";
+import { calendarDay } from "../../shell/dates";
 import { TickerCell } from "../../shell/tickers";
 import { Skeleton } from "../../shell/Layout";
 import { Caption, Card, Figure } from "./ui";
@@ -92,7 +93,7 @@ export default function Harvest() {
       <Caption>
         {t("portfolio.harvest_note")}
         {data.window && data.clear
-          ? ` ${t("portfolio.harvest_window", { date: data.clear })}`
+          ? ` ${t("portfolio.harvest_window", { date: calendarDay(data.clear, lang) })}`
           : ""}
       </Caption>
     </Card>

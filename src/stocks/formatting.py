@@ -8,6 +8,27 @@ the small generic helpers the rest of the tree kept reinventing.
 from __future__ import annotations
 
 import math
+from datetime import date
+
+#: Short month names per app language, as `Intl` writes them.
+MONTHS = {
+    "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
+           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+    "es": ("ene", "feb", "mar", "abr", "may", "jun",
+           "jul", "ago", "sep", "oct", "nov", "dic"),
+    "it": ("gen", "feb", "mar", "apr", "mag", "giu",
+           "lug", "ago", "set", "ott", "nov", "dic"),
+}
+
+
+def calendar_day(iso: str, lang: str = "en") -> str:
+    """'2 Feb 2027' / '2 feb 2027': an ISO day as the app prints one
+    (`calendarDay` in shell/dates.ts). Anything else comes back as it was."""
+    try:
+        d = date.fromisoformat(iso[:10])
+    except (TypeError, ValueError):
+        return iso
+    return f"{d.day} {MONTHS.get(lang, MONTHS['en'])[d.month - 1]} {d.year}"
 
 
 def finite(value) -> float | None:

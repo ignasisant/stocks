@@ -26,6 +26,12 @@ describe("shell/format", () => {
     expect(money(12, { currency: "ZZZZZZ", lang: "en" })).toBe("12 ZZZZZZ");
   });
 
+  it("never prints pence as pounds: a code not in capitals keeps its spelling", () => {
+    // Intl reads "GBp" as GBP, which would print 1,234 pence as £1,234.
+    expect(money(1234, { currency: "GBp", lang: "en" })).toBe("1,234 GBp");
+    expect(money(1234, { currency: "GBP", lang: "en" })).toBe("£1,234");
+  });
+
   it("compacts past a thousand with the suffix after the last digit", () => {
     const k = moneyIn("en", "EUR");
     expect(money(12500, { currency: "EUR", lang: "en", compact: true })).toBe("€12.5k");

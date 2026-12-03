@@ -16,6 +16,7 @@ import pandas as pd
 import pytest
 
 from stocks.chat import a2ui, harvest, rebalance, whatif
+from stocks.formatting import calendar_day
 from stocks.portfolio.ledger import Transaction, add_many
 
 TODAY = date(2026, 9, 29)
@@ -179,6 +180,21 @@ def test_the_surface_is_a_row_per_candidate_and_the_window(book, tbl):
     assert parts["c0_t"]["symbol"] == "NVO" and parts["c1_t"]["symbol"] == "TTD"
     assert parts["c0_s"]["value"] == "€190"
     assert parts["note"]["text"].startswith("chat.harvest_window_2m")
+
+
+def test_the_surface_dates_the_window_in_the_reader_s_language(book, tbl):
+    found = harvest.build(book, tbl)
+    messages = harvest.surface(found, _tr, "es")
+    note = {c["id"]: c for c in messages[1]["updateComponents"]["components"]}["note"]
+    assert found.clear not in note["text"]  # never the raw ISO day
+    assert calendar_day(found.clear, "es") in note["text"]
+
+
+def test_a_calendar_day_reads_as_the_app_prints_one():
+    assert calendar_day("2027-02-02", "es") == "2 feb 2027"
+    assert calendar_day("2027-02-02", "en") == "2 Feb 2027"
+    assert calendar_day("2027-02-02", "xx") == "2 Feb 2027"
+    assert calendar_day("soon", "es") == "soon"
 
 
 # ---------------------------------------------------------------- rebalance

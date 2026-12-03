@@ -35,7 +35,7 @@ from stocks import obs
 from stocks.chat import a2ui
 from stocks.chat.signals import HARVEST_MIN, _window_end
 from stocks.chat.whatif import _money
-from stocks.formatting import bound
+from stocks.formatting import bound, calendar_day
 from stocks.portfolio.whatif import Replay
 
 SURFACE_ID = "harvest"
@@ -214,7 +214,7 @@ def build(book: Replay | None, tbl: pd.DataFrame | None) -> Harvest | None:
 # -------------------------------------------------------------------- surface
 
 
-def surface(h: Harvest, translate) -> list[dict]:
+def surface(h: Harvest, translate, lang: str = "en") -> list[dict]:
     """The year so far, one row per candidate, and the repurchase rule."""
     c = h.currency
     rows = [f"c{n}" for n in range(len(h.candidates))]
@@ -249,6 +249,7 @@ def surface(h: Harvest, translate) -> list[dict]:
         ]
     note = translate("chat.harvest_note")
     if h.window in _WINDOW_EN and h.clear:
-        note = translate(f"chat.harvest_window_{h.window}", day=h.clear) + " " + note
+        note = translate(f"chat.harvest_window_{h.window}",
+                         day=calendar_day(h.clear, lang)) + " " + note
     parts.append(a2ui.component("note", "Text", text=note, variant="caption"))
     return a2ui.surface(SURFACE_ID, parts, {})

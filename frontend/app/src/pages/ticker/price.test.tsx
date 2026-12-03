@@ -20,6 +20,7 @@ import type {
   Valuation,
 } from "./types";
 import { DASH, money, percent } from "../../shell/format";
+import { setNumberLang } from "../../shell/numbers";
 
 // The English strings the row is read through, slots filled as the real
 // hook fills them; every other key renders as itself, as with no catalog.
@@ -206,7 +207,9 @@ describe("the price row for a holder", () => {
     expect(html).not.toContain(money(8.8861 * 697.52, { digits: 2 }) ?? DASH);
     // The native figure stays as the note, and the day's move in euros rides
     // the tile as a chip, greyed because the session has not opened.
-    expect(html).toContain(`${money(8.8861 * 676.88, { digits: 2 }) ?? DASH} USD`);
+    expect(html).toContain(
+      money(8.8861 * 676.88, { currency: "USD", digits: 2 }) ?? DASH,
+    );
     const today = valueBase - valueBase / (1 - 0.0296);
     expect(html).toContain(`-€${money(Math.abs(today), { digits: 2 }) ?? DASH} today`);
     expect(html).toContain("ag-chip-flat");
@@ -217,7 +220,7 @@ describe("the price row for a holder", () => {
     expect(html).toContain(
       percent(gain / 4782.09, { digits: 2, signed: "always", tight: true }) ?? DASH,
     );
-    expect(html).toContain("avg buy 614.78 USD");
+    expect(html).toContain("avg buy $614.78");
     expect(html).toContain("3.8%");
     expect(html).toContain("8.8861 shares");
     // A holder reads euros on the value tile: no "≈ €" under the price.
@@ -253,7 +256,9 @@ describe("the price row for a holder", () => {
     dom();
     const html = render({ ...position, cost_base: null });
     const gainNative = 8.8861 * 676.88 - 5462.6;
-    expect(html).toContain(`+${money(gainNative, { digits: 2 }) ?? DASH} USD`);
+    expect(html).toContain(
+      money(gainNative, { currency: "USD", digits: 2, signed: "always" }) ?? DASH,
+    );
   });
 });
 
@@ -265,6 +270,22 @@ describe("the price row for a reader who does not hold the name", () => {
     expect(html).toContain("550 – 760");
     expect(html).not.toContain("Position value");
     expect(html).not.toContain("Unsold gain");
+  });
+
+  it("puts the currency's mark where the reader's language does", () => {
+    dom();
+    setNumberLang("es");
+    try {
+      // Spanish writes the euro after the figure: never "€602,52".
+      const html = render(null);
+      expect(html).toMatch(/≈ 602,52\s€/u);
+      expect(html).not.toContain("€602");
+      expect(render({ ...position, cost_base: null })).toContain(
+        money(8.8861 * 676.88, { currency: "USD", digits: 2 }) ?? DASH,
+      );
+    } finally {
+      setNumberLang("en");
+    }
   });
 
   it("still marks the buys and sells of a position since closed", () => {

@@ -196,7 +196,7 @@ export function HoldingSection({
                   }) ?? DASH,
               })}
           {!harvest.blocked && harvest.clear_on
-            ? ` ${t("ticker.harvest_window", { date: harvest.clear_on })}`
+            ? ` ${t("ticker.harvest_window", { date: calendarDay(harvest.clear_on) })}`
             : ""}
         </Banner>
       ) : null}
