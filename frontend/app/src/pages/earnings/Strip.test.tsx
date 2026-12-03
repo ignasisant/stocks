@@ -14,11 +14,17 @@ import {
   monthKey,
   monthsFrom,
   parseMonth,
+  recent,
   weighed,
   weightOf,
   within,
 } from "./data";
-import type { CalendarEvent, EarningsCalendar, RepurchaseWindow } from "./data";
+import type {
+  CalendarEvent,
+  CalendarResult,
+  EarningsCalendar,
+  RepurchaseWindow,
+} from "./data";
 import MonthGrid, { dotKinds } from "./MonthGrid";
 import { Strip } from "./Strip";
 
@@ -100,6 +106,108 @@ describe("the strip", () => {
     const html = draw([print("AAPL", "2026-11-17", 1)]);
     expect(html).toContain("earn-strip-list");
     expect(html).not.toContain("earnings.strip_weigh");
+  });
+});
+
+const printed = (
+  ticker: string,
+  date: string,
+  beat: boolean | null,
+  surprise_pct: number | null = beat === null ? null : beat ? 5 : -5,
+): CalendarResult =>
+  ({
+    ticker,
+    date,
+    eps_estimate: 1,
+    reported_eps: 1,
+    surprise_pct,
+    beat,
+  }) as CalendarResult;
+
+/** The ISO day `days` from `now` on the local clock, as the page builds it. */
+const dayFrom = (now: Date, days: number) => {
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+};
+
+describe("the latest reports", () => {
+  const now = new Date(2026, 11, 3, 9);
+
+  it("keeps the month behind today, newest first, and not today", () => {
+    const kept = recent(
+      [
+        printed("OLD", "2026-11-02", true),
+        printed("EDGE", "2026-11-03", true),
+        printed("CRM", "2026-12-02", true),
+        printed("DSGX", "2026-12-01", false),
+        printed("TODAY", "2026-12-03", true),
+      ],
+      now,
+    );
+    expect(kept.map((result) => result.ticker)).toEqual(["CRM", "DSGX", "EDGE"]);
+  });
+
+  it("shows five at most, the newest", () => {
+    const many = [20, 21, 22, 23, 24, 25, 26].map((day) =>
+      printed(`T${day}`, `2026-11-${day}`, true),
+    );
+    expect(recent(many, now).map((result) => result.ticker)).toEqual([
+      "T26",
+      "T25",
+      "T24",
+      "T23",
+      "T22",
+    ]);
+  });
+
+  it("crosses a month and a year", () => {
+    const january = new Date(2027, 0, 3, 9);
+    const kept = recent([printed("AAPL", "2026-12-10", true)], january);
+    expect(kept).toHaveLength(1);
+  });
+
+  const draw = (results: CalendarResult[] | undefined) =>
+    renderToStaticMarkup(
+      <Strip
+        events={[]}
+        dividends={[]}
+        deadlines={[]}
+        windows={[]}
+        banks={[]}
+        results={results}
+        weights={{ CRM: 0.02 }}
+        onPick={() => {}}
+      />,
+    );
+
+  it("draws a beat and a miss with their verdict, surprise and weight", () => {
+    const today = new Date();
+    const html = draw([
+      printed("CRM", dayFrom(today, -1), true, 19.2),
+      printed("DSGX", dayFrom(today, -2), false, -15.4),
+    ]);
+    expect(html).toContain("earnings.strip_past_title");
+    expect(html).toContain('class="beat"');
+    expect(html).toContain('class="miss"');
+    expect(html).toContain("earnings.key_beat");
+    expect(html).toContain("earnings.key_miss");
+    expect(html).toContain("earn-up");
+    expect(html).toContain("earn-down");
+    expect(html.match(/earnings\.strip_weighs/g)).toHaveLength(1);
+  });
+
+  it("never calls a print with nothing to compare a miss", () => {
+    const html = draw([printed("NEW", dayFrom(new Date(), -1), null)]);
+    expect(html).toContain('class="printed"');
+    expect(html).not.toContain("earnings.key_miss");
+    expect(html).not.toContain("earn-down");
+  });
+
+  it("has no block when nothing printed in the month, or no results were passed", () => {
+    expect(draw([printed("OLD", dayFrom(new Date(), -45), true)])).not.toContain(
+      "earnings.strip_past_title",
+    );
+    expect(draw(undefined)).not.toContain("earnings.strip_past_title");
   });
 });
 

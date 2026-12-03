@@ -7,7 +7,8 @@
  * scoped to the union of the calendar's own filter sets (`portfolio`,
  * `favorites` and one per watchlist tag): the held + starred + tagged set. The
  * reader's own dates (tax, buy-backs) and the banks belong to no name, so the
- * scope leaves them alone. The four-week grid it replaces sat almost empty for
+ * scope leaves them alone. Under it, the latest prints: how each went
+ * against the estimate. The four-week grid it replaces sat almost empty for
  * a book that reports a few times a quarter; the full grid is one link away.
  */
 
@@ -50,6 +51,7 @@ export function EarningsCard() {
               deadlines={calendar.tax_deadlines}
               windows={calendar.repurchase_windows}
               banks={calendar.central_banks}
+              results={calendar.results.filter(named)}
               weights={calendar.weights}
               onPick={setOpen}
             />

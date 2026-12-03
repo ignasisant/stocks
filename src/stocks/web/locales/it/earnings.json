@@ -340,6 +340,7 @@
   "earnings.strip_weighs": "pesa il {pct}",
   "earnings.strip_exdiv": "Stacco dividendo",
   "earnings.strip_rebuy": "Puoi ricomprare",
+  "earnings.strip_past_title": "Ultimi risultati",
   "earnings.kind_all": "Tutto",
   "earnings.day_none": "Niente in questo giorno.",
   "earnings.ev_ask": "Chiedi all'assistente",

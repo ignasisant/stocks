@@ -8,8 +8,11 @@
  * one where a fifth of the portfolio prints. Every row is a button that opens
  * the same side panel the grid's chips do.
  *
- * Only what is dated and ahead: the book's own trades and booked payouts are
- * behind it, and a past print has its chip on the grid.
+ * Ahead first: the book's own trades and booked payouts are behind it. Past
+ * prints come only when the caller passes `results` — Home does, so the latest
+ * reports sit under the week coming (beat or miss, the EPS surprise, the
+ * weight); the Calendar page does not, its grid already carries a chip for
+ * every print.
  */
 
 import type { ReactNode } from "react";
@@ -19,23 +22,28 @@ import { TickerCell } from "../../shell/tickers";
 import type {
   CalendarDividend,
   CalendarEvent,
+  CalendarResult,
   CentralBankDecision,
   EventPick,
   RepurchaseWindow,
   TaxDeadline,
 } from "./data";
-import { weighed, weightOf, within } from "./data";
-import { shortDay } from "./format";
+import { recent, weighed, weightOf, within } from "./data";
+import { shortDay, tone } from "./format";
 import { taxTitle } from "./Tax";
 
 type Item = {
-  tone: "earnings" | "dividends" | "tax" | "banks";
+  tone: "earnings" | "dividends" | "tax" | "banks" | "beat" | "miss" | "printed";
   key: string;
   date: string;
   /** Soonest first; same-day items keep the order they were listed in. */
   who: ReactNode;
   what: string;
   weight: number | null;
+  /** A past print's EPS surprise, in points; absent on everything else. */
+  surprise?: number;
+  /** Past rows reach a month back: they name the month, not the weekday. */
+  past?: boolean;
   pick: EventPick;
 };
 
@@ -45,10 +53,13 @@ export function Strip({
   deadlines,
   windows,
   banks,
+  results,
   weights,
   onPick,
 }: {
   events: CalendarEvent[];
+  /** Past prints; the latest (`recent`) get a block of their own. */
+  results?: CalendarResult[];
   dividends: CalendarDividend[];
   deadlines: TaxDeadline[];
   windows: RepurchaseWindow[];
@@ -121,6 +132,27 @@ export function Strip({
       })),
   ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
+  // `beat` is three-valued: null is "nothing to compare", never a miss, so it
+  // gets neither the verdict nor its colour. A mixed-basis print has no
+  // surprise to quote either.
+  const past: Item[] = recent(results ?? []).map((result) => ({
+    tone: result.beat === null ? "printed" : result.beat ? "beat" : "miss",
+    key: `result-${result.ticker}-${result.date}`,
+    date: result.date,
+    who: name(result.ticker),
+    what: t(
+      result.beat === null
+        ? "earnings.kind_earnings"
+        : result.beat
+          ? "earnings.key_beat"
+          : "earnings.key_miss",
+    ),
+    weight: weightOf(weights, result.ticker),
+    surprise: result.surprise_pct ?? undefined,
+    past: true,
+    pick: { kind: "result", item: result },
+  }));
+
   const share = weighed(prints, weights);
   return (
     <section className="earn-strip" aria-labelledby="earn-strip-h">
@@ -161,36 +193,74 @@ export function Strip({
           </p>
           <ul className="earn-strip-list">
             {items.map((item) => (
-              <li key={item.key} className={item.tone}>
-                <span className="earn-strip-day">
-                  <small>{shortDay(item.date, t).weekday}</small>
-                  <b>{shortDay(item.date, t).day}</b>
-                </span>
-                <span className="earn-strip-body">
-                  {item.who}
-                  <button
-                    type="button"
-                    className="earn-strip-what"
-                    onClick={() => onPick(item.pick)}
-                  >
-                    {item.what}
-                    {item.weight !== null && (
-                      <>
-                        {" · "}
-                        <b>
-                          {t("earnings.strip_weighs", {
-                            pct: percent(item.weight, { digits: 1 }) ?? "",
-                          })}
-                        </b>
-                      </>
-                    )}
-                  </button>
-                </span>
-              </li>
+              <Row key={item.key} item={item} onPick={onPick} />
+            ))}
+          </ul>
+        </>
+      )}
+      {past.length > 0 && (
+        <>
+          <h3 className="earn-strip-h earn-strip-past">
+            {t("earnings.strip_past_title")}
+          </h3>
+          <ul className="earn-strip-list">
+            {past.map((item) => (
+              <Row key={item.key} item={item} onPick={onPick} />
             ))}
           </ul>
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * One date. The whole card opens its side panel — the button's ::after
+ * stretches over it, and a chevron says so — while the symbol keeps its own
+ * link to the ticker page, above the stretch.
+ */
+function Row({ item, onPick }: { item: Item; onPick: (pick: EventPick) => void }) {
+  const t = useT();
+  const day = shortDay(item.date, t);
+  return (
+    <li className={item.tone}>
+      <span className="earn-strip-day">
+        <small>
+          {item.past ? t(`earnings.mon_${Number(item.date.slice(5, 7))}`) : day.weekday}
+        </small>
+        <b>{day.day}</b>
+      </span>
+      <span className="earn-strip-body">
+        {item.who}
+        <button
+          type="button"
+          className="earn-strip-what"
+          onClick={() => onPick(item.pick)}
+        >
+          {item.what}
+          {item.surprise !== undefined && (
+            <>
+              {" "}
+              <span className={tone(item.surprise)}>
+                {/* In points from the API; divided so it reads like the weight
+                    beside it, "+19,2 %" in Spanish, not "+19,2%". */}
+                {percent(item.surprise / 100, { digits: 1, signed: "always" })}
+              </span>
+            </>
+          )}
+          {item.weight !== null && (
+            <>
+              {" · "}
+              <b>
+                {t("earnings.strip_weighs", {
+                  pct: percent(item.weight, { digits: 1 }) ?? "",
+                })}
+              </b>
+            </>
+          )}
+        </button>
+      </span>
+      <span className="earn-strip-go" aria-hidden="true" />
+    </li>
   );
 }
