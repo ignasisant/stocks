@@ -337,7 +337,9 @@ def test_the_wizard_reports_each_screen_with_a_closed_vocabulary(
     monkeypatch.setattr(obs, "event", lambda name, **kw: seen.append((name, kw)))
     body = {"step": "residence", "action": "answered", "value": "es", "ms": 4200}
     assert signed_in.post("/v1/onboarding/wizard", json=body).status_code == 204
-    assert seen == [("wizard.step", body)]
+    # Only the wizard's own events: a background sweep (mem.trim) may log
+    # while the request runs.
+    assert [e for e in seen if e[0].startswith("wizard.")] == [("wizard.step", body)]
 
 
 @pytest.mark.parametrize(

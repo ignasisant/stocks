@@ -77,7 +77,7 @@ case "$ENV" in
         # and 1 GiB — while with min 0 only the seconds spent serving requests
         # count (about 20 h a month in September 2026, against a free tier of
         # 50 vCPU-hours and 100 GiB-hours). The instance stays warm anyway:
-        # the stocks-healthz uptime check (setup_monitoring.sh) hits /livez
+        # the stocks-healthz uptime check (infra/monitoring.tf) hits /livez
         # every 5 minutes from several regions, well inside the idle window
         # Cloud Run waits before scaling to zero, and idle time between
         # requests is not billed. A visitor meets a cold start only after an
