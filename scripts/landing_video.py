@@ -367,7 +367,7 @@ def film_html(lang: str) -> str:
     return Template(_TEMPLATE).substitute(
         lang=lang,
         tokens=ds_vars_css(),
-        fonts=escape(seo.FONTS_HREF, quote=True),
+        fonts=_font_faces(),
         logo=logo,
         scenes=scenes,
         w=W,
@@ -433,11 +433,23 @@ def film_html(lang: str) -> str:
     )
 
 
+
+def _font_faces() -> str:
+    """The DS faces the site self-hosts (`seo.FONT_FACES`), from their files
+    on disk: the film is opened from a file:// URL, not from the origin."""
+    fonts = Path(seo.__file__).with_name("assets") / "fonts"
+    return "".join(
+        f"@font-face{{font-family:'{family}';font-style:normal;"
+        f"font-weight:{weight};src:url({(fonts / file).as_uri()}) format('woff2');"
+        f"unicode-range:{unicode_range}}}"
+        for family, weight, file, unicode_range in seo.FONT_FACES
+    )
+
 # `$name` placeholders (string.Template); a literal dollar would be `$$`, and
 # the script below concatenates strings rather than use template literals.
 _TEMPLATE = r"""<!doctype html>
 <html lang="$lang"><head><meta charset="utf-8">
-<link rel="stylesheet" href="$fonts">
+<style>$fonts</style>
 $tokens
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }

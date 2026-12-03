@@ -341,7 +341,7 @@ def _head(
         f"<title>{esc(page_title(title))}</title>"
         f'<meta name="description" content="{esc(desc)}">'
         f'<link rel="canonical" href="{esc(canonical)}">{links}'
-        f'<link rel="icon" href="{ASSET_BASE}topstocks-icon.svg" type="image/svg+xml">'
+        f'<link rel="icon" href="{ASSET_BASE}favicon.svg" type="image/svg+xml">'
         f'<link rel="icon" href="{ASSET_BASE}icon-192.png" type="image/png"'
         ' sizes="192x192">'
         f'<meta property="og:type" content="{og_type}">'

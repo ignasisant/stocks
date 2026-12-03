@@ -3,7 +3,7 @@
 Every page used to unfurl with the landing's card (`assets/og.png`), so a
 shared answer pasted into WhatsApp looked like an ad for the app rather than
 the thing being sent. These draw the link's own content on the same brand
-ground (`scripts/make_og_card.py` draws the static one; the tokens match).
+ground (`scripts/make_brand_kit.py` draws the static one; the tokens match).
 
 A share's image (an answer's, or a list's symbols) is drawn from the stored
 copy only (`web/shares.py`), which was cut when it was published: masked
@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 W, H = 1200, 630
 _FONTS = Path(__file__).with_name("fonts")
 
-# stocks.web.ds tokens, as scripts/make_og_card.py spells them.
+# stocks.web.ds tokens, as scripts/make_brand_kit.py spells them.
 BG = (24, 22, 28)
 TEXT = (249, 249, 250)
 SOFT = (196, 194, 204)
@@ -146,15 +146,16 @@ def _ground():
     return img, d
 
 
-def _brand(d: ImageDraw.ImageDraw, x: int, y: int, size: int) -> None:
-    """The purple tile with its upward tick, and the wordmark beside it."""
-    d.rounded_rectangle((x, y, x + size, y + size), radius=size // 4, fill=PURPLE)
-    pad = size * 0.24
-    d.line(
-        [(x + pad, y + size - pad), (x + size * 0.42, y + size * 0.52),
-         (x + size * 0.6, y + size * 0.66), (x + size - pad, y + pad)],
-        fill=(255, 255, 255), width=max(3, size // 14), joint="curve",
-    )
+@cache
+def _mark(size: int):
+    from stocks.web.brand_mark import mark
+
+    return mark(size)
+
+
+def _brand(img, d: ImageDraw.ImageDraw, x: int, y: int, size: int) -> None:
+    """The bull mark (`brand_mark`), and the wordmark beside it."""
+    img.alpha_composite(_mark(size), (x, y))
     font = _font("display", int(size * 0.72), 800)
     d.text((x + size + 18, y + size // 2), "MyBrainStock", font=font, fill=TEXT,
            anchor="lm")
@@ -175,7 +176,7 @@ def share_png(share: dict) -> bytes:
     lead = (translate("landing.share_card_by", lang, name=by) if by
             else translate("landing.share_card", lang))
 
-    _brand(d, _LEFT, 56, 52)
+    _brand(img, d, _LEFT, 56, 52)
     y = 150
     d.text((_LEFT, y), lead, font=_font("body", 30, 600), fill=PURPLE_LIGHT)
     y += 56
@@ -208,7 +209,7 @@ def list_png(share: dict) -> bytes:
             else translate("landing.share_list", lang))
     symbols = [str(t) for t in share.get("tickers") or []]
 
-    _brand(d, _LEFT, 56, 52)
+    _brand(img, d, _LEFT, 56, 52)
     y = 150
     d.text((_LEFT, y), lead, font=_font("body", 30, 600), fill=PURPLE_LIGHT)
     y += 56
@@ -245,7 +246,7 @@ def ticker_png(symbol: str, name: str = "") -> bytes:
     under it. No figures and no words in a language: the card is the same
     for every reader and kept by the apps that show it."""
     img, d = _ground()
-    _brand(d, _LEFT, 56, 52)
+    _brand(img, d, _LEFT, 56, 52)
     size = 144
     while size > 64 and d.textlength(symbol, font=_font("display", size, 800)) > _TEXT_W:
         size -= 16
@@ -263,7 +264,7 @@ def guide_png(title: str, kicker: str) -> bytes:
     """A guide's card: the brand, the guide's title large, and a short line
     under it (its reading time). Both in the guide's own language."""
     img, d = _ground()
-    _brand(d, _LEFT, 56, 52)
+    _brand(img, d, _LEFT, 56, 52)
     title = _plain(title)
     for size, rows in ((80, 3), (68, 3), (60, 4)):
         t_font = _font("display", size, 800)

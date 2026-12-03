@@ -1279,7 +1279,7 @@ def _filled(html: str) -> bytes:
 
     html = html.replace("<!--AG-TOKENS-->", ds_vars_css(themed=True))
     icon = (
-        f'<link rel="icon" type="image/svg+xml" href="{ASSET_BASE}topstocks-icon.svg">'
+        f'<link rel="icon" type="image/svg+xml" href="{ASSET_BASE}favicon.svg">'
         # Dark-plated, for a home-screen shortcut made without the manifest.
         f'<link rel="icon" type="image/png" sizes="192x192"'
         f' href="{ASSET_BASE}icon-192.png">'
