@@ -1250,10 +1250,12 @@
 }
 
 .earn-strip-list li {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.6rem;
   min-width: 0;
+  cursor: pointer;
   padding: 0.45rem 0.65rem;
   border: 1px solid var(--ag-border);
   border-left: 3px solid var(--earn-tone, var(--ag-purple-400));
@@ -1271,6 +1273,22 @@
 
 .earn-strip-list li.banks {
   --earn-tone: var(--ag-text-muted);
+}
+
+.earn-strip-list li.beat {
+  --earn-tone: var(--ag-up);
+}
+
+.earn-strip-list li.miss {
+  --earn-tone: var(--ag-down);
+}
+
+.earn-strip-list li.printed {
+  --earn-tone: var(--ag-text-muted);
+}
+
+.earn-strip-h.earn-strip-past {
+  margin: 1rem 0 0.6rem;
 }
 
 .earn-strip-day {
@@ -1301,6 +1319,8 @@
 }
 
 .earn-strip-tick {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 0.35em;
@@ -1338,6 +1358,7 @@
 
 .earn-strip-what b {
   color: var(--ag-text-secondary);
+  white-space: nowrap;
 }
 
 @media (hover: hover) {
@@ -1346,9 +1367,57 @@
   }
 }
 
+/* The whole card is the button's: its ::after covers it, so a tap anywhere
+   but the symbol opens the panel, and the focus ring draws round the card. */
+.earn-strip-what::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
 .earn-strip-what:focus-visible {
+  outline: none;
+}
+
+.earn-strip-what:focus-visible::after {
   outline: 2px solid var(--ag-brand-accent);
   outline-offset: 2px;
+}
+
+.earn-strip-go {
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin: 0 0.15rem 0 auto;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  color: var(--ag-text-muted);
+  transform: rotate(-45deg);
+  transition:
+    transform var(--ag-dur-press) var(--ag-ease-out),
+    color var(--ag-dur-press) var(--ag-ease-out);
+}
+
+@media (hover: hover) {
+  /* Three sides only: the left one is the card's tone. */
+  .earn-strip-list li:hover {
+    border-top-color: var(--ag-border-focus);
+    border-right-color: var(--ag-border-focus);
+    border-bottom-color: var(--ag-border-focus);
+    background: var(--ag-surface-hover);
+  }
+
+  .earn-strip-list li:hover .earn-strip-go {
+    color: var(--ag-text-primary);
+    transform: translateX(2px) rotate(-45deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .earn-strip-go {
+    transition: none;
+  }
 }
 
 @media (pointer: coarse) {

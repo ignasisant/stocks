@@ -340,6 +340,7 @@
   "earnings.strip_weighs": "weighs {pct}",
   "earnings.strip_exdiv": "Ex-dividend",
   "earnings.strip_rebuy": "You can buy back",
+  "earnings.strip_past_title": "Latest reports",
   "earnings.kind_all": "All",
   "earnings.day_none": "Nothing on this day.",
   "earnings.ev_ask": "Ask the assistant",

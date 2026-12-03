@@ -433,6 +433,35 @@ export function within(daysUntil: number | null): boolean {
   return daysUntil !== null && daysUntil >= 0 && daysUntil <= STRIP_DAYS;
 }
 
+/**
+ * How far back the "latest reports" block looks, and how many it shows.
+ *
+ * A mirror of the seven days ahead would sit empty most of a quarter — a book
+ * reports in a few weeks' burst, then nothing for two months — so it reaches a
+ * month back, newest first, five at most: one row on a desktop card.
+ */
+const RECENT_DAYS = 30;
+const RECENT_MAX = 5;
+
+/**
+ * The latest prints, newest first: the last `RECENT_DAYS`, `RECENT_MAX` at
+ * most.
+ *
+ * Results carry no `days_until`, so the window is cut on ISO days built from
+ * the reader's own clock — the way `today()` is — and never by parsing a print
+ * into a `Date`. The API keeps results strictly before today; a print due
+ * today is still upcoming.
+ */
+export function recent(results: CalendarResult[], now = new Date()): CalendarResult[] {
+  const back = new Date(now.getFullYear(), now.getMonth(), now.getDate() - RECENT_DAYS);
+  const from = isoDay(back.getFullYear(), back.getMonth() + 1, back.getDate());
+  const until = today(now);
+  return results
+    .filter((result) => result.date >= from && result.date < until)
+    .sort((a, b) => (a.date > b.date ? -1 : a.date < b.date ? 1 : 0))
+    .slice(0, RECENT_MAX);
+}
+
 /** The sum of the book's weights over the prints due, null when none is known. */
 export function weighed(
   events: CalendarEvent[],
