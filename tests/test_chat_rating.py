@@ -369,9 +369,14 @@ class _Researcher(FakeProvider):
 def _searched(monkeypatch) -> list[list[str]]:
     seen: list[list[str]] = []
 
-    def collect(queries, message=""):
+    def collect(queries, message="", day=True):
         seen.append(list(queries))
-        return [chat_web.Result("Why SHOP rose", "https://news.example/shop", "beat")]
+        # Out just now: a "why did it rise today?" keeps only a page from
+        # since the move began (`for_the_day`).
+        now = datetime.now(UTC)
+        return [chat_web.Result("Why SHOP rose", "https://news.example/shop", "beat",
+                                published=now.date().isoformat(),
+                                at=now.isoformat())]
 
     from stocks.chat import toolbox
 

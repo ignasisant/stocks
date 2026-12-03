@@ -474,6 +474,11 @@ def insider_fact(ticker: str, txs: list, day: date) -> dict:
     summary = summarize(txs, ref=day, within_days=INSIDER_DAYS)
     out: dict = {"ticker": ticker, "window_days": INSIDER_DAYS,
                  "buys": summary.buy_count, "sells": summary.sell_count}
+    # Sales on a 10b5-1 plan or to pay tax: no view on the price, so out of
+    # `sells`, but counted, so a brief does not call the name quiet.
+    if summary.planned_sell_count:
+        out |= {"planned_sells": summary.planned_sell_count,
+                "planned_sell_value": round(summary.planned_sell_value, 2)}
     if not summary.has_activity:
         return out
     cutoff = day - timedelta(days=INSIDER_DAYS)
@@ -491,10 +496,23 @@ def insider_fact(ticker: str, txs: list, day: date) -> dict:
     out["latest"] = [
         {"date": t.date.isoformat(), "insider": t.insider,
          "role": t.relationship, "side": "buy" if t.acquired else "sell",
+         **({"basis": basis} if (basis := getattr(t, "basis", None)) else {}),
          "shares": round(t.shares, 2),
          **({"price": round(t.price, 4)} if t.price is not None else {})}
         for t in latest
     ]
+    return out
+
+
+def _sec_insider_fact(ticker: str, txs: list, day: date) -> dict:
+    """`insider_fact` for a name the SEC map knows. With nothing filed, a
+    foreign issuer is flagged: its insiders report at home, so zero trades
+    here says nothing about whether they traded."""
+    from stocks.data.insiders import foreign_issuer
+
+    out = insider_fact(ticker, txs, day)
+    if not txs and foreign_issuer(ticker):
+        out["foreign_issuer"] = True
     return out
 
 
@@ -588,8 +606,8 @@ def gather(
     named = _companies([*symbols([*tickers, *recipe.symbols], known), *sources.held])
     per_name: list[tuple[str, str, list[str], Callable[[str], dict]]] = []
     if "insiders" in recipe.topics and (insiders := sources.insiders) is not None:
-        per_name.append(("insiders", "insider", _sec_names(sources.held), lambda t: (
-            insider_fact(t, insiders(t) or [], day))))
+        per_name.append(("insiders", "insider", _sec_names(sources.held),
+                         lambda t: _sec_insider_fact(t, insiders(t) or [], day)))
     if "insiders" in recipe.topics and (eu_insiders := sources.eu_insiders) is not None:
         per_name.append(("insiders", "eu_insider", _german_names(sources.held),
                          lambda t: {**insider_fact(t, eu_insiders(t) or [], day),

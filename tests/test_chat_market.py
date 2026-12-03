@@ -310,7 +310,7 @@ def test_line_carries_the_figures():
     assert "last 227.98 USD" in line
     assert "day +0.81%" in line and "today" not in line
     assert "52w range 164.07–236.54" in line
-    assert "market cap 5,500.0B" in line
+    assert "market cap 5,500.0 thousand million USD" in line
 
 
 def test_partial_quotes_still_render():

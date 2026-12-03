@@ -1043,8 +1043,9 @@ export function FundExposure({ fund }: { fund: Fund }) {
  * Mirrored on one zero line: buys rise above it, sells hang below, so a month's
  * balance reads as which side is longer. The axis prints amounts, unsigned.
  *
- * Open-market rows only. A grant is not a decision to buy, and counting it as
- * one turns every vesting date into insider conviction.
+ * Open-market rows only, and no sale set up in advance or made to pay tax. A
+ * grant is not a decision to buy, and counting it as one turns every vesting
+ * date into insider conviction.
  */
 export function InsiderFlow({ insiders }: { insiders: Insiders }) {
   const t = useT();
@@ -1058,6 +1059,8 @@ export function InsiderFlow({ insiders }: { insiders: Insiders }) {
     const cells = new Map<string, { buy: number; sell: number }>();
     for (const trade of insiders.trades) {
       if (!trade.is_open_market || !trade.date || !trade.value) continue;
+      // A planned or tax sale is out of the tiles' net; out of the bars too.
+      if (trade.basis === "plan" || trade.basis === "cover") continue;
       const month = trade.date.slice(0, 7);
       const cell = cells.get(month) ?? { buy: 0, sell: 0 };
       // The value is signed; both sides are kept as magnitudes, and the sell

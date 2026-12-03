@@ -110,15 +110,17 @@ _FX_PER_EUR = {"EUR": 1.0, "USD": 1.10, "GBP": 0.85, "CHF": 0.95, "JPY": 160.0}
 
 @pytest.fixture(autouse=True)
 def _chat_keeps_forgotten():
-    """The chat keeps its searches, read pages (`chat_web._SEARCHED`, `_READ`)
-    and answers (`engine._kept_answers`) for minutes in process: one test's
-    fake hits or answer must not answer the next test. Only modules a test
-    already imported are touched."""
+    """The chat keeps its searches, read pages and their days
+    (`chat_web._SEARCHED`, `_READ`, `_DAY`) and answers
+    (`engine._kept_answers`) for minutes in process: one test's fake hits or
+    answer must not answer the next test. Only modules a test already
+    imported are touched."""
     import sys
 
     if (chat_web := sys.modules.get("stocks.chat.websearch")) is not None:
         chat_web._SEARCHED.clear()
         chat_web._READ.clear()
+        chat_web._DAY.clear()
     if (engine := sys.modules.get("stocks.chat.engine")) is not None:
         engine._kept_answers.clear()
     yield
@@ -1021,12 +1023,26 @@ def _insider_roles_offline(_scratch):
     it sets it up first, so it would tear down last — after module fixtures
     like test_api_home's `_clean` that expect their patches already undone.
     """
+    import urllib.error
+
     from stocks.data import insiders
 
-    before = insiders.ROLES_CACHE, insiders._learn_roles_later
+    def offline(*args, **kwargs):
+        raise urllib.error.URLError("network is off in tests")
+
+    before = (insiders.ROLES_CACHE, insiders._learn_roles_later,
+              insiders._read_basis_later, insiders._get)
     insiders.ROLES_CACHE = _scratch / "insider_roles.json"
     insiders._learn_roles_later = lambda *args: None
+    # The basis pass too: Finnhub stub rows carry accessions nothing has read.
+    insiders._read_basis_later = lambda *args: None
+    # And EDGAR itself: the route asks whether an empty name is a foreign
+    # issuer. A test about a fetch stubs `_get` over this.
+    insiders._get = offline
+    insiders._foreign_memo.clear()
     insiders.clear_roles_cache()
     yield before[1]  # the real `_learn_roles_later`, for a test about it
     insiders.clear_roles_cache()
-    insiders.ROLES_CACHE, insiders._learn_roles_later = before
+    insiders._foreign_memo.clear()
+    (insiders.ROLES_CACHE, insiders._learn_roles_later,
+     insiders._read_basis_later, insiders._get) = before

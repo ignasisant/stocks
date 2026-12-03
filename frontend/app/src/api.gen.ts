@@ -1815,6 +1815,9 @@ export type InsiderSummary = {
   "cluster_buy": boolean;
   "deliberate_buyers": number;
   "routine_buyers": number;
+  "planned_sell_count": number;
+  "planned_sell_value": number;
+  "unread_sell_count": number;
 };
 
 export type InsiderTrade = {
@@ -1829,6 +1832,7 @@ export type InsiderTrade = {
   "is_open_market": boolean;
   "currency": string | null;
   "filed": string | null;
+  "basis": string | null;
   "pattern": string | null;
   "stake_pct": number | null;
 };
@@ -1839,6 +1843,7 @@ export type Insiders = {
   "summary": InsiderSummary | null;
   "trades": InsiderTrade[];
   "sec_filer": boolean | null;
+  "foreign_issuer": boolean | null;
 };
 
 export type InvestorPlan = {

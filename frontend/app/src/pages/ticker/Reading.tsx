@@ -207,7 +207,12 @@ function insiderText(
 ): string {
   if (insiders === undefined) return pending;
   const summary = insiders?.summary;
-  if (!insiders?.source || !summary) return t("ticker.read_insiders_none");
+  if (!insiders?.source || !summary)
+    return t(
+      insiders?.foreign_issuer
+        ? "ticker.read_insiders_foreign"
+        : "ticker.read_insiders_none",
+    );
   const signal = insiderSignal(summary);
   if (signal === "cluster")
     return t("ticker.read_insiders_cluster", { n: summary.buyers });
@@ -215,7 +220,11 @@ function insiderText(
     return t("ticker.read_insiders_deliberate", { n: summary.deliberate_buyers ?? 0 });
   if (signal === "routine") return t("ticker.read_insiders_routine");
   if (summary.buy_count === 0 && summary.sell_count === 0) {
-    return t("ticker.read_insiders_quiet");
+    return t(
+      summary.planned_sell_count
+        ? "ticker.read_insiders_planned"
+        : "ticker.read_insiders_quiet",
+    );
   }
   return summary.net_value > 0
     ? t("ticker.read_insiders_buying")

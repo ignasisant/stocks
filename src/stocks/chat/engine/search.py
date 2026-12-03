@@ -122,9 +122,11 @@ def ground_web(prefs: dict, provider: Provider, api_key: str,
     included."""
     if not web_enabled():
         return []
+    # Unfiltered: the move's own quote decides which pages it may read, once
+    # it has landed beside these (`for_the_day`, in the engine).
     return chat_web.collect(
         plan_web(prefs, provider, api_key, history, context, known),
-        history[-1]["content"])
+        history[-1]["content"], day=False)
 
 
 def gather_evidence(prefs: dict, provider: Provider, api_key: str,

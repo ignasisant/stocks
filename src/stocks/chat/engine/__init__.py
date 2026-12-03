@@ -788,6 +788,7 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
                 tick=watching,
             )
             hits, quotes = hits or [], quotes or []
+            hits = chat_web.for_the_day(hits, message, market.move_since(quotes))
             if docs:
                 # Filed as the gather's own lookup would be, so the material,
                 # the steps and the cited sources all read it the same way.
@@ -821,12 +822,15 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
                 say("searching")
             if queries or quoting:
                 hits, quotes = in_parallel(
-                    lambda: chat_web.collect(queries, message) if queries else [],
+                    lambda: (chat_web.collect(queries, message, day=False)
+                             if queries else []),
                     lambda: (market.lookup_for(message, watchlist, focus=focus,
                                                lang=lang, earlier=above)
                              if quoting else []),
                     timeout=timeout_s, tick=watching)
                 hits, quotes = hits or [], quotes or []
+                hits = chat_web.for_the_day(hits, message,
+                                            market.move_since(quotes))
                 for n, line in enumerate(trace(None, hits, quotes, lang)):
                     told({"id": f"tool_pre{n}", **line, "args": {}})
         if vetting is not None and (said := vetting.refusal()):
@@ -859,8 +863,9 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
         msgs[-1]["content"] = evidence.augment(msgs[-1]["content"])
     msgs[-1]["content"] = memory.augment(msgs[-1]["content"], recalled_notes,
                                          recall_lead)
-    if hits:
-        msgs[-1]["content"] = chat_web.augment(msgs[-1]["content"], hits)
+    why = chat_web.none_explains(hits, message)
+    if hits or why:
+        msgs[-1]["content"] = chat_web.augment(msgs[-1]["content"], hits, why=why)
     if quotes:
         msgs[-1]["content"] = market.augment(msgs[-1]["content"], quotes, lang,
                                              held=held_in(book()))

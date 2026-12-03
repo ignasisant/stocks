@@ -530,6 +530,48 @@ def test_a_quiet_us_filer_is_not_sent_to_bafin(client, monkeypatch):
     assert body["source"] is None and body["sec_filer"] is True
 
 
+def test_an_empty_foreign_filer_is_flagged_and_a_trading_one_never_asked(
+    client, monkeypatch
+):
+    """A foreign private issuer whose insiders report at home has no Form 4:
+    the page says they cannot be seen, not that they were quiet. A name with
+    trades is not asked — the answer could not change what it shows."""
+    asked = []
+    monkeypatch.setattr("stocks.api.routes.ticker._sec_filer", lambda t: True)
+    monkeypatch.setattr(
+        "stocks.api.routes.ticker.foreign_issuer", lambda t: asked.append(t) or True
+    )
+    patch_loaders(monkeypatch, "insiders", lambda t: [])
+    body = client.get("/v1/ticker/TD/insiders", headers=AUTH).json()
+    assert body["source"] is None and body["foreign_issuer"] is True
+    assert asked == ["TD"]
+
+    asked.clear()
+    sale = FakeTx(date.today(), "Boss", "CEO", "S", False, 10, 10.0)
+    patch_loaders(monkeypatch, "insiders", lambda t: [sale])
+    body = client.get("/v1/ticker/SPOT/insiders", headers=AUTH).json()
+    assert body["foreign_issuer"] is None and asked == []
+
+
+def test_a_planned_sale_is_reported_and_kept_out_of_the_sells(client, monkeypatch):
+    from stocks.data.insiders import InsiderTx
+
+    today = date.today()
+
+    def sale(shares, basis):
+        return InsiderTx(insider="Boss", relationship="CEO", date=today, code="S",
+                         shares=shares, price=10.0, acquired=False, basis=basis)
+
+    patch_loaders(monkeypatch, "insiders",
+                  lambda t: [sale(100, "plan"), sale(30, "cover"), sale(5, "own")])
+    monkeypatch.setattr("stocks.api.routes.ticker._sec_filer", lambda t: True)
+    body = client.get("/v1/ticker/EXPL/insiders", headers=AUTH).json()
+    summary = body["summary"]
+    assert (summary["sell_count"], summary["sell_value"]) == (1, 50.0)
+    assert (summary["planned_sell_count"], summary["planned_sell_value"]) == (2, 1300.0)
+    assert sorted(r["basis"] for r in body["trades"]) == ["cover", "own", "plan"]
+
+
 def test_no_long_name_falls_back_to_the_catalog_name(client, monkeypatch):
     """Yahoo throttled → no `longName`. The route then searches BaFin by
     `company_name()`, through its account-free legs."""

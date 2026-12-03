@@ -486,6 +486,21 @@ def test_one_insider_is_singular_and_millions_read_as_millions():
     assert row["line"].startswith("Un directivo compró AAPL")
     assert "$200,0 M" in row["line"]
 
+def test_planned_sells_alone_are_no_row_and_never_the_latest_name():
+    def sale(who, days, basis):
+        return InsiderTx(date=DAY - timedelta(days=days), insider=who,
+                         relationship="CFO", code="S", acquired=False, shares=100,
+                         price=10.0, ticker="AAPL", basis=basis)
+
+    tr = lambda k, **kw: k  # noqa: E731
+    assert today_sections.insider_row("AAPL", [sale("Plan", 1, "plan")], DAY, tr,
+                                      "en") is None
+    row = today_sections.insider_row(
+        "AAPL", [sale("Plan", 1, "plan"), sale("Own", 4, "own")], DAY, tr, "en")
+    assert row["data"]["insider"] == "Own" and row["data"]["sells"] == 1
+    assert row["data"]["planned_sells"] == 1
+
+
 def test_no_open_market_trade_is_no_row():
     grant = InsiderTx(date=DAY, insider="A", relationship="CEO", code="A",
                       acquired=True, shares=10, price=None, ticker="AAPL")

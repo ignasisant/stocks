@@ -81,3 +81,39 @@ def test_the_exchange_calendar_is_the_listings_own():
     snap = quote_snapshot(row, datetime(2026, 12, 24, 17, 0, tzinfo=UTC))
     assert snap["ref_close"] == "2026-12-23"
     assert snap["ref_close_note"] is False
+
+
+def test_close_at_is_the_venue_s_own_close_instant():
+    """When a move begins, in time: a page out after it can explain the move."""
+    from stocks.analysis.portfolio.clock import close_at
+
+    assert close_at("NVDA", "2026-12-02") == "2026-12-02T16:00:00-05:00"
+    assert close_at("SAN.MC", "2026-12-02") == "2026-12-02T17:30:00+01:00"
+    # The day after Thanksgiving is a half session.
+    assert close_at("NVDA", "2026-11-27") == "2026-11-27T13:00:00-05:00"
+    assert close_at("NVDA", "") == ""
+
+
+def test_after_hours_keeps_the_day_s_own_pages():
+    """At night the move on screen is the whole day plus after-hours, so the
+    close it runs from is yesterday's: a page from today's session explains it."""
+    from stocks.analysis.portfolio.clock import close_at
+    from stocks.chat.websearch import Result, for_the_day
+
+    evening = (("POST", "2026-12-02T17:30:00"), ("CLOSED", "2026-12-02T18:50:00"))
+    for state, now in evening:
+        row = _row(state, "2026-12-02", postMarketPrice=126.0)
+        snap = quote_snapshot(row, _at(now))
+        assert snap["basis"] == "post"
+        assert snap["ref_close"] == "2026-12-01"
+        since = close_at("NVDA", snap["ref_close"])
+        assert since == "2026-12-01T16:00:00-05:00"
+        today = Result("NVDA falls", "https://ex.com/a", "", published="2026-12-02",
+                       at="2026-12-02T20:00:00+00:00")
+        undated_today = Result("NVDA falls", "https://ex.com/b", "",
+                               published="2026-12-02")
+        before = Result("NVDA falls", "https://ex.com/c", "", published="2026-12-01",
+                        at="2026-12-01T18:00:00+00:00")
+        kept = for_the_day([today, undated_today, before],
+                           "¿Por qué ha caído NVDA hoy?", since)
+        assert [r.url for r in kept] == ["https://ex.com/a", "https://ex.com/b"]
