@@ -1079,7 +1079,7 @@ def test_web_enabled_follows_the_install_alone(monkeypatch):
 def test_a_stored_web_toggle_is_ignored(providers, monkeypatch):
     monkeypatch.setattr(engine.chat_web, "available", lambda: True)
     monkeypatch.setattr(engine.chat_web, "plan", lambda *a: ["nvda news"])
-    monkeypatch.setattr(engine.chat_web, "collect", lambda *a: ["read"])
+    monkeypatch.setattr(engine.chat_web, "collect", lambda *a, **k: ["read"])
     history = [{"role": "user", "content": "news?"}]
     assert engine.ground_web({"chat_web": False}, providers["free"], "",
                              history) == ["read"]
@@ -1114,10 +1114,11 @@ def test_ground_web_reads_planned_and_pasted_pages(providers, monkeypatch):
     monkeypatch.setattr(engine.chat_web, "available", lambda: True)
     monkeypatch.setattr(engine.chat_web, "plan", lambda *a: ["nvda news"])
     monkeypatch.setattr(engine.chat_web, "collect",
-                        lambda queries, message: [(queries, message)])
+                        lambda queries, message, day: [(queries, message, day)])
     history = [{"role": "user", "content": "read https://x.example/a"}]
     assert engine.ground_web({}, providers["free"], "", history) == [
-        (["nvda news"], "read https://x.example/a")
+        # Unfiltered here: the engine filters once the quote has landed.
+        (["nvda news"], "read https://x.example/a", False)
     ]
 
 

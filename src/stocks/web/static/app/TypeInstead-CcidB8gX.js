@@ -1,1 +1,0 @@
-import{Mn as e,hr as t,ur as n}from"./app-jVsyNb-N.js";var r=t();function i({className:t=`ag-btn`}){let i=n();return(0,r.jsx)(`button`,{className:t,onClick:()=>e(i(`import.type_prompt`)),type:`button`,children:i(`import.type_button`)})}export{i as t};

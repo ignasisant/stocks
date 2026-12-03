@@ -547,7 +547,10 @@ def insider_row(ticker: str, txs: list, day: date, tr, lang: str,
     if not summary.has_activity:
         return None
     cutoff = day - timedelta(days=INSIDER_DAYS)
-    trades = sorted((t for t in txs if t.is_open_market and t.date and t.date >= cutoff),
+    # A sale on a 10b5-1 plan or to pay tax is out of the totals, so it does
+    # not name the row's latest insider either.
+    trades = sorted((t for t in txs if t.is_open_market and t.date and t.date >= cutoff
+                     and not getattr(t, "is_scheduled", False)),
                     key=lambda t: t.date, reverse=True)
     latest = trades[0].date.isoformat() if trades else ""
     ccy = next((t.currency for t in trades), "USD")
@@ -587,6 +590,8 @@ def insider_row(ticker: str, txs: list, day: date, tr, lang: str,
             "sell_value": round(summary.sell_value, 2),
             "net_value": round(summary.net_value, 2),
             "cluster_buy": summary.cluster_buy,
+            "planned_sells": summary.planned_sell_count,
+            "planned_sell_value": round(summary.planned_sell_value, 2),
             "currency": ccy,
             "latest": latest,
             "insider": insider,

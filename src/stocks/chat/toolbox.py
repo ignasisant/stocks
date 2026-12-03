@@ -88,11 +88,36 @@ def _search_web(args: dict, ctx: Context) -> str:
     query = str(args.get("query") or "").strip()
     if not query:
         return "No query given."
-    results = chat_web.collect([query])
-    if not results:
+    found = chat_web.collect([query], day=False)
+    if not found:
         return f"No results for {query!r}."
+    # The reader's own question decides, not the model's rewording of it: a
+    # "why is NVDA down?" searched as "NVDA stock news December 2026" names a
+    # month and would let the undated pages back in.
+    asked = ctx.asked[-1] if ctx.asked else query
+    results = chat_web.for_the_day(found, asked, _move_since(asked, ctx))
+    if not results:
+        return (f"The {len(found)} results for {query!r} are undated, out "
+                "before the move began, or opinion pieces: none explains it.")
+    note = ("\n\n" + chat_web.NONE_FOR_THE_MOVE
+            if chat_web.none_explains(results, asked) else "")
     return _cap("\n\n".join(
-        f"[{i}] {r.title}\n{r.url}\n{r.body}" for i, r in enumerate(results, 1)))
+        f"[{i}] {r.title}\n{r.url} ({r.dated})\n{r.body}"
+        for i, r in enumerate(results, 1))) + note
+
+
+def _move_since(asked: str, ctx: Context) -> str:
+    """When the move the reader asks about began, from the quote of what they
+    named (or the page they are on) — the same lookup the fixed path makes,
+    served from the quote board the next `get_quotes` reads too. '' when the
+    question is not about a move or no quote says."""
+    from stocks.chat import market
+    from stocks.chat import websearch as chat_web
+
+    if not chat_web.asks_why_moved(asked):
+        return ""
+    return market.move_since(market.lookup_for(asked, ctx.watchlist,
+                                               focus=ctx.focus))
 
 
 def _read_page(args: dict, ctx: Context) -> str:
@@ -102,7 +127,10 @@ def _read_page(args: dict, ctx: Context) -> str:
     if not url.startswith(("http://", "https://")):
         return "Not a URL."
     text = chat_web.read_page(url)
-    return _cap(text) if text else f"Could not read {url} (paywall, 403 or not HTML)."
+    if not text:
+        return f"Could not read {url} (paywall, 403 or not HTML)."
+    dated = chat_web.Result(url, url, "", published=chat_web.published(url)).dated
+    return _cap(f"({dated})\n{text}")
 
 
 def _get_quotes(args: dict, ctx: Context) -> str:

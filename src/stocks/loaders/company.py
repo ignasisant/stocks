@@ -185,13 +185,22 @@ def valuation(ticker: str) -> dict:
         return {"source": None, "pe": None, "stats": None, "current": None}
 
 
-@ttl_cache(_EVENTS_TTL, max_entries=32)
 def insiders(ticker: str):
     """Recent Form 4 lines, newest filing first; [] when the feed says nothing.
 
     US filers only through this path. The EU regulators publishing the same
     disclosure are `data.bafin` and `data.cnmv`, which the route folds in separately.
+    Each open-market line's basis (10b5-1 plan, sell-to-cover, own call) is
+    filled outside the cache, so a filing the background pass reads after the
+    feed was cached still shows on the next load.
     """
+    from stocks.data.insiders import with_basis
+
+    return with_basis(ticker, _insider_feed(ticker))
+
+
+@ttl_cache(_EVENTS_TTL, max_entries=32)
+def _insider_feed(ticker: str):
     from stocks.data.insiders import insider_transactions
 
     try:

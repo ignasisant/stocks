@@ -406,6 +406,22 @@ class InsiderSummary(BaseModel):
         default=0,
         description="Buyers in the window whose every purchase was routine.",
     )
+    planned_sell_count: int = Field(
+        default=0,
+        description=(
+            "Sales under a Rule 10b5-1 plan or sold to cover the tax on a "
+            "vesting (`basis` plan/cover). Left out of `sell_*` and the net: "
+            "scheduled months before, they are not a call on today."
+        ),
+    )
+    planned_sell_value: float = 0.0
+    unread_sell_count: int = Field(
+        default=0,
+        description=(
+            "Of `sell_count`, sales whose filing has not been read yet, so "
+            "they may still turn out to be planned."
+        ),
+    )
 
 
 class InsiderTrade(BaseModel):
@@ -442,6 +458,15 @@ class InsiderTrade(BaseModel):
     filed: str | None = Field(
         default=None,
         description="When the market could first see it (filing date), ISO.",
+    )
+    basis: str | None = Field(
+        default=None,
+        description=(
+            "Open-market lines only, read off the Form 4's footnotes: plan "
+            "(Rule 10b5-1 trading plan), cover (sold to pay the tax on a "
+            "vesting) or own (neither). Null when the filing is not read yet, "
+            "and for the EU registers."
+        ),
     )
     pattern: str | None = Field(
         default=None,
@@ -547,6 +572,15 @@ class Insiders(BaseModel):
             "lookup failed. An empty list means two very different things — a "
             "US filer whose insiders have not traded, or a foreign issuer that "
             "never files Form 4 — and only this tells them apart."
+        ),
+    )
+    foreign_issuer: bool | None = Field(
+        default=None,
+        description=(
+            "Set only with no trades: true when the issuer reports to the SEC "
+            "as a foreign one (20-F, 40-F, 6-K). Its insiders then report in "
+            "their home country, so the empty list means not observable here, "
+            "not quiet. Null when not asked or EDGAR could not say."
         ),
     )
 

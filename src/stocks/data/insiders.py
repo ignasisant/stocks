@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 import urllib.error
 from dataclasses import asdict, dataclass, replace
 from datetime import date, timedelta
@@ -89,6 +90,31 @@ CODE_LABELS = {
 BUY_CODE = "P"
 SELL_CODE = "S"
 
+# Why an open-market line happened, read off the filing itself. A sale made
+# under a Rule 10b5-1 plan was scheduled months before (the plan has a
+# cooling-off period), and a sell-to-cover is the issuer selling shares to pay
+# the tax on a vesting: neither is a decision taken on what the insider knows
+# today, and counting them as one makes every company with stock pay look
+# like its management is dumping. `aff10b5One` is the form's box for "a line
+# here was under a plan", one per filing, so it cannot say which line; the
+# footnote each line points at can. Never guessed: a line whose filing was
+# not read has no basis (None) and is never called discretionary.
+PLAN = "plan"  # under a Rule 10b5-1 trading plan
+COVER = "cover"  # sold to pay the tax on a vesting (sell-to-cover)
+OWN = "own"  # read, and neither of those: the insider's own call
+SCHEDULED = (PLAN, COVER)
+
+_PLAN_NOTE = re.compile(r"10b5-?1", re.I)
+_NOT_PLAN_NOTE = re.compile(r"\bnot\b[^.]{0,60}10b5-?1", re.I)
+_COVER_NOTE = re.compile(
+    r"sell[- ]to[- ]cover"
+    r"|\b(sold|sale|sell)\b[^.]{0,120}\b(satisfy|cover|pay)\b[^.]{0,80}\btax"
+    r"|\btax\b[^.]{0,60}\b(withholding|obligations?)\b[^.]{0,80}\b(sold|sale)\b"
+    # Shares the issuer kept for the tax, filed under S (Meta, 2026).
+    r"|\bwithheld\b[^.]{0,80}\btax",
+    re.I,
+)
+
 
 @dataclass(frozen=True)
 class InsiderTx:
@@ -114,6 +140,16 @@ class InsiderTx:
     # Shares the insider held after this line — how big the trade was for
     # them, which the notional alone cannot say. None when not reported.
     held_after: float | None = None
+    # `PLAN`, `COVER` or `OWN` for an open-market line whose filing was read;
+    # None when it was not (yet), and always for the EU registers.
+    basis: str | None = None
+    # The EDGAR accession number, dashes dropped ("000169684126000016"):
+    # what ties a Finnhub row back to the filing it was read from.
+    filing: str = ""
+    # The issuer's CIK as the filing states it. An issuer that itself holds
+    # stock in another company files Form 4s as that company's owner, and
+    # those land in its own submissions list too; this tells them apart.
+    issuer: str = ""
 
     @property
     def value(self) -> float | None:
@@ -123,6 +159,11 @@ class InsiderTx:
     @property
     def is_open_market(self) -> bool:
         return self.code in (BUY_CODE, SELL_CODE)
+
+    @property
+    def is_scheduled(self) -> bool:
+        """Under a 10b5-1 plan or a sell-to-cover: not a call on today."""
+        return self.basis in SCHEDULED
 
 
 @dataclass(frozen=True)
@@ -138,6 +179,13 @@ class InsiderSummary:
     sell_value: float = 0.0
     buyers: int = 0  # distinct insiders with ≥1 open-market buy
     sellers: int = 0  # distinct insiders with ≥1 open-market sell
+    # Sales under a 10b5-1 plan or to cover tax on a vesting. Out of the
+    # sell_* figures above, so the net is what insiders chose to do.
+    planned_sell_count: int = 0
+    planned_sell_value: float = 0.0
+    # Of sell_count, the lines whose filing has not been read yet: they may
+    # still turn out to be planned.
+    unread_sell_count: int = 0
     # Distinct buyers by `buy_pattern`; the buyers neither counts could not be
     # classified (too little history). Only filled when `summarize` was given
     # the history to classify against.
@@ -203,13 +251,28 @@ def _relationship(owner: ET.Element | None) -> str:
     return ", ".join(parts) or "Insider"
 
 
+def _line_basis(notes: str, doc_plan: bool) -> str:
+    """`PLAN`, `COVER` or `OWN` from the footnotes one line points at. Pure.
+
+    `doc_plan` is the filing's own say-so (`aff10b5One`, or a remark naming a
+    plan) when no line's footnote names one: the box then has to stand for
+    every line, since nothing tells them apart.
+    """
+    if _PLAN_NOTE.search(notes) and not _NOT_PLAN_NOTE.search(notes):
+        return PLAN
+    if _COVER_NOTE.search(notes):
+        return COVER
+    return PLAN if doc_plan else OWN
+
+
 def parse_form4(xml_text: str) -> list[InsiderTx]:
     """Parse one Form 4 ownership document into non-derivative transactions.
 
     Pure. Returns [] for malformed XML or a filing with no non-derivative
     transactions (e.g. a holdings-only amendment). Derivative (option) lines are
     intentionally skipped — the share-count signal lives in the common-stock
-    table.
+    table. Each open-market line carries its `basis`, read from the footnotes
+    it references (see `PLAN`).
     """
     try:
         root = ET.fromstring(xml_text)
@@ -220,6 +283,7 @@ def parse_form4(xml_text: str) -> list[InsiderTx]:
     insider = _text(owner, "reportingOwnerId/rptOwnerName") or "Unknown"
     relationship = _relationship(owner)
     ticker = _text(root, "issuer/issuerTradingSymbol") or ""
+    issuer = (_text(root, "issuer/issuerCik") or "").lstrip("0")
     # The document carries no filing date; the owner's signature date is the
     # day it was put together, which is the filing day or the one before.
     try:
@@ -227,8 +291,25 @@ def parse_form4(xml_text: str) -> list[InsiderTx]:
     except ValueError:
         signed = None
 
+    notes = {
+        f.get("id"): " ".join(f.itertext())
+        for f in root.findall("footnotes/footnote")
+    }
+
+    def line_notes(t: ET.Element) -> str:
+        return " ".join(notes.get(f.get("id"), "") for f in t.iter("footnoteId"))
+
+    lines = root.findall("nonDerivativeTable/nonDerivativeTransaction")
+    # Only when no line names a plan does the filing-level box decide.
+    named = any(_PLAN_NOTE.search(line_notes(t)) for t in lines)
+    remark = root.find("remarks")
+    remarks = " ".join(remark.itertext()) if remark is not None else ""
+    doc_plan = not named and (
+        _text(root, "aff10b5One") in ("1", "true") or bool(_PLAN_NOTE.search(remarks))
+    )
+
     txs: list[InsiderTx] = []
-    for t in root.findall("nonDerivativeTable/nonDerivativeTransaction"):
+    for t in lines:
         code = _text(t, "transactionCoding/transactionCode")
         shares = _float(t, "transactionAmounts/transactionShares")
         if code is None or shares is None:
@@ -249,9 +330,15 @@ def parse_form4(xml_text: str) -> list[InsiderTx]:
                 shares=shares,
                 price=_float(t, "transactionAmounts/transactionPricePerShare"),
                 ticker=ticker,
+                issuer=issuer,
                 filed=signed,
                 held_after=_float(
                     t, "postTransactionAmounts/sharesOwnedFollowingTransaction"
+                ),
+                basis=(
+                    _line_basis(line_notes(t), doc_plan)
+                    if code in (BUY_CODE, SELL_CODE)
+                    else None
                 ),
             )
         )
@@ -311,7 +398,10 @@ def summarize(
 
     Pure: `ref` defaults to today, but pass it in tests for a fixed clock. Only
     codes P/S count — grants, exercises and tax withholding are excluded so the
-    net is a real discretionary buy/sell balance, not grant noise. With
+    net is a real discretionary buy/sell balance, not grant noise. Sales under
+    a 10b5-1 plan or to cover a vesting's tax are counted apart
+    (`planned_sell_*`) and left out of the sells and the net; a sale whose
+    filing is unread stays in, and is counted in `unread_sell_count`. With
     `history` (usually `txs` itself, when it reaches back years) each buyer is
     also counted as deliberate or routine (`buy_pattern`): one deliberate buy
     makes them deliberate.
@@ -325,11 +415,19 @@ def summarize(
     agg = {
         "buy_count": 0, "sell_count": 0, "buy_shares": 0.0,
         "sell_shares": 0.0, "buy_value": 0.0, "sell_value": 0.0,
+        "planned_sell_count": 0, "planned_sell_value": 0.0, "unread_sell_count": 0,
     }
     for t in txs:
         if not t.is_open_market or t.date is None or t.date < cutoff:
             continue
         side = "buy" if t.code == BUY_CODE else "sell"
+        basis = getattr(t, "basis", None)
+        if side == "sell" and basis in SCHEDULED:
+            agg["planned_sell_count"] += 1
+            agg["planned_sell_value"] += t.value or 0.0
+            continue
+        if side == "sell" and basis is None and getattr(t, "source", "SEC") == "SEC":
+            agg["unread_sell_count"] += 1
         agg[f"{side}_count"] += 1
         agg[f"{side}_shares"] += t.shares
         agg[f"{side}_value"] += t.value or 0.0
@@ -377,17 +475,16 @@ def _get(url: str) -> bytes:
     return get_bytes(url, user_agent=_user_agent())
 
 
-def _recent_form4_docs(cik: str, limit: int) -> list[str]:
-    """URLs of the most recent Form 4 primary documents for a CIK."""
-    import json
-
+def _form4_docs(cik: str) -> dict[str, str]:
+    """Every Form 4 in the issuer's recent filings: accession (no dashes) to
+    the raw document's URL, newest first."""
     data = json.loads(_get(SUBMISSIONS_URL.format(cik=cik)))
     recent = data.get("filings", {}).get("recent", {})
     forms = recent.get("form", [])
     accessions = recent.get("accessionNumber", [])
     docs = recent.get("primaryDocument", [])
     cik_int = str(int(cik))  # archive paths use the CIK without leading zeros
-    urls: list[str] = []
+    urls: dict[str, str] = {}
     for form, acc, doc in zip(forms, accessions, docs, strict=False):
         if form not in ("4", "4/A") or not doc:
             continue
@@ -395,14 +492,20 @@ def _recent_form4_docs(cik: str, limit: int) -> list[str]:
         # "xslF345X06/form4.xml"); the raw ownership XML is the same filename at
         # the accession root, so drop any leading render-directory prefix.
         raw_doc = doc.rsplit("/", 1)[-1]
-        urls.append(
-            ARCHIVE_DOC_URL.format(
-                cik=cik_int, accession=acc.replace("-", ""), doc=raw_doc
-            )
-        )
-        if len(urls) >= limit:
-            break
+        key = acc.replace("-", "")
+        urls[key] = ARCHIVE_DOC_URL.format(cik=cik_int, accession=key, doc=raw_doc)
     return urls
+
+
+def _recent_form4_docs(cik: str, limit: int) -> list[str]:
+    """URLs of the most recent Form 4 primary documents for a CIK."""
+    return list(_form4_docs(cik).values())[:limit]
+
+
+def _accession(url: str) -> str:
+    """The accession folder of an archive document URL."""
+    parts = url.rstrip("/").split("/")
+    return parts[-2] if len(parts) >= 2 else ""
 
 
 def _form4_cache() -> dict[str, list[dict]]:
@@ -455,6 +558,9 @@ def _decode(row: dict) -> InsiderTx:
         source=str(row.get("source") or "SEC"),
         filed=date.fromisoformat(str(filed)) if filed else None,
         held_after=None if held is None else float(held),
+        basis=row.get("basis") or None,
+        filing=str(row.get("filing") or ""),
+        issuer=str(row.get("issuer") or ""),
     )
 
 
@@ -534,6 +640,7 @@ def from_finnhub(ticker: str, rows: list[dict]) -> list[InsiderTx]:
             ticker=ticker,
             filed=filed,
             held_after=_finnhub_float(row.get("share")),
+            filing=str(row.get("id") or "").replace("-", ""),
         )
         # Two identical lines inside one filing are two trades; the nth of
         # them only matches the nth of an amendment.
@@ -695,6 +802,190 @@ def _learn_roles(ticker: str, wanted: set[str]) -> None:
         with _roles_lock:
             _roles_running.discard(ticker)
 
+# Why each open-market line happened (`PLAN`), for the lines Finnhub sends
+# without it and for filings memoised before it was read. Same shape as the
+# role pass: `with_basis` only reads what the Form 4 memo already holds, and
+# hands the filings it lacks to one background worker, which reads them
+# newest first, a ticker at a time, at the SEC's pace. A filing that could
+# not be read is not asked for again for `BASIS_RETRY_S`.
+BASIS_DAYS = 365
+BASIS_DOCS = 60  # filings read per ticker per pass; the next load continues
+BASIS_RETRY_S = 600.0
+_basis_lock = threading.Lock()
+_basis_queue: dict[str, list[str]] = {}
+_basis_tried: dict[str, float] = {}
+_basis_worker = False
+
+
+def annotate_basis(txs: list, docs: dict[str, list[InsiderTx]]) -> list:
+    """`txs` with each unread open-market line's basis taken from the same
+    line of its filing in `docs` (accession to parsed lines). Pure.
+
+    A line is the same when its day, code and share count agree; Finnhub's
+    copy of a Form 4 is the filing's own lines, one row each.
+    """
+
+    def key(t: InsiderTx) -> tuple:
+        return (t.date, t.code, round(t.shares))
+
+    out = []
+    for t in txs:
+        lines = (
+            docs.get(t.filing)
+            if isinstance(t, InsiderTx) and t.basis is None and t.is_open_market
+            else None
+        )
+        if lines:
+            found = next((x.basis for x in lines if key(x) == key(t) and x.basis), None)
+            if found:
+                t = replace(t, basis=found)
+        out.append(t)
+    return out
+
+
+def _read_docs(accessions: set[str]) -> dict[str, list[InsiderTx]]:
+    """The memoised filings among `accessions` whose lines carry a basis."""
+    memo = _form4_cache()
+    with _form4_lock:
+        rows = {
+            acc: memo[url]
+            for url in list(memo)
+            if (acc := _accession(url)) in accessions
+        }
+    out: dict[str, list[InsiderTx]] = {}
+    for acc, encoded in rows.items():
+        lines = [_decode(r) for r in encoded]
+        if all(t.basis for t in lines if t.is_open_market):
+            out[acc] = lines
+    return out
+
+
+def with_basis(ticker: str, txs: list) -> list:
+    """`txs` with each open-market line's basis filled from the filings
+    already read; never waits on the network (see `BASIS_DAYS`)."""
+    unread = {
+        t.filing for t in txs
+        if isinstance(t, InsiderTx) and t.is_open_market and t.basis is None and t.filing
+    }
+    if not unread:
+        return txs
+    out = annotate_basis(txs, _read_docs(unread))
+    cutoff = date.today() - timedelta(days=BASIS_DAYS)
+    wanted: list[str] = []
+    for t in sorted(out, key=lambda t: t.date or date.min, reverse=True):
+        if (
+            isinstance(t, InsiderTx) and t.is_open_market and t.basis is None and t.filing
+            and t.filing not in wanted and (t.date is None or t.date >= cutoff)
+        ):
+            wanted.append(t.filing)
+    if wanted:
+        _read_basis_later(ticker.upper(), wanted)
+    return out
+
+
+def _read_basis_later(ticker: str, accessions: list[str]) -> None:
+    global _basis_worker
+    now = time.monotonic()
+    with _basis_lock:
+        fresh = [
+            a for a in accessions
+            if a not in _basis_tried or now - _basis_tried[a] >= BASIS_RETRY_S
+        ]
+        if not fresh:
+            return
+        _basis_queue[ticker] = fresh[:BASIS_DOCS]
+        if _basis_worker:
+            return
+        _basis_worker = True
+    # Held like the role pass: a bare thread freezes once the page answers.
+    cpu_hold.spawn("insider-basis", _drain_basis)
+
+
+def _drain_basis() -> None:
+    global _basis_worker
+    while True:
+        with _basis_lock:
+            if not _basis_queue:
+                _basis_worker = False
+                return
+            ticker = next(iter(_basis_queue))
+            wanted = _basis_queue.pop(ticker)
+            now = time.monotonic()
+            for acc in wanted:
+                _basis_tried[acc] = now
+        _read_basis(ticker, wanted)
+
+
+def _read_basis(ticker: str, wanted: list[str]) -> None:
+    """Fetch and memoise the filings in `wanted`, newest first. Never raises."""
+    try:
+        cik = cik_for(ticker)
+        if cik is None:
+            return
+        urls = _form4_docs(cik)
+        fetched: dict[str, list[InsiderTx]] = {}
+        for acc in wanted:
+            url = urls.get(acc)
+            if url is None:
+                continue  # older than the issuer's recent filings list
+            try:
+                xml = _get(url).decode("utf-8", errors="replace")
+            except (urllib.error.URLError, TimeoutError):
+                continue
+            fetched[url] = parse_form4(xml)
+        if fetched:
+            _remember_form4(fetched)
+        obs.event(
+            "insiders.basis_read", ticker=ticker, wanted=len(wanted), read=len(fetched)
+        )
+    except Exception as exc:  # a background pass must not take the process down
+        obs.warn(
+            "insiders.basis_failed",
+            ticker=ticker,
+            error_type=type(exc).__name__,
+            error=str(exc)[:200],
+        )
+
+
+# A foreign private issuer reports to the SEC on 20-F/40-F and 6-K. Since
+# 2026-03-18 (Holding Foreign Insiders Accountable Act) its directors and
+# officers file Form 4 like anyone's, except where the SEC's order of
+# 2026-03-05 accepts the home regime instead: the EEA and the UK (MAR art.
+# 19), Canada (NI 55-104, SEDI), Switzerland, Chile and Korea. Those report
+# at home, so an empty Form 4 list for them is not "insiders were quiet" but
+# "insiders cannot be seen from here", and the page has to say which. Read off
+# what the issuer files rather than a list of countries: an FPI whose insiders
+# do file has trades, and is never asked.
+FOREIGN_FORMS = frozenset({"20-F", "20-F/A", "40-F", "40-F/A", "6-K", "6-K/A"})
+_foreign_memo: dict[str, tuple[str, bool | None]] = {}
+
+
+def files_as_foreign_issuer(submissions: dict) -> bool:
+    """True when the issuer reports to the SEC as a foreign one. Pure."""
+    recent = (submissions.get("filings") or {}).get("recent") or {}
+    return bool(set(recent.get("form") or []) & FOREIGN_FORMS)
+
+
+def foreign_issuer(ticker: str) -> bool | None:
+    """`files_as_foreign_issuer` for a ticker; None when EDGAR could not say.
+    Asked once a day per name."""
+    key = ticker.upper()
+    today = date.today().isoformat()
+    hit = _foreign_memo.get(key)
+    if hit and hit[0] == today:
+        return hit[1]
+    try:
+        cik = cik_for(key)
+        answer = None
+        if cik is not None:
+            submissions = json.loads(_get(SUBMISSIONS_URL.format(cik=cik)))
+            answer = files_as_foreign_issuer(submissions)
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        return None
+    _foreign_memo[key] = (today, answer)
+    return answer
+
+
 def insider_transactions(ticker: str, limit: int = 40) -> list[InsiderTx]:
     """Recent Form 4 transactions for a ticker, newest first.
 
@@ -720,6 +1011,7 @@ def insider_transactions(ticker: str, limit: int = 40) -> list[InsiderTx]:
     except (urllib.error.URLError, TimeoutError, ValueError):
         return []
 
+    own = cik.lstrip("0")
     known = _form4_cache()
     fetched: dict[str, list[InsiderTx]] = {}
     for url in doc_urls:
@@ -736,7 +1028,16 @@ def insider_transactions(ticker: str, limit: int = 40) -> list[InsiderTx]:
     out: list[InsiderTx] = []
     for url in doc_urls:
         if url in fetched:
-            out.extend(fetched[url])
+            lines = fetched[url]
         elif url in known:
-            out.extend(_decode(row) for row in known[url])
+            lines = [_decode(row) for row in known[url]]
+        else:
+            continue
+        acc = _accession(url)
+        out.extend(
+            replace(t, filing=acc)
+            for t in lines
+            # The issuer's own filings as some other company's owner.
+            if not t.issuer or t.issuer == own
+        )
     return out

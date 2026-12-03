@@ -161,11 +161,108 @@ def test_an_annual_line_that_stopped_has_no_today(monkeypatch):
 def test_search_web_formats_the_hits(monkeypatch):
     from stocks.chat import websearch as chat_web
 
-    monkeypatch.setattr(chat_web, "collect", lambda queries: [
+    monkeypatch.setattr(chat_web, "collect", lambda queries, **kw: [
         chat_web.Result("ASML Q3", "https://ex.com/a", "snip", "the article text"),
     ])
     got = _run("search_web", {"query": "ASML bookings"})
     assert "ASML Q3" in got and "https://ex.com/a" in got and "article text" in got
+
+
+def test_web_tools_show_each_page_s_day(monkeypatch):
+    """A cause for today's move needs today's page: the model can only tell
+    one from last month's opinion piece if every page carries its day."""
+    from stocks.chat import market
+    from stocks.chat import websearch as chat_web
+
+    monkeypatch.setattr(market, "lookup_for", lambda *a, **k: [])
+    monkeypatch.setattr(chat_web, "collect", lambda queries, **kw: [
+        chat_web.Result("Dated", "https://ex.com/a", "s", published="2099-01-01"),
+        chat_web.Result("Undated", "https://ex.com/b", "s"),
+    ])
+    got = _run("search_web", {"query": "nvda"})
+    assert "https://ex.com/a (published 2099-01-01)" in got
+    assert "https://ex.com/b (no date found: background only)" in got
+    got = _run("search_web", {"query": "why is NVDA down today"})
+    assert "https://ex.com/a" in got and "https://ex.com/b" not in got
+    # The reader's question decides, whatever the model searched for.
+    asked = Context(asked=("¿Por qué baja hoy NVDA?",))
+    got = _run("search_web", {"query": "NVDA stock news December 2026"}, asked)
+    assert "https://ex.com/b" not in got
+    named = Context(asked=("¿Por qué cayó NVDA el lunes?",))
+    assert "https://ex.com/b" in _run("search_web", {"query": "why is NVDA down"}, named)
+    monkeypatch.setattr(chat_web, "collect", lambda queries, **kw: [
+        chat_web.Result("Undated", "https://ex.com/b", "s")])
+    got = _run("search_web", {"query": "why is NVDA down today"})
+    assert "ex.com/b" not in got and "none explains it" in got
+
+    monkeypatch.setattr(chat_web, "read_page", lambda url, **kw: "the body")
+    monkeypatch.setattr(chat_web, "last_session_day", lambda: "2026-12-02")
+    monkeypatch.setattr(chat_web, "published", lambda url: "2026-12-02")
+    assert "(published 2026-12-02)\nthe body" in _run(
+        "read_page", {"url": "https://ex.com/a"})
+    monkeypatch.setattr(chat_web, "published", lambda url: "2026-11-17")
+    got = _run("read_page", {"url": "https://ex.com/a"})
+    assert "(published 2026-11-17: older than the last session, background only)" in got
+    monkeypatch.setattr(chat_web, "published", lambda url: "")
+    got = _run("read_page", {"url": "https://ex.com/a"})
+    assert "(no date found: background only)\nthe body" in got
+
+
+def test_search_web_keys_the_move_on_the_quoted_close(monkeypatch):
+    """The 2026-12-02 movers pages were given as the cause of the next
+    morning's premarket drop (live repro 2026-12-03): a premarket quote says
+    the move runs from that close, so a page out before it goes and one out
+    after it stays. A quote still on the 12-02 session keeps both."""
+    from stocks.chat import market
+    from stocks.chat import websearch as chat_web
+
+    pages = [
+        chat_web.Result("Nvidia slides as investors de-risk", "https://ex.com/day",
+                        "s", query="q", published="2026-12-02",
+                        at="2026-12-02T14:30:00+00:00"),
+        chat_web.Result("Nvidia market movers", "https://ex.com/notime", "s",
+                        query="q", published="2026-12-02"),
+        chat_web.Result("Nvidia falls late on China chip curbs report",
+                        "https://ex.com/late", "s", query="q",
+                        published="2026-12-02", at="2026-12-02T23:10:00+00:00"),
+    ]
+    monkeypatch.setattr(chat_web, "collect", lambda queries, **kw: list(pages))
+    seen: list[str] = []
+
+    def quoted(since):
+        def lookup(message, watchlist=None, focus="", **kw):
+            seen.append(message)
+            return [market.Quote("NVDA", price=1.0, session="pre",
+                                 as_of="2026-12-03", since=since)]
+        return lookup
+
+    asked = Context(asked=("¿Por qué baja hoy NVDA?",))
+    monkeypatch.setattr(market, "lookup_for", quoted("2026-12-02T16:00:00-05:00"))
+    got = _run("search_web", {"query": "NVDA news"}, asked)
+    assert seen == ["¿Por qué baja hoy NVDA?"]
+    assert "ex.com/day" not in got and "ex.com/notime" not in got
+    assert ("https://ex.com/late (published 2026-12-02 23:10 UTC, after the "
+            "2026-12-02 close the move on screen runs from)") in got
+    monkeypatch.setattr(market, "lookup_for", quoted("2026-12-01T16:00:00-05:00"))
+    got = _run("search_web", {"query": "NVDA news"}, asked)
+    assert all(p.url in got for p in pages)
+    monkeypatch.setattr(market, "lookup_for", quoted("2026-12-02T16:00:00-05:00"))
+    seen.clear()
+    _run("search_web", {"query": "NVDA news"}, Context(asked=("¿Qué opinas de NVDA?",)))
+    assert seen == []  # not a move question: no quote fetched
+    assert chat_web.NONE_FOR_THE_MOVE not in got
+    # Asked beside another question, the pages before the close stay for it,
+    # told plainly that none of them is why the price moved.
+    guide = chat_web.Result("NVIDIA stock page", "https://ex.com/guide", "s",
+                            query="q", published="2026-01-28")
+    monkeypatch.setattr(chat_web, "collect", lambda queries, **kw: [pages[0], guide])
+    both = Context(asked=("¿Por qué ha caído NVDA hoy y qué guía dio?",))
+    got = _run("search_web", {"query": "NVDA news"}, both)
+    assert "ex.com/day" not in got and "ex.com/guide" in got
+    assert got.endswith(chat_web.NONE_FOR_THE_MOVE)
+    monkeypatch.setattr(chat_web, "collect", lambda queries, **kw: [pages[2], guide])
+    assert chat_web.NONE_FOR_THE_MOVE not in _run(
+        "search_web", {"query": "NVDA news"}, both)
 
 
 def test_market_positioning_reads_the_cftc_block(monkeypatch):

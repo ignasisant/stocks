@@ -281,6 +281,33 @@ def _prior_session(venue: str | None, day: date) -> date:
     return back
 
 
+def close_at(symbol: str, day: str) -> str:
+    """The instant `symbol`'s regular session closed on `day` (ISO), as ISO
+    with the venue's own offset, or '' for a day that is not one.
+
+    What a day move starts from in time, not just in date: news out after
+    that close can explain the move, news out before it was already in the
+    price. A half session ends at the calendar's early close."""
+    from datetime import datetime, time
+    from zoneinfo import ZoneInfo
+
+    from stocks.data import market_holidays
+    from stocks.data.fetch import resolve
+
+    try:
+        on = date.fromisoformat(day)
+        resolved = resolve(symbol)
+    except (TypeError, ValueError):
+        return ""
+    suffix = resolved.rsplit(".", 1)[1].upper() if "." in resolved else ""
+    tz_name, _open, close = _EXCHANGE_HOURS.get(suffix, (_NEW_YORK, (9, 30), (16, 0)))
+    venue = market_holidays.venue(resolved)
+    if (venue in market_holidays.EARLY_CLOSE and market_holidays.DAYS.get(
+            venue, {}).get(on) == market_holidays.EARLY):
+        close = min(close, market_holidays.EARLY_CLOSE[venue])
+    return datetime.combine(on, time(*close), ZoneInfo(tz_name)).isoformat()
+
+
 def _reference_close(
     quote: dict,
     basis: str,
