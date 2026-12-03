@@ -201,6 +201,15 @@ def test_the_test_accounts_are_told_apart_by_address_or_slug():
 # ------------------------------------------------------------------ the tick
 
 
+@pytest.fixture(autouse=True)
+def _no_trim(monkeypatch):
+    """A real `memstat.trim` is a full collection of the test process: on a
+    loaded run it takes long enough to move the pacing these tests read."""
+    from stocks import memstat
+
+    monkeypatch.setattr(memstat, "trim", lambda: {})
+
+
 @pytest.fixture
 def account(tmp_path, monkeypatch) -> schedule.Account:
     monkeypatch.setattr("stocks.storage.persist", lambda path: None)
@@ -300,6 +309,46 @@ def test_an_account_on_its_own_key_is_not_queued_behind_the_others(
     assert sorted(ran) == ["ann", "bob", "own"]
     assert out == {"due": 3, "ran": 3, "deferred": 0, "failed": 0}
     assert [round(p) for p in pauses] == [0, 60]
+
+
+def test_cards_are_built_one_at_a_time_and_hand_their_memory_back(
+        account, monkeypatch):
+    """Each card holds a whole book and its closes (~100 MB); three built at
+    once took prod to 953.6 of 1024 MB (2026-11-28 01:32, PERF-16)."""
+    import threading
+    import time
+    from types import SimpleNamespace
+
+    from stocks import memstat
+    from stocks.chat.engine import providers
+
+    work = [dataclasses.replace(_named(account, n), prefs={"own": True})
+            for n in ("ann", "bob", "cat", "dan", "eve")]
+    monkeypatch.setattr(schedule, "plan", lambda now: work)
+    monkeypatch.setattr(providers, "attempts", lambda prefs: [
+        (SimpleNamespace(id="gemini"), "", "")])
+    lock = threading.Lock()
+    building = [0]
+    most = [0]
+
+    def build(a, job, day):
+        with lock:
+            building[0] += 1
+            most[0] = max(most[0], building[0])
+        time.sleep(0.02)
+        with lock:
+            building[0] -= 1
+        return "filed"
+
+    monkeypatch.setattr(schedule, "run", build)
+    trims: list[int] = []
+    monkeypatch.setattr(memstat, "trim", lambda: trims.append(1) or {})
+
+    out = schedule.tick(at("2026-11-03T01:15"), budget_s=100)
+
+    assert out == {"due": 5, "ran": 5, "deferred": 0, "failed": 0}
+    assert most[0] == 1
+    assert len(trims) == 5
 
 
 def test_a_run_and_the_threads_it_starts_log_under_the_account(
