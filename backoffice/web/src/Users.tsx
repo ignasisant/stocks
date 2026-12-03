@@ -1,0 +1,332 @@
+import { useMemo, useState, type ReactNode } from "react";
+
+import type { Snapshot, User } from "./api.ts";
+import { ago, big, day, daysSince, full, lastDays, num } from "./format.ts";
+import {
+  counts,
+  FILTERS,
+  imported,
+  neverImported,
+  reasons,
+  toCsv,
+  visible,
+  type Filter,
+  type Sort,
+  type SortKey,
+} from "./users.ts";
+
+type Props = {
+  data: Snapshot;
+  now: number;
+  openId: string | null;
+  onOpen: (id: string) => void;
+};
+
+const COLUMNS: {
+  key: SortKey | null;
+  label: string;
+  className?: string;
+  num?: boolean;
+}[] = [
+  { key: "label", label: "Cuenta" },
+  { key: "last_active", label: "Último uso" },
+  { key: "active_days_30", label: "Días activos" },
+  { key: "chats", label: "Preguntas IA", num: true },
+  { key: "tokens", label: "Tokens", num: true, className: "bo-col-tokens" },
+  { key: null, label: "Valoraciones", className: "bo-col-thumbs" },
+  { key: "positions", label: "Cartera" },
+  { key: "first_seen", label: "Alta", className: "bo-col-signup" },
+  { key: null, label: "Dispositivos", className: "bo-col-devices" },
+];
+
+export function Users({ data, now, openId, onOpen }: Props) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<Sort>({ key: "last_active", desc: true });
+
+  const rows = useMemo(
+    () => visible(data.users, filter, query, sort, now),
+    [data.users, filter, query, sort, now],
+  );
+  const tally = useMemo(() => counts(data.users, now), [data.users, now]);
+  const days = useMemo(() => lastDays(data.today, data.days), [data.today, data.days]);
+
+  const download = () => {
+    const url = URL.createObjectURL(
+      new Blob(["\uFEFF", toCsv(rows)], { type: "text/csv;charset=utf-8" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `cuentas-${filter}-${data.today}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const sortBy = (key: SortKey) =>
+    setSort((s) =>
+      s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "label" },
+    );
+
+  return (
+    <section className="bo-card bo-users" aria-labelledby="bo-users-title">
+      <div className="bo-users-head">
+        <h2 id="bo-users-title">Cuentas</h2>
+        <div className="bo-segmented" role="group" aria-label="Filtrar cuentas">
+          {FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              title={f.hint}
+              aria-pressed={filter === f.id}
+              onClick={() => setFilter(f.id)}
+            >
+              {f.label} <span className="bo-count">{tally[f.id]}</span>
+            </button>
+          ))}
+        </div>
+        <input
+          type="search"
+          className="bo-search"
+          placeholder="Buscar e-mail"
+          aria-label="Buscar por e-mail"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <button
+          type="button"
+          className="bo-button bo-button-quiet"
+          onClick={download}
+          disabled={rows.length === 0}
+          title="Descarga las cuentas de esta vista, con el filtro y la búsqueda aplicados"
+        >
+          CSV
+        </button>
+      </div>
+
+      <div className="bo-table-wrap">
+        <table className="bo-table">
+          <thead>
+            <tr>
+              {COLUMNS.map((c) => (
+                <th
+                  key={c.label}
+                  scope="col"
+                  className={[c.className, c.num && "bo-num"].filter(Boolean).join(" ")}
+                  aria-sort={
+                    c.key && sort.key === c.key
+                      ? sort.desc
+                        ? "descending"
+                        : "ascending"
+                      : undefined
+                  }
+                >
+                  {c.key ? (
+                    <button type="button" onClick={() => sortBy(c.key!)}>
+                      {c.label}
+                      <span className="bo-sort" aria-hidden="true">
+                        {sort.key === c.key ? (sort.desc ? "↓" : "↑") : ""}
+                      </span>
+                    </button>
+                  ) : (
+                    c.label
+                  )}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((u) => (
+              <Row
+                key={u.id}
+                user={u}
+                days={days}
+                now={now}
+                source={data.source}
+                selected={u.id === openId}
+                onOpen={() => onOpen(u.id)}
+              />
+            ))}
+          </tbody>
+        </table>
+        {rows.length === 0 && (
+          <p className="bo-empty-row">Ninguna cuenta con este filtro.</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Row({
+  user: u,
+  days,
+  now,
+  source,
+  selected,
+  onOpen,
+}: {
+  user: User;
+  days: string[];
+  now: number;
+  source: Snapshot["source"];
+  selected: boolean;
+  onOpen: () => void;
+}) {
+  const active = new Set(u.active_days);
+  const isNew = !u.estimated && daysSince(u.first_seen, now) <= 7;
+  const quiet = daysSince(u.last_active, now);
+  const why = reasons(u, now);
+  return (
+    <tr className={selected ? "bo-selected" : undefined} onClick={onOpen}>
+      <td className="bo-account">
+        <span className="bo-account-in">
+          <button
+            type="button"
+            className="bo-link"
+            title={
+              u.guessed
+                ? `${u.label}\nDeducido del nombre de su carpeta (${u.id})`
+                : u.email || u.id
+            }
+            onClick={onOpen}
+          >
+            {u.label}
+          </button>
+          {u.id === "owner" && <Tag>tú</Tag>}
+          {u.pseudonym && (
+            <Tag
+              tone="warn"
+              title="Así la nombran los logs desde que prod seudonimiza las cuentas. Arranca el backoffice con AUTH_COOKIE_SECRET (la de prod) para unirla a su cuenta"
+            >
+              seudónimo
+            </Tag>
+          )}
+          {u.test && (
+            <Tag title="Cuenta de prueba o demo: no cuenta en los totales">prueba</Tag>
+          )}
+          {isNew && <Tag tone="up">nueva</Tag>}
+          {u.gone && (
+            <Tag
+              tone="warn"
+              title={
+                source === "bucket"
+                  ? "Sale en los logs pero ya no tiene carpeta en el bucket: cuenta borrada"
+                  : "Sale en los logs pero no en la copia local de data/users"
+              }
+            >
+              {source === "bucket" ? "borrada" : "no en la copia"}
+            </Tag>
+          )}
+          {why.map((r) => (
+            <Tag key={r.id} tone="warn" title={r.hint}>
+              {r.label}
+            </Tag>
+          ))}
+        </span>
+      </td>
+      <td title={full(u.last_active)} className={quiet > 14 ? "bo-muted" : undefined}>
+        {ago(u.last_active, now)}
+      </td>
+      <td>
+        <span className="bo-activity">
+          <span className="bo-strip" aria-hidden="true">
+            {days.map((d) => (
+              <i key={d} className={active.has(d) ? "on" : undefined} />
+            ))}
+          </span>
+          <span
+            className="bo-num"
+            aria-label={`${u.active_days_30} días activos en 30, ${u.active_days_7} en 7`}
+          >
+            {u.active_days_30}
+            <span className="bo-faint"> · {u.active_days_7} en 7 d</span>
+          </span>
+        </span>
+      </td>
+      <td className="bo-num">{u.chats ? num(u.chats) : <Nil />}</td>
+      <td className="bo-num bo-col-tokens">{u.tokens ? big(u.tokens) : <Nil />}</td>
+      <td className="bo-col-thumbs">
+        {u.thumbs_up || u.thumbs_down || u.feedback.length ? (
+          <span className="bo-thumbs">
+            <span aria-label={`${u.thumbs_up} útiles`}>👍 {u.thumbs_up}</span>
+            <span aria-label={`${u.thumbs_down} no útiles`}>👎 {u.thumbs_down}</span>
+            {u.feedback.length > 0 && (
+              <span title="Mensajes de feedback">✉ {u.feedback.length}</span>
+            )}
+          </span>
+        ) : (
+          <Nil />
+        )}
+      </td>
+      <td>
+        {imported(u) ? (
+          <span className="bo-stack">
+            <span>
+              {u.gone ? (
+                <span className="bo-faint" title="Su libro no está en los datos leídos">
+                  Importó
+                </span>
+              ) : (
+                `${num(u.book.positions)} posiciones`
+              )}
+              {u.book.error && (
+                <span className="bo-faint" title="El libro no se pudo leer entero">
+                  {" "}
+                  ?
+                </span>
+              )}
+            </span>
+            <span className="bo-faint">
+              {[
+                u.import?.broker || u.imports.at(-1)?.broker,
+                day(u.import?.at || u.imports.at(-1)?.ts, now),
+              ]
+                .filter((x) => x && x !== "—")
+                .join(" · ")}
+            </span>
+          </span>
+        ) : !neverImported(u) ? (
+          <Nil />
+        ) : (
+          <span className="bo-warn-text">Sin importar</span>
+        )}
+      </td>
+      <td
+        className="bo-col-signup"
+        title={
+          u.estimated
+            ? "Estimada: la cuenta es anterior al registro de altas"
+            : full(u.first_seen)
+        }
+      >
+        {u.first_seen ? `${u.estimated ? "≈ " : ""}${day(u.first_seen, now)}` : <Nil />}
+      </td>
+      <td
+        className="bo-col-devices"
+        title={u.devices
+          .map((d) => `${d.device || "Sin navegador conocido"} (${d.sessions})`)
+          .join("\n")}
+      >
+        {u.devices.length ? num(u.devices.length) : <Nil />}
+        {u.push > 0 && <Tag title="Recibe notificaciones push">push</Tag>}
+      </td>
+    </tr>
+  );
+}
+
+const Nil = () => <span className="bo-faint">—</span>;
+
+function Tag({
+  children,
+  tone,
+  title,
+}: {
+  children: ReactNode;
+  tone?: "up" | "warn";
+  title?: string;
+}) {
+  return (
+    <span className={tone ? `bo-tag bo-tag-${tone}` : "bo-tag"} title={title}>
+      {children}
+    </span>
+  );
+}
