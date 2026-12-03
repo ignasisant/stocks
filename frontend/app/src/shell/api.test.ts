@@ -4,7 +4,8 @@
  * Node only, like the other shell tests — `fetch` is stubbed, no DOM.
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import type { InvestorPlan } from "../api.gen";
 import {
   ApiError,
   Cancelled,
@@ -105,7 +106,7 @@ describe("get memo", () => {
     const stub = vi.fn(async () => ok({}));
     vi.stubGlobal("fetch", stub);
     await withMemo(() => get("/x"));
-    await send("POST", "/feedback", {}, { touches: [] });
+    await send<void>("POST", "/feedback", {}, { touches: [] });
     await withMemo(() => get("/x"));
     expect(stub).toHaveBeenCalledTimes(2);
   });
@@ -347,9 +348,9 @@ describe("send to the book", () => {
     );
     const screen = vi.fn(() => Promise.resolve());
     const off = onReloadAll(screen);
-    await send("POST", "/portfolio/changes", { ops: [] });
+    await send<void>("POST", "/portfolio/changes", { ops: [] });
     expect(screen).toHaveBeenCalledTimes(1);
-    await send("POST", "/portfolio/changes/plan", { ops: [] });
+    await send<void>("POST", "/portfolio/changes/plan", { ops: [] });
     await send("PATCH", "/prefs", {}, { touches: ["/prefs"] });
     expect(screen).toHaveBeenCalledTimes(1);
     off();
@@ -367,8 +368,27 @@ describe("send to the book", () => {
     );
     const screen = vi.fn(() => Promise.resolve());
     const off = onReloadAll(screen);
-    await expect(send("POST", "/import/commit", {})).rejects.toBeTruthy();
+    await expect(send<void>("POST", "/import/commit", {})).rejects.toBeTruthy();
     expect(screen).not.toHaveBeenCalled();
     off();
+  });
+});
+
+describe("send types (API-08)", () => {
+  // Checked by `tsc`, never called: a known write takes the body its route
+  // declares and answers its model.
+  it("types a write the schema knows", () => {
+    const typed = () =>
+      send("POST", "/push/test", { endpoint: "https://push.example" });
+    expectTypeOf(typed).returns.resolves.toEqualTypeOf<void>();
+    const answered = () => send("PUT", "/plan", {});
+    expectTypeOf(answered).returns.resolves.toEqualTypeOf<InvestorPlan>();
+    // @ts-expect-error: the route reads `endpoint`, not `url`
+    const wrongBody = () => send("POST", "/push/test", { url: "x" });
+    // @ts-expect-error: the route has no PATCH
+    const wrongVerb = () => send("PATCH", "/push/test", { endpoint: "x" });
+    // @ts-expect-error: the route needs a body
+    const noBody = () => send("POST", "/push/test");
+    expect([wrongBody, wrongVerb, noBody]).toHaveLength(3);
   });
 });

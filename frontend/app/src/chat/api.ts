@@ -105,8 +105,7 @@ export const readThread = (cid: string) =>
  */
 const CHAT = { touches: ["/chat"] };
 
-export const startThread = () =>
-  send<Conversation>("POST", "/chat/conversations", {}, CHAT);
+export const startThread = () => send("POST", "/chat/conversations", {}, CHAT);
 
 export const editThread = (cid: string, body: { title?: string; active?: boolean }) =>
   send<Conversation>("PATCH", `/chat/conversations/${id(cid)}`, body, CHAT);
@@ -334,12 +333,12 @@ export const readShare = (shareId: string) =>
 
 /** A new thread that starts from a shared answer, as the reader's own. */
 export const continueShare = (shareId: string) =>
-  send<Conversation>("POST", "/chat/conversations", { from_share: shareId }, CHAT);
+  send("POST", "/chat/conversations", { from_share: shareId }, CHAT);
 
 /** Publish a list of tickers by link, or with `preview` see what it would
  *  show. The same list under the same title is the same link. */
 export const shareList = (tickers: string[], title: string, preview = false) =>
-  send<SharedAnswer>("POST", "/shares", { tickers, title, preview }, CHAT);
+  send("POST", "/shares", { tickers, title, preview }, CHAT);
 
 /** Put a shared list on the reader's watchlist; answers the symbols it added.
  *  Touches everything: the watchlist feeds most pages. */
@@ -357,7 +356,7 @@ export const readMemories = () => get<Memories>("/chat/memories");
 
 /** Save one memory. 409 when the list is full: one has to go first. */
 export const addMemory = (body: { text: string; kind?: string }) =>
-  send<Memory>("POST", "/chat/memories", body, CHAT);
+  send("POST", "/chat/memories", body, CHAT);
 
 export const editMemory = (
   lid: string,
@@ -382,8 +381,7 @@ export const dropMemory = (lid: string) =>
   send<void>("DELETE", `/chat/memories/${id(lid)}`, undefined, CHAT);
 
 /** Forget every memory. Conversations are not touched. */
-export const clearMemories = () =>
-  send<void>("DELETE", "/chat/memories", undefined, CHAT);
+export const clearMemories = () => send("DELETE", "/chat/memories", undefined, CHAT);
 
 // --------------------------------------------------------------- the stream
 

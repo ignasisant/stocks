@@ -206,7 +206,7 @@ export function Sessions() {
       onEndOthers={() =>
         run(
           "others",
-          send<unknown>("DELETE", "/account/sessions/others", undefined, {
+          send("DELETE", "/account/sessions/others", undefined, {
             touches: ["/account"],
           }),
           (s) => rows.filter((r) => !r.current).forEach((r) => s.add(r.id)),

@@ -48,13 +48,21 @@ export type AlertRule = {
   "window": number | null;
 };
 
+export type AlertRuleInput = {
+  "type": string;
+  "price"?: number | null;
+  "pct"?: number | null;
+  "level"?: number | null;
+  "window"?: number | null;
+};
+
 export type Alerts = {
   "ticker": string;
   "alerts": AlertRule[];
 };
 
 export type AlertsBody = {
-  "alerts"?: AlertRule[];
+  "alerts"?: AlertRuleInput[];
 };
 
 export type AllocationHolding = {
@@ -217,8 +225,8 @@ export type AttachmentPreview = {
   "skipped": Skipped[];
   "note": string;
   "message": FiledTurn;
-  "conversation"?: string | null;
-  "surface"?: {
+  "conversation": string | null;
+  "surface": {
     [key: string]: unknown;
   }[] | null;
 };
@@ -662,7 +670,7 @@ export type CommitRows = {
   "filename": string;
   "platform"?: string;
   "broker"?: string;
-  "rows": Row[];
+  "rows": RowInput[];
   "conversation"?: string | null;
   "lang"?: string | null;
 };
@@ -674,7 +682,7 @@ export type Committed = {
   "broker": string;
   "imported_at": string;
   "message": FiledTurn;
-  "rejected"?: Row[];
+  "rejected": Row[];
 };
 
 export type Comparables = {
@@ -924,12 +932,12 @@ export type DailyAlphaDay = {
 
 export type DailyAnalysis = {
   "key": string;
-  "day"?: string | null;
-  "source"?: string | null;
-  "verdict"?: string;
-  "points"?: DailyAnalysisPoint[];
-  "tables"?: DailyAnalysisTable[];
-  "as_of"?: string | null;
+  "day": string | null;
+  "source": string | null;
+  "verdict": string;
+  "points": DailyAnalysisPoint[];
+  "tables": DailyAnalysisTable[];
+  "as_of": string | null;
 };
 
 export type DailyAnalysisPoint = {
@@ -938,17 +946,17 @@ export type DailyAnalysisPoint = {
 };
 
 export type DailyAnalysisRow = {
-  "ticker"?: string | null;
-  "label"?: string;
-  "cells"?: string[];
-  "highlight"?: boolean;
+  "ticker": string | null;
+  "label": string;
+  "cells": string[];
+  "highlight": boolean;
 };
 
 export type DailyAnalysisTable = {
   "title": string;
   "columns": string[];
-  "rows"?: DailyAnalysisRow[];
-  "note"?: string;
+  "rows": DailyAnalysisRow[];
+  "note": string;
 };
 
 export type DailyAttribution = {
@@ -1335,8 +1343,8 @@ export type Erase = {
 };
 
 export type Erased = {
-  "ok"?: boolean;
-  "sign_out"?: string;
+  "ok": boolean;
+  "sign_out": string;
 };
 
 export type Error = {
@@ -1387,8 +1395,8 @@ export type FeedbackReply = {
 };
 
 export type FeedbackSent = {
-  "ok"?: boolean;
-  "statement"?: boolean;
+  "ok": boolean;
+  "statement": boolean;
 };
 
 export type Fees = {
@@ -1413,7 +1421,7 @@ export type FileSource = {
 export type FiledTurn = {
   "role": string;
   "content": string;
-  "action"?: string | null;
+  "action": string | null;
 };
 
 export type Financials = {
@@ -1615,7 +1623,7 @@ export type Held = {
 
 export type HeldApplied = {
   "applied": number;
-  "tx_ids"?: number[];
+  "tx_ids": number[];
 };
 
 export type HeldPick = {
@@ -1657,6 +1665,11 @@ export type HomeSlot = {
   "hidden": boolean;
 };
 
+export type HomeSlotInput = {
+  "id": string;
+  "hidden"?: boolean;
+};
+
 export type ImagePart = {
   "type"?: "image";
   "id"?: string | null;
@@ -1687,17 +1700,17 @@ export type ImportColumn = {
 export type ImportHolding = {
   "row": number;
   "ticker": string;
-  "isin"?: string;
+  "isin": string;
   "quantity": number;
-  "currency"?: string;
-  "cost"?: number | null;
+  "currency": string;
+  "cost": number | null;
 };
 
 export type ImportIssue = {
   "severity": string;
   "field": string;
   "key": string;
-  "params"?: {
+  "params": {
     [key: string]: unknown;
   };
   "message": string;
@@ -1720,36 +1733,36 @@ export type ImportPlatforms = {
 
 export type ImportPreview = {
   "platform": string;
-  "label"?: string;
-  "kind"?: string;
-  "unavailable"?: boolean;
+  "label": string;
+  "kind": string;
+  "unavailable": boolean;
   "filename": string;
   "digest": string;
-  "importable"?: ImportRow[];
-  "rejected"?: ImportRow[];
-  "duplicates"?: number;
-  "skipped"?: {
+  "importable": ImportRow[];
+  "rejected": ImportRow[];
+  "duplicates": number;
+  "skipped": {
     [key: string]: unknown;
   }[];
-  "broker"?: string;
-  "needs_broker"?: boolean;
-  "brokers"?: ImportBroker[];
-  "holdings"?: ImportHolding[];
-  "columns"?: ImportColumn[];
-  "new_positions"?: string[];
-  "unlisted"?: string[];
-  "doubted"?: string[];
+  "broker": string;
+  "needs_broker": boolean;
+  "brokers": ImportBroker[];
+  "holdings": ImportHolding[];
+  "columns": ImportColumn[];
+  "new_positions": string[];
+  "unlisted": string[];
+  "doubted": string[];
 };
 
 export type ImportResult = {
   "platform": string;
   "filename": string;
   "imported": number;
-  "duplicates"?: number;
-  "tx_ids"?: number[];
+  "duplicates": number;
+  "tx_ids": number[];
   "broker": string;
   "imported_at": string;
-  "rejected"?: ImportRow[];
+  "rejected": ImportRow[];
 };
 
 export type ImportRow = {
@@ -1759,11 +1772,11 @@ export type ImportRow = {
   "quantity": number;
   "price": number;
   "currency": string;
-  "fee"?: number;
-  "note"?: string;
-  "issues"?: ImportIssue[];
-  "duplicate"?: boolean;
-  "gain"?: number | null;
+  "fee": number;
+  "note": string;
+  "issues": ImportIssue[];
+  "duplicate": boolean;
+  "gain": number | null;
 };
 
 export type IndexResult = {
@@ -2355,7 +2368,7 @@ export type Movers = {
 
 export type MovesApplied = {
   "applied": number;
-  "moves"?: ProposedMove[];
+  "moves": ProposedMove[];
 };
 
 export type NameReturns = {
@@ -2507,10 +2520,23 @@ export type PlanCash = {
   "as_of": string | null;
 };
 
+export type PlanCashInput = {
+  "investable"?: number | null;
+  "cushion"?: number | null;
+  "rate_pct"?: number | null;
+  "as_of"?: string | null;
+};
+
 export type PlanContribution = {
   "amount": number;
   "every": string;
   "day": number;
+};
+
+export type PlanContributionInput = {
+  "amount": number;
+  "every"?: string;
+  "day"?: number;
 };
 
 export type PlanGoal = {
@@ -2518,10 +2544,21 @@ export type PlanGoal = {
   "year": number | null;
 };
 
+export type PlanGoalInput = {
+  "amount"?: number | null;
+  "year"?: number | null;
+};
+
 export type PlanLimits = {
   "max_position_pct": number | null;
   "max_sector_pct": number | null;
   "max_speculative_pct": number | null;
+};
+
+export type PlanLimitsInput = {
+  "max_position_pct"?: number | null;
+  "max_sector_pct"?: number | null;
+  "max_speculative_pct"?: number | null;
 };
 
 export type PlanMix = {
@@ -2531,17 +2568,29 @@ export type PlanMix = {
   "band_pp": number;
 };
 
+export type PlanMixInput = {
+  "targets": {
+    [key: string]: number;
+  };
+  "band_pp"?: number;
+};
+
 export type PlanReserve = {
   "min_pct": number | null;
   "max_pct": number | null;
 };
 
+export type PlanReserveInput = {
+  "min_pct"?: number | null;
+  "max_pct"?: number | null;
+};
+
 export type PlanWrite = {
-  "mix"?: PlanMix | null;
-  "limits"?: PlanLimits;
-  "contribution"?: PlanContribution | null;
-  "reserve"?: PlanReserve | null;
-  "cash"?: PlanCash | null;
+  "mix"?: PlanMixInput | null;
+  "limits"?: PlanLimitsInput;
+  "contribution"?: PlanContributionInput | null;
+  "reserve"?: PlanReserveInput | null;
+  "cash"?: PlanCashInput | null;
 };
 
 export type PodiumInFund = {
@@ -2622,7 +2671,7 @@ export type PrefsPatch = {
   "profile_prompt_off"?: boolean | null;
   "rate_prompt_done"?: boolean | null;
   "theme"?: "dark" | "light" | "system" | null;
-  "home_layout"?: HomeSlot[] | null;
+  "home_layout"?: HomeSlotInput[] | null;
 };
 
 export type Presence = {
@@ -3210,6 +3259,18 @@ export type Row = {
   "date": string;
   "ticker": string;
   "action": string;
+  "quantity": number;
+  "price": number;
+  "currency": string;
+  "fee": number;
+  "note": string;
+  "why": string;
+};
+
+export type RowInput = {
+  "date": string;
+  "ticker": string;
+  "action": string;
   "quantity"?: number;
   "price"?: number;
   "currency"?: string;
@@ -3254,15 +3315,15 @@ export type SavedMemory = {
   "thread_title": string | null;
   "created": string;
   "updated": string;
-  "until"?: string | null;
-  "expired"?: boolean;
-  "uses"?: number;
-  "last_used"?: string | null;
-  "replaced"?: string[];
-  "history"?: MemoryChange[];
-  "op"?: "added" | "updated" | "known";
-  "before"?: string | null;
-  "related"?: Memory | null;
+  "until": string | null;
+  "expired": boolean;
+  "uses": number;
+  "last_used": string | null;
+  "replaced": string[];
+  "history": MemoryChange[];
+  "op": "added" | "updated" | "known";
+  "before": string | null;
+  "related": Memory | null;
 };
 
 export type ScheduleSlot = {
@@ -3270,6 +3331,13 @@ export type ScheduleSlot = {
   "time": string;
   "days": number[];
   "close": boolean;
+};
+
+export type ScheduleSlotInput = {
+  "on"?: boolean;
+  "time": string;
+  "days": number[];
+  "close"?: boolean;
 };
 
 export type ScorePoint = {
@@ -3463,9 +3531,9 @@ export type SkillInfo = {
 };
 
 export type Skipped = {
-  "row"?: string;
-  "type"?: string;
-  "reason"?: string;
+  "row": string;
+  "type": string;
+  "reason": string;
 };
 
 export type Source = {
@@ -3516,8 +3584,8 @@ export type SplitPick = {
 
 export type SplitsApplied = {
   "applied": number;
-  "tx_ids"?: number[];
-  "splits"?: SplitGap[];
+  "tx_ids": number[];
+  "splits": SplitGap[];
 };
 
 export type StablecoinSupply = {
@@ -3845,7 +3913,7 @@ export type TickerSplits = {
 export type TickerSplitsApplied = {
   "ticker": string;
   "change_id": number;
-  "splits"?: TickerSplit[];
+  "splits": TickerSplit[];
 };
 
 export type TidySuggestion = {
@@ -4203,8 +4271,8 @@ export type VenueOptions = {
   "currency": string;
   "day": string;
   "price": number;
-  "options"?: VenueOption[];
-  "throttled"?: boolean;
+  "options": VenueOption[];
+  "throttled": boolean;
 };
 
 export type VenuePick = {
@@ -4411,4 +4479,328 @@ export interface Responses {
   "/watchlist/suggestions": Suggestions;
   "/watchlist/tags": Tags;
   "/watchlist/{symbol}/alerts": Alerts;
+}
+
+/** What each write takes and answers, by path under `/api/v1` and verb. */
+export interface Writes {
+  "/account": {
+    DELETE: { body: Erase; answer: Erased };
+  };
+  "/account/sessions/others": {
+    DELETE: { body: undefined; answer: Ended };
+  };
+  "/account/sessions/{session_id}": {
+    DELETE: { body: undefined; answer: Ended };
+  };
+  "/bank/auth": {
+    POST: { body: AuthBody; answer: BankAuth };
+  };
+  "/bank/connections/{session_id}": {
+    DELETE: { body: undefined; answer: BankState };
+  };
+  "/bank/connections/{session_id}/refresh": {
+    POST: { body: undefined; answer: BankState };
+  };
+  "/bank/session": {
+    POST: { body: ReturnBody; answer: BankState };
+  };
+  "/chat/actions": {
+    POST: { body: ActionBody; answer: SurfaceUpdate };
+  };
+  "/chat/attachments": {
+    POST: { body: Attachment; answer: AttachmentPreview };
+  };
+  "/chat/attachments/commit": {
+    POST: { body: CommitRows; answer: Committed };
+  };
+  "/chat/conversations": {
+    POST: { body: NewThread; answer: Conversation };
+  };
+  "/chat/conversations/{cid}": {
+    PATCH: { body: EditThread; answer: Conversation };
+    DELETE: { body: undefined; answer: void };
+  };
+  "/chat/documents": {
+    POST: { body: PdfUpload; answer: DocumentRead };
+  };
+  "/chat/keys/{provider}": {
+    PUT: { body: ProviderKey; answer: State };
+    DELETE: { body: undefined; answer: State };
+  };
+  "/chat/keys/{provider}/reveal": {
+    POST: { body: undefined; answer: RevealedKey };
+  };
+  "/chat/memories": {
+    POST: { body: NewMemory; answer: SavedMemory };
+    DELETE: { body: undefined; answer: void };
+  };
+  "/chat/memories/import": {
+    POST: { body: Statements; answer: Brought };
+  };
+  "/chat/memories/import/preview": {
+    POST: { body: SummaryInput; answer: MemoryPreview };
+  };
+  "/chat/memories/suggestions/{sid}": {
+    POST: { body: Settle; answer: Settled };
+  };
+  "/chat/memories/{lid}": {
+    PATCH: { body: EditMemory; answer: Memory };
+    DELETE: { body: undefined; answer: void };
+  };
+  "/chat/memories/{lid}/replace": {
+    POST: { body: Replace; answer: Memory };
+  };
+  "/chat/proposals/{pid}/undo": {
+    POST: { body: undefined; answer: Undone };
+  };
+  "/chat/runs": {
+    POST: { body: Run; answer: unknown };
+  };
+  "/chat/runs/{rid}/stop": {
+    POST: { body: undefined; answer: void };
+  };
+  "/chat/screenshots": {
+    POST: { body: Picture; answer: Reading };
+  };
+  "/chat/screenshots/events": {
+    POST: { body: ShotEvent; answer: void };
+  };
+  "/chat/settings": {
+    PATCH: { body: Settings; answer: State };
+  };
+  "/chat/shares/{share_id}": {
+    DELETE: { body: undefined; answer: void };
+  };
+  "/chat/turns/{tid}/rating": {
+    PUT: { body: Rating; answer: Rated };
+  };
+  "/chat/turns/{tid}/share": {
+    POST: { body: ShareRequest; answer: SharedAnswer };
+  };
+  "/chat/voice": {
+    POST: { body: VoiceNote; answer: Transcript };
+  };
+  "/client-error": {
+    POST: { body: ClientError; answer: void };
+  };
+  "/connections/copied": {
+    POST: { body: Copied; answer: void };
+  };
+  "/connections/{grant}": {
+    DELETE: { body: undefined; answer: void };
+  };
+  "/daily": {
+    POST: { body: undefined; answer: DailyCard };
+  };
+  "/daily/analysis": {
+    POST: { body: undefined; answer: DailyAnalysis };
+  };
+  "/daily/brief": {
+    PUT: { body: BriefText; answer: Brief };
+    DELETE: { body: undefined; answer: void };
+  };
+  "/earnings/feed": {
+    POST: { body: undefined; answer: CalendarLink };
+  };
+  "/earnings/feed/rotate": {
+    POST: { body: undefined; answer: CalendarLink };
+  };
+  "/feedback": {
+    POST: { body: Feedback; answer: FeedbackSent };
+  };
+  "/feedback/rating": {
+    POST: { body: AppRating; answer: FeedbackSent };
+  };
+  "/feedback/replies/seen": {
+    POST: { body: RepliesSeen; answer: FeedbackSent };
+  };
+  "/guide/advance": {
+    POST: { body: Lang; answer: GuideState };
+  };
+  "/guide/finish": {
+    POST: { body: Finish; answer: GuideState };
+  };
+  "/guide/start": {
+    POST: { body: Start; answer: GuideState };
+  };
+  "/guide/sync": {
+    POST: { body: Lang; answer: GuideState };
+  };
+  "/home/refresh": {
+    POST: { body: undefined; answer: Refreshed };
+  };
+  "/import/client-failure": {
+    POST: { body: ClientFailure; answer: void };
+  };
+  "/import/commit": {
+    POST: { body: Commit; answer: ImportResult };
+  };
+  "/import/event": {
+    POST: { body: UiEvent; answer: void };
+  };
+  "/import/fix": {
+    POST: { body: FixPick; answer: FixApplied };
+  };
+  "/import/held/apply": {
+    POST: { body: HeldPick; answer: HeldApplied };
+  };
+  "/import/held/{held_id}": {
+    DELETE: { body: undefined; answer: void };
+  };
+  "/import/last": {
+    DELETE: { body: undefined; answer: LastImport };
+  };
+  "/import/moves/apply": {
+    POST: { body: ApplyMoves; answer: MovesApplied };
+  };
+  "/import/preview": {
+    POST: { body: Upload; answer: ImportPreview };
+  };
+  "/import/record": {
+    DELETE: { body: undefined; answer: LastImport };
+  };
+  "/import/reupload/dismiss": {
+    POST: { body: Dismiss; answer: void };
+  };
+  "/import/splits/apply": {
+    POST: { body: ApplySplits; answer: SplitsApplied };
+  };
+  "/import/ticker": {
+    POST: { body: TickerAnswer; answer: TickerAnswered };
+  };
+  "/import/venue": {
+    POST: { body: VenuePick; answer: VenuePicked };
+  };
+  "/import/venues": {
+    POST: { body: VenueAsk; answer: VenueOptions };
+  };
+  "/invite": {
+    POST: { body: undefined; answer: Invite };
+  };
+  "/journal/criteria/{entry_id}": {
+    DELETE: { body: undefined; answer: void };
+  };
+  "/journal/criteria/{entry_id}/restore": {
+    POST: { body: undefined; answer: void };
+  };
+  "/launch": {
+    POST: { body: Launch; answer: void };
+  };
+  "/learn/progress": {
+    POST: { body: ProgressInput; answer: ProgressOut };
+  };
+  "/missing-strings": {
+    POST: { body: MissingStrings; answer: void };
+  };
+  "/onboarding/seen": {
+    POST: { body: Seen; answer: Onboarding };
+  };
+  "/onboarding/tips/{screen}": {
+    POST: { body: undefined; answer: TipsOwed };
+  };
+  "/onboarding/wizard": {
+    POST: { body: WizardEvent; answer: void };
+  };
+  "/plan": {
+    PUT: { body: PlanWrite; answer: InvestorPlan };
+  };
+  "/plan/contribution": {
+    PUT: { body: PlanContributionInput; answer: InvestorPlan };
+  };
+  "/plan/entry": {
+    PUT: { body: EntryWrite; answer: EntryCriteria };
+  };
+  "/plan/goal": {
+    PUT: { body: PlanGoalInput; answer: InvestorPlan };
+  };
+  "/portfolio/changes": {
+    POST: { body: EditCommit; answer: Change };
+  };
+  "/portfolio/changes/plan": {
+    POST: { body: EditOps; answer: EditPlan };
+  };
+  "/portfolio/changes/{change_id}": {
+    DELETE: { body: undefined; answer: Change };
+  };
+  "/portfolio/demo": {
+    POST: { body: undefined; answer: DemoBook };
+    DELETE: { body: undefined; answer: DemoBook };
+  };
+  "/portfolio/positions/{symbol}/removal": {
+    POST: { body: undefined; answer: EditPlan };
+  };
+  "/portfolio/transactions": {
+    DELETE: { body: Wipe; answer: LedgerCleared };
+  };
+  "/prefs": {
+    PATCH: { body: PrefsPatch; answer: Prefs };
+  };
+  "/profile": {
+    PUT: { body: ProfileWrite; answer: InvestorProfile };
+  };
+  "/push/claim": {
+    POST: { body: Endpoint; answer: void };
+  };
+  "/push/opened": {
+    POST: { body: Opened; answer: void };
+  };
+  "/push/presence": {
+    POST: { body: Presence; answer: void };
+  };
+  "/push/release": {
+    POST: { body: Endpoint; answer: void };
+  };
+  "/push/subscription": {
+    POST: { body: Subscription; answer: Push };
+  };
+  "/push/test": {
+    POST: { body: Endpoint; answer: void };
+  };
+  "/push/unsubscribe": {
+    POST: { body: Endpoint; answer: void };
+  };
+  "/schedules/{job}": {
+    PUT: { body: ScheduleSlotInput; answer: Prefs };
+  };
+  "/search/recent": {
+    POST: { body: Body_remember_v1_search_recent_post; answer: Recents };
+  };
+  "/sectors/{sector}/rescan": {
+    POST: { body: undefined; answer: RescanStatus };
+  };
+  "/sectors/{sector}/verdict": {
+    POST: { body: undefined; answer: SectorVerdict };
+  };
+  "/shares": {
+    POST: { body: ListRequest; answer: SharedAnswer };
+  };
+  "/shares/{share_id}/follow": {
+    POST: { body: undefined; answer: Followed };
+  };
+  "/ticker/{symbol}/splits": {
+    POST: { body: TickerSplitPick; answer: TickerSplitsApplied };
+  };
+  "/today": {
+    POST: { body: undefined; answer: TodayCard };
+  };
+  "/viewport-stuck": {
+    POST: { body: ViewportStuck; answer: void };
+  };
+  "/vitals": {
+    POST: { body: Vitals; answer: void };
+  };
+  "/watchlist": {
+    POST: { body: NewEntry; answer: WatchlistEntry };
+  };
+  "/watchlist/tags/{tag}": {
+    PATCH: { body: Body_rename_v1_watchlist_tags__tag__patch; answer: TagEdit };
+    DELETE: { body: undefined; answer: TagEdit };
+  };
+  "/watchlist/{symbol}": {
+    PATCH: { body: EntryBody; answer: WatchlistEntry };
+    DELETE: { body: undefined; answer: void };
+  };
+  "/watchlist/{symbol}/alerts": {
+    PUT: { body: AlertsBody; answer: Alerts };
+  };
 }

@@ -2,13 +2,19 @@
 
 Run it with `npm run gen:api` (from frontend/app) after a route or a response
 model changes; `tests/test_frontend_api_types.py` fails when the committed file
-no longer matches what this prints. It is deliberately small: it spells the
-response model of every GET route as a TypeScript type, plus a `Responses` map
-from path (as the app writes it, under `/api/v1`) to that type, which is what
-`shell/api.ts` infers `get()` answers from.
+no longer matches what this prints. It is deliberately small: it spells every
+schema as a TypeScript type, plus two maps by path (as the app writes it, under
+`/api/v1`) that `shell/api.ts` infers from:
 
-Not covered on purpose: request bodies and query parameters. A page names its
-own, and `send()` stays untyped until a write is worth the same treatment.
+* `Responses`: the 200 answer of every GET route, for `get()`;
+* `Writes`: per path and verb, the JSON body a write takes and what it answers
+  (`void` for a 204), for `send()`.
+
+A schema an answer is made of is spelled with every field required, since
+FastAPI dumps the model whole. One a body is also made of gets an `…Input`
+twin with its defaulted fields optional, so a page may leave them out.
+
+Not covered on purpose: query parameters. A page names its own.
 """
 
 from __future__ import annotations
@@ -44,6 +50,10 @@ def _literal(value: object) -> str:
 
 
 _serialised = False
+#: Components spelled twice (answer and body); a body's `$ref` names the twin.
+_twins: set[str] = set()
+_in_body = False
+TWIN = "Input"
 
 
 def _refs(node: object, found: set[str]) -> None:
@@ -75,7 +85,8 @@ def _reachable(schema: dict, roots: list[dict]) -> set[str]:
 def _ts(node: dict, indent: str = "") -> str:
     """One schema node as a TypeScript type expression."""
     if "$ref" in node:
-        return _name(node["$ref"].rsplit("/", 1)[-1])
+        raw = node["$ref"].rsplit("/", 1)[-1]
+        return _name(raw) + (TWIN if _in_body and raw in _twins else "")
     if "const" in node:
         return _literal(node["const"])
     if "enum" in node:
@@ -126,30 +137,88 @@ def _object(node: dict, indent: str) -> str:
     return "{\n" + "\n".join(lines) + f"\n{indent}}}"
 
 
+def _json(answer: dict) -> dict | None:
+    return answer.get("content", {}).get("application/json", {}).get("schema")
+
+
+def _writes(schema: dict) -> dict[str, dict[str, tuple[dict | None, str | dict]]]:
+    """Per path and verb: the JSON body (None: takes none) and the answer
+    (a schema, or "void" for a 204, "unknown" for one that is not JSON)."""
+    found: dict[str, dict[str, tuple[dict | None, str | dict]]] = {}
+    for path, item in sorted(schema["paths"].items()):
+        if not path.startswith(PREFIX):
+            continue
+        for verb, op in item.items():
+            if verb not in ("post", "put", "patch", "delete"):
+                continue
+            body = op.get("requestBody", {}).get("content", {})
+            if body and "application/json" not in body:
+                continue  # a form upload: built by hand
+            responses = op.get("responses", {})
+            ok = next((s for s in sorted(responses) if s.startswith("2")), None)
+            answer: str | dict = "unknown"
+            if ok == "204":
+                answer = "void"
+            elif ok and (shape := _json(responses[ok])):
+                answer = shape
+            found.setdefault(path[len(PREFIX) :], {})[verb.upper()] = (
+                body.get("application/json", {}).get("schema"), answer,
+            )
+    return found
+
+
 def render(schema: dict) -> str:
-    global _serialised
+    global _serialised, _in_body
     out = [HEADER]
     components = schema.get("components", {}).get("schemas", {})
     answers = {}
     for path, item in sorted(schema["paths"].items()):
-        ok = (
-            item.get("get", {})
-            .get("responses", {})
-            .get("200", {})
-            .get("content", {})
-            .get("application/json", {})
-            .get("schema")
-        )
+        ok = _json(item.get("get", {}).get("responses", {}).get("200", {}))
         if ok and path.startswith(PREFIX):
             answers[path[len(PREFIX) :]] = ok
-    responses = _reachable(schema, list(answers.values()))
+    writes = _writes(schema)
+    sent = [body for verbs in writes.values() for body, _ in verbs.values() if body]
+    told = [
+        a for verbs in writes.values() for _, a in verbs.values() if isinstance(a, dict)
+    ]
+    responses = _reachable(schema, [*answers.values(), *told])
+    bodies = _reachable(schema, sent)
+    _twins.clear()
+    _twins.update(
+        raw for raw in responses & bodies
+        if set(components[raw].get("properties", {}))
+        - set(components[raw].get("required", []))
+    )
+    names = {_name(raw) for raw in components}
+    clash = {_name(raw) + TWIN for raw in _twins} & names
+    assert not clash, f"a twin would shadow a schema: {sorted(clash)}"
     for raw in sorted(components, key=_name):
+        # A schema only a body is made of names the twins of what it holds.
+        _in_body = raw in bodies and raw not in responses
         _serialised = raw in responses
         out.append(f"export type {_name(raw)} = {_ts(components[raw])};\n")
-    _serialised = True
+        if raw in _twins:
+            _in_body, _serialised = True, False
+            out.append(f"export type {_name(raw)}{TWIN} = {_ts(components[raw])};\n")
+    _in_body, _serialised = False, True
     routes = [f"  {_literal(path)}: {_ts(ok, '  ')};" for path, ok in answers.items()]
     out.append("/** The 200 answer of every GET route, by path under `/api/v1`. */")
     out.append("export interface Responses {\n" + "\n".join(routes) + "\n}\n")
+
+    lines = []
+    for path, verbs in writes.items():
+        lines.append(f"  {_literal(path)}: {{")
+        for verb, (body, answer) in verbs.items():
+            _in_body, _serialised = True, False
+            sends = _ts(body, "      ") if body else "undefined"
+            _in_body, _serialised = False, True
+            says = answer if isinstance(answer, str) else _ts(answer, "      ")
+            lines.append(f"    {verb}: {{ body: {sends}; answer: {says} }};")
+        lines.append("  };")
+    out.append(
+        "/** What each write takes and answers, by path under `/api/v1` and verb. */"
+    )
+    out.append("export interface Writes {\n" + "\n".join(lines) + "\n}\n")
     return "\n".join(out)
 
 
