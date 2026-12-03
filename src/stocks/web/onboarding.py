@@ -1183,9 +1183,9 @@ def newcomer(prefs: dict, paths) -> bool:
 
     No book of its own yet, or the section guide still on offer. Decided from
     the account's state rather than from the stamp: the welcome stamps an
-    account on its first load, so by the stamp a newcomer was a returning
-    reader from its second day on, and every release since opened "what's new"
-    on someone who had not seen what was old.
+    account as soon as it is answered, so by the stamp a newcomer was a
+    returning reader from its first day on, and every release since opened
+    "what's new" on someone who had not seen what was old.
     """
     return bool(prefs.get(PREF_OFFER)) or not _has_ledger(prefs, paths)
 
