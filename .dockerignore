@@ -51,3 +51,7 @@ infra/
 .github/
 .claude/
 .agents/
+
+# The owner's local backoffice (its own project) and its snapshot never ship.
+backoffice/
+data/backoffice/

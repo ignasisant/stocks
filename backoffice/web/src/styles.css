@@ -1,0 +1,922 @@
+/* The backoffice wears the app's design system: every colour, size and face is
+   an --ag-* token the server injects (stocks.web.ds), dark by default and light
+   when the system asks for it. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ag-surface-page, #18161c);
+  color: var(--ag-text-primary, #f9f9fa);
+  font-family: var(--ag-font-body, system-ui, sans-serif);
+  font-size: var(--ag-fs-base);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--ag-font-display);
+  font-weight: 600;
+  letter-spacing: var(--ag-track-xl);
+}
+
+h1 {
+  font-size: var(--ag-fs-xl);
+}
+
+h2 {
+  font-size: var(--ag-fs-lg);
+}
+
+h3 {
+  font-size: var(--ag-fs-base);
+  margin-bottom: 8px;
+}
+
+p {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:where(:focus-visible) {
+  outline: 2px solid var(--ag-brand-accent);
+  outline-offset: 2px;
+}
+
+/* ---- shell ---- */
+
+.bo-shell {
+  min-height: 100dvh;
+}
+
+.bo-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 12px 24px;
+  background: var(--ag-surface-page-haze);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--ag-rule-soft);
+}
+
+.bo-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-right: auto;
+}
+
+.bo-provenance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--ag-fs-sm);
+}
+
+.bo-main {
+  container: bo-main / inline-size;
+  display: grid;
+  gap: 20px;
+  padding: 20px 24px 48px;
+}
+
+/* ---- primitives ---- */
+
+.bo-card {
+  background: var(--ag-surface-card);
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+  box-shadow: var(--ag-shadow-card);
+}
+
+.bo-label {
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+  font-weight: 500;
+}
+
+.bo-faint {
+  color: var(--ag-text-muted);
+  font-size: var(--ag-fs-sm);
+}
+
+.bo-muted {
+  color: var(--ag-text-muted);
+}
+
+.bo-num {
+  font-variant-numeric: tabular-nums;
+}
+
+th.bo-num,
+td.bo-num {
+  text-align: right;
+}
+
+.bo-mono {
+  font-family: var(--ag-font-mono);
+  font-size: var(--ag-fs-xs);
+}
+
+.bo-warn-text {
+  color: var(--ag-warn);
+}
+
+.bo-button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--ag-radius-pill);
+  background: var(--ag-brand-cta);
+  color: var(--ag-on-brand);
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform var(--ag-dur-press, 100ms) var(--ag-ease-out);
+}
+
+.bo-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.bo-button:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.bo-button-quiet {
+  background: var(--ag-surface-hover);
+  color: var(--ag-text-primary);
+}
+
+.bo-chip {
+  padding: 3px 10px;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-pill);
+  color: var(--ag-text-secondary);
+  cursor: help;
+}
+
+.bo-chip-warn {
+  border-color: var(--ag-warn-edge);
+  background: var(--ag-warn-fill);
+  color: var(--ag-warn);
+}
+
+.bo-chip-critical {
+  border-color: var(--ag-critical-fill);
+  background: var(--ag-down-tint);
+  color: var(--ag-down);
+}
+
+.bo-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--ag-radius-xs, 4px);
+  background: var(--ag-surface-hover);
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-xs);
+  font-weight: 600;
+  line-height: 18px;
+  vertical-align: 1px;
+}
+
+.bo-tag-up {
+  background: var(--ag-up-tint);
+  /* The bare green misses 4.5:1 on its own tint at 11px; lean it to the text. */
+  color: color-mix(in srgb, var(--ag-up) 70%, var(--ag-text-primary));
+}
+
+.bo-tag-warn {
+  background: var(--ag-warn-fill);
+  color: var(--ag-warn);
+}
+
+.bo-banner {
+  margin: 12px 24px 0;
+  padding: 10px 14px;
+  border-radius: var(--ag-radius-sm);
+}
+
+.bo-banner-critical {
+  background: var(--ag-down-tint);
+  color: var(--ag-down);
+}
+
+/* ---- overview ---- */
+
+.bo-overview {
+  display: grid;
+  gap: 16px;
+}
+
+.bo-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.bo-kpi {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+}
+
+.bo-kpi dd {
+  margin: 0;
+}
+
+.bo-kpi-value {
+  font-family: var(--ag-font-display);
+  font-size: var(--ag-fs-2xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--ag-track-2xl);
+}
+
+.bo-charts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@container bo-main (width < 900px) {
+  .bo-charts {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* A phone keeps two figures a row: one per row is a screen of scrolling. */
+@container bo-main (width < 480px) {
+  .bo-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .bo-kpi {
+    padding: 12px;
+  }
+}
+
+@media (width < 600px) {
+  /* Wrapped onto four lines it would eat a fifth of the screen: let it scroll. */
+  .bo-top {
+    position: static;
+    padding: 10px 16px;
+  }
+  .bo-main {
+    padding: 16px 16px 40px;
+  }
+}
+
+.bo-bars {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px 12px;
+}
+
+.bo-bars-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bo-bars-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.bo-bars svg {
+  display: block;
+  width: 100%;
+  height: 96px;
+  touch-action: pan-y;
+}
+
+.bo-axis {
+  stroke: var(--ag-border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.bo-bars-axis {
+  display: flex;
+  justify-content: space-between;
+}
+
+.bo-bars-unknown {
+  height: 96px;
+  display: grid;
+  place-items: center;
+}
+
+/* ---- users table ---- */
+
+.bo-users {
+  container: bo-users / inline-size;
+  overflow: hidden;
+}
+
+.bo-users-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--ag-rule-soft);
+}
+
+.bo-segmented {
+  display: flex;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--ag-radius-pill);
+  background: var(--ag-surface-sunken);
+}
+
+.bo-segmented button {
+  flex: none;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ag-radius-pill);
+  background: transparent;
+  color: var(--ag-text-secondary);
+  cursor: pointer;
+}
+
+.bo-segmented button[aria-pressed="true"] {
+  background: var(--ag-surface-card);
+  color: var(--ag-text-primary);
+  box-shadow: var(--ag-shadow-card);
+  font-weight: 600;
+}
+
+.bo-count {
+  color: var(--ag-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bo-search {
+  margin-left: auto;
+  min-width: 220px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--ag-border-field, var(--ag-border));
+  border-radius: var(--ag-radius-sm);
+  background: var(--ag-surface-raised);
+}
+
+.bo-table-wrap {
+  overflow-x: auto;
+}
+
+.bo-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.bo-table th {
+  position: sticky;
+  top: 0;
+  padding: 8px 12px;
+  background: var(--ag-surface-card);
+  border-bottom: 1px solid var(--ag-border);
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.bo-table th button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+.bo-sort {
+  display: inline-block;
+  width: 1em;
+  color: var(--ag-brand-accent);
+}
+
+.bo-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ag-rule-soft);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.bo-table tbody tr {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .bo-table tbody tr:hover {
+    background: var(--ag-surface-hover);
+  }
+}
+
+.bo-table tbody tr.bo-selected {
+  background: var(--ag-accent-area);
+}
+
+.bo-account {
+  max-width: 340px;
+}
+
+/* The e-mail gives way, the tags beside it never do. */
+.bo-account-in {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bo-account-in .bo-link {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bo-account-in .bo-tag {
+  flex: none;
+  margin-left: 0;
+}
+
+.bo-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bo-activity {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bo-strip {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 4px;
+  gap: 1px;
+  height: 14px;
+}
+
+.bo-strip i {
+  border-radius: 1px;
+  background: var(--ag-rule-soft);
+}
+
+.bo-strip i.on {
+  background: var(--ag-series-1);
+}
+
+.bo-thumbs {
+  display: inline-flex;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bo-stack {
+  display: grid;
+}
+
+.bo-empty-row {
+  padding: 24px 16px;
+  color: var(--ag-text-muted);
+  text-align: center;
+}
+
+/* Narrower, the drawer still has every figure: the table keeps who, when,
+   how often, AI use and portfolio, so Cartera never hides behind a scroll. */
+@container bo-users (width < 1100px) {
+  .bo-col-devices,
+  .bo-col-signup,
+  .bo-col-thumbs {
+    display: none;
+  }
+  .bo-account {
+    max-width: 240px;
+  }
+  .bo-strip {
+    grid-auto-columns: 3px;
+  }
+}
+
+@container bo-users (width < 820px) {
+  .bo-col-tokens {
+    display: none;
+  }
+  .bo-search {
+    margin-left: 0;
+    flex: 1 1 100%;
+  }
+}
+
+/* A phone scrolls the table sideways with the account pinned on the left. */
+@container bo-users (width < 560px) {
+  .bo-strip {
+    display: none;
+  }
+  .bo-account {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    max-width: 190px;
+    background: var(--ag-surface-card);
+  }
+  /* Too narrow to share a line: the e-mail gets it whole, tags go under. */
+  .bo-account-in {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .bo-account-in .bo-link {
+    flex: 1 0 100%;
+  }
+}
+
+/* ---- detail drawer ---- */
+
+.bo-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(560px, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--ag-border);
+  background: var(--ag-surface-raised);
+  color: inherit;
+  box-shadow: var(--ag-shadow-dialog);
+}
+
+.bo-drawer[open] {
+  animation: bo-slide var(--ag-dur-move, 240ms) var(--ag-ease-out);
+}
+
+.bo-drawer::backdrop {
+  background: var(--ag-scrim);
+}
+
+@keyframes bo-slide {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bo-drawer[open] {
+    animation: none;
+  }
+}
+
+.bo-drawer-body {
+  display: grid;
+  gap: 24px;
+  padding: 20px 24px 40px;
+}
+
+.bo-drawer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.bo-drawer-head h2 {
+  overflow-wrap: anywhere;
+}
+
+.bo-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+
+.bo-facts dd {
+  margin: 2px 0 0;
+}
+
+.bo-list,
+.bo-notes,
+.bo-timeline,
+.bo-meter-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bo-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bo-tickers {
+  margin-top: 6px;
+  color: var(--ag-text-secondary);
+  font-family: var(--ag-font-mono);
+  font-size: var(--ag-fs-xs);
+  line-height: 1.7;
+}
+
+.bo-meter-list li {
+  display: grid;
+  grid-template-columns: 120px 1fr 48px;
+  align-items: center;
+  gap: 10px;
+}
+
+.bo-meter {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ag-rule-soft);
+  overflow: hidden;
+}
+
+.bo-meter i {
+  display: block;
+  height: 100%;
+  background: var(--ag-series-1);
+}
+
+.bo-notes li {
+  display: grid;
+  gap: 2px;
+}
+
+.bo-notes q {
+  quotes: none;
+  white-space: pre-wrap;
+}
+
+.bo-timeline li {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 0 12px;
+}
+
+.bo-timeline time {
+  grid-row: span 2;
+  color: var(--ag-text-muted);
+  font-size: var(--ag-fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- empty + loading ---- */
+
+.bo-empty {
+  max-width: 520px;
+  margin: 10vh auto;
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.bo-skeleton {
+  display: grid;
+  gap: 16px;
+}
+
+.bo-skel {
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-skeleton-base);
+}
+
+.bo-skel-row {
+  height: 88px;
+}
+
+.bo-skel-chart {
+  height: 170px;
+}
+
+.bo-skel-table {
+  height: 420px;
+}
+
+@media (pointer: coarse) {
+  .bo-button,
+  .bo-segmented button,
+  .bo-search,
+  .bo-table th button {
+    min-height: 44px;
+  }
+
+  .bo-table tbody td {
+    height: 44px;
+  }
+}
+
+/* ---- activation ---- */
+
+.bo-activation {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+}
+
+@container bo-main (width < 900px) {
+  .bo-activation {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bo-funnel,
+.bo-cohorts {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 14px 16px;
+}
+
+.bo-funnel h2,
+.bo-cohorts h2 {
+  font-size: var(--ag-fs-md);
+}
+
+.bo-funnel ol {
+  display: grid;
+  gap: 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bo-funnel li {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(60px, 2fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+}
+
+.bo-funnel-n {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.bo-funnel-note {
+  grid-column: 1 / -1;
+}
+
+.bo-heat {
+  border-collapse: separate;
+  border-spacing: 3px;
+  font-size: var(--ag-fs-sm);
+}
+
+.bo-heat th {
+  padding: 4px 6px;
+  color: var(--ag-text-secondary);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.bo-heat td {
+  min-width: 48px;
+  padding: 6px;
+  border-radius: var(--ag-radius-xs, 4px);
+  text-align: right;
+  /* Darker = more of the group came back that week. */
+  background: color-mix(
+    in srgb,
+    var(--ag-series-1) calc(var(--p, 0) * 65%),
+    transparent
+  );
+}
+
+.bo-heat td.bo-heat-open {
+  background: color-mix(
+    in srgb,
+    var(--ag-series-1) calc(var(--p, 0) * 22%),
+    transparent
+  );
+  color: var(--ag-text-secondary);
+}
+
+.bo-heat tbody td:nth-child(2) {
+  background: none;
+}
+
+/* ---- ratings + day-grouped timeline ---- */
+
+.bo-ratings {
+  display: grid;
+  gap: 14px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bo-rating {
+  display: grid;
+  gap: 4px;
+  padding-left: 10px;
+  border-left: 3px solid var(--ag-rule-soft);
+}
+
+.bo-rating-down {
+  border-left-color: var(--ag-down);
+}
+
+.bo-rating-q {
+  quotes: none;
+  font-weight: 600;
+}
+
+.bo-rating-note {
+  color: var(--ag-text-secondary);
+  white-space: pre-wrap;
+}
+
+.bo-rating summary {
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+  cursor: pointer;
+}
+
+.bo-rating-answer {
+  max-height: 320px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: var(--ag-radius-sm);
+  background: var(--ag-surface-hover);
+  font-size: var(--ag-fs-sm);
+  white-space: pre-wrap;
+}
+
+.bo-days {
+  display: grid;
+  gap: 16px;
+}
+
+.bo-days h4 {
+  margin-bottom: 6px;
+}
+
+@media (pointer: coarse) {
+  .bo-rating summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+/* A phone-wide card: label and figure on one line, the meter under them. */
+@container bo-main (width < 520px) {
+  .bo-funnel li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .bo-funnel li .bo-meter {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}

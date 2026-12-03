@@ -185,3 +185,10 @@ evals/prod/runs/
 # Leftovers from patch / merge tools
 *.orig
 *.rej
+
+# Backoffice (backoffice/): its snapshot carries e-mails and usage; the page's
+# build and packages are rebuilt locally.
+/data/backoffice/
+/backoffice/web/node_modules/
+/backoffice/web/dist/
+/backoffice/.venv/

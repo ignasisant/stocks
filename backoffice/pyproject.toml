@@ -1,0 +1,29 @@
+[project]
+name = "backoffice"
+version = "0.1.0"
+description = "Local owner backoffice for MyBrainStock: who uses the app and how"
+requires-python = ">=3.12"
+dependencies = [
+    # The app itself, from this repo: account layout, the bucket client, the
+    # ledger and the log reader are reused, never copied.
+    "stocks",
+    "fastapi>=0.120",
+    "uvicorn>=0.53",
+    "httpx>=0.28",
+]
+
+[project.scripts]
+backoffice = "backoffice.__main__:main"
+
+[tool.uv.sources]
+stocks = { path = "..", editable = true }
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["uv_build>=0.11.26,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

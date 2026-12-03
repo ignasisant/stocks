@@ -1,0 +1,186 @@
+// The snapshot `backoffice.collect.snapshot()` writes, as the page reads it.
+
+/** A device and its live sessions; `device` is "" when the browser gave no name. */
+export type Device = {
+  device: string;
+  sessions: number;
+  created: number;
+  seen: number;
+};
+
+export type Book = {
+  transactions: number;
+  positions: number;
+  tickers: string[];
+  error?: boolean;
+};
+
+export type TimelineEvent = {
+  ts: string;
+  event: string;
+  page: string;
+  broker?: string;
+  device?: string;
+  kind?: string;
+  vote?: string;
+};
+
+export type Note = {
+  ts: string;
+  kind: string;
+  text: string;
+  stars: number | null;
+  page: string;
+};
+
+/** An answer the account rated; `vote` is "up" or "down". */
+export type Rating = {
+  ts: string;
+  vote: string;
+  reason: string;
+  text: string;
+  question: string;
+  answer: string;
+  provider: string;
+};
+
+export type User = {
+  id: string;
+  email: string;
+  label: string;
+  /** A test or demo account: listed, never counted. */
+  test: boolean;
+  /** `label` was rebuilt from the folder name, the account has no prefs left. */
+  guessed: boolean;
+  /** Logged under a "u_…" pseudonym no known account resolved to. */
+  pseudonym: boolean;
+  first_seen: string;
+  estimated: boolean;
+  source: string;
+  last_login: string;
+  devices: Device[];
+  push: number;
+  import: { at: string; broker: string; rows: number } | null;
+  book: Book;
+  /** No folder in the data read: the local copy is stale, or the account is gone. */
+  gone: boolean;
+  /** No folder in the bucket itself: the account was deleted. */
+  deleted: boolean;
+  last_active: string;
+  active_days_7: number;
+  active_days_30: number;
+  active_days: string[];
+  launches: number;
+  chats: number;
+  tokens: number;
+  usd: number;
+  unpriced: number;
+  imports: { ts: string; broker: string; first: boolean }[];
+  pages: Record<string, number>;
+  ai_by_day: { day: string; chats: number; tokens: number }[];
+  timeline: TimelineEvent[];
+  thumbs_up: number;
+  thumbs_down: number;
+  feedback: Note[];
+  ratings: Rating[];
+};
+
+export type Day = {
+  day: string;
+  active: number;
+  signups: number;
+  chats: number;
+  tokens: number;
+  imports: number;
+};
+
+export type Totals = {
+  /** Real accounts: tests left out, and deleted ones when read from the bucket. */
+  accounts: number;
+  /** Of the real ones, those with a folder in the accounts read. */
+  with_files: number;
+  deleted: number;
+  tests: number;
+  /** Unresolved log pseudonyms: activity counted, accounts not. */
+  pseudonyms: number;
+  dau: number;
+  wau: number;
+  mau: number;
+  new_7d: number;
+  new_30d: number;
+  imported: number;
+  chats: number;
+  tokens: number;
+  usd: number;
+  unpriced: number;
+};
+
+export type LogsStatus = {
+  status: "ok" | "truncated" | "error";
+  error: string;
+  oldest: string;
+  fetched: number;
+  lines: number;
+};
+
+/** What the window's signups went on to do. */
+export type Funnel = {
+  signups: number;
+  imported: number;
+  asked: number;
+  /** Signups whose first week is over, the only ones `returned` can count. */
+  eligible: number;
+  returned: number;
+};
+
+/** Signups of one week (Monday); cell k = active in their own k-th week. */
+export type Cohort = {
+  week: string;
+  size: number;
+  weeks: { eligible: number; active: number; open: boolean }[];
+};
+
+export type Snapshot = {
+  today: string;
+  days: number;
+  totals: Totals;
+  daily: Day[];
+  users: User[];
+  generated_at: string;
+  source: "bucket" | "local";
+  logs: LogsStatus;
+  /** Whether the cookie secret was here to resolve log pseudonyms. */
+  unmasked: boolean;
+  feedback_error: string;
+  funnel: Funnel;
+  cohorts: Cohort[];
+  /** "/home" → "Inicio": the app's menu names. */
+  sections: Record<string, string>;
+};
+
+export type RefreshStatus = {
+  running: boolean;
+  step: string;
+  elapsed: number;
+  error: string;
+};
+
+/** The snapshot, or null while the first one is still being built. */
+export async function loadSnapshot(): Promise<Snapshot | null> {
+  const res = await fetch("/api/snapshot");
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`snapshot: HTTP ${res.status}`);
+  return (await res.json()) as Snapshot;
+}
+
+export async function startRefresh(): Promise<RefreshStatus> {
+  const res = await fetch("/api/refresh", { method: "POST" });
+  if (!res.ok) throw new Error(`refresh: HTTP ${res.status}`);
+  return (await res.json()) as RefreshStatus;
+}
+
+export async function refreshStatus(): Promise<RefreshStatus> {
+  const res = await fetch("/api/status");
+  if (!res.ok) throw new Error(`status: HTTP ${res.status}`);
+  return (await res.json()) as RefreshStatus;
+}
