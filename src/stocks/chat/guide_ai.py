@@ -163,13 +163,23 @@ class MarkerFilter:
     prefix out.
     """
 
-    def __init__(self, pattern: re.Pattern[str] = MARKER_RE) -> None:
+    def __init__(self, pattern: re.Pattern[str] = MARKER_RE,
+                 hold: int = _HOLD, opener: str = "") -> None:
         # The walkthrough's `[[goto:…]]` by default; the drawer's page links
         # (`chat/navigate.py`) are the same shape of marker with another verb.
-        # The pattern's first group is what `found` collects.
+        # The pattern's first group is what `found` collects. `hold` must
+        # outlast the pattern's longest marker (`chat/gaps.py` needs more).
+        # With `opener` ("[[gap:"), only a tail that can still become one is
+        # held: a long hold on every "[" would lag each "[1]" in the prose.
         self.found: list[str] = []
         self._held = ""
         self._re = pattern
+        self._hold = hold
+        self._opener = opener
+
+    def _may_open(self, tail: str) -> bool:
+        head = tail[:len(self._opener)]
+        return not self._opener or self._opener.startswith(head)
 
     def feed(self, chunk: str) -> str:
         """Take a chunk; return what can be shown now (possibly '')."""
@@ -179,7 +189,9 @@ class MarkerFilter:
         # The *earliest* bracket still close enough to the end to be a marker
         # forming, not the latest: "[[go" would otherwise emit its first
         # bracket and the reader would watch a marker assemble itself.
-        cut = held.find("[", max(0, len(held) - _HOLD))
+        cut = held.find("[", max(0, len(held) - self._hold))
+        while cut != -1 and not self._may_open(held[cut:]):
+            cut = held.find("[", cut + 1)
         if cut != -1:
             out, self._held = held[:cut], held[cut:]
         else:
@@ -196,7 +208,12 @@ class MarkerFilter:
         """The stream ended: whatever was held, minus any marker in it."""
         held, self._held = self._held, ""
         self.found.extend(hit.group(1) for hit in self._re.finditer(held))
-        return self._re.sub("", held)
+        held = self._re.sub("", held)
+        # A marker the stream was cut in (a provider died, a Stop): with an
+        # opener the held tail is one, and none of it is prose.
+        if self._opener and held.startswith(self._opener):
+            return ""
+        return held
 
 
 def scrub(text: str) -> str:

@@ -74,9 +74,39 @@ class Context:
     asked: tuple[str, ...] = ()
 
 
+_LISTED = re.compile(r"^- ([^:\s]{1,20}):", re.MULTILINE)
+_NOTE_CHARS = 400  # the room `_cap` keeps for saying what it left out
+
+
 def _cap(text: str) -> str:
+    """`text` within MAX_RESULT_CHARS, cut where a line ends.
+
+    Cut mid-line, a list reads as complete and its last row as garbled (prod:
+    the book snapshot hit the cap on 9 of 30 calls in the 30 days to
+    2026-12-03). So a listing
+    loses whole lines and says how many, naming the rows it left (`- TICKER:`
+    lines), as Amphora's `row_summary` tells its model the rest are only in
+    the file. Prose with no line to cut at loses its tail at a word, marked."""
     text = (text or "").strip()
-    return text if len(text) <= MAX_RESULT_CHARS else text[:MAX_RESULT_CHARS] + " […]"
+    if len(text) <= MAX_RESULT_CHARS:
+        return text
+    room = MAX_RESULT_CHARS - _NOTE_CHARS
+    cut = text.rfind("\n", 0, room)
+    if cut < room // 2:
+        return text[:MAX_RESULT_CHARS].rsplit(" ", 1)[0] + " […]"
+    rest = text[cut + 1:]
+    note = f"[{rest.count(chr(10)) + 1} more lines not shown"
+    if names := _LISTED.findall(rest):
+        note += ", among them the rows for "
+        named = 0
+        for name in names:
+            if len(note) + len(name) + 20 > _NOTE_CHARS:
+                break
+            note += (", " if named else "") + name
+            named += 1
+        if named < len(names):
+            note += f" and {len(names) - named} more"
+    return text[:cut].rstrip() + "\n" + note + "]"
 
 
 # ------------------------------------------------------------------- tools
