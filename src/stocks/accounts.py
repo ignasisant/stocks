@@ -160,17 +160,21 @@ def configured_owner() -> str | None:
 
 
 def paths_for(
-    email: str, owner_email: str | None = None, users_dir: Path = USERS_DIR
+    email: str, owner_email: str | None = None, users_dir: Path | None = None
 ) -> UserPaths:
     """Resolve an account's data paths.
 
     The owner account maps to the repo-root watchlist and data/portfolio.db
     so the single-user CLI and the owner's web session share one book; every
     other account lives under data/users/<slug>/.
+
+    `USERS_DIR` is read at call time, not bound as the default: a test that
+    moves it must move every caller with it, or a sign-in test writes its
+    sessions into the checkout's real data/users/.
     """
     if owner_email and email.strip().lower() == owner_email.strip().lower():
         return owner_paths()
-    return paths_in(users_dir / slug(email))
+    return paths_in((users_dir or USERS_DIR) / slug(email))
 
 
 def owner_paths() -> UserPaths:
