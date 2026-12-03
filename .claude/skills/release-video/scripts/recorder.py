@@ -9,7 +9,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from common import ASSETS, CLIPS, FORMAT, SKILL_DIR, write_json
+from common import ASSETS, CLIPS, FORMAT, SKILL_DIR, VERTICAL, write_json
 
 OVERLAY = (SKILL_DIR / 'scripts' / 'overlay.js').read_text()
 CARD = SKILL_DIR / 'assets' / 'templates' / 'card.html'
@@ -391,7 +391,7 @@ class SceneRecorder:
             t_act = round(self.clock.virtual(), 3)
             await self.move(bb['x'] + 24, bb['y'] + bb['height'] / 2)
             await self.page.mouse.click(bb['x'] + 24, bb['y'] + bb['height'] / 2)
-            await self.page.keyboard.press('Control+A')
+            await self.page.keyboard.press('ControlOrMeta+A')
             # As on a real desktop, the pointer hides while typing (it would cover the text);
             # the next mouse move brings it back.
             await self.page.evaluate('window.__rv && window.__rv.hideCursor(true)')
@@ -614,17 +614,21 @@ def card_url(scene: dict, cfg: dict, board: dict, shot: str | None = None) -> st
 DEMO_GUARD = '@example.com'
 
 
-def demo_reset(envc: dict) -> None:
+def demo_reset(envc: dict, lang: str = 'es-ES') -> None:
     """
     Clean the demo account before the take: one real empty chat thread, drawer closed.
 
     :param envc: dict, environment config with `demo_email` and `repo`
+    :param lang: str, release language: the seeded theses are written in it
     :return: None
     """
     import subprocess
 
     subprocess.run(
-        ['uv', 'run', 'python', str(Path(__file__).with_name('demo_reset.py')), envc['demo_email']],
+        [
+            'uv', 'run', 'python', str(Path(__file__).with_name('demo_reset.py')), envc['demo_email'],
+            '--lang', lang.split('-')[0],
+        ],
         cwd=os.path.expanduser(envc.get('repo', '.')),
         check=True,
     )
@@ -724,12 +728,13 @@ async def record(
                     viewport=ui_size,
                     screen=ui_size,
                     device_scale_factor=scale,
-                    locale='es-ES',
-                    timezone_id='Europe/Madrid',
+                    locale=cfg.get('language', 'es-ES'),
+                    timezone_id=cfg.get('timezone', 'Europe/Madrid'),
                     ignore_https_errors=bool(envc.get('insecure')),
                 )
                 in_login_browser = False
-                demo_reset(envc)
+                if not os.environ.get('RELEASE_VIDEO_KEEP_DEMO'):  # re-take one scene on the same thread
+                    demo_reset(envc, cfg.get('language', 'es-ES'))
                 await ui_ctx.add_cookies(demo_cookies(envc))
             else:
                 login = await pw.chromium.connect_over_cdp(f'http://127.0.0.1:{PORT}')
@@ -741,8 +746,8 @@ async def record(
                     viewport=ui_size,
                     screen=ui_size,
                     device_scale_factor=scale,
-                    locale='es-ES',
-                    timezone_id='Europe/Madrid',
+                    locale=cfg.get('language', 'es-ES'),
+                    timezone_id=cfg.get('timezone', 'Europe/Madrid'),
                     ignore_https_errors=bool(
                         cfg['environments'][env_name].get('insecure')
                     ),
@@ -771,6 +776,15 @@ async def record(
                         )
                     else:
                         page = await ui_ctx.new_page()
+                    if VERTICAL and scene.get('headline') and uvh / uvw > 1.5:
+                        # The phone take fills the canvas and the headline sits on its top: the page
+                        # starts below it, and anything scrolled into view lands below it too
+                        # (scrollIntoView honours scroll-padding).
+                        await page.add_init_script(
+                            "document.addEventListener('DOMContentLoaded', () => {"
+                            " document.documentElement.style.scrollPaddingTop = '160px';"
+                            " document.body.style.paddingTop = '150px'; })"
+                        )
                     await install_mocks(page, board, scene)
                     rec = SceneRecorder(
                         page, scene, timing, cfg['environments'][env_name], ui_cfg, out

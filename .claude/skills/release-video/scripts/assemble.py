@@ -42,6 +42,7 @@ def layout(board: dict, build: Path, xf: float) -> list[dict]:
                 'duration': meta['duration'],
                 'clip': d / 'clip.mp4',
                 'meta': meta,
+                'accent': (sc.get('brand') or {}).get('accent') or (sc.get('card') or {}).get('brand', {}).get('accent'),
                 'wav': (
                     wav if wav.exists() and sc.get('narration', '').strip() else None
                 ),
@@ -77,6 +78,11 @@ def subtitles(
     sub = {**cfg['subtitles'], **(cfg['subtitles'].get('vertical', {}) if VERTICAL else {})}
     cues = build_cues(scenes, sub['max_chars'], sub['max_lines'])
     place(cues, hl)
+    # A scene on another platform's brand (a Claude card) spells its words in that brand's accent.
+    for c in cues:
+        for p in parts:
+            if p['start'] <= c['start'] < p['start'] + p['duration'] and p.get('accent'):
+                c['accent'] = p['accent']
     write_json(build / f'cues{SUFFIX}.json', cues)
     write_srt(cues, srt_out)
     ass = build / f'subs{SUFFIX}.ass'

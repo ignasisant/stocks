@@ -18,13 +18,16 @@ TOKEN = re.compile(r'\S+')
 WORD = re.compile(r"[\wÀ-ÿ'’]+")
 
 
-def load_lexicon() -> dict:
+def load_lexicon(name: str | None = 'pronunciacion.yaml') -> dict:
     """
-    Load the pronunciation dictionary (written form → spoken form).
+    Load the language's pronunciation dictionary (written form → spoken form).
 
+    :param name: str | None, file under references/ (`languages.<lang>.lexicon`); None = no lexicon
     :return: dict, replacements keyed by the written token
     """
-    path = SKILL_DIR / 'references' / 'pronunciacion.yaml'
+    if not name:
+        return {}
+    path = SKILL_DIR / 'references' / name
     return yaml.safe_load(path.read_text()) or {}
 
 
@@ -236,7 +239,7 @@ def synth_all(
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / 'timings.json'
     timings = json.loads(path.read_text()) if path.exists() else {}
-    lexicon = load_lexicon()
+    lexicon = load_lexicon(cfg.get('lexicon', 'pronunciacion.yaml'))
     for scene in board['scenes']:
         if only and scene['id'] not in only:
             continue

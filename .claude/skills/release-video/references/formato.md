@@ -84,3 +84,8 @@ Review every frame of `src` before building. Until it exists, the mcp scene is a
 - Scenes about the other platform: own logo, colours and imagery (`card.brand`), real clips from a sample-book-only account when the user provides them (`kind: video`); mock pages only as a flagged placeholder.
 - Neutral example values, no named buy/sell, no signals matrix.
 
+## 9:16: la app ocupa toda la pantalla
+La vertical se graba en el layout móvil real (viewport 540×960) dibujado 2× sobre todo el lienzo 1080×1920:
+nada de escenario cuadrado ni bandas negras. El titular de escena va sobre un degradado arriba y los
+subtítulos en caja opaca abajo (MarginV 330): en cada `mobile:` haz scroll para que lo narrado quede entre
+y≈160 y y≈1450 (en píxeles de lienzo). Sin zooms en móvil: el teléfono ya muestra la app a tamaño legible.

@@ -2,7 +2,19 @@
 # and override only what changes; both files are merged (yours wins).
 
 output_dir: ~/Movies/mybrainstock-videos           # release_<version>/ is created inside
-language: es-ES
+language: es-ES                    # default; a release overrides it with `release.language` in escenas.yaml
+languages:                         # voice, pronunciation, browser locale and demo account per language
+  es-ES:
+    voice: es-ES-XimenaNeural
+    lexicon: pronunciacion.yaml
+    timezone: Europe/Madrid
+    demo_email: video-demo@example.com
+  en-US:
+    voice: en-US-AvaNeural         # American; en-US-AndrewNeural (male), en-US-EmmaNeural (female)
+    rate: '+6%'
+    lexicon: pronunciacion.en-US.yaml
+    timezone: America/New_York
+    demo_email: video-demo-en@example.com   # its own account: English theses and memory on screen
 max_duration: 60                   # seconds, unless the request says otherwise
 words_per_second: 2.4              # narration budget (≈140 words per 60 s)
 
@@ -22,7 +34,7 @@ voice:
 video:
   viewport: [1440, 810]            # CSS px = captured frame size (CDP screencast delivers CSS px)
   scale: 1                         # device scale factor; >1 does not raise screencast resolution
-  mobile_ui_viewport: [540, 600]   # 9:16 only: UI scenes recorded in the phone layout (2x upscale); null = re-frame the 16:9 take
+  mobile_ui_viewport: [540, 960]   # 9:16 only: UI scenes recorded in the phone layout, 2x = the full 1080x1920 canvas; null = re-frame the 16:9 take
   scene_lead: 0.35                 # silence before each scene's narration (s)
   scene_tail: 0.55                 # pause after it (s)
   crossfade: 0.35

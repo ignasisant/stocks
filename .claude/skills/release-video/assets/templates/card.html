@@ -148,6 +148,7 @@
     f.style.setProperty('--fy', fx[1] + '%');
     if (d.shot_zoom) { f.style.setProperty('--z0', d.shot_zoom[0]); f.style.setProperty('--z1', d.shot_zoom[1]); }
     if (d.shot_size && !portrait) { f.style.width = d.shot_size[0] + 'px'; f.style.height = d.shot_size[1] + 'px'; }
+    if (d.shot_size_portrait && portrait) { const [w, h] = d.shot_size_portrait; f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.left = ((1080 - w) / 2) + 'px'; }
     f.innerHTML = `<img src="${d.shot}" alt="">`;
     document.body.appendChild(f);
   }

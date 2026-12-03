@@ -15,12 +15,12 @@ R=.claude/skills/release-video/scripts/release.py; PY=~/.cache/release-video/ven
 
 ## Inputs
 A PR (URL / `owner/repo#n` / number) and/or a feature description — at least one. Optional: focus,
-duration (60 s), language (es-ES), environment (`local-demo` default, `local-demo-en` for en-US),
-`--auto` (skip script approval). Output is 16:9 1080p30 (landing, YouTube, X, LinkedIn).
+duration (60 s), language (es-ES), environment (`local-demo` default, `local-demo-en` for en-US).
+There is no `--auto`: the script is approved by the user in 100 % of cases. Output is 16:9 1080p30 (landing, YouTube, X, LinkedIn).
 Vertical 9:16 (1080×1920, Reels/TikTok/Shorts) is a second export of the same script: after the 16:9
 build run `$PY $R record|build|qa --work $W --format 9x16` (`check --format 9x16` first). Videos are
 made for social, so 9:16 is the primary deliverable: ship it first. UI scenes are re-recorded in the
-phone layout (`video.mobile_ui_viewport`, 540×600, drawn 2× on a stage between badge and captions): the
+phone layout (`video.mobile_ui_viewport`, 540×960, drawn 2× over the whole 1080×1920 canvas; headline and captions sit on the UI): the
 app's real mobile UI, legible on a phone. A scene overrides its desktop steps with a `mobile:` block
 (`setup`/`steps`): no side-menu closers or zooms, tab strips scroll, scroll the subject into view.
 Set `mobile_ui_viewport: null` to fall back to cropping the 16:9 take (`focus: [fx, fy]`).
@@ -39,9 +39,22 @@ new video is copy and steps, not a redesign.
    `CLAUDE.md`: a scene is somewhere new to go; "one more broker" is a line, not a scene.
 
 ## 2. Script — `guion.md` + `escenas.yaml`
+**Hard rule: nothing is voiced, recorded or built until the user has approved the script in writing,
+every time, for every video (also a rebuild of an existing one). No exceptions, no `--auto`.**
+Before writing it, analyse the PRODUCT, not the scene you are about to film:
+- Take the product's own definition from `src/stocks/web/locales/es/landing.json` (`hero_title`,
+  `hero_sub`, `hero_badge`) and `tour.json` (`welcome_body`); the whole app is far more than one view
+  (assistant, real returns/risk/tax, import, sell-or-reinforce, plan, journal, today, sectors, ticker,
+  calendar, learn, MCP, notifications). List what adds value and decide which of it this video covers.
+- A "what is X" video states what it IS in the product's own words (not one feature) in the first
+  sentence, and the assistant is part of it. A feature video may zoom in, but must still name the
+  product and its category up front.
+- Show the user, for approval: the narration line by line, the on-screen content per line, the
+  product coverage (what is in, what is left out and why) and the goal questions you will check.
+After approval, any change to narration or headline goes back to the user first.
 Read `references/guion.md` and `references/escenas.md`. Write both in `W`; `$PY $R check --work $W`
 validates kinds, word budget (≈2.4 words/s) and that every `on:` word is in its narration. The
-script rules the duration: cut words, never speed the voice. Unless `--auto`, show narration and
+script rules the duration: cut words, never speed the voice. Always show narration and
 on-screen content and **wait for approval**. No promises of returns, no advice ("compra X"):
 it is a tool for tracking and understanding a portfolio.
 
@@ -89,6 +102,12 @@ go in `references/pronunciacion.yaml` (audio only).
      0 % tiles, error/price-feed banners, mock cards that pass as real captures of another product.
    - **Brand**: karaoke accent, colours and logo match the product being shown (Claude cards = Claude).
    - **Ending**: CTA readable, last card complete.
+   - **Goal check (last, and the one that matters)**: write 3-4 questions about whether the video does
+     its job and answer them from the video itself, not from the script. For a "what is X" video: does a
+     stranger know what the product is within 5 s; is the NAME both said and on screen from the first
+     scene (not only the closing card); does every scene serve that definition; is the next step clear.
+     Any "no" means redo the video, then re-run the gate. Put the questions and answers in your reply.
+   - **Headlines** in 9:16 hold ~25 characters; check none is clipped at the sides.
    Report the problems you fixed and any you could not (e.g. needs a real capture).
 
 ## Optional: measure and choose
@@ -134,7 +153,10 @@ go in `references/pronunciacion.yaml` (audio only).
 - **A shot shows ONE thing, whole.** A zoom-baked frame cover-cropped in the shot box cuts the page and the
   viewer does not know what to look at. For a card, screenshot exactly the element at 2× (`clip=`) into a PNG
   in the release dir, hide floating bits (chat FAB, banners), and size the frame to it with
-  `shot_size: [w, h]` (+ `shot_zoom: [1, 1.03]` for a gentle drift).
+  `shot_size: [w, h]` (+ `shot_zoom: [1, 1.03]` for a gentle drift). Both boxes keep the PNG's ratio
+  (`object-fit: cover` crops anything else) and stay in the free area: `shot_size` ≤ 696×530 (the 16:9 card
+  canvas is 1440×810, not 1920×1080) and `shot_size_portrait` ≤ 936×560 (default 936×440 crops a tall shot).
+  Render mocks at their content height (no empty flex space). `check` fails on either mistake.
 - **Playwright `get_by_role(name=…)` matches substrings**: "Plegar el menú" also hits "Desplegar el menú" and
   toggles the persisted fold. Always `exact=True`; wait for the button before clicking.
 

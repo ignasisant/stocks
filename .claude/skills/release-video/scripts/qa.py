@@ -21,7 +21,7 @@ PII = {
     'card': re.compile(r'\b(?:\d{4}[\s-]?){3}\d{4}\b'),
 }
 ERROR_HINTS = re.compile(
-    r'(Something went wrong|Ha ocurrido un error|Error \d{3}|\b404\b|\b500\b|Not Found|Unauthorized|'
+    r'(Something went wrong|Ha ocurrido un error|Error \d{3}|(?<![\d,.$€])\b(?:404|500)\b(?![,.]\d)|Not Found|Unauthorized|'
     r'No se ha podido|Sesión caducada|Session expired|Cargando\.\.\.|Loading\.\.\.)',
     re.I,
 )

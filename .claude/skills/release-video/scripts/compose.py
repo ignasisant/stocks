@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from common import BADGE_Y, FPS, OUT_H, OUT_W, STAGE, VERTICAL, ffmpeg, read_json, write_json
+from common import BADGE_Y, HEADLINE_Y, FPS, OUT_H, OUT_W, STAGE, VERTICAL, ffmpeg, read_json, write_json
 
 
 def ease(k: float) -> float:
@@ -338,6 +338,35 @@ def badge_image(text: str, cfg: dict) -> Image.Image:
     return im
 
 
+def headline_image(text: str, cfg: dict) -> Image.Image:
+    """
+    Scene headline at the top of the 9:16 canvas: big, centred, over a scrim that fades into the UI.
+
+    The phone recording fills the whole canvas, so the headline sits on the app itself: the scrim
+    (brand background, opaque behind the text, gone 330 px down) keeps it readable on any page.
+
+    :param text: str, headline, e.g. 'Tu plan'
+    :param cfg: dict, full skill config (brand colours)
+    :return: Image.Image, RGBA, OUT_W wide, pasted at the canvas top
+    """
+    brand = cfg.get('brand', {})
+    font = ImageFont.truetype(
+        str(Path(__file__).resolve().parent.parent / 'assets' / 'fonts' / 'Epilogue-Bold.ttf'), 84
+    )
+    h = HEADLINE_Y + 330
+    bg = brand.get('background', '#18161C').lstrip('#')
+    rgb = tuple(int(bg[i:i + 2], 16) for i in (0, 2, 4))
+    im = Image.new('RGBA', (OUT_W, h), (0, 0, 0, 0))
+    solid = HEADLINE_Y + 150
+    for y in range(h):
+        a = 235 if y < solid else round(235 * (1 - (y - solid) / (h - solid)) ** 1.6)
+        im.paste(rgb + (a,), (0, y, OUT_W, y + 1))
+    d = ImageDraw.Draw(im)
+    left, top, right, bottom = d.textbbox((0, 0), text, font=font)
+    d.text(((OUT_W - (right - left)) // 2 - left, HEADLINE_Y + 10), text, font=font, fill=(255, 255, 255, 255))
+    return im
+
+
 def compose_scene(
     clip_dir: Path,
     timing: dict,
@@ -347,6 +376,7 @@ def compose_scene(
     auto_zoom: bool = True,
     focus: tuple[float, float] = (0.5, 0.5),
     src_dir: Path | None = None,
+    headline: str | None = None,
 ) -> dict:
     """
     Render clip.mp4 for one scene and write clip.json (duration, narration offset, highlights, sound cues).
@@ -412,6 +442,7 @@ def compose_scene(
         str(out),
     ]
     pill = badge_image(badge, cfg) if badge else None
+    title = headline_image(headline, cfg) if headline and VERTICAL else None
     ox, oy, dw = draw_origin(size)
     bg = '#' + cfg.get('brand', {}).get('background', '#18161C').lstrip('#')
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
@@ -441,6 +472,8 @@ def compose_scene(
                 img = cache[1].resize(
                     (OUT_W, OUT_H), Image.BICUBIC, box=rect, reducing_gap=2.0
                 )
+            if title:
+                img.paste(title, (0, 0), title)
             if pill:
                 at = (
                     ((OUT_W - pill.width) // 2, BADGE_Y)
