@@ -15,11 +15,13 @@
  * off its default, and those who did got quietly worse answers with nothing
  * on screen saying why.
  *
- * A second send while one is in flight is refused here rather than queued: the
- * engine writes one thread, and a queued question would land inside the first
- * answer's history half-written. The field stays open the whole time, because
- * being unable to type the next question is not the same as being unable to
- * send it. While an answer is being written, Send *is* Stop: the one control a
+ * A second send while one is in flight is held here, not posted: the engine
+ * writes one thread, and a question posted mid-answer would land inside the
+ * first answer's history half-written. Enter queues it instead — one question,
+ * kept in the field with a line saying it waits — and it goes once the answer
+ * is in. Editing it, Stop, or leaving the thread takes it back out: a question
+ * sent after the reader changed their mind, or into another thread, is worse
+ * than one never sent. While an answer is being written, Send *is* Stop: the one control a
  * reader looks for when an answer is going the wrong way is the one their
  * thumb is already on.
  *
@@ -118,6 +120,7 @@ import {
   textOf,
 } from "./docs";
 import { pastedShot, pastedStatement, sorted } from "./pasted";
+import { queueStep } from "./queue";
 import { encoded, keepPicture, MAX_SHOTS, refused, wordsOf, type Way } from "./shots";
 import { Model } from "./Settings";
 
@@ -273,6 +276,7 @@ export function Composer({
   onAttach,
   onSettings,
   drops,
+  thread,
 }: {
   state: ChatState;
   busy: boolean;
@@ -295,6 +299,8 @@ export function Composer({
    * are this composer's to sort, since the pictures wait here.
    */
   drops?: { current: ((files: File[]) => void) | null };
+  /** The open thread: a question queued in one is never sent into another. */
+  thread?: string | null;
 }) {
   const t = useT();
   const lang = useLang();
@@ -329,8 +335,12 @@ export function Composer({
   // back when its reading lands nor apologise when it fails.
   const wanted = useRef(new Set<number>());
   // Send was pressed while something riding with the question was still
-  // being read: the question goes by itself once it is in.
+  // being read, or while an answer was still being written: the question
+  // goes by itself once that is done.
   const [queued, setQueued] = useState(false);
+  // The thread it was queued in. Leaving a thread mid-answer ends `busy`
+  // there, and that must not read as the answer being in.
+  const queuedIn = useRef<string | null | undefined>(undefined);
   const shotId = useRef(0);
   // The documents for the next question, oldest first. No `text` yet is a
   // PDF still being read.
@@ -626,10 +636,14 @@ export function Composer({
   ];
 
   const submit = () => {
-    if (busy || live) return;
-    // Pressed before the reading is in: held, and sent by the effect below.
-    if (waiting) {
-      if (text.trim() || shots.length || docs.length) setQueued(true);
+    if (live) return;
+    // Pressed before the reading or the answer is in: held, and sent by the
+    // effect below.
+    if (busy || waiting) {
+      if (text.trim() || shots.length || docs.length) {
+        queuedIn.current = thread;
+        setQueued(true);
+      }
       return;
     }
     setQueued(false);
@@ -663,13 +677,27 @@ export function Composer({
     if (!byok) setDeep(false);
   };
 
-  // The reading a queued question waited for is in: it goes now.
+  // What a queued question waited for is in: it goes now — unless the reader
+  // went to another thread, where it was never asked (`queueStep`).
   useEffect(() => {
-    if (queued && !waiting && !busy && !live) submit();
+    if (!queued) return;
+    const step = queueStep({ from: queuedIn.current, thread, busy, waiting, live });
+    if (step === "drop") {
+      setQueued(false);
+      return;
+    }
+    if (queuedIn.current == null) queuedIn.current = thread;
+    if (step === "send") submit();
     // Fires when the wait ends only: `submit` is new every render, and
     // re-running on it could send the queued question twice.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [queued, waiting, busy, live]);
+  }, [queued, waiting, busy, live, thread]);
+
+  // Pressed while typing, Stop and the queue's ✕ leave the focus in the field.
+  // On a phone a field losing focus brings the tab bar back (`data-kbd`,
+  // Layout) and the keyboard down, the composer jumps, and the click that
+  // ends the tap lands where the button was, on nothing.
+  const keepField = (event: { preventDefault: () => void }) => event.preventDefault();
 
   const pickDepth = (next: boolean) => {
     setDeep(next);
@@ -827,6 +855,21 @@ export function Composer({
           label={t(queued ? "chat.work_reading_doc_queued" : "chat.work_reading_doc")}
         />
       )}
+      {/* Waiting on the answer only: a reading says it in its own line. */}
+      {queued && busy && !waiting && (
+        <div className="ag-chat-queue" role="status">
+          <span>{t("chat.queued")}</span>
+          <button
+            type="button"
+            className="ag-chat-doc-x"
+            aria-label={t("chat.queued_cancel")}
+            onMouseDown={keepField}
+            onClick={() => setQueued(false)}
+          >
+            <Glyph name="close" size={12} />
+          </button>
+        </div>
+      )}
       <form
         className="ag-chat-form"
         onSubmit={(event) => {
@@ -972,15 +1015,18 @@ export function Composer({
         </Box>
         {busy && onStop ? (
           // A plain button, not the form's submit: Enter in the field while an
-          // answer streams must not stop it — a reader typing the next
-          // question presses Enter out of habit, and losing the answer they
-          // are waiting for to a keystroke is worse than the send being held.
+          // answer streams must not stop it — it queues the next question.
+          // Stopping is changing course, so it takes the queued one back too.
           <button
             type="button"
             className="ag-chat-send ag-chat-stop"
             title={t("chat.stop")}
             aria-label={t("chat.stop")}
-            onClick={onStop}
+            onMouseDown={keepField}
+            onClick={() => {
+              setQueued(false);
+              onStop();
+            }}
           >
             <Glyph name="stop" size={18} />
           </button>

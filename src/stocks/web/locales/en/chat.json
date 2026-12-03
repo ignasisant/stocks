@@ -38,6 +38,8 @@
   "chat.guard_refusal": "I can only help with investing, markets and your portfolio here.",
   "chat.send": "Send",
   "chat.stop": "Stop",
+  "chat.queued": "Queued: sends when this answer ends",
+  "chat.queued_cancel": "Remove from queue",
   "chat.byok_help_session": "Bring your own {provider} API key to chat. This server cannot store keys, so it stays in this browser tab until you close it.",
   "chat.key_session_blocked": "This browser is not letting the page keep the key, even for this tab. Allow site storage, or use a normal window.",
   "chat.cut_off": "The answer was cut off. Say “continue” to pick it up.",

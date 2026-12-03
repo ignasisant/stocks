@@ -38,6 +38,8 @@
   "chat.guard_refusal": "Qui posso aiutarti solo su investimenti, mercati e il tuo portafoglio.",
   "chat.send": "Invia",
   "chat.stop": "Ferma",
+  "chat.queued": "In coda: si invia al termine di questa risposta",
+  "chat.queued_cancel": "Togli dalla coda",
   "chat.byok_help_session": "Usa la tua chiave API di {provider} per chattare. Questo server non può salvare le chiavi, quindi resta in questa scheda del browser finché non la chiudi.",
   "chat.key_session_blocked": "Questo browser non permette alla pagina di conservare la chiave, nemmeno per questa scheda. Consenti l'archiviazione del sito, o usa una finestra normale.",
   "chat.cut_off": "La risposta si è interrotta. Scrivi «continua» per riprenderla.",
