@@ -191,12 +191,15 @@ describe("firstLoad", () => {
   it("welcomes a newcomer on the card surface instead of opening the tour", () => {
     const card_ = { surface: "card", finished: false };
     const fresh = firstLoad({ steps, news: card, tour_done: false }, card_, null);
-    expect(fresh).toEqual({
-      place: null,
-      interrupted: true,
-      forget: false,
-      welcome: true,
-    });
+    expect(fresh).toEqual({ place: null, interrupted: true, welcome: true });
+    // Owed until answered: a guide parked in this tab does not stand in its way,
+    // and is left parked for a later load.
+    expect(
+      firstLoad({ steps, news: card, tour_done: false }, card_, {
+        mode: "tour",
+        at: 2,
+      }),
+    ).toEqual({ place: null, interrupted: true, welcome: true });
     // Once retired, a later release is announced like for anybody else.
     expect(
       firstLoad({ steps, news: card, tour_done: true }, card_, null).place,

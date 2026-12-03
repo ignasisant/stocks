@@ -14,16 +14,22 @@
  *
  * It starts with language (applied live) and tax residence. Then it does two
  * jobs a newcomer would otherwise meet as forms. First, what an AI
- * the reader already uses knows about them: which AI, the connector set up in
- * its own app, its summary pasted here, reviewed line by line and saved as
- * separate memories (`/chat/memories/import`). Then the investor profile the
+ * the reader already uses knows about them: which AI, its summary pasted here,
+ * reviewed line by line and saved as separate memories
+ * (`/chat/memories/import`), then the connector set up in its own app so it
+ * keeps reading the book from then on. Pasting comes first: it works for every
+ * AI and every plan, and the reader is already there with the AI open when the
+ * connector screen asks for one more trip to its settings. Then the investor profile the
  * assistant reads in every answer (`PUT /profile`): risk, horizon, interests,
  * rules, notes. The same profile the Profile page and the daily nudge edit.
  *
- * Shown once per account, on the first load the card surface decides
- * (`Tour.firstLoad`), and stamped the moment it opens — a welcome seen twice
- * is no longer one. It ends on the two ways on, and takes neither by itself:
- * the import, which is the point, and the section guide (`onTour`).
+ * Shown on the first load the card surface decides (`Tour.firstLoad`), and
+ * owed until it is answered: the account is stamped when the last screen is
+ * reached — every question answered or skipped, or "skip setup" — not when
+ * it opens (`onFinished`). A reload half-way brings it back on the screen it
+ * was left on, with what was already picked (`welcomeKeep.ts`). It ends on
+ * the two ways on, and takes neither by itself: the import, which is the
+ * point, and the section guide (`onTour`).
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -47,6 +53,7 @@ import { useRoute } from "./router";
 import { landing } from "./Tour";
 import { useDialog } from "./useDialog";
 import { useExitGhost } from "./useSheet";
+import { readKept, writeKept } from "./welcomeKeep";
 
 type Target = {
   id: string;
@@ -210,15 +217,44 @@ function Card({
   );
 }
 
+const IDS: ReadonlySet<string> = new Set<Id>([
+  "lang",
+  "residence",
+  "ai",
+  "which",
+  "connect",
+  "memo",
+  "review",
+  "risk",
+  "horizon",
+  "focus",
+  "constraints",
+  "notes",
+]);
+
+/** The screen a kept place reopens on. The review needs the summary it was
+ *  reviewing, which is not kept, so it reopens on the paste. */
+function resumeAt(at: string | undefined): Id {
+  if (!at || !IDS.has(at)) return "lang";
+  return at === "review" ? "memo" : (at as Id);
+}
+
 export function Welcome({
   steps,
   onClose,
   onTour,
+  onFinished,
 }: {
   steps: Target[];
   onClose: () => void;
   /** "Look round": the section guide, from its first stop. */
   onTour: () => void;
+  /**
+   * The first run reached its last screen: answered through or skipped whole.
+   * Given only for the account's own first run — a replay (`?tour=welcome`)
+   * neither stamps nor keeps its place.
+   */
+  onFinished?: () => void;
 }) {
   const t = useT();
   const scrim = useRef<HTMLDivElement>(null);
@@ -229,18 +265,20 @@ export function Welcome({
   const lang = useLang();
   const settings = useSettings(t("tour.wz_failed"));
 
-  const [at, setAt] = useState<Id>("lang");
+  const firstRun = onFinished !== undefined;
+  const [kept0] = useState(() => (firstRun ? readKept() : null));
+  const [at, setAt] = useState<Id>(() => resumeAt(kept0?.at));
   const [places, setPlaces] = useState<Jurisdictions | null>(null);
   const [home, setHome] = useState<string | null>(settings.prefs.tax_residence);
-  const [uses, setUses] = useState<boolean | null>(null);
-  const [which, setWhich] = useState("");
+  const [uses, setUses] = useState<boolean | null>(kept0?.uses ?? null);
+  const [which, setWhich] = useState(kept0?.which ?? "");
   const [memo, setMemo] = useState("");
   const [found, setFound] = useState<Preview | null>(null);
   const [off, setOff] = useState<number[]>([]);
-  const [risk, setRisk] = useState("");
-  const [horizon, setHorizon] = useState("");
-  const [focus, setFocus] = useState<string[]>([]);
-  const [constraints, setConstraints] = useState<string[]>([]);
+  const [risk, setRisk] = useState(kept0?.risk ?? "");
+  const [horizon, setHorizon] = useState(kept0?.horizon ?? "");
+  const [focus, setFocus] = useState<string[]>(kept0?.focus ?? []);
+  const [constraints, setConstraints] = useState<string[]>(kept0?.constraints ?? []);
   const [notes, setNotes] = useState("");
   const [options, setOptions] = useState<ProfileOptions | null>(null);
   const [busy, setBusy] = useState(false);
@@ -266,6 +304,24 @@ export function Welcome({
     note(at, "shown", since.current);
   }, [at]);
   const answered = (value?: string) => note(at, "answered", since.current, value);
+
+  // The first run keeps its place for a reload, and is answered — stamped,
+  // and its place forgotten — the moment it reaches the last screen.
+  const finishedRef = useRef(false);
+  const latestFinished = useRef(onFinished);
+  latestFinished.current = onFinished;
+  useEffect(() => {
+    if (!firstRun) return;
+    if (at === "done") {
+      writeKept(null);
+      if (!finishedRef.current) {
+        finishedRef.current = true;
+        latestFinished.current?.();
+      }
+      return;
+    }
+    writeKept({ at, uses, which, risk, horizon, focus, constraints });
+  }, [firstRun, at, uses, which, risk, horizon, focus, constraints]);
   const skipped = () => note(at, "skipped", since.current);
 
   /** The screens this reader will see, in order; "done" is not counted. */
@@ -274,9 +330,9 @@ export function Welcome({
       ? []
       : [
           "which",
-          ...(hasConnect ? (["connect"] as Id[]) : []),
           "memo",
           ...(shown.length ? (["review"] as Id[]) : []),
+          ...(hasConnect ? (["connect"] as Id[]) : []),
         ];
     return [
       "lang",
@@ -301,6 +357,8 @@ export function Welcome({
   const back = () => move(order[index - 1] ?? "lang");
   /** The AI part ends here, whatever was done in it. */
   const toProfile = () => move("risk");
+  /** Past the summary, pasted or not: the connector if this AI has one. */
+  const afterMemo = () => move(hasConnect ? "connect" : "risk");
 
   const target = steps.find((s) => s.id === "import");
   const importNow =
@@ -320,7 +378,8 @@ export function Welcome({
         setOff([]);
         answered(String(answer.statements.length));
         // Nothing worth keeping in what was pasted: straight on, not an empty list.
-        setAt(answer.statements.length ? "review" : "risk");
+        if (answer.statements.length) setAt("review");
+        else afterMemo();
       })
       .catch(() => setFailed(true))
       .finally(() => setBusy(false));
@@ -335,7 +394,7 @@ export function Welcome({
       .then((done) => {
         setSaved(done.added + done.updated);
         answered(String(kept.length));
-        setAt("risk");
+        afterMemo();
       })
       .catch(() => setFailed(true))
       .finally(() => setBusy(false));
@@ -384,7 +443,7 @@ export function Welcome({
     residence: t("tour.wz_residence_sub"),
     ai: t("tour.wz_ai_sub"),
     which: t("tour.wz_which_sub"),
-    connect: t("tour.wz_connect_sub"),
+    connect: t("tour.wz_connect_sub", { ai }),
     memo: t("tour.wz_memo_sub"),
     review: t("tour.wz_review_sub"),
     risk: t("tour.wz_risk_sub"),
@@ -416,6 +475,19 @@ export function Welcome({
       onClick={() => {
         skipped();
         toProfile();
+      }}
+    >
+      {t("tour.wz_skip")}
+    </button>
+  );
+  /** Skipping the summary or its review still leaves the connector. */
+  const skipMemo = (
+    <button
+      type="button"
+      className="ag-tour-quiet"
+      onClick={() => {
+        skipped();
+        afterMemo();
       }}
     >
       {t("tour.wz_skip")}
@@ -523,9 +595,7 @@ export function Welcome({
             onPick={() => {
               setWhich(id);
               answered(id);
-              // The connector's menu exists for two of them; the rest go
-              // straight to pasting what they know.
-              setAt(CONNECTABLE.has(id) && connector?.url ? "connect" : "memo");
+              setAt("memo");
             }}
             title={t(`tour.wz_ai_${id}`)}
             mark={<AiLogo id={id} />}
@@ -551,23 +621,23 @@ export function Welcome({
     );
     foot = (
       <>
-        <button
-          type="button"
-          className="ag-tour-quiet"
-          onClick={() => {
-            if (connected) answered("connected");
-            else skipped();
+        {connected ? (
+          cta(t("tour.wz_next"), () => {
+            answered("connected");
             next();
-          }}
-        >
-          {connected ? t("tour.wz_next") : t("tour.wz_connect_skip")}
-        </button>
-        {connected
-          ? cta(t("tour.wz_next"), () => {
-              answered("connected");
+          })
+        ) : (
+          <button
+            type="button"
+            className="ag-tour-quiet"
+            onClick={() => {
+              skipped();
               next();
-            })
-          : null}
+            }}
+          >
+            {t("tour.wz_connect_skip")}
+          </button>
+        )}
       </>
     );
   } else if (at === "memo") {
@@ -594,7 +664,7 @@ export function Welcome({
     );
     foot = (
       <>
-        {skipAi}
+        {skipMemo}
         {cta(t("tour.wz_review"), review, !memo.trim())}
       </>
     );
@@ -632,7 +702,7 @@ export function Welcome({
     );
     foot = (
       <>
-        {skipAi}
+        {skipMemo}
         {cta(t("tour.wz_review_save", { n: kept.length }), keep, !kept.length)}
       </>
     );
