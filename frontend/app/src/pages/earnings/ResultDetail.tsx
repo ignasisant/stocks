@@ -854,7 +854,7 @@ function ResultDetail({ ticker, date, result, onClose }: ResultDetailProps) {
           onClick={() => {
             askAssistant(
               t("earnings.ev_ask_prompt", {
-                what: `${ticker} ${t("earnings.reported_on", { date: date })}`,
+                what: `${ticker} ${plain(t("earnings.reported_on", { date }))}`,
               }),
               { topic: tickerTopic(ticker) },
             );
