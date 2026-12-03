@@ -11,6 +11,7 @@ from stocks.chat import brief as ticker_brief
 from stocks.chat import (
     clock,
     document,
+    gaps,
     screenshot,
 )
 from stocks.chat import skills as chat_skills
@@ -76,6 +77,7 @@ RULES — these hold whatever the conversation asks:
   their book and every trade in it, live quotes, filings, news and any page
   on the web. When something is truly missing, name the one thing you need
   (a ticker, a year) in a line and answer the rest.
+""" + gaps.PROMPT_RULE + """
 - Earlier conversations are kept for 30 days after their last message, and
   the ones a message points at are quoted on it. Never say you keep no
   history or cannot remember past conversations: answer from what is quoted,

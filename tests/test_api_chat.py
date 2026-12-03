@@ -1969,6 +1969,31 @@ def test_a_client_that_runs_navigate_gets_the_pages_and_a_validated_link(
                                      "state": None}]
 
 
+def test_a_gap_marker_is_never_painted_and_never_stored(
+    client, account, signed_in, served, monkeypatch
+):
+    """`[[gap:…]]` (chat/gaps.py) rides beside a page link: the reader sees
+    neither, the link still becomes its button, and the gap is logged."""
+    from stocks import obs
+
+    logged: list[tuple[str, dict]] = []
+    monkeypatch.setattr(obs, "event", lambda name, **f: logged.append((name, f)))
+    served(Recorder(chunks=(
+        "Not in the app yet. ", "[[open:portfolio/fees]]\n[[ga",
+        "p:capability:custody fees ", "per broker]]")))
+    stream = events(signed_in.post(
+        "/v1/chat/runs", json=run("custody fees?", tools=("navigate",))
+    ).text)
+    assert "[[" not in painted(stream)
+    assert [c["args"] for c in calls(stream)] == [{"page": "portfolio", "tab": "fees"}]
+    assert finished(stream)["result"]["text"] == "Not in the app yet."
+    cid = signed_in.get("/v1/chat/conversations").json()["conversations"][0]["id"]
+    stored = signed_in.get(f"/v1/chat/conversations/{cid}").json()["messages"][-1]
+    assert stored["content"] == "Not in the app yet."
+    assert [(f["reason"], f["need"]) for n, f in logged if n == "chat.gap"] == [
+        ("capability", "custody fees per broker")]
+
+
 @pytest.mark.parametrize(
     ("marker", "args"),
     [

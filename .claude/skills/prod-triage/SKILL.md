@@ -135,6 +135,14 @@ Browser reviews from Claude in Chrome are not feedback: they are the
   user rejected what the AI proposed), `chat.failed`,
   `chat.engine.completion_timeout`, `llm.free.exhausted`, `stt.failed`. Read the
   thread around them with `--user <slug>`.
+- **What the app could not do** (`chat.gap`, from `chat/gaps.py`): `stocks
+  logs stats --since 30d --event chat.gap --by need` (and `--by reason`).
+  `capability` = no data or feature for what was asked; `knowledge` = the
+  app's help had nothing on how it works. `need` is the model's few English
+  words, never the question; `answer` reads the exchange with `stocks
+  review-answer`. A `knowledge` need is a knowledge-base card; a
+  `capability` need asked by several accounts is a product idea for the
+  user, not a fix — list it apart, never build it unasked.
 - **Unvoted reviews** (`chat.review`, from `chat/review.py`): `stocks logs stats
   --since 7d --event chat.review --by kind`, then `--by provider` / `--by
   model` / `--by skills`, set against `chat.answered` for the rate. `figures`

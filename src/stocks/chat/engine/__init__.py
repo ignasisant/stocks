@@ -38,6 +38,7 @@ from stocks.chat import (
     charts,
     debate,
     entry_builder,
+    gaps,
     guard,
     harvest,
     income,
@@ -1160,6 +1161,9 @@ def _record(turn: Turn, text: str, provider: Provider, model: str, key: str, *,
     # `id` is what a rating names the turn by (`rate_turn`); `provider` is who
     # wrote it, which a thumbs-down needs and the turn never said before.
     text = strip_date_head(scrub_written_calls(strip_cite_marks(text)))
+    # What the app lacked to answer, said in a marker the reader never sees
+    # (`chat/gaps.py`); reported once the answer is stored.
+    text, gap = gaps.take(text)
     # Made-up ISINs out, known ones drawn with their own name (chat/isins.py);
     # one the reader typed stays, so "X is not an ISIN" keeps its X.
     typed = "\n".join(str(m.get("content") or "") for m in turn.history
@@ -1207,6 +1211,10 @@ def _record(turn: Turn, text: str, provider: Provider, model: str, key: str, *,
         text, system=turn.system, messages=turn.messages, provider=provider.id,
         model=model, skills=turn.skills, route=turn.route, profile=turn.profile,
         answer_id=entry["id"])
+    if review.wanted(prefs):
+        gaps.report(gap, answer_id=entry["id"], provider=provider.id,
+                    model=model, skills=turn.skills, route=turn.route,
+                    steps=turn.steps)
     review.judge_answer(entry["id"], _asked(turn.history), text,
                         system=turn.system, messages=turn.messages,
                         steps=turn.steps, provider=provider.id,

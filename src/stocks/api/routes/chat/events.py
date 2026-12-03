@@ -33,7 +33,7 @@ from ag_ui.encoder import EventEncoder
 from stocks import obs
 from stocks.accounts import UserPaths
 from stocks.api.routes.chat.messages import CONFIRM_TOOL, _activities, _call_args
-from stocks.chat import engine, guide_ai, navigate
+from stocks.chat import engine, gaps, guide_ai, navigate
 from stocks.chat.checkpoint import Checkpoint
 
 # What `resume[0].payload` may say about a proposal (`Verdict`), as the
@@ -141,9 +141,13 @@ def _events(
     # the client's reader resolves immediately instead of at the first token.
     yield ": open\n\n"
     yield _frame(RunStartedEvent(thread_id=thread, run_id=run))
+    goto_gate = guide_ai.MarkerFilter()
+    nav_gate = guide_ai.MarkerFilter(navigate.MARKER_RE)
     gates = [
-        *([guide_ai.MarkerFilter()] if guided else []),
-        *([guide_ai.MarkerFilter(navigate.MARKER_RE)] if linked else []),
+        *([goto_gate] if guided else []),
+        *([nav_gate] if linked else []),
+        # Every answer may end in one (`chat/gaps.py`); `_record` reads it.
+        gaps.gate(),
     ]
     claimed: dict = {}
     mid = f"msg_{uuid.uuid4().hex[:16]}"
@@ -160,11 +164,11 @@ def _events(
         # Runs inside the engine before the answer is stored, so the thread on
         # disk holds the scrubbed words and the button, never the marker.
         if guided:
-            sid = guide_ai.claim_goto(entry, gates[0].found)
+            sid = guide_ai.claim_goto(entry, goto_gate.found)
             if sid:
                 claimed["goto"] = sid
         if linked:
-            nav = navigate.claim(entry, gates[-1].found)
+            nav = navigate.claim(entry, nav_gate.found)
             if nav:
                 claimed["nav"] = nav
 
@@ -275,7 +279,7 @@ def _events(
                 else navigate.prompt_block() if linked else ""
             ),
             session_keys=held,
-            polish=polish if gates else None,
+            polish=polish if guided or linked else None,
             confirm_actions=True,
             debating=True,
             draws=True,
