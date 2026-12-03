@@ -231,6 +231,8 @@ def movers_answer(db: str, mtime: float, ccy: str, window: str, every: bool) -> 
     if days <= 1:
         frame, live = book_moves.live_frame(frame, db, mtime)
     quotes = book_moves.session_quotes(frame) if days <= 1 else None
+    frame, waiting = book_moves.settled(frame, quotes, db, mtime)
+    answer.waiting = len(waiting)
 
     premarket: set[str] = set()
     alone: dict[str, float] = {}

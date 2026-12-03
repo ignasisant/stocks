@@ -266,11 +266,29 @@ function GlanceCard({ book }: { book: Book }) {
             // yesterday's session with the premarket on top, while this
             // figure counts the premarket alone, so the count would describe
             // another day than the one it sits under.
-            const { gainers, losers } = book.movers.day;
+            const { gainers, losers, positions, waiting = 0 } = book.movers.day;
             const early = [...gainers, ...losers].some((row) => row.premarket);
+            // Every held name has a place in the count: one the quotes have
+            // not reached yet is said to be waiting, not left out — a cold
+            // board once read "1 up · 6 down" over a 47-name book.
+            const flat = Math.max(
+              0,
+              positions -
+                (book.movers.day.unpriced ?? 0) -
+                waiting -
+                gainers.length -
+                losers.length,
+            );
             const tally =
-              key === "day" && !early && gainers.length + losers.length > 0 ? (
-                <MoverTally up={gainers.length} down={losers.length} />
+              key === "day" &&
+              !early &&
+              gainers.length + losers.length + waiting > 0 ? (
+                <MoverTally
+                  up={gainers.length}
+                  down={losers.length}
+                  waiting={waiting}
+                  flat={flat}
+                />
               ) : undefined;
             return (
               <Kpi
@@ -739,15 +757,40 @@ function MoversCard({
  * 5 up is a different day from 5 down and 30 up, whatever the biggest did.
  * The bar is the same count at a glance; the text carries it.
  */
-function MoverTally({ up, down }: { up: number; down: number }) {
+export function MoverTally({
+  up,
+  down,
+  waiting = 0,
+  flat = 0,
+}: {
+  up: number;
+  down: number;
+  /** Names whose quote has not come in yet: no day move to count. */
+  waiting?: number;
+  /** Names priced today that did not move. */
+  flat?: number;
+}) {
   const t = useT();
-  const total = up + down;
+  const rest = waiting + flat;
+  const total = up + down + rest;
   return (
     <div className="hm-tally">
       <p className="hm-tally-text">
         <span className="hm-tally-up">{t("home.movers_up", { n: up })}</span>
         <span aria-hidden="true"> · </span>
         <span className="hm-tally-down">{t("home.movers_down", { n: down })}</span>
+        {waiting > 0 ? (
+          <>
+            <span aria-hidden="true"> · </span>
+            <span>{t("home.movers_waiting", { n: waiting })}</span>
+          </>
+        ) : null}
+        {flat > 0 ? (
+          <>
+            <span aria-hidden="true"> · </span>
+            <span>{t("home.movers_flat", { n: flat })}</span>
+          </>
+        ) : null}
       </p>
       {total > 0 ? (
         <div className="hm-tally-bar" aria-hidden="true">
@@ -756,6 +799,9 @@ function MoverTally({ up, down }: { up: number; down: number }) {
           ) : null}
           {down > 0 ? (
             <span className="hm-tally-bar-down" style={{ flexGrow: down }} />
+          ) : null}
+          {rest > 0 ? (
+            <span className="hm-tally-bar-rest" style={{ flexGrow: rest }} />
           ) : null}
         </div>
       ) : null}
