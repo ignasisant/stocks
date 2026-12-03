@@ -4,7 +4,7 @@ An alert on a log event is a string match on a name the code is free to
 rename. Renamed, the alert keeps its green tick and never fires again — the
 worst kind of monitoring, because it reads as "all quiet". So every event a
 filter names has to still be emitted, every metric a policy counts has to be
-one setup_monitoring.sh creates, and every filter has to watch the service
+one infra/monitoring.tf creates, and every filter has to watch the service
 the script was pointed at rather than a name spelled into the file.
 """
 
@@ -66,10 +66,10 @@ def test_every_event_a_filter_names_is_still_logged():
     )
 
 
-def test_every_metric_a_policy_counts_is_created_by_the_setup_script():
+def test_every_metric_a_policy_counts_is_created_by_terraform():
     defined = {_load(path)["name"] for path in METRICS}
     for path in METRICS:
-        assert _load(path)["name"] == path.stem, "setup reads the name, keep file = name"
+        assert _load(path)["name"] == path.stem, "keep file = name"
     counted = {
         (path.name, metric)
         for path in POLICIES
@@ -81,7 +81,7 @@ def test_every_metric_a_policy_counts_is_created_by_the_setup_script():
     assert not missing, "\n".join(missing)
 
 
-def test_every_log_filter_watches_the_service_setup_was_pointed_at():
+def test_every_log_filter_watches_the_service_terraform_names():
     for name, text in _all_filters():
         if "cloud_run_revision" in text and "metric.type" not in text:
             assert 'service_name="__SERVICE__"' in text, name
@@ -140,9 +140,45 @@ def test_a_dashboard_watches_the_service_and_metrics_that_exist(path):
             assert metric in defined, f"{path.name}: {metric}"
 
 
-def test_setup_creates_the_dashboards_and_the_weekly_sheet_reads_health():
-    setup = (ROOT / "scripts" / "setup_monitoring.sh").read_text()
-    assert DASHBOARDS and "infra/monitoring/dashboards/*.json" in setup
+# Every key infra/monitoring.tf passes on to the provider. A key outside this
+# list would be dropped without a word: the policy in GCP would quietly lack it.
+_TF_POLICY_KEYS = {
+    "displayName", "documentation", "combiner", "conditions", "alertStrategy",
+}
+_TF_CONDITION_KEYS = {
+    "displayName": set(),
+    "conditionMatchedLog": {"filter", "labelExtractors"},
+    "conditionThreshold": {
+        "filter", "aggregations", "comparison", "duration", "thresholdValue", "trigger",
+    },
+}
+_TF_STRATEGY_KEYS = {"autoClose", "notificationRateLimit"}
+_TF_AGGREGATION_KEYS = {"alignmentPeriod", "perSeriesAligner", "crossSeriesReducer"}
+
+
+@pytest.mark.parametrize("path", POLICIES, ids=lambda p: p.name)
+def test_terraform_carries_every_field_a_policy_sets(path):
+    policy = _load(path)
+    assert path.name.startswith("policy-"), "monitoring.tf reads policy-*.json"
+    assert set(policy) <= _TF_POLICY_KEYS, path.name
+    assert set(policy["documentation"]) <= {"content", "mimeType", "subject"}
+    assert set(policy.get("alertStrategy", {})) <= _TF_STRATEGY_KEYS, path.name
+    for condition in policy["conditions"]:
+        for kind, body in condition.items():
+            assert kind in _TF_CONDITION_KEYS, f"{path.name}: {kind}"
+            if isinstance(body, dict):
+                assert set(body) <= _TF_CONDITION_KEYS[kind], f"{path.name}: {kind}"
+            for agg in body.get("aggregations", []) if isinstance(body, dict) else []:
+                assert set(agg) <= _TF_AGGREGATION_KEYS, path.name
+
+
+def test_terraform_reads_every_definition_and_the_weekly_sheet_reads_health():
+    tf = (ROOT / "infra" / "monitoring.tf").read_text()
+    for glob in ('"policy-*.json"', '"${local.monitoring_dir}/metrics", "*.json"',
+                 '"${local.monitoring_dir}/dashboards", "*.json"'):
+        assert glob in tf, glob
+    assert "__SERVICE__" in tf and "var.cloud_run_service" in tf
+    assert DASHBOARDS
     sheet = (ROOT / "scripts" / "kpi_week.sh").read_text()
     # Errors, latency per route, and a copy of the week before GCP's 30 days.
     assert "--level ERROR" in sheet and "stats" in sheet

@@ -51,6 +51,15 @@ After apply, print the block for the deploy's `secrets.toml`:
 terraform output deploy_secrets_reminder
 ```
 
+## Monitoring
+
+`monitoring.tf` applies the JSON under `monitoring/` (alert policies, the
+log-based metric, the health dashboard) and the `/livez` uptime check. Its
+alerts go to the `stocks-alerts` email channel, which
+`scripts/setup_monitoring.sh` creates once so the address stays out of the
+config and the state. A policy edited in the console shows up in
+`terraform plan`; change the JSON, not the console.
+
 ## CI
 
 The `infra` job in `.github/workflows/ci.yml` runs `terraform fmt -check`

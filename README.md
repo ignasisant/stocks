@@ -1030,13 +1030,16 @@ Read them with `stocks feedback`, or in the timeline via
 
 ### Alerting & uptime
 
-`/healthz` answers on the shared port with no dependencies — the target for an
-uptime check. One-time setup of the whole alerting surface (email channel,
-uptime check, "healthz down" and "ERROR logs" policies, definitions in
-`infra/monitoring/`):
+`/livez` answers on the shared port with no dependencies — the target for the
+uptime check. The alerting surface (uptime check, log-based metrics, alert
+policies, health dashboard) is defined in `infra/monitoring/` and applied by
+Terraform (`infra/monitoring.tf`), so `terraform plan` shows any drift. The
+email channel it alerts is made once by a script, keeping the address out of
+Terraform:
 
 ```bash
 ./scripts/setup_monitoring.sh you@example.com
+cd infra && terraform plan   # then apply (recipe in infra/README.md)
 ```
 
 ## Backups & restore

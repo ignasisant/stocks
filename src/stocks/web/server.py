@@ -9,7 +9,7 @@ One process on one port, one Starlette app in front of everything:
     /lp/*          the landing's own assets — brand mark, share card
     /robots.txt    crawl rules, generated for whatever host we answer on
     /sitemap.xml   the landing URLs and the guides, cross-linked by hreflang
-    /livez         liveness probe for uptime checks (scripts/setup_monitoring.sh)
+    /livez         liveness probe for uptime checks (infra/monitoring.tf)
     /healthz       the same probe, for local runs and the Docker HEALTHCHECK
     /status        which revision answers, from which commit (scripts/deploy.sh)
     /legal/*       privacy policy and terms of use (static, bilingual)
