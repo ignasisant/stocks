@@ -849,5 +849,10 @@
   "chat.starter_sector_1": "Which company in this sector is the cheapest?",
   "chat.starter_sector_2": "Why is this sector lagging its index?",
   "chat.starter_earnings_1": "Who reports results this week?",
-  "chat.starter_earnings_2": "What does the consensus expect from my holdings?"
+  "chat.starter_earnings_2": "What does the consensus expect from my holdings?",
+  "chat.thread_rate_ask": "How's this conversation going?",
+  "chat.thread_rate_bad": "Bad",
+  "chat.thread_rate_fine": "Fine",
+  "chat.thread_rate_good": "Good",
+  "chat.thread_rate_thanks": "Thanks for letting us know."
 }

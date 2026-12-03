@@ -97,7 +97,7 @@
  * answer — reaching for the icon again to put it away was one press too many.
  */
 
-import { useEffect, useId, useRef, useState, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { useLang, useT } from "../shell/i18n";
 import { capMessage, skillName } from "./format";
 import { Glyph } from "../ui/Glyph";
@@ -276,6 +276,7 @@ export function Composer({
   onAttach,
   onSettings,
   drops,
+  above,
   thread,
 }: {
   state: ChatState;
@@ -299,6 +300,8 @@ export function Composer({
    * are this composer's to sort, since the pictures wait here.
    */
   drops?: { current: ((files: File[]) => void) | null };
+  /** An ask that sits right over the field (`ThreadRate`), inside its border. */
+  above?: ReactNode;
   /** The open thread: a question queued in one is never sent into another. */
   thread?: string | null;
 }) {
@@ -722,6 +725,7 @@ export function Composer({
         take(event.dataTransfer.files, "drop");
       }}
     >
+      {above}
       {voiceError && (
         <p className="ag-chat-note">{t(voiceError.key, voiceError.slots)}</p>
       )}

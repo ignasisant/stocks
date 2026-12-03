@@ -590,6 +590,11 @@ fixed meaning — they are not a series palette.
   a radiogroup of 44px buttons, outlined until picked so the score does not
   rest on colour; the comment is optional and asks what to fix after ≤3,
   what works after 4–5.
+- **Thread ask** (chat "How's this conversation going?" bad / fine / good):
+  not a dialog — inline in the composer above the field (`ThreadRate.tsx`),
+  never takes focus, gone while an answer is written. After 3 questions with
+  the last one answered, once per thread (the verdict or the close is kept
+  on the thread, `rated`), one thread a day per device (`threadAsk.ts`).
 - **Locked for guests:** an action a guest cannot take becomes a `SignIn`
   link, never a disabled button that answers a press with nothing.
 - **"Don't show again"** either offers Undo for a few seconds in place of what

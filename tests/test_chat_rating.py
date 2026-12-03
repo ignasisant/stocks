@@ -221,6 +221,76 @@ def test_a_token_cannot_rate(client, account, sink):
     assert not sink.exists()
 
 
+# ------------------------------------------------------- a whole thread
+
+
+def test_rate_thread_keeps_the_verdict_without_touching_updated(tmp_path):
+    path = tmp_path / "chat.json"
+    conversations.save_book({"conversations": [{
+        "id": "c1", "title": "t", "updated": STAMP,
+        "messages": [{"role": "user", "content": "a"},
+                     {"role": "assistant", "content": "b", "id": "a1"},
+                     {"role": "user", "content": "c"}],
+    }], "active": "c1"}, path)
+    found = conversations.rate_thread("c1", "fine", path)
+    assert found["turns"] == 2 and [h["content"] for h in found["history"]] == [
+        "a", "b", "c"]
+    (meta,) = conversations.list_conversations(path)
+    assert meta["rated"] == "fine" and meta["updated"] == STAMP
+    assert conversations.rate_thread("nope", "good", path) is None
+    with pytest.raises(ValueError):
+        conversations.rate_thread("c1", "meh", path)
+
+
+def test_a_thread_verdict_is_listed_and_copied_for_the_operator(
+    client, account, signed_in, served, sink
+):
+    served()
+    thread, _tid = _answered(signed_in)
+    listed = signed_in.get("/v1/chat/conversations").json()["conversations"]
+    assert listed[0]["rated"] == ""
+    response = signed_in.put(f"/v1/chat/conversations/{thread}/rating",
+                             json={"score": "bad"})
+    assert response.status_code == 200 and response.json() == {"score": "bad"}
+    listed = signed_in.get("/v1/chat/conversations").json()["conversations"]
+    assert listed[0]["rated"] == "bad"
+    (copy,) = sink.glob("*.json")
+    data = json.loads(copy.read_text())
+    assert data["kind"] == feedback.THREAD_RATING and data["score"] == "bad"
+    assert data["thread"] == thread and data["turns"] == 1
+    assert [h["content"] for h in data["history"]] == ["hola", "Hola mundo"]
+
+
+def test_closing_the_ask_is_kept_but_files_nothing(
+    client, account, signed_in, served, sink
+):
+    served()
+    thread, _tid = _answered(signed_in)
+    response = signed_in.put(f"/v1/chat/conversations/{thread}/rating",
+                             json={"score": "dismissed"})
+    assert response.status_code == 200
+    listed = signed_in.get("/v1/chat/conversations").json()["conversations"]
+    assert listed[0]["rated"] == "dismissed"
+    assert not sink.exists() or not list(sink.glob("*.json"))
+
+
+def test_a_thread_rating_refuses_what_it_does_not_know(
+    client, account, signed_in, sink
+):
+    assert signed_in.put("/v1/chat/conversations/c_nope/rating",
+                         json={"score": "good"}).status_code == 404
+    for body in ({"score": "meh"}, {"score": "good", "extra": 1}, {}):
+        assert signed_in.put("/v1/chat/conversations/x/rating",
+                             json=body).status_code == 422
+
+
+def test_a_token_cannot_rate_a_thread(client, account, sink):
+    response = client.put("/v1/chat/conversations/x/rating", json={"score": "good"},
+                          headers=AUTH, params={"account": EMAIL})
+    assert response.status_code == 403
+    assert not sink.exists()
+
+
 # ------------------------------------------------------- refused-key memo
 
 

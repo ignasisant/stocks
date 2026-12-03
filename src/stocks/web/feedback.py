@@ -121,10 +121,10 @@ def expire_ratings(days: int = RATING_KEEP_DAYS, *, dry_run: bool = False,
                    now: float | None = None) -> list[str]:
     """Delete the answer ratings filed more than `days` ago, local and bucket.
 
-    Only kind "rating": bug reports, ideas and app scores carry no
-    conversation and stay. The JSON is read only for names past the cutoff,
-    so a daily run costs one listing. Returns the ids deleted (or, with
-    `dry_run`, the ones that would be)."""
+    Only the kinds that copy a conversation ("rating", "thread_rating"): bug
+    reports, ideas and app scores carry none and stay. The JSON is read only
+    for names past the cutoff, so a daily run costs one listing. Returns the
+    ids deleted (or, with `dry_run`, the ones that would be)."""
     cutoff = (time.time() if now is None else now) - days * 86400
     local = ({f.name: f for f in FEEDBACK_DIR.glob("*.json")}
              if FEEDBACK_DIR.is_dir() else {})
@@ -141,7 +141,7 @@ def expire_ratings(days: int = RATING_KEEP_DAYS, *, dry_run: bool = False,
             kind = json.loads(raw or b"{}").get("kind")
         except (OSError, ValueError):
             continue
-        if kind != "rating":
+        if kind not in _CONVERSATION_KINDS:
             continue
         gone.append(name.removesuffix(".json"))
         if dry_run:
@@ -205,6 +205,46 @@ def rate(vote: str, turn: dict, question: str, *, reason: str = "",
     obs.event("chat.rated", vote=vote, reason=reason,
               provider=payload["provider"], web=len(web), steps=len(steps),
               note=len(note))
+    return path
+
+
+# A verdict on a whole conversation (chat/ThreadRate.tsx): good, fine or bad,
+# asked above the field once a thread has run a few turns. It carries the
+# thread, so it expires with the answer ratings.
+THREAD_RATING = "thread_rating"
+THREAD_SCORES = ("good", "fine", "bad")
+_CONVERSATION_KINDS = ("rating", THREAD_RATING)
+
+
+def rate_thread(score: str, history: list[dict], *, sender: str = "guest",
+                lang: str = "", thread: str = "", turns: int = 0) -> Path | None:
+    """Persist one conversation's verdict (disk + bucket) and log it.
+
+    "dismissed" (the reader closed the ask) is logged and filed nowhere: it
+    says nothing about the answers. `history` is the thread, oldest first; its
+    last _HISTORY_TURNS are kept, each cut."""
+    obs.event("chat.thread_rated", score=score, turns=turns)
+    if score not in THREAD_SCORES:
+        return None
+    stamp = time.strftime(_STAMP, time.gmtime())
+    path = FEEDBACK_DIR / f"{stamp}-{uuid.uuid4().hex[:6]}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "ts": stamp,
+        "kind": THREAD_RATING,
+        "score": score,
+        "text": "",
+        "page": "chat",
+        "user": sender,
+        "lang": lang or DEFAULT_LANG,
+        "thread": thread,
+        "turns": turns,
+        "history": [{"role": str(h.get("role") or ""),
+                     "content": str(h.get("content") or "")[:_HISTORY_CHARS]}
+                    for h in history[-_HISTORY_TURNS:]],
+    }
+    atomic.write_json(path, payload, ensure_ascii=False, indent=2)
+    storage.persist(path)
     return path
 
 

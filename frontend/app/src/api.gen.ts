@@ -788,6 +788,7 @@ export type Conversation = {
   "scheduled": string;
   "topics": string[];
   "answering": boolean;
+  "rated": string;
 };
 
 export type Conversations = {
@@ -3847,6 +3848,15 @@ export type Thread = {
   "running": Running | null;
 };
 
+export type ThreadRated = {
+  "score": "good" | "fine" | "bad" | "dismissed";
+};
+
+export type ThreadRating = {
+  "score": "good" | "fine" | "bad" | "dismissed";
+  "lang"?: string | null;
+};
+
 export type TickerAnswer = {
   "code": string;
   "currency": string;
@@ -4526,6 +4536,9 @@ export interface Writes {
   "/chat/conversations/{cid}": {
     PATCH: { body: EditThread; answer: Conversation };
     DELETE: { body: undefined; answer: void };
+  };
+  "/chat/conversations/{cid}/rating": {
+    PUT: { body: ThreadRating; answer: ThreadRated };
   };
   "/chat/documents": {
     POST: { body: PdfUpload; answer: DocumentRead };

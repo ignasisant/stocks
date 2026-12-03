@@ -329,6 +329,8 @@ export type Conversation = {
   topics?: string[];
   /** An answer is still being written on it (`landed.ts` watches for it). */
   answering?: boolean;
+  /** The reader's verdict on the thread ("good", "fine", "bad", "dismissed"), "" if never asked. */
+  rated?: string;
 };
 
 /**

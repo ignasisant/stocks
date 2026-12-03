@@ -200,6 +200,22 @@ def test_the_feedback_command_averages_the_app_ratings(sandbox, capsys):
     assert "app rating: 3.5★ from 2" in out
 
 
+def test_the_feedback_command_counts_the_conversation_verdicts(sandbox, capsys):
+    from argparse import Namespace
+
+    from stocks import cli
+
+    history = [{"role": "user", "content": "why is NVDA down"},
+               {"role": "assistant", "content": "export curbs"}]
+    feedback.rate_thread("bad", history, thread="c1", turns=1)
+    feedback.rate_thread("good", history, thread="c2", turns=4)
+    assert feedback.rate_thread("dismissed", history, thread="c3") is None
+    cli.cmd_feedback(Namespace(kind=["thread_rating"], user=""))
+    out = capsys.readouterr().out
+    assert "U: why is NVDA down" in out and "A: export curbs" in out
+    assert "conversations: 1 good, 1 bad" in out
+
+
 def test_the_command_reads_one_kind_at_a_time(sandbox, capsys):
     # A week of thumbs on answers used to bury the one bug report.
     from argparse import Namespace
@@ -315,8 +331,10 @@ def test_old_ratings_expire_and_nothing_else_does(sandbox):
     new_rating = _kept(sandbox, _NEW, "rating", "bbbbbb")
     old_bug = _kept(sandbox, _OLD, "bug", "cccccc")
     old_stars = _kept(sandbox, _OLD, "app_rating", "dddddd")
+    old_thread = _kept(sandbox, _OLD, "thread_rating", "eeeeee")
     gone = feedback.expire_ratings(30, now=_NOW)
-    assert gone == [f"{_OLD}-aaaaaa"]
+    assert gone == [f"{_OLD}-aaaaaa", f"{_OLD}-eeeeee"]
+    assert not old_thread.exists()
     assert not old_rating.exists()
     assert new_rating.exists() and old_bug.exists() and old_stars.exists()
 

@@ -314,6 +314,16 @@ export const rateTurn = (
 ) => send<{ vote: Rating | null }>("PUT", `/chat/turns/${id(tid)}/rating`, body, CHAT);
 
 /**
+ * The reader's verdict on a whole thread, or "dismissed" for the close
+ * button; either way the thread is not asked again (`rated` in the list).
+ */
+export const rateThread = (
+  cid: string,
+  body: { score: "good" | "fine" | "bad" | "dismissed"; lang?: string },
+) =>
+  send<{ score: string }>("PUT", `/chat/conversations/${id(cid)}/rating`, body, CHAT);
+
+/**
  * Publish an answer at `/?share=<id>`, or with `preview` see what that page
  * would hold. The same answer cut the same way is the same link.
  */

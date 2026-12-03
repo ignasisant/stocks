@@ -1,4 +1,4 @@
-"""The reader's conversations: list, open, start, rename, drop, rate a turn."""
+"""The reader's conversations: list, open, start, rename, drop, rate one."""
 
 from __future__ import annotations
 
@@ -37,6 +37,9 @@ class Conversation(BaseModel):
     # An answer is still being written on it (`runs.live_threads`). The panel
     # polls the list while one it is not showing is, to say when it lands.
     answering: bool = False
+    # The reader's verdict on the whole thread (`PUT …/rating`): "good",
+    # "fine", "bad", "dismissed" (closed without one), "" never asked.
+    rated: str = ""
 
 
 class Conversations(BaseModel):
@@ -279,3 +282,47 @@ def rate(tid: str, body: Rating, paths: Writer) -> Rated:
             thread=found["thread"], history=found["history"],
         )
     return Rated(vote=body.vote)
+
+
+class ThreadRating(BaseModel):
+    """The reader's verdict on a whole conversation; "dismissed" is the close
+    button, kept so the thread is not asked again."""
+
+    model_config = {"extra": "forbid"}
+
+    score: Literal["good", "fine", "bad", "dismissed"]
+    lang: str | None = None
+
+
+class ThreadRated(BaseModel):
+    score: Literal["good", "fine", "bad", "dismissed"]
+
+
+@router.put(
+    "/conversations/{cid}/rating",
+    response_model=ThreadRated,
+    summary="Rate a conversation",
+)
+def rate_conversation(cid: str, body: ThreadRating, paths: Writer) -> ThreadRated:
+    """Good, fine or bad on a whole thread, asked above the field once it has
+    run a few turns. Kept on the thread (`rated` in the list), so it is asked
+    once; a verdict, not a dismissal, also files a copy for the operator with
+    the conversation it was given on (`web/feedback.rate_thread`).
+
+    404 for an id no thread holds.
+    """
+    from stocks.chat import conversations
+    from stocks.web import feedback
+
+    found = conversations.rate_thread(cid, body.score, paths.chat)
+    if found is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"no conversation {cid}"
+        )
+    feedback.rate_thread(
+        body.score, found["history"],
+        sender="owner" if paths.root == PROJECT_ROOT else paths.root.name,
+        lang=body.lang or str(_prefs(paths).get("language") or ""),
+        thread=cid, turns=found["turns"],
+    )
+    return ThreadRated(score=body.score)

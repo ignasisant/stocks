@@ -3591,6 +3591,86 @@ a.ag-chat-btn {
   }
 }
 
+/* "How's this conversation going?" (`ThreadRate.tsx`): a quiet card right
+   over the field, inside the composer's border. The question and its close
+   share the first row and the three answers sit under them; a composer wide
+   enough for all of it on one line gets one row. */
+.ag-chat-rate-thread {
+  display: grid;
+  grid-template-areas:
+    "q x"
+    "acts acts";
+  grid-template-columns: 1fr auto;
+  gap: 6px 8px;
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 6px 6px 8px 12px;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-surface-sunken);
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+  animation: ag-rate-thread-in 180ms ease-out;
+}
+
+@container (min-width: 520px) {
+  .ag-chat-rate-thread {
+    grid-template-areas: "q acts x";
+    grid-template-columns: 1fr auto auto;
+    padding-bottom: 6px;
+  }
+}
+
+.ag-chat-rate-thread-q {
+  grid-area: q;
+  min-width: 0;
+}
+
+.ag-chat-rate-thread-acts {
+  display: flex;
+  grid-area: acts;
+  gap: 6px;
+  align-items: center;
+}
+
+.ag-chat-rate-thread-acts .ag-chat-btn {
+  min-height: 32px;
+  padding-inline: 14px;
+}
+
+.ag-chat-rate-thread-x {
+  grid-area: x;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+
+.ag-chat-rate-thread-done {
+  margin: 0 0 8px;
+}
+
+@keyframes ag-rate-thread-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ag-chat-rate-thread {
+    animation: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .ag-chat-rate-thread-acts .ag-chat-btn,
+  .ag-chat-rate-thread-x {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 .ag-chat-starters {
   display: flex;
   flex-direction: column;

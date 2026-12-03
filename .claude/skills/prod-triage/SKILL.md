@@ -128,6 +128,11 @@ Browser reviews from Claude in Chrome are not feedback: they are the
   last rating per answer counts (the command already collapses them). A
   thumbs-down with a reason is a task. One without a reason is a task only if the
   Q/A shows the miss.
+- **Conversation verdicts**: the `[thread_rating]` entries of `stocks feedback`
+  (`--kind thread_rating`): bad / fine / good on a whole thread, its turn count
+  and the last 12 messages. A "bad" is a task when the history shows the miss;
+  the summary line counts good/fine/bad. Closes are only in
+  `stocks logs stats --since 7d --event chat.thread_rated --by score`.
 - **Volume and votes**: `stocks logs stats --since 7d --event chat.rated --by vote`,
   and `stocks logs usage --since 7d` for chat turns per day (a rate needs a
   denominator).
