@@ -198,6 +198,12 @@
   background: var(--ag-down);
 }
 
+/* Names with no day move to count: quotes still on the way, or flat. */
+.hm-tally-bar-rest {
+  flex-basis: 0;
+  background: color-mix(in srgb, var(--ag-text-muted) 40%, transparent);
+}
+
 /* "Show trend" under the glance: a link's look on a button, since it unfolds
    the card in place rather than going anywhere. */
 .hm-more {

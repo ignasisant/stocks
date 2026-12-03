@@ -68,6 +68,8 @@
   "home.movers_still": "{n} unchanged or unpriced",
   "home.movers_up": "{n} up",
   "home.movers_down": "{n} down",
+  "home.movers_waiting": "{n} awaiting a price",
+  "home.movers_flat": "{n} flat",
   "home.movers_premarket": "pre: yesterday's session plus today's pre-market. Today, up top, counts the pre-market alone.",
   "home.movers_scope": "Which names",
   "home.movers_scope_book": "Portfolio",

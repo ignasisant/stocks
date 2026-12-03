@@ -68,6 +68,8 @@
   "home.movers_still": "{n} sin cambio o sin precio",
   "home.movers_up": "{n} al alza",
   "home.movers_down": "{n} a la baja",
+  "home.movers_waiting": "{n} sin precio aún",
+  "home.movers_flat": "{n} sin cambios",
   "home.movers_premarket": "pre: la sesión de ayer más la preapertura de hoy. «Hoy», arriba, cuenta solo la preapertura.",
   "home.movers_scope": "Qué nombres",
   "home.movers_scope_book": "Cartera",

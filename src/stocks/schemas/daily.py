@@ -650,6 +650,16 @@ class Movers(BaseModel):
             "disclose them is reporting part of a book as the whole of it."
         ),
     )
+    waiting: int = Field(
+        default=0,
+        description=(
+            "Day window only: positions whose market is shut and whose quote "
+            "has not come in yet, so the day has no move for them — on "
+            "neither side and out of `amount`. Not a flat day: the bars "
+            "would have read them at 0 %. Drops as the quotes come in; a name "
+            "with no quote at all (a fund's NAV) waits until its next bar."
+        ),
+    )
     as_of: str | None = Field(
         default=None,
         description=(

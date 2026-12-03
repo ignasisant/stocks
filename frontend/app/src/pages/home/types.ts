@@ -242,6 +242,11 @@ export type Movers = {
   positions: number;
   /** Positions the basket could not measure: no price, or no FX path. */
   unpriced: number;
+  /**
+   * Day window only: shut names whose quote has not come in yet. No day move,
+   * so on neither side and out of `amount` — not a flat day.
+   */
+  waiting?: number;
   /** Which session these figures are from; off-hours, the last completed one. */
   as_of: string | null;
   /**

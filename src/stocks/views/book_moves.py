@@ -53,6 +53,53 @@ def session_quotes(frame: pd.DataFrame) -> dict[str, dict] | None:
     return loaders.quotes(off) if off else {}
 
 
+def unquoted(
+    frame: pd.DataFrame, quotes: dict[str, dict] | None, db: str, mtime: float
+) -> list[str]:
+    """The shut names the quote burst missed whose day the bars cannot tell.
+
+    A cold or throttled board answers for some names only. A shut name left
+    out falls back to close-to-close, which is right when its own bar is the
+    frame's last day (Paris after its close) and a made-up 0 % when that row
+    only carries yesterday's close onto a day crypto or Europe gave the frame:
+    a US book before the open read "1 up · 6 down" of 47 names, the other 40
+    at a flat day nobody had. Those are the names returned here.
+    """
+    if quotes is None or frame.empty:
+        return []
+    closes = loaders.held_closes(db, mtime)
+    last_day = naive_dates(frame.index[-1:])[0]
+    row = frame.iloc[-1]
+    out = []
+    for column in frame.columns:
+        ticker = str(column)
+        if ticker in quotes or market_live(ticker):
+            continue
+        series = closes.get(ticker)
+        if series is None or series.empty:
+            continue
+        if pd.isna(row[column]) or naive_dates(series.index[-1:])[0] < last_day:
+            out.append(ticker)
+    return out
+
+
+def settled(
+    frame: pd.DataFrame, quotes: dict[str, dict] | None, db: str, mtime: float
+) -> tuple[pd.DataFrame, list[str]]:
+    """`frame` with the `unquoted` names' last row blanked, and those names.
+
+    Blank, not zero: the day's figures leave a blank name out of both sides
+    (`day_change`), so the book's move is measured over the names it has a
+    move for, and the tally says how many are still waiting for one.
+    """
+    waiting = unquoted(frame, quotes, db, mtime)
+    if not waiting:
+        return frame, []
+    frame = frame.copy()
+    frame.iloc[-1, [frame.columns.get_loc(t) for t in waiting]] = float("nan")
+    return frame, waiting
+
+
 # How far one name's live price may sit from the bar it replaces before the
 # reading is taken for a slip rather than a move. The bar is the same session,
 # minutes old: a real name does not halve or double between two refreshes.
@@ -142,11 +189,12 @@ def moves(db: str, mtime: float, ccy: str) -> dict[str, tuple[float, float] | No
     frame = loaders.basket_values(db, mtime, ccy).dropna(how="all")
     hist = loaders.history(db, mtime, ccy)[0]
     money = None if hist.empty else hist
+    today = None
     if not frame.empty:
         frame = live_frame(frame, db, mtime)[0]
-    out: dict[str, tuple[float, float] | None] = {
-        "day": day(frame, session_quotes(frame)) if not frame.empty else None
-    }
+        quotes = session_quotes(frame)
+        today = day(settled(frame, quotes, db, mtime)[0], quotes)
+    out: dict[str, tuple[float, float] | None] = {"day": today}
     for label, days in WINDOWS[1:]:
         out[label] = money_change(money, days)
     return out
