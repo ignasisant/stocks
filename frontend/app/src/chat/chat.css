@@ -1876,6 +1876,20 @@
   align-items: center;
 }
 
+/* The next question, held until the answer being written is in. */
+.ag-chat-queue {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 1px dashed var(--ag-border);
+  border-radius: var(--ag-radius-sm);
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-xs);
+}
+
 @media (pointer: coarse) {
   .ag-chat-docs {
     gap: 12px;

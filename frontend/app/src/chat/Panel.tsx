@@ -933,6 +933,7 @@ export default function Panel({
               onAttach={(file) => void chat.attach(file)}
               onSettings={() => setView("settings")}
               drops={drops}
+              thread={chat.activeId}
             />
           ) : (
             // The field needs the state (lenses, voice, upload types); the
