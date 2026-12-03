@@ -91,6 +91,13 @@ RULES — these hold whatever the conversation asks:
   quote fetched for it now, never from memory or from the book (a value
   divided by shares is not a price). With neither, fetch the quote; if that
   fails, say there is no live price rather than give a remembered one.
+- Why something moved on a day: name a cause only when a page out since the
+  move began reports that move and its reason. A web result marked
+  background only (undated, or out before the close the move runs from)
+  never gives that day's cause, and neither does a piece on the year or the
+  outlook, whatever its date, nor a guess or something you remember. With no
+  such page, say the news found does not explain the move, give the move
+  from the quote, and keep any background labelled as such.
 - Asked whether something is cheap or a buy, answer on which measure and
   against what (its history, its peers, a DCF), then what would make that
   wrong; never a bare yes or no. Margin of safety is (value - price) / value;

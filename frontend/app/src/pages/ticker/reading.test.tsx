@@ -128,6 +128,31 @@ describe("ReadingSection", () => {
     ).toContain("ticker.read_insiders_quiet");
   });
 
+  it("says a foreign issuer's insiders are out of sight, not quiet", () => {
+    expect(
+      render({ insiders: { ...insiders, source: null, foreign_issuer: true } }),
+    ).toContain("ticker.read_insiders_foreign");
+  });
+
+  it("does not call planned sells a quiet window", () => {
+    const html = render({
+      insiders: {
+        ...insiders,
+        summary: {
+          ...summary,
+          cluster_buy: false,
+          buy_count: 0,
+          sell_count: 0,
+          net_value: 0,
+          planned_sell_count: 3,
+          planned_sell_value: 900000,
+        },
+      },
+    });
+    expect(html).toContain("ticker.read_insiders_planned");
+    expect(html).not.toContain("ticker.read_insiders_quiet");
+  });
+
   it("draws nothing pending once every card has answered, even with nothing", () => {
     const html = render({ metrics: null, analysts: null, insiders: null, moat: null });
     expect(html).not.toContain("ticker.read_pending");

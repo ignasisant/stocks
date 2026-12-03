@@ -70,6 +70,34 @@ _BROWSER_UA = (  # news sites 403 the toolkit's own UA
 
 _URL_RE = re.compile(r"https?://[^\s<>()\[\]{}\"']+")
 
+# Headlines of a piece that weighs the stock rather than reports its day:
+# "Down 16% in 2026, Is Nvidia Stock a Buy on the Dip?" (Yahoo, 2026-12-02)
+# was given as that day's cause. Not "price target" or "forecast" alone: an
+# analyst's cut or a weak outlook is a day's cause.
+_OUTLOOK = re.compile(
+    r"^(is|are|should|could|can|would)\b.{0,80}\b(buy|sell|bargain|cheap|"
+    r"undervalued|overvalued|too late|worth)\b|^prediction\b|"
+    r"\b(is|are)\b.{0,60}\ba (buy|sell|bargain|steal)\b|\bbuy (on )?the dip\b|"
+    r"\b(should you|time to) (buy|sell)\b|\bbuy (it )?(now|before|right now)\b|"
+    r"\b(stock|price|share) (prediction|forecast)s?\b|\bwill (hit|reach|be worth)\b|"
+    r"\bworth by\b|\bstocks? to (buy|watch|own)\b|"
+    r"^¿?\s*(es|son|deber[ií]as?|conviene|vale la pena)\b.{0,80}\b(comprar|"
+    r"vender|barat|car[ao]s?|oportunidad|una (compra|venta)|un chollo)|"
+    r"\bprevisi[oó]n\b|\bpron[oó]stico\b|"
+    r"\bacciones para comprar\b|\bconviene (comprare|vendere)\b|"
+    r"\bprevision[ei]\b|\bazioni da comprare\b",
+    re.IGNORECASE,
+)
+# A headline that reports a price move ("Why Nvidia Stock Is Down Today").
+_MOVE_TITLE = re.compile(
+    r"\b(down|up|falls?|fell|falling|drops?|dropped|dropping|slides?|slid|"
+    r"slump\w*|plung\w*|sinks?|sank|tumbl\w*|tanks?|crash\w*|sell-?off|rises?|"
+    r"rising|rose|jump\w*|surg\w*|soar\w*|rall(y|ies|ied)|climb\w*|gains?|"
+    r"movers?|moving|baja|bajan|bajó|cae|caen|cayó|sube|suben|subió|"
+    r"desploma\w*|dispara\w*|hunde\w*|rebota\w*|scende|sale|crolla|vola|balza)\b",
+    re.IGNORECASE,
+)
+
 
 def available() -> bool:
     """True when the ddgs package is installed (search is keyless)."""
@@ -83,6 +111,76 @@ class Result:
     snippet: str
     text: str = ""  # article body when the page was read (see `read_pages`)
     query: str = ""  # the search that found it; "" for a link the user pasted
+    published: str = ""  # ISO day the page says it was published; "" unknown
+    # The instant, ISO with an offset, when the page states one; "" otherwise.
+    at: str = ""
+    # When the move asked about began (`market.move_since`), set by
+    # `for_the_day`; "" when no quote said.
+    since: str = ""
+
+    @property
+    def dated(self) -> str:
+        """The page's day as the prompt shows it, beside its link.
+
+        The comparison is made here, not left to the model: told only
+        "published 2026-11-17" and a rule, a small model still named an
+        undated page as the cause of the day's move (repro 2026-12-03). A page
+        from before the move began is labelled background outright."""
+        if not self.published:
+            return "no date found: background only"
+        if self.before_move:
+            if self.since:
+                return (f"published {self.stamp}: before the {self.since[:10]} "
+                        "close the move on screen runs from, background only")
+            return (f"published {self.published}: older than the last session, "
+                    "background only")
+        if self.outlook:
+            return (f"published {self.published}: opinion or outlook piece, "
+                    "background only")
+        if self.since:
+            return (f"published {self.stamp}, after the {self.since[:10]} close "
+                    "the move on screen runs from")
+        return f"published {self.published}"
+
+    @property
+    def stamp(self) -> str:
+        """The day, with the time in UTC when the page states one."""
+        if not self.at:
+            return self.published
+        from datetime import UTC, datetime
+
+        return datetime.fromisoformat(self.at).astimezone(UTC).strftime(
+            "%Y-%m-%d %H:%M UTC")
+
+    @property
+    def before_move(self) -> bool:
+        """Out before the move asked about began, so already in the price.
+
+        With the quote's close (`since`): a stated time against that instant;
+        a page dated the close's own day with no time counts as before it,
+        since most of that day's news is the session's own. Without one, a
+        page from before the last session (Madrid's calendar)."""
+        if not self.published:
+            return False
+        if not self.since:
+            return self.published < last_session_day()
+        from datetime import datetime
+
+        if self.at:
+            return datetime.fromisoformat(self.at) < datetime.fromisoformat(self.since)
+        return self.published <= self.since[:10]
+
+    @property
+    def outlook(self) -> bool:
+        """An opinion, forecast or buy-or-sell piece, by its headline: fresh
+        or not, it does not say why the price moved."""
+        return bool(_OUTLOOK.search(self.title))
+
+    @property
+    def background(self) -> bool:
+        """Undated, from before the move began, or an opinion piece: never
+        the move's cause."""
+        return not self.published or self.before_move or self.outlook
 
     @property
     def body(self) -> str:
@@ -313,6 +411,7 @@ class _Kept[V]:
 # does not change in one.
 _SEARCHED: _Kept[list[dict]] = _Kept(ttl_s=15 * 60, size=256)
 _READ: _Kept[str] = _Kept(ttl_s=60 * 60, size=128)
+_DAY: _Kept[str] = _Kept(ttl_s=60 * 60, size=128)  # url -> published day
 
 
 def _query_key(q: str) -> str:
@@ -628,20 +727,128 @@ def _open(url: str, timeout: float) -> bytes | None:
     return None
 
 
+# A day in the link itself: /2026/11/17/, 2026-11-17 or -20261117.
+_URL_DAY = re.compile(
+    r"(?<!\d)(20\d\d)([/-]?)(0[1-9]|1[0-2])\2(0[1-9]|[12]\d|3[01])(?!\d)")
+
+
+def last_session_day() -> str:
+    """The ISO day of the session a "today" move belongs to at the earliest:
+    the weekday before today (Madrid), so on a Monday that is Friday. A page
+    from that day or later can report the move; one before it cannot."""
+    from datetime import timedelta
+
+    from stocks.chat import clock
+
+    day = clock.today() - timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    return day.isoformat()
+
+
+def _not_ahead(day: str) -> str:
+    """`day` unless it is after today (Madrid, as the prompt's date line): a
+    link named for the day a prediction resolves is not when it was written."""
+    from stocks.chat import clock
+
+    return day if day and day <= clock.today().isoformat() else ""
+
+
+def url_day(url: str) -> str:
+    """The ISO day a link carries in its path, or ''."""
+    m = _URL_DAY.search(url)
+    return _not_ahead(f"{m[1]}-{m[3]}-{m[4]}") if m else ""
+
+
+_OFFSET = re.compile(r"[+-]\d{4}$")
+
+
+def _date_markup(raw: bytes) -> str:
+    """Only the parts of a page that state its date as data: the <head>, any
+    <meta> or JSON-LD block in the body, and <time> elements. htmldate's fast
+    mode otherwise falls back to the first bare date in the prose, which is
+    whatever day the article talks about."""
+    from lxml import html as lxml_html
+
+    def markup(e) -> str:
+        return lxml_html.tostring(e, encoding="unicode", with_tail=False)
+
+    doc = lxml_html.fromstring(raw)
+    keep = doc.xpath("//head/*|//body//meta|//script[@type='application/ld+json']")
+    times = doc.xpath("//time")
+    head = "".join(markup(e) for e in keep)
+    body = "".join(markup(e) for e in times)
+    return f"<html><head>{head}</head><body>{body}</body></html>"
+
+
+def page_day(raw: bytes, url: str) -> str:
+    """The day the page says it was first published, ISO, or ''."""
+    return page_stamp(raw, url)[:10]
+
+
+def page_stamp(raw: bytes, url: str) -> str:
+    """When the page says it was first published: the ISO day, or the ISO
+    instant when the markup gives a time with its offset, or ''.
+
+    A time without an offset is dropped to its day: "21:15" in an unknown
+    zone cannot be set against a close.
+
+    Read from the markup only (meta tags, JSON-LD, <time>, the link), never
+    guessed from dates in the prose: a wrong day is worse than none, because
+    the date is what lets the model tell "today's news" from last month's
+    opinion piece (prod errata: an undated page cited as today's cause).
+    The original date beats a "modified" one — a refreshed timestamp would
+    pass an old piece off as fresh. A day after today is a misread."""
+    try:
+        from htmldate import find_date
+    except ImportError:
+        return url_day(url)
+    try:
+        found = find_date(_date_markup(raw), url=url, original_date=True,
+                          extensive_search=False,
+                          outputformat="%Y-%m-%dT%H:%M:%S%z") or ""
+    except Exception:
+        found = ""
+    if not (day := _not_ahead(found[:10])):
+        return url_day(url)
+    if _OFFSET.search(found):
+        from datetime import datetime
+
+        with contextlib.suppress(ValueError):
+            return datetime.strptime(found, "%Y-%m-%dT%H:%M:%S%z").isoformat()
+    return day
+
+
 def read_page(url: str, timeout: float = _PAGE_TIMEOUT) -> str:
     """The article text at `url`, or '' — a blocked host, a paywall, a 403, a
     PDF, a timeout and a parse failure are all just "no text", never an
-    exception."""
+    exception. The day the page was published is kept for `published`."""
     if (kept := _READ.get(url)) is not None:
         return kept
     try:
         raw = _open(url, timeout)
         text = _extract(raw) if raw else ""
+        day = page_stamp(raw, url) if raw else ""
     except Exception:
         return ""
     if text:
         _READ.put(url, text)
+        if day:
+            _DAY.put(url, day)
     return text
+
+
+def published(url: str) -> str:
+    """The ISO day `url` was published — from the page once `read_page` has
+    read it, else from the link itself — or ''."""
+    return (_DAY.get(url) or url_day(url))[:10]
+
+
+def published_at(url: str) -> str:
+    """The ISO instant `url` was published, when its page stated a time with
+    an offset and `read_page` has read it, else ''."""
+    stamp = _DAY.get(url) or ""
+    return stamp if len(stamp) > 10 else ""
 
 
 def read_pages(results: list[Result], limit: int = READ_PAGES) -> list[Result]:
@@ -662,8 +869,11 @@ def read_pages(results: list[Result], limit: int = READ_PAGES) -> list[Result]:
                 text = f.result(timeout=_PAGE_TIMEOUT + 2)
             except Exception:
                 text = ""
-            out.append(replace(r, text=text) if text else r)
-        return out + tail
+            out.append(replace(r, text=text or r.text,
+                               published=published(r.url) or r.published,
+                               at=published_at(r.url) or r.at))
+        return out + [replace(r, published=r.published or url_day(r.url))
+                      for r in tail]
     finally:
         # No wait: shutdown would block on exactly the hung fetch the timeout
         # just escaped. The threads die with the process.
@@ -691,19 +901,99 @@ def read_urls(urls: list[str]) -> list[Result]:
     return read_pages([Result(url, url, "") for url in urls])
 
 
-def collect(queries: list[str], message: str = "") -> list[Result]:
+def collect(queries: list[str], message: str = "", day: bool = True) -> list[Result]:
     """Everything this turn should read: pasted links first, then search hits.
 
     Explicit beats inferred — a link the user typed is always opened, and the
     search hits share what is left of the page-reading budget, so a message
-    with two links plus a search still opens READ_PAGES pages in total."""
+    with two links plus a search still opens READ_PAGES pages in total.
+    `day=False` leaves `for_the_day` to a caller that has the quote."""
     hits = read_urls(urls_in(message))
     seen = {h.url for h in hits}
-    for r in search(queries, read_limit=max(0, READ_PAGES - len(hits))):
+    found = search(queries, read_limit=max(0, READ_PAGES - len(hits)))
+    for r in for_the_day(found, message) if day else found:
         if r.url not in seen:
             seen.add(r.url)
             hits.append(r)
     return hits[:MAX_RESULTS]
+
+
+# "Why is it down today?" in the app's three languages: the question a page's
+# day decides. Asked of a named day or month instead, the old pages stay.
+_WHY_MOVED = re.compile(
+    r"\bwhy\b.{0,40}\b((mov|drop|fall|fell|ris[ei]|rose|surg|jump|plung|tank|"
+    r"slid|slump|rall|soar|sink|sank|crash|lost|los(e|es|ing)\b)|"
+    r"(up|down)\b(?=\s*(today|now|so|this|$|[?.!])))|"
+    r"what'?s (going on|happening) with|"
+    r"por ?qu[eé]\b.{0,40}\b(mueve|movi|sub(e|en|i[oó]|ieron|iendo|ido)\b|"
+    r"baj(a|an|[oó]|aron|ando|ado)\b|ca(e|en|y[oó]|yeron|yendo|[ií]do)\b|"
+    r"dispar|desplom|hund|rebot|recuper|pierde|perdi([oó]|do))|"
+    r"qu[eé] (le )?(pasa|ha pasado|pas[oó]) (a|al|con)\b|"
+    r"(motivo|raz[oó]n|causa)s? de (la|esta|esa) (ca[ií]da|subida|bajada)|"
+    r"perch[eé]\b.{0,40}\b(sal(e|gono|it)|scend|sces|cal(a|ano|at)|crol|mov|"
+    r"rimbalz|perd)",
+    re.IGNORECASE,
+)
+# A day other than the latest session, named or implied: its pages are older.
+_NAMED_DAY = re.compile(
+    r"\b20\d\d\b|\b\d{1,2}[/-]\d{1,2}\b|\b(january|february|march|april|june|"
+    r"july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|"
+    r"aug|sep|sept|oct|nov|dec|enero|febrero|marzo|abril|mayo|junio|julio|"
+    r"agosto|septiembre|octubre|noviembre|diciembre|gennaio|febbraio|aprile|"
+    r"maggio|giugno|luglio|settembre|ottobre|dicembre|monday|tuesday|wednesday|"
+    r"thursday|friday|saturday|sunday|lunes|martes|mi[eé]rcoles|jueves|viernes|"
+    r"s[aá]bado|domingo|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|"
+    r"sabato|domenica|anteayer|l'altro ieri)\b|"
+    r"\b(last|past|this) (week|month|year)\b|\b(semana|mes|año|anno|settimana|"
+    r"mese)\b|\b(days|weeks|months) ago\b|\bhace \d+|\b\d+ giorni fa\b|"
+    r"\b(after|since|tras|despu[eé]s de|desde|dopo) (the |los |las |i |la )?"
+    r"(earnings|results|report|resultados|conti|risultati|presentaci)|"
+    r"\b(recently|lately|[uú]ltimamente|recientemente|di recente)\b",
+    re.IGNORECASE,
+)
+
+
+# A second question beside the move: "¿por qué baja hoy NVDA y qué guidance
+# dio?" The guidance page is older than the session and still the answer.
+_SECOND_ASK = re.compile(
+    r"\b(y|and|e|also|además|también|anche)\s+(qu[eé]|cu[aá]l(es)?|c[oó]mo|"
+    r"cu[aá]ndo|d[oó]nde|what|which|how|when|where|is|are|does|did|"
+    r"should|cosa|come|quando|qual[ei]?)\b|\?.*\S.*\?",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def asks_why_moved(text: str) -> bool:
+    """Whether `text` asks what moved a price in the latest session."""
+    return bool(_WHY_MOVED.search(text)) and not _NAMED_DAY.search(text)
+
+
+def for_the_day(results: list[Result], text: str, since: str = "") -> list[Result]:
+    """The hits a question about the latest move may read.
+
+    Labelling an undated or older page "background only" was not enough: with
+    the live quote in the prompt, Gemini still gave an undated page's claim as
+    the day's cause in 3 of 3 runs (repro 2026-12-03). So on that question
+    those pages never reach the model; it says the news found does not explain
+    the move instead. Asked something else beside it, a background page stays
+    for that other question unless its headline reports a move.
+
+    `since` is when the move on screen began (`market.move_since`): the
+    2026-12-02 movers pages were given as the cause of the next morning's
+    premarket drop (live repro 2026-12-03), while news out after that close
+    is what a premarket move is usually about. A link the reader pasted is
+    always read."""
+    if not asks_why_moved(text):
+        return results
+    more = bool(_SECOND_ASK.search(text))
+    pasted = set(urls_in(text))
+    results = [replace(r, since=since) for r in results]
+    kept = [r for r in results
+            if r.url in pasted or not r.background
+            or (more and not _MOVE_TITLE.search(r.title))]
+    if len(kept) < len(results):
+        obs.event("chat.web_background_dropped", n=len(results) - len(kept))
+    return kept
 
 
 # ------------------------------------------------------------- prompt
@@ -711,11 +1001,41 @@ def collect(queries: list[str], message: str = "") -> list[Result]:
 # Model-facing, and a small model handed nothing else has written it back as
 # its answer (prod 2026-11-19): engine.text.echo_state watches for it.
 HEADER = ("Web search results fetched for this message (ground your answer in "
-          "them where relevant and cite the URLs you use). ")
+          "them where relevant and cite the URLs you use). Each shows the day "
+          "its page was published; one marked background only never explains "
+          "a price move on a given day. ")
+
+# Told when `for_the_day` left nothing, so a model handed no page at all does
+# not reach for a cause it remembers.
+# Also sent when the search itself came back empty (throttled), so it never
+# claims pages were found and set aside.
+NO_DAY_PAGE = ("Web search found no page published since this move began that "
+               "reports it. Say no news found explains it; do not guess at "
+               "causes it might be.")
+# Told when pages were kept for another question asked beside the move, and
+# none of them is from since it began. Their "background only" label alone did
+# not hold: an undated stock page's "In the news" line was given as the day's
+# cause (live repro 2026-12-03).
+NONE_FOR_THE_MOVE = ("None of these pages is from since the move began: they "
+                     "may answer the rest of the question, never why it "
+                     "moved. On that, say no news found explains it.")
 
 
-def augment(message: str, results: list[Result]) -> str:
-    """The user message with the search hits appended (unchanged when none).
+def none_explains(results: list[Result], text: str) -> bool:
+    """Whether `text` asks why the latest move happened and nothing in
+    `results` (as `for_the_day` left them) can say: none, or only background
+    pages the reader did not paste."""
+    if not asks_why_moved(text):
+        return False
+    pasted = set(urls_in(text))
+    return all(r.background and r.url not in pasted for r in results)
+
+
+def augment(message: str, results: list[Result], why: bool = False) -> str:
+    """The user message with the search hits appended (unchanged when none,
+    unless it asks `why` the latest session moved and no hit can say
+    (`none_explains`): then the model is told so, so it does not reach for a
+    cause it knows or one a background page mentions).
 
     Only the outgoing copy of the turn is augmented — the stored history keeps
     the user's original text for display and for later context windows.
@@ -724,7 +1044,7 @@ def augment(message: str, results: list[Result]) -> str:
     header the research's web tools put on a page (`toolbox.UNTRUSTED`), and
     a line written for the model is counted the same way."""
     if not results:
-        return message
+        return message + "\n\n---\n" + NO_DAY_PAGE if why else message
     from stocks.chat import guard
     from stocks.chat.toolbox import UNTRUSTED
 
@@ -733,10 +1053,12 @@ def augment(message: str, results: list[Result]) -> str:
             obs.event("chat.injection_seen", tool="web_fallback", pattern=hit)
             break
     lines = [
-        f"{i}. {r.title} — {r.url}" + (f"\n   {r.body}" if r.body else "")
+        f"{i}. {r.title} — {r.url} ({r.dated})"
+        + (f"\n   {r.body}" if r.body else "")
         for i, r in enumerate(results, 1)
     ]
-    return message + "\n\n---\n" + HEADER + UNTRUSTED + "\n".join(lines)
+    note = "\n\n" + NONE_FOR_THE_MOVE if why else ""
+    return message + "\n\n---\n" + HEADER + UNTRUSTED + "\n".join(lines) + note
 
 
 def sources(results: list[Result]) -> list[dict]:

@@ -58,7 +58,8 @@ def test_sources_are_the_pages_the_gather_read():
     ev = Evidence([
         ToolCall("read_page", {"url": "https://ex.com/a"}, "body"),
         ToolCall("search_web", {"query": "asml"},
-                 "[1] T\nhttps://ex.com/b\ntext\n\n[2] U\nhttps://ex.com/b\ntext"),
+                 "[1] T\nhttps://ex.com/b (published 2026-12-02)\ntext\n\n"
+                 "[2] U\nhttps://ex.com/b (no date found: background only)\ntext"),
         ToolCall("get_quotes", {"tickers": ["NVDA"]}, "NVDA 1"),
     ])
     urls = [s["url"] for s in ev.sources()]

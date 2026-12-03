@@ -1715,6 +1715,7 @@ def test_the_tool_trace_rides_on_the_answer_and_on_the_stored_turn(
 
     class Quote:
         ticker = "AAPL"
+        since = ""
 
     served()
     monkeypatch.setattr(market, "lookup_for", lambda *a, **k: [Quote()])

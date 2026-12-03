@@ -602,7 +602,11 @@ export function InsidersSection({ insiders }: { insiders: Insiders }) {
       <Card fold="insiders" title={t("ticker.insider_activity")}>
         <Note>
           {t(
-            insiders.sec_filer === false ? "ticker.no_form4_non_us" : "ticker.no_form4",
+            insiders.sec_filer === false
+              ? "ticker.no_form4_non_us"
+              : insiders.foreign_issuer
+                ? "ticker.no_form4_foreign"
+                : "ticker.no_form4",
           )}
         </Note>
       </Card>
@@ -668,6 +672,24 @@ export function InsidersSection({ insiders }: { insiders: Insiders }) {
             value={`${summary.buyers} / ${summary.sellers}`}
           />
         </KpiGrid>
+      ) : null}
+      {/* What the sell tile leaves out, and what it may still hold by mistake:
+          a planned sale is no view on the price, and the tile has to say it
+          dropped one rather than look quieter than the filings. */}
+      {summary?.planned_sell_count ? (
+        <Note>
+          {t("ticker.insider_planned_note", {
+            n: summary.planned_sell_count,
+            value:
+              compact(summary.planned_sell_value ?? 0, {
+                prefix: currencySymbol(ccy ?? "USD"),
+                digits: 1,
+              }) ?? DASH,
+          })}
+        </Note>
+      ) : null}
+      {summary?.unread_sell_count ? (
+        <Note>{t("ticker.insider_unread_note", { n: summary.unread_sell_count })}</Note>
       ) : null}
 
       {/* The one reading the page offers on this data, in the app's words. */}
@@ -826,10 +848,14 @@ function filedLate(trade: Insiders["trades"][number]): boolean {
 }
 
 /**
- * What a buy says beyond its size: off the insider's usual calendar or on
- * it, and how much it grew their stake. Empty for anything else.
+ * What a trade says beyond its size. A buy: off the insider's usual calendar
+ * or on it, and how much it grew their stake. A sell: whether it was set up
+ * in advance (10b5-1) or sold to pay tax, which is why it is not in the net.
+ * Empty for anything else.
  */
 function buyReading(t: Translate, trade: Insiders["trades"][number]): string {
+  if (trade.basis === "plan") return t("ticker.insider_basis_plan");
+  if (trade.basis === "cover") return t("ticker.insider_basis_cover");
   const parts: string[] = [];
   if (trade.pattern === "not_routine")
     parts.push(t("ticker.insider_pattern_not_routine"));

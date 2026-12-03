@@ -201,6 +201,109 @@ def test_augment_appends_numbered_hits():
     assert "cite the URLs" in out
 
 
+def test_augment_marks_undated_and_older_pages_as_background(monkeypatch):
+    """Told only the day and a rule, a small model still named an undated
+    page as the cause of the day's move: the comparison is made here."""
+    from datetime import date
+
+    from stocks.chat import clock
+
+    monkeypatch.setattr(clock, "today", lambda: date(2026, 12, 3))  # Thursday
+    out = augment("¿por qué baja NVDA hoy?", [
+        Result("Today", "https://ex.com/t", "s", published="2026-12-03"),
+        Result("Last session", "https://ex.com/y", "s", published="2026-12-02"),
+        Result("Older", "https://ex.com/o", "s", published="2026-12-01"),
+        Result("Undated", "https://ex.com/u", "s"),
+        Result("Is Nvidia Stock a Buy on the Dip?", "https://ex.com/p", "s",
+               published="2026-12-03"),
+    ])
+    assert "1. Today — https://ex.com/t (published 2026-12-03)\n" in out
+    assert "2. Last session — https://ex.com/y (published 2026-12-02)\n" in out
+    assert ("3. Older — https://ex.com/o (published 2026-12-01: older than the "
+            "last session, background only)") in out
+    assert "4. Undated — https://ex.com/u (no date found: background only)" in out
+    assert ("5. Is Nvidia Stock a Buy on the Dip? — https://ex.com/p (published "
+            "2026-12-03: opinion or outlook piece, background only)") in out
+    assert "never explains a price move" in out
+
+
+def test_on_a_monday_the_last_session_is_friday(monkeypatch):
+    from datetime import date
+
+    from stocks.chat import clock
+
+    monkeypatch.setattr(clock, "today", lambda: date(2026, 12, 7))  # Monday
+    assert chat_web.last_session_day() == "2026-12-04"
+    assert Result("F", "u", "", published="2026-12-04").dated == "published 2026-12-04"
+    assert Result("T", "u", "", published="2026-12-03").dated.endswith(
+        "older than the last session, background only")
+
+
+# The page markup a news site serves: a first publication and a later edit.
+_DATED_PAGE = b"""<html><head>
+<meta property="article:published_time" content="2026-11-20T09:00:00Z">
+<meta property="article:modified_time" content="2026-12-02T18:00:00Z">
+</head><body><p>""" + b"Nvidia shares fell. " * 20 + b"</p></body></html>"
+
+
+def test_page_day_is_the_first_publication_not_the_last_edit():
+    assert chat_web.page_day(_DATED_PAGE, "https://ex.com/a") == "2026-11-20"
+
+
+def test_page_stamp_keeps_a_time_only_with_its_offset():
+    """A time is set against the session's close, so one in an unknown zone
+    is no time at all."""
+    assert chat_web.page_stamp(_DATED_PAGE, "https://ex.com/a") == (
+        "2026-11-20T09:00:00+00:00")
+    bare = _DATED_PAGE.replace(b"2026-11-20T09:00:00Z", b"2026-11-20T09:00:00")
+    assert chat_web.page_stamp(bare, "https://ex.com/a") == "2026-11-20"
+    day = _DATED_PAGE.replace(b"2026-11-20T09:00:00Z", b"2026-11-20")
+    assert chat_web.page_stamp(day, "https://ex.com/a") == "2026-11-20"
+
+
+def test_page_day_never_guesses_from_the_prose():
+    page = b"<html><body><p>On 2026-11-28 the stock fell.</p></body></html>"
+    assert chat_web.page_day(page, "https://ex.com/a") == ""
+
+
+def test_page_day_drops_a_day_after_today():
+    page = _DATED_PAGE.replace(b"2026-11-20T09", b"2099-11-20T09")
+    assert chat_web.page_day(page, "https://ex.com/a") in ("", "2026-12-02")
+    assert not chat_web.page_day(page, "https://ex.com/a").startswith("2099")
+
+
+def test_url_day_reads_the_link():
+    assert chat_web.url_day("https://fool.com/investing/2026/11/17/x/") == "2026-11-17"
+    assert chat_web.url_day("https://ex.com/news/2026-11-05-nvda") == "2026-11-05"
+    assert chat_web.url_day("https://ex.com/m/262331527-nvda-20261202") == "2026-12-02"
+    assert chat_web.url_day("https://ex.com/2026/13/40/x") == ""
+    assert chat_web.url_day("https://ex.com/2026/1117/x") == ""  # mixed separators
+
+
+def test_a_link_named_for_a_later_day_is_undated(monkeypatch):
+    from datetime import date
+
+    from stocks.chat import clock
+
+    monkeypatch.setattr(clock, "today", lambda: date(2026, 12, 3))
+    link = "https://predict.forbes.com/market/nvidia-rise-in-december-2026-12-31/"
+    assert chat_web.url_day(link) == ""
+    assert chat_web.published(link) == ""
+    assert chat_web.url_day("https://ex.com/2026-12-03-nvda") == "2026-12-03"
+    assert chat_web.url_day("https://ex.com/nvda-2026") == ""
+
+
+def test_read_pages_carries_the_day_a_page_was_published(monkeypatch):
+    monkeypatch.setattr(chat_web, "_open", lambda url, timeout: _DATED_PAGE)
+    got = chat_web.read_pages([
+        Result("A", "https://ok.example/a", "s"),
+        Result("B", "https://ok.example/2026/10/01/b", "s"),
+    ], limit=1)
+    assert got[0].published == "2026-11-20"
+    assert got[1].text == "" and got[1].published == "2026-10-01"  # not opened
+    assert chat_web.published("https://ok.example/a") == "2026-11-20"
+
+
 def test_augment_without_hits_is_identity():
     assert augment("hola", []) == "hola"
 
@@ -660,3 +763,175 @@ def test_kept_items_expire_and_the_oldest_go_first(monkeypatch):
     assert kept.get("a") is None and kept.get("c") == 3
     clock[0] = 10
     assert kept.get("b") is None
+
+
+@pytest.mark.parametrize("text, asks", [
+    ("¿Por qué se mueve hoy NVDA?", True),
+    ("¿por qué baja NVDA?", True),
+    ("porque cae tanto Tesla hoy", True),
+    ("¿Qué le pasa a Inditex?", True),
+    ("Why is NVDA down today?", True),
+    ("why did the market drop", True),
+    ("what's going on with AAPL", True),
+    ("Perché scende Enel oggi?", True),
+    ("¿Por qué bajó NVDA el 15 de octubre?", False),
+    ("why did NVDA fall in 2022", False),
+    ("¿por qué cae NVDA este mes?", False),
+    ("why is NVDA risky", False),
+    ("¿Qué opinas de NVDA?", False),
+    ("NVDA outlook for next year", False),
+    ("¿Qué pasa si vendo NVDA?", False),
+    ("why are capital gains taxed", False),
+    ("why should I set up alerts", False),
+    ("¿por qué subir mi aportación?", False),
+    ("¿Por qué cayó NVDA el lunes?", False),
+    ("why did it fall after earnings", False),
+    ("¿por qué baja tanto últimamente?", False),
+    ("why did TSLA drop 3 days ago", False),
+    ("¿Qué pasa con NVDA hoy?", True),
+    ("why is NVDA up?", True),
+    ("¿Por qué cayó ayer NVDA?", True),
+    # The perfect tense is how a Spaniard asks about today.
+    ("¿Por qué ha caído NVDA hoy?", True),
+    ("por que ha subido tanto Inditex", True),
+    ("¿Por qué ha bajado el Santander?", True),
+    ("¿por qué ha perdido un 5 % Grifols?", True),
+    ("¿Por qué ha caído NVDA en 2022?", False),
+    ("¿Por qué la subida de tipos afecta a los bancos?", False),
+    ("¿por qué una caída del dólar ayuda a exportar?", False),
+])
+def test_a_question_about_the_latest_move_is_told_apart(text, asks):
+    assert chat_web.asks_why_moved(text) is asks
+
+
+def test_on_the_latest_move_background_pages_never_reach_the_model(monkeypatch):
+    """With the quote in the prompt and every page labelled, Gemini still gave
+    an undated page's claim as the day's cause 3 runs of 3: the page goes."""
+    from datetime import date
+
+    from stocks.chat import clock
+
+    monkeypatch.setattr(clock, "today", lambda: date(2026, 12, 3))
+    hits = [
+        Result("Undated", "https://ex.com/u", "shares slide on capex fears"),
+        Result("Old", "https://ex.com/o", "s", published="2026-11-17"),
+        Result("Fresh", "https://ex.com/f", "s", published="2026-12-02"),
+    ]
+    monkeypatch.setattr(chat_web, "search", lambda q, read_limit=0: list(hits))
+    monkeypatch.setattr(chat_web, "read_urls", lambda urls: [
+        Result(u, u, "") for u in urls])
+    why = chat_web.collect(["nvda"], "¿Por qué baja NVDA hoy? https://ex.com/mine")
+    assert [r.url for r in why] == ["https://ex.com/mine", "https://ex.com/f"]
+    other = chat_web.collect(["nvda"], "¿Qué opinas de NVDA?")
+    assert [r.url for r in other] == [h.url for h in hits]
+
+
+def test_on_the_latest_move_a_fresh_opinion_piece_goes_too(monkeypatch):
+    """"Down 16% in 2026, Is Nvidia Stock a Buy on the Dip?" was dated the
+    session's day and still given as its cause (live repro 2026-12-03)."""
+    from datetime import date
+
+    from stocks.chat import clock
+
+    monkeypatch.setattr(clock, "today", lambda: date(2026, 12, 3))
+    hits = [
+        Result("Down 16% in 2026, Is Nvidia Stock a Buy on the Dip?",
+               "https://ex.com/dip", "s", published="2026-12-02"),
+        Result("Prediction: Nvidia's Stock Will Be Worth This", "https://ex.com/p",
+               "s", published="2026-12-03"),
+        Result("Nvidia falls after analyst cuts price target", "https://ex.com/f",
+               "s", published="2026-12-03"),
+    ]
+    assert [r.url for r in chat_web.for_the_day(hits, "¿Por qué cae hoy NVDA?")] == [
+        "https://ex.com/f"]
+
+
+@pytest.mark.parametrize("asked", [
+    "¿Por qué baja hoy NVDA y qué guidance dio?",
+    "Why is NVDA down today and when is the next dividend?",
+    "¿Por qué cae hoy NVDA? ¿Debo vender?",
+])
+def test_a_second_question_keeps_the_background_it_needs(monkeypatch, asked):
+    """The guidance page is older than the session and still the answer to
+    the other half; a background page whose headline reports a move goes."""
+    from datetime import date
+
+    from stocks.chat import clock
+
+    monkeypatch.setattr(clock, "today", lambda: date(2026, 12, 3))
+    hits = [
+        Result("Nvidia raises full-year guidance", "https://ex.com/g", "s",
+               published="2026-11-20"),
+        Result("Why Nvidia Stock Is Down Today", "https://ex.com/d", "s"),
+        Result("Nvidia shares slide", "https://ex.com/s", "s", published="2026-12-02"),
+    ]
+    assert [r.url for r in chat_web.for_the_day(hits, asked)] == [
+        "https://ex.com/g", "https://ex.com/s"]
+    assert [r.url for r in chat_web.for_the_day(hits, "¿Por qué baja hoy NVDA?")] == [
+        "https://ex.com/s"]
+
+
+def test_with_no_page_left_the_model_is_told_none_explains_the_move():
+    assert augment("¿por qué baja NVDA?", []) == "¿por qué baja NVDA?"
+    out = augment("¿por qué baja NVDA?", [], why=True)
+    assert out.startswith("¿por qué baja NVDA?\n\n---\n")
+    assert "no news found explains it" in out
+
+
+def test_pages_kept_for_the_other_question_are_said_not_to_explain_the_move():
+    """Live repro 2026-12-03: asked why NVDA fell and its guidance, an undated
+    stock page kept for the guidance had its "In the news" line given as the
+    day's cause, "background only" label and all."""
+    since = "2026-12-02T16:00:00-05:00"
+    asked = "¿Por qué ha caído NVDA hoy? Y ¿qué guía dio para el próximo trimestre?"
+    old = Result("NVIDIA Corp stock page", "https://ex.com/old", "In the news …",
+                 published="2026-01-28", at="2026-01-28T16:48:27+00:00")
+    undated = Result("NVDA forecast", "https://ex.com/undated", "")
+    late = Result("Nvidia slides after chip probe", "https://ex.com/late", "",
+                  published="2026-12-02", at="2026-12-02T23:10:00+00:00")
+    kept = chat_web.for_the_day([old, undated], asked, since)
+    assert [r.url for r in kept] == ["https://ex.com/old", "https://ex.com/undated"]
+    assert chat_web.none_explains(kept, asked)
+    out = augment(asked, kept, why=True)
+    assert out.endswith(chat_web.NONE_FOR_THE_MOVE)
+    # One page out after the close can say; a pasted one is the reader's own.
+    assert not chat_web.none_explains(
+        chat_web.for_the_day([old, late], asked, since), asked)
+    pasted = asked + " https://ex.com/old"
+    assert not chat_web.none_explains(
+        chat_web.for_the_day([old], pasted, since), pasted)
+    # Not a move question: nothing to say.
+    assert not chat_web.none_explains([old], "¿Qué guía dio NVDA?")
+    assert augment("¿Qué guía dio NVDA?", [old]).endswith("In the news …")
+
+
+def test_the_move_s_own_close_decides_which_pages_explain_it(monkeypatch):
+    """A premarket move runs from the last close: that session's pages were
+    already in the price (live repro 2026-12-03, the 12-02 movers pages given
+    as the next morning's cause), news out after the close is the likely
+    cause. With the quote still on that session, its pages are the cause."""
+    from datetime import date
+
+    from stocks.chat import clock
+
+    monkeypatch.setattr(clock, "today", lambda: date(2026, 12, 3))
+    hits = [
+        Result("Nvidia slides as investors de-risk", "https://ex.com/day", "s",
+               published="2026-12-02", at="2026-12-02T14:30:00+00:00"),
+        Result("Market movers", "https://ex.com/notime", "s", published="2026-12-02"),
+        Result("Nvidia falls late on chip curbs report", "https://ex.com/late", "s",
+               published="2026-12-02", at="2026-12-02T23:10:00+00:00"),
+        Result("Nvidia drops premarket", "https://ex.com/today", "s",
+               published="2026-12-03"),
+        Result("Monday's session", "https://ex.com/mon", "s", published="2026-12-01",
+               at="2026-12-01T22:00:00+00:00"),
+    ]
+    asked = "¿Por qué baja hoy NVDA? https://ex.com/notime"
+    premarket = chat_web.for_the_day(hits, asked, "2026-12-02T16:00:00-05:00")
+    assert [r.url for r in premarket] == [
+        "https://ex.com/notime", "https://ex.com/late", "https://ex.com/today"]
+    assert premarket[1].dated == ("published 2026-12-02 23:10 UTC, after the "
+                                  "2026-12-02 close the move on screen runs from")
+    stale = chat_web.for_the_day(hits, "¿Por qué baja hoy NVDA?",
+                                 "2026-12-01T16:00:00-05:00")
+    assert [r.url for r in stale] == [h.url for h in hits]
