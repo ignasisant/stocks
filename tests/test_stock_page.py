@@ -126,6 +126,34 @@ def test_the_page_sets_the_name_against_its_rivals_median():
     assert [i["name"] for i in ld["BreadcrumbList"]["itemListElement"]][-1] == "Linde plc"
 
 
+def test_the_name_comes_from_the_scan_on_a_host_with_no_profiles(scan, monkeypatch):
+    """A fresh host's profile memo is empty: the scan's own name and country
+    are what the page shows."""
+    monkeypatch.setattr(profiles, "known", lambda s: None)
+    rows = tuple({**r, "name": "Linde plc", "country": "Ireland"} if r["ticker"] == "LIN"
+                 else r for r in _ROWS)
+    scan["scans"] = {**_SCANS, "Basic Materials": SectorScan(
+        "Basic Materials", AS_OF, tuple(r["ticker"] for r in rows), rows, {}, ())}
+    _clear()
+    doc = stock_page.page("LIN", "en", BASE)
+    assert "<title>Linde plc (LIN) valuation vs peers" in doc
+    assert "<h1>Linde plc (LIN)</h1>" in _main(doc)
+    assert "Ireland" in _main(doc)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_a_name_nobody_knows_is_the_symbol_once(monkeypatch, lang):
+    monkeypatch.setattr(profiles, "known", lambda s: None)
+    _clear()
+    doc = stock_page.page("LIN", lang, BASE)
+    assert "LIN (LIN)" not in doc
+    assert "<h1>LIN</h1>" in _main(doc)
+    title = htmlmod.unescape(re.search(r"<title>(.*?)</title>", doc).group(1))
+    assert title.startswith("LIN")
+    chip = re.search(r'<a href="[^"]*/LIN">(.*?)</a>', _main(stock_page.hub(lang, BASE)))
+    assert "<small>" not in chip.group(1)
+
+
 def test_a_metric_the_company_lacks_is_left_out_and_a_thin_median_is_a_dash():
     assert "#pe-ratio" not in _main(stock_page.page("TINY", "en", BASE))
     # BARC.L's cohort holds one other name: no median is read off one.

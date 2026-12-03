@@ -251,6 +251,21 @@ def test_a_scan_survives_a_round_trip(cohort):
     assert back.as_of == scan.as_of
 
 
+def test_the_scan_carries_each_company_name_through_the_stored_file(cohort, monkeypatch):
+    """The public stock pages are built from the stored scan on a host whose
+    profile memo starts empty: the name the fetch learned travels in the row."""
+    known = {"AAPL": {"name": "Apple Inc.", "country": "United States"},
+             "MSFT": {"name": "Microsoft Corporation"}}
+    monkeypatch.setattr(sectors.profiles, "known", lambda s: known.get(s.upper()))
+    sectors.save_scan({"Technology": sectors.scan_sector("Technology")})
+    rows = {r["ticker"]: r for r in sectors.load_scan()["Technology"].metrics}
+    assert rows["AAPL"]["name"] == "Apple Inc."
+    assert rows["AAPL"]["country"] == "United States"
+    assert rows["MSFT"]["name"] == "Microsoft Corporation"
+    assert "country" not in rows["MSFT"]
+    assert "name" not in rows["NVDA"]
+
+
 def test_pandas_numbers_are_written_as_json_not_as_nan(cohort, monkeypatch):
     """compute_metrics reads half its numbers out of pandas. `NaN` is not JSON
     and no other reader parses it."""

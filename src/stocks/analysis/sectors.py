@@ -52,7 +52,7 @@ from stocks.analysis.technicals import (
     technical_snapshot,
 )
 from stocks.config import DATA_DIR
-from stocks.data import frames
+from stocks.data import frames, profiles
 from stocks.data.fetch import fetch_many
 
 # The 11 sectors, spelled the way `info["sector"]` spells them — so the sector
@@ -531,7 +531,7 @@ def scan_sector(
     cohort = list(dict.fromkeys([*etf_candidates(sector),
                                  *(s.upper() for s in extra)]))
     fetched = fetch_metrics_many(cohort, drop_funds=True) if cohort else []
-    metrics = _with_cap_usd(_one_class(fetched))
+    metrics = _identify(_with_cap_usd(_one_class(fetched)))
     # The technical table keeps to the same names: one class per company.
     twins = {r.get("ticker") for r in fetched} - {r.get("ticker") for r in metrics}
     cohort = [t for t in cohort if t not in twins]
@@ -561,6 +561,23 @@ def scan_sector(
     )
 
 
+# What a row is called, carried in the scan itself: the public stock pages
+# (`web.stock_page`) are built from the stored scan alone, on a host whose
+# profile memo starts empty, and must never ask Yahoo per visitor.
+_IDENTITY = ("name", "country")
+
+
+def _identify(rows: list[dict]) -> list[dict]:
+    """`rows` with each company's name and country from the profile the fetch
+    just stored (`fetch.info` → `profiles.remember`); a field it lacks stays out."""
+    for row in rows:
+        prof = profiles.known(str(row.get("ticker") or "")) or {}
+        for key in _IDENTITY:
+            if prof.get(key) and not row.get(key):
+                row[key] = prof[key]
+    return rows
+
+
 def _scan_growth(growth: tuple[str, ...], cohort: set[str]) -> list[dict]:
     """The growth names' rows, minus any the cohort already has and any whose
     dollar cap is unknown or out of the band. Best-effort: Yahoo failing here
@@ -574,7 +591,8 @@ def _scan_growth(growth: tuple[str, ...], cohort: set[str]) -> list[dict]:
         obs.warn("sector.growth_failed", names=len(wanted),
                  error_type=type(exc).__name__, error=str(exc)[:200])
         return []
-    rows = [r for r in _with_cap_usd(rows) if in_growth_band(r.get("market_cap_usd"))]
+    rows = _identify(
+        [r for r in _with_cap_usd(rows) if in_growth_band(r.get("market_cap_usd"))])
     if rows:
         frames.fill_gaps(rows)
     return rows
