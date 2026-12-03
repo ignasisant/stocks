@@ -153,7 +153,7 @@ def ungroup(account: Writer, tag: Tag) -> TagEdit:
 # ------------------------------------------------- examples for a declared focus
 
 
-class Suggestion(BaseModel):
+class AreaSuggestion(BaseModel):
     """One example security for an area the account says it follows."""
 
     ticker: str
@@ -162,7 +162,7 @@ class Suggestion(BaseModel):
 
 
 class Suggestions(BaseModel):
-    suggestions: list[Suggestion] = Field(
+    suggestions: list[AreaSuggestion] = Field(
         default_factory=list,
         description=(
             "Examples to look at, not recommendations. Empty for an account "
@@ -192,7 +192,7 @@ def suggestions(account: Account) -> Suggestions:
     rows = userprefs.focus_suggestions(userprefs.load_profile(prefs), account.watchlist)
     return Suggestions(
         suggestions=[
-            Suggestion(
+            AreaSuggestion(
                 ticker=str(row.get("ticker") or ""),
                 name=str(row.get("name") or ""),
                 tags=[str(tag) for tag in (row.get("tags") or [])],

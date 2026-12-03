@@ -144,6 +144,12 @@ export type ApplySplits = {
   "splits": SplitPick[];
 };
 
+export type AreaSuggestion = {
+  "ticker": string;
+  "name": string;
+  "tags": string[];
+};
+
 export type AssetStats = {
   "ticker": string;
   "quote": string;
@@ -193,6 +199,28 @@ export type Attachment = {
   "mapping"?: {
     [key: string]: unknown;
   } | null;
+};
+
+export type AttachmentPreview = {
+  "filename": string;
+  "label": string;
+  "platform": string;
+  "kind": string;
+  "unavailable": boolean;
+  "broker": string;
+  "needs_broker": boolean;
+  "brokers": Broker[];
+  "fresh": Row[];
+  "duplicates": Row[];
+  "flagged": Row[];
+  "rejected": Row[];
+  "skipped": Skipped[];
+  "note": string;
+  "message": FiledTurn;
+  "conversation"?: string | null;
+  "surface"?: {
+    [key: string]: unknown;
+  }[] | null;
 };
 
 export type Attribution = {
@@ -645,7 +673,7 @@ export type Committed = {
   "total": number;
   "broker": string;
   "imported_at": string;
-  "message": Stocks__api__routes__chat_attach__Message;
+  "message": FiledTurn;
   "rejected"?: Row[];
 };
 
@@ -1311,6 +1339,15 @@ export type Erased = {
   "sign_out"?: string;
 };
 
+export type Error = {
+  "error": {
+    "code": string;
+    "message": string;
+  };
+  "detail": string | ValidationError[];
+  "reason"?: string;
+};
+
 export type EuShortPositions = {
   "source": string;
   "issuer": string;
@@ -1349,6 +1386,11 @@ export type FeedbackReply = {
   "text": string;
 };
 
+export type FeedbackSent = {
+  "ok"?: boolean;
+  "statement"?: boolean;
+};
+
 export type Fees = {
   "base": string;
   "brokers": BrokerCost[];
@@ -1366,6 +1408,12 @@ export type FileSource = {
   "provider"?: string | null;
   "mimeType"?: string | null;
   [key: string]: unknown;
+};
+
+export type FiledTurn = {
+  "role": string;
+  "content": string;
+  "action"?: string | null;
 };
 
 export type Financials = {
@@ -1537,10 +1585,6 @@ export type GuideStep = {
   "title_key": string;
   "body_key": string;
   "cta_key": string | null;
-};
-
-export type HTTPValidationError = {
-  "detail"?: ValidationError[];
 };
 
 export type HalvingPhase = {
@@ -2131,7 +2175,7 @@ export type Memories = {
   "max_chars": number;
   "kinds": string[];
   "suggest_drop": string | null;
-  "suggestions": Stocks__api__routes__chat_memory__Suggestion[];
+  "suggestions": TidySuggestion[];
 };
 
 export type Memory = {
@@ -2161,6 +2205,36 @@ export type MemoryChange = {
   "ticker": string | null;
   "event": string | null;
   "on": string | null;
+};
+
+export type MemoryPreview = {
+  "statements": StatementOutput[];
+  "over": number;
+  "room": number;
+};
+
+export type Message = {
+  "role": string;
+  "content": string;
+  "skills": string[];
+  "web": Source[];
+  "steps": Step[];
+  "action": string | null;
+  "guide": {
+    [key: string]: string;
+  } | null;
+  "tool_calls": ToolCallOut[];
+  "activities": ActivityOut[];
+  "debate": DebateSide[];
+  "learned": Learned[];
+  "recalled": Recalled[];
+  "id": string;
+  "rating": string | null;
+  "at": string;
+  "shares": ShareLink[];
+  "shared_from": string;
+  "screenshots": string[];
+  "documents": AttachedDocument[];
 };
 
 export type MetricTile = {
@@ -2796,7 +2870,17 @@ export type Push = {
   "key": string | null;
   "subscribed": boolean;
   "devices": number;
-  "recent": Stocks__api__routes__push__Sent[];
+  "recent": PushSent[];
+};
+
+export type PushSent = {
+  "at": number;
+  "topic": string;
+  "title": string;
+  "body": string;
+  "url": string;
+  "devices": number;
+  "took": number;
 };
 
 export type QuarterBreakdown = {
@@ -3506,97 +3590,6 @@ export type StepOut = {
   "app": string;
 };
 
-export type Stocks__api__routes__chat__messages__Message = {
-  "role": string;
-  "content": string;
-  "skills": string[];
-  "web": Source[];
-  "steps": Step[];
-  "action": string | null;
-  "guide": {
-    [key: string]: string;
-  } | null;
-  "tool_calls": ToolCallOut[];
-  "activities": ActivityOut[];
-  "debate": DebateSide[];
-  "learned": Learned[];
-  "recalled": Recalled[];
-  "id": string;
-  "rating": string | null;
-  "at": string;
-  "shares": ShareLink[];
-  "shared_from": string;
-  "screenshots": string[];
-  "documents": AttachedDocument[];
-};
-
-export type Stocks__api__routes__chat_attach__Message = {
-  "role": string;
-  "content": string;
-  "action"?: string | null;
-};
-
-export type Stocks__api__routes__chat_attach__Preview = {
-  "filename": string;
-  "label": string;
-  "platform": string;
-  "kind": string;
-  "unavailable": boolean;
-  "broker": string;
-  "needs_broker": boolean;
-  "brokers": Broker[];
-  "fresh": Row[];
-  "duplicates": Row[];
-  "flagged": Row[];
-  "rejected": Row[];
-  "skipped": Skipped[];
-  "note": string;
-  "message": Stocks__api__routes__chat_attach__Message;
-  "conversation"?: string | null;
-  "surface"?: {
-    [key: string]: unknown;
-  }[] | null;
-};
-
-export type Stocks__api__routes__chat_memory__Preview = {
-  "statements": StatementOutput[];
-  "over": number;
-  "room": number;
-};
-
-export type Stocks__api__routes__chat_memory__Suggestion = {
-  "sid": string;
-  "action": "drop" | "merge" | "reword" | "retire";
-  "ids": string[];
-  "reason": string;
-  "text": string;
-  "note": string;
-  "ticker": string;
-  "event": string;
-  "on": string;
-};
-
-export type Stocks__api__routes__feedback__Sent = {
-  "ok"?: boolean;
-  "statement"?: boolean;
-};
-
-export type Stocks__api__routes__push__Sent = {
-  "at": number;
-  "topic": string;
-  "title": string;
-  "body": string;
-  "url": string;
-  "devices": number;
-  "took": number;
-};
-
-export type Stocks__api__routes__watchlist_edit__Suggestion = {
-  "ticker": string;
-  "name": string;
-  "tags": string[];
-};
-
 export type Subscription = {
   "endpoint": string;
   "keys": Keys;
@@ -3604,7 +3597,7 @@ export type Subscription = {
 };
 
 export type Suggestions = {
-  "suggestions": Stocks__api__routes__watchlist_edit__Suggestion[];
+  "suggestions": AreaSuggestion[];
 };
 
 export type SummaryInput = {
@@ -3775,7 +3768,7 @@ export type TextPart = {
 export type Thread = {
   "id": string;
   "title": string;
-  "messages": Stocks__api__routes__chat__messages__Message[];
+  "messages": Message[];
   "running": Running | null;
 };
 
@@ -3853,6 +3846,18 @@ export type TickerSplitsApplied = {
   "ticker": string;
   "change_id": number;
   "splits"?: TickerSplit[];
+};
+
+export type TidySuggestion = {
+  "sid": string;
+  "action": "drop" | "merge" | "reword" | "retire";
+  "ids": string[];
+  "reason": string;
+  "text": string;
+  "note": string;
+  "ticker": string;
+  "event": string;
+  "on": string;
 };
 
 export type Tip = {

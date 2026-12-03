@@ -23,7 +23,7 @@ from stocks.notify import webpush
 router = APIRouter(prefix="/push", tags=["notify"])
 
 
-class Sent(BaseModel):
+class PushSent(BaseModel):
     """One notification this account's devices were sent (`webpush.log`)."""
 
     at: int = Field(description="When it went out, epoch seconds.")
@@ -54,7 +54,7 @@ class Push(BaseModel):
         description="Devices this account has subscribed, this one included: "
         "where the briefing, the alerts and the reminders arrive.",
     )
-    recent: list[Sent] = Field(
+    recent: list[PushSent] = Field(
         default_factory=list,
         description="What this account was last sent, newest first.",
     )
@@ -88,8 +88,8 @@ def _subject(request: Request) -> str:
     return origin if origin.startswith("https://") else "mailto:push@topstocks.invalid"
 
 
-def _sent(row: dict) -> Sent:
-    return Sent(
+def _sent(row: dict) -> PushSent:
+    return PushSent(
         at=int(float(row.get("at") or 0)),
         topic=str(row.get("topic") or ""),
         title=str(row.get("title") or ""),
