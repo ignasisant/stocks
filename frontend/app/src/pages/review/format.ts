@@ -5,8 +5,8 @@
 
 import { type ChipSpec, type Tone, toneOf } from "../../ui/Kpi";
 import { parseDay } from "../home/format";
-import type { EntryCheck, Review, Verdict } from "./types";
-import { decimal, isNum, money, percent } from "../../shell/format";
+import type { Review, Verdict } from "./types";
+import { isNum, money, percent } from "../../shell/format";
 import { formatter } from "../../shell/numbers";
 
 /** A line the copy quotes: as few decimals as it needs (5 %, 0,25 %). */
@@ -227,62 +227,4 @@ export function pnlChip(
  */
 export function askAgain(read: Review, retried: string | null, asked: string): boolean {
   return (read.pending ?? 0) > 0 && retried !== asked;
-}
-
-// Entry checklist lines read in percent (`portfolio.entry.RULES`); the rest
-// are multiples.
-const ENTRY_PCT = new Set([
-  "revenue_growth_min",
-  "op_margin_min",
-  "fcf_yield_min",
-  "roic_min",
-  "dilution_max",
-  "dividend_yield_min",
-  "weight_max",
-]);
-
-/** One entry checklist line as the reader wrote it: "fwd P/E ≤ 30×". */
-export function entryText(
-  line: EntryCheck,
-  t: (key: string, values?: Record<string, string | number>) => string,
-  lang: string,
-): string {
-  return t(`review.entry_rule_${line.rule}`, {
-    level: entryFigure(line.rule, line.level, lang),
-  });
-}
-
-/**
- * The buy checklist on a name in words, line by line against today
- * (`/ticker/{s}/entry`); null when the reader has none.
- */
-export function checklistLines(
-  fit: { set: boolean; lines: EntryCheck[] },
-  t: (key: string, values?: Record<string, string | number>) => string,
-  lang: string,
-):
-  | {
-      rule: string;
-      level: number;
-      text: string;
-      shown: string | null;
-      state: EntryCheck["state"];
-    }[]
-  | null {
-  if (!fit.set || !fit.lines.length) return null;
-  return fit.lines.map((line) => ({
-    rule: line.rule,
-    level: line.level,
-    text: entryText(line, t, lang),
-    shown: line.value === null ? null : entryFigure(line.rule, line.value, lang),
-    state: line.state,
-  }));
-}
-
-/** A figure in a checklist line's own unit: "2.5%" for a yield, "30×" for a P/E. */
-export function entryFigure(rule: string, value: number, lang: string): string {
-  const digits = Number.isInteger(value) ? 0 : 1;
-  return ENTRY_PCT.has(rule)
-    ? percent(value, { lang, digits, points: true })
-    : `${decimal(value, { lang, digits })}×`;
 }

@@ -35,9 +35,8 @@ import {
 } from "../../ui/Journal";
 import { Kpi, KpiGrid } from "../../ui/Kpi";
 import { readRule, type RuleQuote } from "../../ui/ruleReading";
+import { checklistLines, getEntryFit, getQuote } from "../../ui/holdingReads";
 import { Inline } from "../../ui/Settings";
-import { checklistLines } from "../review/format";
-import { getEntryFit, getQuote } from "../ticker/data";
 import "./journalRules.css";
 
 type Say = (key: string, vars?: Record<string, string | number>) => string;

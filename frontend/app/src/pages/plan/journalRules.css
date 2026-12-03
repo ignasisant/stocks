@@ -293,7 +293,7 @@
   gap: 0.5rem;
   padding: 0.85rem 1rem;
   border: 1px solid color-mix(in srgb, var(--ag-brand-accent) 30%, transparent);
-  border-radius: var(--ag-radius-md, 10px);
+  border-radius: var(--ag-radius-md, 12px);
   background: color-mix(in srgb, var(--ag-brand-accent) 7%, var(--ag-surface-raised));
 }
 
@@ -310,7 +310,7 @@
 .jc-x-title {
   margin: 0;
   font-family: var(--ag-font-display);
-  font-size: var(--ag-fs-md, 1rem);
+  font-size: var(--ag-fs-md, 0.8125rem);
   font-weight: 700;
   color: var(--ag-text-primary);
   text-wrap: balance;

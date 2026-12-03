@@ -25,7 +25,8 @@ const live: { quote: Partial<Quote> | null; fit: Partial<EntryFit> | null } = {
 };
 const tagged = <T,>(data: T) => Object.assign(Promise.resolve(data), { data });
 
-vi.mock("../ticker/data", () => ({
+vi.mock("../../ui/holdingReads", async (original) => ({
+  ...(await original<typeof import("../../ui/holdingReads")>()),
   getQuote: () => tagged(live.quote),
   getEntryFit: () => tagged(live.fit),
 }));

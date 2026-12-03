@@ -35,7 +35,7 @@ import {
   type JournalEntry,
 } from "../../ui/Journal";
 import type { RuleQuote } from "../../ui/ruleReading";
-import { checklistLines } from "../review/format";
+import { checklistLines } from "../../ui/holdingReads";
 import { complete, draft, duplicateAt, payload, summary } from "./alerts";
 import {
   follow,
