@@ -804,9 +804,12 @@ class SecurityHeaders(BaseHTTPMiddleware):
       other origins get the origin, not the path.
     * HSTS, only when the request already arrived on TLS (Cloud Run
       terminates it and forwards the scheme): a plain-HTTP local dev run
-      must not teach the browser to refuse http://localhost. No `preload`:
-      that token invites a submission to the browsers' list, which takes
-      months to undo, and is the owner's call.
+      must not teach the browser to refuse http://localhost. With `preload`
+      (owner's call, 2026-12-03): mybrainstock.com is on the browsers' list,
+      so even a first visit never goes out over plain http — the one hop
+      HSTS alone leaves open, and the one Cloud Run answers with a 302 the
+      app cannot touch. Leaving the list takes months: every subdomain must
+      keep serving HTTPS.
     * COOP `same-origin` — no other site keeps a handle on an app window
       (XS-Leaks). Not on the sign-in and MCP authorization pages: a
       connector opens those in a popup from its own site and waits for the
@@ -837,7 +840,7 @@ class SecurityHeaders(BaseHTTPMiddleware):
         proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
         if (proto or request.url.scheme) == "https":
             h.setdefault("Strict-Transport-Security",
-                         "max-age=31536000; includeSubDomains")
+                         "max-age=31536000; includeSubDomains; preload")
         return response
 
 

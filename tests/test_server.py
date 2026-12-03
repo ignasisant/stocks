@@ -792,7 +792,12 @@ def test_api_answers_are_not_loadable_from_another_site(client):
 
 
 def test_hsts_is_set_on_tls_and_not_on_local_http(client, monkeypatch):
-    assert "strict-transport-security" in client.get("/").headers
+    # The browsers' preload list (hstspreload.org) drops a domain whose header
+    # loses any of these: a year at least, every subdomain, and the token.
+    hsts = client.get("/").headers["strict-transport-security"]
+    directives = {d.strip().split("=")[0].lower(): d for d in hsts.split(";")}
+    assert int(directives["max-age"].split("=")[1]) >= 31536000
+    assert {"includesubdomains", "preload"} <= directives.keys()
 
     monkeypatch.setattr("stocks.config.secret", lambda *a, **k: "")
 
