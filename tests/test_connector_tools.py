@@ -1175,6 +1175,20 @@ def test_the_status_lists_rules_by_holding_and_the_bare_ones(
     assert only["not_held"] == []
 
 
+def test_every_name_a_cut_answer_lists_can_be_asked_back(site, editor, book, monkeypatch):
+    # `omitted.tickers` names up to `_OMITTED_NAMES`; the filter must take
+    # them all in one call, not refuse past the quote cap (API-09).
+    from stocks.connector import tools
+    from stocks.views import briefing
+
+    many = [f"N{i:03d}" for i in range(tools._OMITTED_NAMES)]
+    monkeypatch.setattr(briefing, "held_symbols", lambda paths: set(many))
+    data = ok(call(site, editor, "kill_criteria_status", tickers=many))
+    assert sorted(data["without_rules"]) == many
+    too_many = call(site, editor, "kill_criteria_status", tickers=[*many, "X"])
+    assert too_many["isError"] is True
+
+
 def test_a_batch_names_each_ticker_once_and_needs_the_write_scope(site, token, editor):
     rule = [{"rule": "below", "level": 90.0}]
     twice = call(site, editor, "set_kill_criteria_batch", holdings=[

@@ -937,7 +937,7 @@ async def check_thesis(
 
 async def kill_criteria_status(
     tickers: Annotated[list[str], Field(
-        default_factory=list, max_length=QUOTES_MAX,
+        default_factory=list, max_length=_OMITTED_NAMES,
         description="Only these holdings (any line of the company), e.g. the "
                     "`omitted.tickers` a cut answer named. Empty: all.")],
 ) -> CallToolResult:
