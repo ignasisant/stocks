@@ -1,5 +1,5 @@
 /**
- * Mi plan → Reglas, "Your rules by holding": what the book holds today, heaviest
+ * Mi plan → Reglas, "Por posición": what the book holds today, heaviest
  * first, each name with its exit and buy rules (`GET /journal/coverage`).
  *
  * The tiles count what is still to do — rules met and waiting on a decision,
@@ -13,18 +13,29 @@
 
 import { type ReactNode, useState } from "react";
 import type { Coverage, CoverageRow, CoverageRule } from "../../api.gen";
-import { get } from "../../shell/api";
 import { askAssistant, tickerTopic } from "../../shell/assistant";
 import { calendarDay } from "../../shell/dates";
 import { useLang, useT } from "../../shell/i18n";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { formatter } from "../../shell/numbers";
 import { Link } from "../../shell/router";
+import { useCurrency } from "../../shell/session";
 import { TickerCell, useTickerProfile } from "../../shell/tickers";
-import { useApi } from "../../shell/useApi";
+import { type Query, useApi } from "../../shell/useApi";
 import { Glyph } from "../../ui/Glyph";
+import {
+  Checklist,
+  type JournalEntry,
+  RetireNotes,
+  RuleRow,
+  ruleGroups,
+  rulesSubject,
+  ruleText,
+  useRetire,
+} from "../../ui/Journal";
 import { Kpi, KpiGrid } from "../../ui/Kpi";
-import { RetireNotes, rulesSubject, ruleText, useRetire } from "../../ui/Journal";
+import { readRule, type RuleQuote } from "../../ui/ruleReading";
+import { checklistLines, getEntryFit, getQuote } from "../../ui/holdingReads";
 import { Inline } from "../../ui/Settings";
 import "./journalRules.css";
 
@@ -71,10 +82,33 @@ export function draftKey(row: CoverageRow): string {
   return "journal.entry_prompt";
 }
 
-/** What a holding still lacks, its exit families first and the buy zone after. */
-function wants(row: CoverageRow): Family[] {
-  const buy = row.rules.some((rule) => rule.side === "buy");
-  return [...row.missing, ...(buy ? [] : (["buy"] as Family[]))];
+/** A coverage rule in the journal's shape, for the panel's reading and words. */
+function asEntry(rule: CoverageRule): JournalEntry {
+  return {
+    id: rule.id,
+    type: "criterion",
+    source: "chat",
+    action: rule.rule,
+    subject: rule.ticker,
+    ticker: rule.ticker,
+    line: "",
+    reasons: [],
+    snapshot: {
+      rule: rule.rule,
+      level: rule.level,
+      quarters: rule.quarters,
+      pillars: rule.pillars,
+      checked: rule.checked,
+      value: rule.last_value,
+    },
+    evidence: "",
+    state: rule.state,
+    day: rule.since,
+    last: rule.since,
+    times: 1,
+    links: [],
+    updated: rule.since,
+  };
 }
 
 function ruleWords(t: Say, rule: CoverageRule, lang: string): string {
@@ -93,17 +127,44 @@ function ruleWords(t: Say, rule: CoverageRule, lang: string): string {
   );
 }
 
-export function JournalRules({ saved }: { saved: unknown }) {
-  const t = useT();
-  const query = useApi(() => get("/journal/coverage"), [saved]);
+/**
+ * Where the rules by holding stand, for the tab's index: rules met and waiting
+ * on a decision, holdings with no exit rule, and the share of the book whose
+ * rules are complete — the board's first three tiles.
+ */
+export function tally(coverage: Coverage) {
+  return {
+    rows: coverage.rows.length,
+    hit: coverage.rows.reduce(
+      (sum, row) => sum + row.rules.filter((rule) => rule.state === "hit").length,
+      0,
+    ),
+    bare: coverage.rows.filter(bare).length,
+    covered: Math.round(coverage.summary.covered * 100),
+  };
+}
+
+/**
+ * The rules by holding in one word, most pressing first: rules met and
+ * waiting on a decision, then holdings with no exit rule, else how much of
+ * the book is covered.
+ */
+export function eachStands(
+  t: Say,
+  query: Query<Coverage>,
+): { value: string; warn?: boolean } {
+  if (query.state !== "loaded") return { value: "—" };
+  const { rows, hit, bare, covered } = tally(query.data);
+  if (!rows) return { value: t("profile.rules_idx_empty") };
+  if (hit) return { value: t("profile.rules_idx_hit", { n: hit }), warn: true };
+  if (bare) return { value: t("profile.rules_idx_bare", { n: bare }), warn: true };
+  return { value: t("profile.rules_idx_covered", { pct: covered }) };
+}
+
+/** The board, on `GET /journal/coverage` read by the tab so its index shares it. */
+export function JournalRules({ query }: { query: Query<Coverage> }) {
   return (
-    <section className="jc" aria-labelledby="jc-h">
-      <div className="pr-cardbody jc-lede">
-        <h3 id="jc-h" className="pr-subhead">
-          {t("journal.cov_title")}
-        </h3>
-        <p className="pr-hint">{t("journal.cov_intro")}</p>
-      </div>
+    <section className="jc">
       <Loaded
         query={query}
         skeleton={
@@ -156,7 +217,7 @@ export function RulesBoard({
     some.reduce((sum, row) => sum + (row.weight ?? 0), 0);
   const count = (key: Exclude<Filter, "all">) => rows.filter(FILTERS[key]).length;
   const covered = rows.filter((row) => !short(row) && !bare(row));
-  const coveredPct = Math.round(coverage.summary.covered * 100);
+  const coveredPct = tally(coverage).covered;
   const hitRules = rows.reduce(
     (sum, row) => sum + row.rules.filter((rule) => rule.state === "hit").length,
     0,
@@ -380,8 +441,6 @@ export function Holding({
   const t = useT();
   const lang = useLang();
   const profile = useTickerProfile(row.ticker);
-  const subject = rulesSubject(row.ticker, profile?.name ?? "");
-  const ask = (text: string) => askAssistant(text, { topic: tickerTopic(row.ticker) });
   const famWord = (family: Family) =>
     t(`journal.cov_fam_${family}`).toLocaleLowerCase();
   const label =
@@ -396,83 +455,6 @@ export function Holding({
         : formatter(lang, { maximumFractionDigits: 1 }).format(row.weight * 100);
   const weight = row.weight === null ? share : `${share} %`;
   const detail = `jc-d-${row.ticker}`;
-  const want = wants(row);
-
-  const flagText = (rule: CoverageRule) => {
-    if (rule.flag === "drift") return t("journal.cov_flag_drift");
-    if (rule.flag === "cap") return t("journal.cov_flag_cap", { weight: share });
-    if (rule.flag === "old") {
-      const days = (Date.now() - Date.parse(rule.since)) / DAY_MS;
-      return t("journal.cov_flag_old", { n: Math.max(1, Math.round(days / 30)) });
-    }
-    return "";
-  };
-
-  const ruleRow = (rule: CoverageRule) => {
-    const words = ruleWords(t, rule, lang);
-    const hit = rule.state === "hit";
-    const flag = flagged(rule) ? flagText(rule) : "";
-    const read = hit
-      ? rule.family === "thesis" || rule.family === "event"
-        ? t("journal.cov_rule_maybe")
-        : t("journal.cov_rule_hit")
-      : flag
-        ? t("journal.cov_rule_review")
-        : t("journal.cov_rule_watch");
-    const rework = () =>
-      ask(
-        t("journal.rule_prompt", { ticker: subject, rule: words, now: flag || read }),
-      );
-    return (
-      <li
-        key={rule.id}
-        className="jc-rule"
-        data-read={hit ? "hit" : flag ? "review" : "watch"}
-      >
-        <span className="jc-rule-fam">{t(`journal.cov_fam_${rule.family}`)}</span>
-        <span className="jc-rule-what">
-          <span className="jc-rule-text">{words}</span>
-          <small>
-            {t("journal.cov_since", { day: calendarDay(rule.since, lang) })}
-            {hit && rule.pillar
-              ? ` · ${t("journal.pillar_hit", { pillar: rule.pillar })}`
-              : ""}
-          </small>
-          {hit && rule.quote ? <q className="jc-rule-quote">{rule.quote}</q> : null}
-          {flag ? <span className="jc-flag">{flag}</span> : null}
-        </span>
-        <span className="jc-rule-read">{read}</span>
-        <span className="jc-rule-acts">
-          {hit ? (
-            <Link page="review" className="ag-jr-btn ag-jr-btn-accent">
-              {rule.side === "buy" ? t("journal.cov_add") : t("journal.cov_sell")}
-            </Link>
-          ) : null}
-          {hit || flag ? (
-            <button
-              type="button"
-              className={hit ? "ag-jr-btn" : "ag-jr-btn ag-jr-btn-accent"}
-              onClick={rework}
-            >
-              {hit
-                ? t("journal.cov_rewrite")
-                : rule.flag === "old"
-                  ? t("journal.cov_recheck")
-                  : t("journal.cov_adjust")}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="ag-jr-btn"
-            aria-label={`${t("journal.criteria_retire")}: ${words}`}
-            onClick={() => onRetire(rule)}
-          >
-            {t("journal.criteria_retire")}
-          </button>
-        </span>
-      </li>
-    );
-  };
 
   return (
     <li className="jc-row" data-status={row.status} data-open={open || undefined}>
@@ -502,44 +484,279 @@ export function Holding({
         <Glyph name="down" size={16} />
       </button>
       {open ? (
-        <div id={detail} className="jc-detail">
-          {want.length ? (
-            <div className="jc-want">
-              <p>
-                {t(bare(row) ? "journal.cov_want_empty" : "journal.cov_want", {
-                  what: listed(
-                    t,
-                    want.map((family) => t(`journal.cov_want_${family}`)),
-                  ),
-                })}
-              </p>
-              <button
-                type="button"
-                className="pr-btn pr-btn-p jc-cta"
-                onClick={() => ask(t(draftKey(row), { ticker: subject }))}
-              >
-                <Glyph name="spark" size={14} />
-                {t("journal.cov_draft")}
-              </button>
-            </div>
-          ) : null}
-          {row.rules.length ? (
-            <ul className="jc-rules">{row.rules.map(ruleRow)}</ul>
-          ) : null}
-          <p className="jc-foot">
-            {row.retired ? (
-              <span>{t("journal.cov_retired", { n: row.retired })}</span>
-            ) : null}
-            <button
-              type="button"
-              className="jc-link"
-              onClick={() => ask(t("journal.criteria_prompt", { ticker: subject }))}
-            >
-              {t("journal.cov_add_rule")}
-            </button>
-          </p>
-        </div>
+        <HoldingDetail
+          id={detail}
+          row={row}
+          subject={rulesSubject(row.ticker, profile?.name ?? "")}
+          share={share}
+          onRetire={onRetire}
+        />
       ) : null}
     </li>
+  );
+}
+
+/**
+ * An open holding: first each met rule as a decision to take, then what its
+ * exit rules still lack, then its rules to sell and to add side by side, each
+ * read against today (the live quote, fetched on open) with a track to its
+ * line, and the buy checklist under the rules to add.
+ */
+function HoldingDetail({
+  id,
+  row,
+  subject,
+  share,
+  onRetire,
+}: {
+  id: string;
+  row: CoverageRow;
+  subject: string;
+  /** The holding's weight, formatted, for the cap flag. */
+  share: string;
+  onRetire: (rule: CoverageRule) => void;
+}) {
+  const t = useT();
+  const lang = useLang();
+  const base = useCurrency();
+  const [menu, setMenu] = useState<string | null>(null);
+  const quote = useApi(() => getQuote(row.ticker, base), [row.ticker, base]);
+  const fit = useApi(
+    () => (row.kind === "stock" ? getEntryFit(row.ticker) : Promise.resolve(null)),
+    [row.ticker, row.kind],
+  );
+  const ask = (text: string) => askAssistant(text, { topic: tickerTopic(row.ticker) });
+  const retire = (rule: CoverageRule) => {
+    setMenu(null);
+    onRetire(rule);
+  };
+
+  const live = quote.state === "loaded" ? quote.data : null;
+  const ruleQuote: RuleQuote = {
+    price: live?.price ?? null,
+    high: live?.high_52w ?? null,
+    weight: row.weight === null ? null : row.weight * 100,
+  };
+  const read = (entry: JournalEntry) =>
+    readRule(entry, ruleQuote, entry.ticker.toUpperCase() === row.ticker.toUpperCase());
+  const lines =
+    fit.state === "loaded" && fit.data ? checklistLines(fit.data, t, lang) : null;
+
+  const hits = row.rules.filter((rule) => rule.state === "hit");
+  const exits = row.rules.filter(
+    (rule) => rule.side === "exit" && rule.state !== "hit",
+  );
+  const buys = row.rules.filter((rule) => rule.side === "buy" && rule.state !== "hit");
+  const fam = (family: Family) => t(`journal.cov_fam_${family}`);
+
+  const flagText = (rule: CoverageRule) => {
+    if (rule.flag === "drift") return t("journal.cov_flag_drift");
+    if (rule.flag === "cap") return t("journal.cov_flag_cap", { weight: share });
+    if (rule.flag === "old") {
+      const days = (Date.now() - Date.parse(rule.since)) / DAY_MS;
+      return t("journal.cov_flag_old", { n: Math.max(1, Math.round(days / 30)) });
+    }
+    return "";
+  };
+
+  const decision = (rule: CoverageRule) => {
+    const words = ruleWords(t, rule, lang);
+    const said =
+      rule.family === "thesis" || rule.family === "event"
+        ? t("journal.cov_rule_maybe")
+        : t("journal.cov_rule_hit");
+    const eyebrow = [
+      fam(rule.family),
+      said.toLocaleLowerCase(),
+      rule.source_day ? calendarDay(rule.source_day, lang) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const cite = [
+      rule.source,
+      rule.source_day ? calendarDay(rule.source_day, lang) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return (
+      <section key={rule.id} className="jc-x-dec" aria-labelledby={`${id}-${rule.id}`}>
+        <p className="jc-x-eye">
+          <span className="jc-status" data-status="hit">
+            {t("journal.cov_status_hit")}
+          </span>
+          <span>{eyebrow}</span>
+        </p>
+        <h4 id={`${id}-${rule.id}`} className="jc-x-title">
+          {words}
+        </h4>
+        {/* A one-pillar thesis already names it in its words. */}
+        {rule.pillar && !words.includes(rule.pillar) ? (
+          <p className="jc-x-pillar">
+            {t("journal.pillar_hit", { pillar: rule.pillar })}
+          </p>
+        ) : null}
+        {rule.quote ? (
+          <blockquote className="jc-x-quote">
+            <q>{rule.quote}</q>
+            {cite ? <cite>{cite}</cite> : null}
+          </blockquote>
+        ) : null}
+        <div className="jc-x-acts">
+          <Link page="review" className="ag-jr-btn ag-jr-btn-accent">
+            {rule.side === "buy" ? t("journal.cov_add") : t("journal.cov_sell")}
+          </Link>
+          <button
+            type="button"
+            className="ag-jr-btn"
+            onClick={() =>
+              ask(t("journal.rule_prompt", { ticker: subject, rule: words, now: said }))
+            }
+          >
+            <Glyph name="spark" size={14} />
+            {t("journal.cov_rewrite")}
+          </button>
+          <button
+            type="button"
+            className="ag-jr-btn"
+            aria-label={`${t("journal.criteria_retire")}: ${words}`}
+            onClick={() => retire(rule)}
+          >
+            {t("journal.cov_x_retire")}
+          </button>
+        </div>
+      </section>
+    );
+  };
+
+  const ruleRow = (entry: JournalEntry) => {
+    const rule = row.rules.find((one) => one.id === entry.id);
+    const flag = rule && flagged(rule) ? flagText(rule) : "";
+    const words = rule ? ruleWords(t, rule, lang) : "";
+    return (
+      <RuleRow
+        key={entry.id}
+        rule={entry}
+        reading={read(entry)}
+        subject={subject}
+        menu={menu === entry.id}
+        onMenu={() => setMenu((now) => (now === entry.id ? null : entry.id))}
+        onAsk={ask}
+        onRetire={() => rule && retire(rule)}
+        written={t("journal.cov_since", { day: calendarDay(entry.day, lang) })}
+        chip={
+          flag ? { kind: "review", label: t("journal.cov_rule_review") } : undefined
+        }
+        note={
+          flag ? (
+            <>
+              <span className="jc-flag">{flag}</span>
+              <button
+                type="button"
+                className="ag-jr-btn ag-jr-btn-accent"
+                onClick={() =>
+                  ask(
+                    t("journal.rule_prompt", {
+                      ticker: subject,
+                      rule: words,
+                      now: flag,
+                    }),
+                  )
+                }
+              >
+                <Glyph name="spark" size={14} />
+                {rule?.flag === "old"
+                  ? t("journal.cov_recheck")
+                  : t("journal.cov_adjust")}
+              </button>
+            </>
+          ) : undefined
+        }
+      />
+    );
+  };
+  // Price rules read "not read" until the quote is in: hold the lists a beat.
+  const rules = (some: CoverageRule[]) =>
+    quote.state === "loading" ? (
+      <Skeleton rows={Math.min(some.length, 3)} />
+    ) : (
+      ruleGroups(t, some.map(asEntry), read, ruleRow)
+    );
+  const draft = (text: string, key: string) => (
+    <div className="jc-x-later">
+      <p>{text}</p>
+      <button
+        type="button"
+        className="ag-jr-propose"
+        onClick={() => ask(t(key, { ticker: subject }))}
+      >
+        <Glyph name="spark" size={14} />
+        {t("journal.cov_draft")}
+      </button>
+    </div>
+  );
+
+  return (
+    <div id={id} className="jc-detail">
+      {hits.map(decision)}
+      {!bare(row) && row.missing.length ? (
+        <div className="jc-want">
+          <p>
+            {t("journal.cov_want", {
+              what: listed(
+                t,
+                row.missing.map((family) => t(`journal.cov_want_${family}`)),
+              ),
+            })}
+          </p>
+          <button
+            type="button"
+            className="pr-btn pr-btn-p jc-cta"
+            onClick={() => ask(t(draftKey(row), { ticker: subject }))}
+          >
+            <Glyph name="spark" size={14} />
+            {t("journal.cov_draft")}
+          </button>
+        </div>
+      ) : null}
+      <div className="jc-x-cols">
+        <section className="jc-x-sec" aria-labelledby={`${id}-exit`}>
+          <h4 id={`${id}-exit`} className="jc-x-h">
+            {t("journal.cov_x_exit")}
+          </h4>
+          {bare(row) ? (
+            draft(t("journal.criteria_empty"), "journal.criteria_prompt")
+          ) : exits.length ? (
+            rules(exits)
+          ) : (
+            <p className="jc-x-none">{t("journal.cov_x_only_hit")}</p>
+          )}
+        </section>
+        <section className="jc-x-sec jc-x-buy" aria-labelledby={`${id}-buy`}>
+          <h4 id={`${id}-buy`} className="jc-x-h">
+            {t("journal.cov_x_buy")}
+          </h4>
+          {buys.length ? (
+            rules(buys)
+          ) : hits.some((rule) => rule.side === "buy") ? (
+            <p className="jc-x-none">{t("journal.cov_x_only_hit")}</p>
+          ) : (
+            draft(t("journal.cov_x_no_buy"), "journal.entry_prompt")
+          )}
+          {lines?.length ? <Checklist lines={lines} /> : null}
+        </section>
+      </div>
+      <p className="jc-foot">
+        {row.retired ? (
+          <span>{t("journal.cov_retired", { n: row.retired })}</span>
+        ) : null}
+        <button
+          type="button"
+          className="jc-link"
+          onClick={() => ask(t("journal.criteria_prompt", { ticker: subject }))}
+        >
+          {t("journal.cov_add_rule")}
+        </button>
+      </p>
+    </div>
   );
 }

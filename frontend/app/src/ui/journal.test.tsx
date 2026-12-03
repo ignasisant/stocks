@@ -494,6 +494,19 @@ describe("a rule read against today", () => {
     ).toBe("daily");
   });
 
+  it("reads a weight cap once the page knows the weight, and only on its own line", () => {
+    const cap = rule({ snapshot: { rule: "weight_above", level: 10 } });
+    const known = { price: null, high: null, weight: 9.6 };
+    const read = readRule(cap, known, true);
+    expect(read.kind).toBe("near");
+    expect(read.value).toBe(9.6);
+    expect(gapOf(read)?.key).toBe("journal.gap_points");
+    expect(trackOf(read)).not.toBeNull();
+    expect(readRule(cap, { ...known, weight: 12 }, true).onLine).toBe(true);
+    expect(readRule(cap, known, false).kind).toBe("watch");
+    expect(readRule(cap, { price: null, high: null }, true).kind).toBe("watch");
+  });
+
   it("says what a price still has to fall, in percent of today", () => {
     const below = readRule(rule(), { price: 100, high: null }, true);
     expect(below.kind).toBe("far");

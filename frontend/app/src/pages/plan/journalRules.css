@@ -1,20 +1,26 @@
 /* Mi plan → Reglas, "Your rules by holding" (JournalRules.tsx). */
 
-/* A section's name and its one line read as one block: the card body's gap
-   and the paragraph's margin would part them. */
-.pr-cardbody.jc-lede {
-  gap: 2px;
+/* The block's heading names the card, so the board opens it: the body's own
+   top edge. */
+.jc {
+  padding-top: 18px;
 }
 
-.jc-lede > .pr-subhead {
-  margin: 8px 0 0;
+/* A failed load says so inside the card's own margins, like the board. */
+.jc > .ag-note {
+  margin: 0 24px 18px;
 }
 
-.jc-lede > .pr-hint {
-  margin: 0;
+@container ag-main (max-width: 44rem) {
+  .jc > .ag-note {
+    margin: 0 12px 16px;
+  }
 }
 
+/* The rows read the board's own width: beside the plan's rail it is far
+   narrower than the page, and a table drawn for the page would run off it. */
 .jc-board {
+  container: jc-board / inline-size;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -205,7 +211,9 @@
   white-space: nowrap;
   padding: 3px 9px;
   border-radius: var(--ag-radius-pill, 9999px);
-  color: var(--jc-c);
+  /* Leaned toward the text colour: the pure accent on its own 14 % tint
+     reads 4.4:1 in the dark theme, under the 4.5 small text needs. */
+  color: color-mix(in srgb, var(--jc-c) 85%, var(--ag-text-primary));
   background: color-mix(in srgb, var(--jc-c) 14%, transparent);
 }
 
@@ -274,61 +282,133 @@
   grid-area: detail;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.4rem 0 0.25rem;
+  gap: 1rem;
+  padding: 0.75rem 0 0.4rem;
 }
 
-.jc-rules {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.jc-rule {
+/* A met rule, as the decision it asks for: what it was, what set it off,
+   and the three ways out. */
+.jc-x-dec {
   display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr) auto;
-  grid-template-areas:
-    "fam what read"
-    ". acts acts";
-  gap: 0.35rem 0.75rem;
-  align-items: start;
-  padding: 0.5rem 0;
-  border-top: 1px dashed var(--ag-border);
+  gap: 0.5rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--ag-brand-accent) 30%, transparent);
+  border-radius: var(--ag-radius-md, 12px);
+  background: color-mix(in srgb, var(--ag-brand-accent) 7%, var(--ag-surface-raised));
 }
 
-.jc-rule-fam {
-  grid-area: fam;
-  padding-top: 1px;
+.jc-x-eye {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin: 0;
   font-size: var(--ag-fs-xs, 0.6875rem);
+  color: var(--ag-text-secondary);
+}
+
+.jc-x-title {
+  margin: 0;
+  font-family: var(--ag-font-display);
+  font-size: var(--ag-fs-md, 0.8125rem);
+  font-weight: 700;
+  color: var(--ag-text-primary);
+  text-wrap: balance;
+}
+
+.jc-x-pillar {
+  margin: 0;
+  font-size: var(--ag-fs-sm, 0.75rem);
+  color: var(--ag-text-secondary);
+}
+
+.jc-x-quote {
+  max-width: 72ch;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--ag-radius-sm, 8px);
+  background: var(--ag-surface-card);
+  font-size: var(--ag-fs-sm, 0.75rem);
+  color: var(--ag-text-primary);
+  text-wrap: pretty;
+}
+
+.jc-x-quote cite {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--ag-fs-xs, 0.6875rem);
+  font-style: normal;
   color: var(--ag-text-muted);
 }
 
-.jc-rule-what {
-  grid-area: what;
+.jc-x-acts {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 2px;
+}
+
+.jc-x-acts a {
+  text-decoration: none;
+}
+
+.jc-x-acts .ag-jr-btn,
+.jc-x-later .ag-jr-propose,
+.jc-x-sec .ag-jr-rule-note .ag-jr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* Rules to sell and rules to add: stacked, side by side once there is room. */
+.jc-x-cols {
+  display: grid;
+  gap: 1.25rem;
+  padding-top: 0.25rem;
+}
+
+.jc-x-sec {
+  display: grid;
+  align-content: start;
+  gap: 0.15rem;
   min-width: 0;
 }
 
-.jc-rule-text {
-  font-size: var(--ag-fs-sm, 0.75rem);
-  font-weight: 600;
-  color: var(--ag-text-primary);
-}
-
-.jc-rule-what small {
+.jc-x-h {
+  margin: 0 0 0.2rem;
   font-size: var(--ag-fs-xs, 0.6875rem);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--ag-text-muted);
 }
 
-.jc-rule-quote {
-  font-size: var(--ag-fs-xs, 0.6875rem);
+.jc-x-none {
+  margin: 0.3rem 0 0;
+  font-size: var(--ag-fs-sm, 0.75rem);
+  color: var(--ag-text-muted);
+}
+
+.jc-x-later {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  margin-top: 0.3rem;
+}
+
+.jc-x-later p {
+  max-width: 44ch;
+  margin: 0;
+  font-size: var(--ag-fs-sm, 0.75rem);
   color: var(--ag-text-secondary);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  text-wrap: pretty;
+}
+
+.jc-x-sec .ag-jr-check {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--ag-border);
 }
 
 .jc-flag {
@@ -336,31 +416,10 @@
   color: var(--ag-warn);
 }
 
-.jc-rule-read {
-  grid-area: read;
-  font-size: var(--ag-fs-xs, 0.6875rem);
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--ag-text-muted);
-}
-
-.jc-rule[data-read="hit"] .jc-rule-read {
-  color: var(--ag-brand-accent);
-}
-
-.jc-rule[data-read="review"] .jc-rule-read {
-  color: var(--ag-warn);
-}
-
-.jc-rule-acts {
-  grid-area: acts;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
 .jc-foot {
   margin: 0;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--ag-border);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -368,17 +427,25 @@
   color: var(--ag-text-muted);
 }
 
-@container ag-main (max-width: 40rem) {
-  .jc-rule {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "fam read"
-      "what what"
-      "acts acts";
+@container jc-board (min-width: 44rem) {
+  .jc-x-cols {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 2rem;
+  }
+
+  .jc-x-buy {
+    padding-left: 2rem;
+    border-left: 1px solid var(--ag-border);
   }
 }
 
-@container ag-main (min-width: 56rem) {
+@container ag-main (max-width: 30rem) {
+  .jc-x-dec {
+    padding: 0.75rem;
+  }
+}
+
+@container jc-board (min-width: 55rem) {
   .jc-cols,
   .jc-row {
     display: grid;
@@ -453,7 +520,8 @@
   .jc-toggle,
   .jc-link,
   .jc-cta,
-  .jc-rule-acts > * {
+  .jc-row .jc-tick,
+  .jc-x-acts > * {
     min-height: 44px;
   }
 }

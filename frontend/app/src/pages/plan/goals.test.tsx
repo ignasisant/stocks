@@ -195,18 +195,17 @@ describe("the entry checklist", () => {
         stored={{ rules: [{ rule: "pe_fwd_max", level: 25 }], note: "", set: true }}
       />,
     );
-    expect(html).toContain("profile.entry_title");
     for (const rule of ["revenue_growth_min", "pe_fwd_max", "weight_max"])
       expect(html).toContain(`profile.entry_${rule}`);
     expect(html).toContain('value="25"');
     expect(html).toContain("profile.entry_note");
   });
 
-  it("is a place the plan's index lands on", () => {
+  it("lays every line out as one cell, with why it is there", () => {
     const html = renderToStaticMarkup(
       <EntryForm stored={{ rules: [], note: "", set: false }} />,
     );
-    expect(html).toContain('id="plan-entry"');
-    expect(html).toContain('tabindex="-1"');
+    expect(html.match(/class="pl-crit-cell"/g)).toHaveLength(9);
+    expect(html).toContain("profile.entry_dilution_max_help");
   });
 });

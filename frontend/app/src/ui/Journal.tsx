@@ -764,6 +764,7 @@ function nowText(t: Say, entry: JournalEntry, reading: Reading, lang: string): s
   }
   const value = todayFigure(reading, lang);
   if (reading.checked) return t("journal.read_last", { value });
+  if (ruleName(entry) === "weight_above") return t("journal.read_weight", { value });
   return reading.unit === "pct"
     ? t("journal.read_drawdown", { value })
     : t("journal.read_today", { value });
@@ -889,6 +890,195 @@ export function RetireNotes({
 }
 
 /**
+ * One rule read against today: the words, where it stands, a track to the
+ * line, and a ⋯ menu to change it through the assistant or retire it. `chip`
+ * stands in for the reading's own state, `note` adds a line under the track
+ * and `written` heads the menu (a page that knows more about the rule than
+ * the panel does).
+ */
+export function RuleRow({
+  rule,
+  reading,
+  subject,
+  menu,
+  onMenu,
+  onAsk,
+  onRetire,
+  chip,
+  note,
+  written,
+}: {
+  rule: JournalEntry;
+  reading: Reading;
+  subject: string;
+  menu: boolean;
+  onMenu: () => void;
+  onAsk: (text: string) => void;
+  onRetire: (words: string) => void;
+  chip?: { kind: string; label: string };
+  note?: ReactNode;
+  /** When the rule was written, at the head of its menu. */
+  written?: string;
+}) {
+  const t = useT();
+  const lang = useLang();
+  const words = ruleText(t, rule, lang);
+  const now = nowText(t, rule, reading, lang);
+  const gap = gapText(t, rule, reading, lang);
+  const track = trackOf(reading);
+  const side = buyRule(rule) ? "buy" : "exit";
+  const acts = `ag-jr-acts-${rule.id}`;
+  return (
+    <li className="ag-jr-rule" data-side={side}>
+      <span className="ag-jr-rule-what">
+        <span className="ag-jr-rule-text">{words}</span>
+        {now ? <span className="ag-jr-rule-now">{now}</span> : null}
+      </span>
+      <span
+        className="ag-jr-reading"
+        data-kind={chip?.kind ?? reading.kind}
+        data-side={side}
+      >
+        {chip ? (
+          chip.label
+        ) : (
+          <>
+            {reading.kind === "met" ? <Glyph name="check" size={12} /> : null}
+            {reading.kind === "met"
+              ? t("journal.state_hit")
+              : t(`journal.reading_${reading.kind}`)}
+          </>
+        )}
+      </span>
+      <button
+        type="button"
+        className="ag-jr-more"
+        aria-expanded={menu}
+        aria-controls={acts}
+        aria-label={`${t("journal.rule_options")}: ${words}`}
+        title={t("journal.rule_options")}
+        onClick={onMenu}
+      >
+        <Glyph name="more" size={16} />
+      </button>
+      {track || gap ? (
+        <span className="ag-jr-track-row">
+          {track ? (
+            <span className="ag-jr-track" aria-hidden="true">
+              <span
+                className="ag-jr-track-zone"
+                style={{
+                  left: `${track.from * 100}%`,
+                  width: `${(track.to - track.from) * 100}%`,
+                }}
+              />
+              <span
+                className="ag-jr-track-tick"
+                style={{ left: `${track.level * 100}%` }}
+              />
+              <span
+                className="ag-jr-track-dot"
+                style={{ left: `${track.value * 100}%` }}
+              />
+            </span>
+          ) : (
+            <span className="ag-jr-track ag-jr-track-empty" aria-hidden="true" />
+          )}
+          {gap ? <span className="ag-jr-gap">{gap}</span> : null}
+        </span>
+      ) : null}
+      {note ? <span className="ag-jr-rule-note">{note}</span> : null}
+      {menu ? (
+        <span id={acts} className="ag-jr-rule-acts">
+          {written ? <small className="ag-jr-written">{written}</small> : null}
+          <button
+            type="button"
+            className="ag-jr-btn ag-jr-btn-accent"
+            onClick={() =>
+              onAsk(
+                t("journal.rule_prompt", {
+                  ticker: subject,
+                  rule: words,
+                  now: [now, gap].filter(Boolean).join(", ") || "—",
+                }),
+              )
+            }
+          >
+            {t("journal.rule_change")}
+          </button>
+          <button
+            type="button"
+            className="ag-jr-btn"
+            aria-label={`${t("journal.criteria_retire")}: ${words}`}
+            onClick={() => onRetire(words)}
+          >
+            {t("journal.criteria_retire")}
+          </button>
+        </span>
+      ) : null}
+    </li>
+  );
+}
+
+/** Rules grouped by when they are read; a heading only when there is more than one. */
+export function ruleGroups(
+  t: Say,
+  rules: readonly JournalEntry[],
+  read: (rule: JournalEntry) => Reading,
+  row: (rule: JournalEntry) => ReactNode,
+): ReactNode {
+  const groups = GROUPS.map((group) => ({
+    group,
+    rows: rules.filter((rule) => read(rule).group === group),
+  })).filter(({ rows }) => rows.length);
+  return groups.map(({ group, rows }) => (
+    <div key={group} className="ag-jr-group-rules">
+      {groups.length > 1 ? (
+        <p className="ag-jr-group-h">{t(`journal.group_${group}`)}</p>
+      ) : null}
+      <ul className="ag-jr-rule-list">{rows.map(row)}</ul>
+    </div>
+  ));
+}
+
+/** The checklist every buy or add is held to, line by line against today. */
+export function Checklist({ lines }: { lines: readonly ChecklistLine[] }) {
+  const t = useT();
+  const failing = lines.filter((line) => line.state === "fail").length;
+  return (
+    <div className="ag-jr-check">
+      <p className="ag-jr-check-h">
+        <span>{t("journal.checklist_title")}</span>
+        <span className="ag-jr-check-meta">
+          {failing
+            ? t("journal.checklist_fails", { n: failing, total: lines.length })
+            : t("journal.checklist_pass")}
+        </span>
+      </p>
+      <ul className="ag-jr-check-list">
+        {lines.map((line) => (
+          <li key={line.rule} data-state={line.state}>
+            <span className="ag-jr-check-mark" aria-hidden="true">
+              {line.state === "pass" ? "✓" : line.state === "fail" ? "✗" : "–"}
+            </span>
+            <span className="ag-jr-check-text">
+              <span className="ag-sr">{t(`journal.check_${line.state}`)} </span>
+              {line.text}
+            </span>
+            <span className="ag-jr-check-value">
+              {line.shown ?? t("journal.check_no_value")}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <Link page="plan" params={{ tab: "rules" }} className="ag-jr-all">
+        {t("journal.checklist_edit")}
+      </Link>
+    </div>
+  );
+}
+
+/**
  * The reader's rules on this name, at the panel's head, each read against
  * today: the figure now, how far the line is, a track that shows it, and a
  * state — met (only once the server says so), near, far, waiting for the
@@ -942,109 +1132,19 @@ export function RulesBlock({
   const exits = standing.filter((rule) => !buyRule(rule));
   const buys = standing.filter(buyRule);
 
-  const row = (rule: JournalEntry) => {
-    const reading = read(rule);
-    const words = ruleText(t, rule, lang);
-    const now = nowText(t, rule, reading, lang);
-    const gap = gapText(t, rule, reading, lang);
-    const track = trackOf(reading);
-    const side = buyRule(rule) ? "buy" : "exit";
-    const acts = `ag-jr-acts-${rule.id}`;
-    return (
-      <li key={rule.id} className="ag-jr-rule" data-side={side}>
-        <span className="ag-jr-rule-what">
-          <span className="ag-jr-rule-text">{words}</span>
-          {now ? <span className="ag-jr-rule-now">{now}</span> : null}
-        </span>
-        <span className="ag-jr-reading" data-kind={reading.kind} data-side={side}>
-          {reading.kind === "met" ? <Glyph name="check" size={12} /> : null}
-          {reading.kind === "met"
-            ? t("journal.state_hit")
-            : t(`journal.reading_${reading.kind}`)}
-        </span>
-        <button
-          type="button"
-          className="ag-jr-more"
-          aria-expanded={menu === rule.id}
-          aria-controls={acts}
-          aria-label={`${t("journal.rule_options")}: ${words}`}
-          title={t("journal.rule_options")}
-          onClick={() => setMenu((open) => (open === rule.id ? null : rule.id))}
-        >
-          <Glyph name="more" size={16} />
-        </button>
-        {track || gap ? (
-          <span className="ag-jr-track-row">
-            {track ? (
-              <span className="ag-jr-track" aria-hidden="true">
-                <span
-                  className="ag-jr-track-zone"
-                  style={{
-                    left: `${track.from * 100}%`,
-                    width: `${(track.to - track.from) * 100}%`,
-                  }}
-                />
-                <span
-                  className="ag-jr-track-tick"
-                  style={{ left: `${track.level * 100}%` }}
-                />
-                <span
-                  className="ag-jr-track-dot"
-                  style={{ left: `${track.value * 100}%` }}
-                />
-              </span>
-            ) : (
-              <span className="ag-jr-track ag-jr-track-empty" aria-hidden="true" />
-            )}
-            {gap ? <span className="ag-jr-gap">{gap}</span> : null}
-          </span>
-        ) : null}
-        {menu === rule.id ? (
-          <span id={acts} className="ag-jr-rule-acts">
-            <button
-              type="button"
-              className="ag-jr-btn ag-jr-btn-accent"
-              onClick={() =>
-                ask(
-                  t("journal.rule_prompt", {
-                    ticker: subject,
-                    rule: words,
-                    now: [now, gap].filter(Boolean).join(", ") || "—",
-                  }),
-                )
-              }
-            >
-              {t("journal.rule_change")}
-            </button>
-            <button
-              type="button"
-              className="ag-jr-btn"
-              aria-label={`${t("journal.criteria_retire")}: ${words}`}
-              onClick={() => retire(rule, words)}
-            >
-              {t("journal.criteria_retire")}
-            </button>
-          </span>
-        ) : null}
-      </li>
-    );
-  };
-
-  // Grouped by when they are read; a heading only when there is more than one.
-  const list = (own: JournalEntry[]) => {
-    const groups = GROUPS.map((group) => ({
-      group,
-      rows: own.filter((rule) => read(rule).group === group),
-    })).filter(({ rows }) => rows.length);
-    return groups.map(({ group, rows }) => (
-      <div key={group} className="ag-jr-group-rules">
-        {groups.length > 1 ? (
-          <p className="ag-jr-group-h">{t(`journal.group_${group}`)}</p>
-        ) : null}
-        <ul className="ag-jr-rule-list">{rows.map(row)}</ul>
-      </div>
-    ));
-  };
+  const row = (rule: JournalEntry) => (
+    <RuleRow
+      key={rule.id}
+      rule={rule}
+      reading={read(rule)}
+      subject={subject}
+      menu={menu === rule.id}
+      onMenu={() => setMenu((open) => (open === rule.id ? null : rule.id))}
+      onAsk={ask}
+      onRetire={(words) => retire(rule, words)}
+    />
+  );
+  const list = (own: JournalEntry[]) => ruleGroups(t, own, read, row);
 
   const verdict = () => {
     if (!buys.length) return null;
@@ -1130,7 +1230,6 @@ export function RulesBlock({
     </section>
   );
 
-  const failing = checklist?.filter((line) => line.state === "fail").length ?? 0;
   const buySide = (
     <section className="ag-jr-rules" aria-labelledby="ag-jr-entry-h">
       <h3 id="ag-jr-entry-h" className="ag-jr-h">
@@ -1173,37 +1272,7 @@ export function RulesBlock({
           </button>
         </div>
       ) : null}
-      {checklist?.length ? (
-        <div className="ag-jr-check">
-          <p className="ag-jr-check-h">
-            <span>{t("journal.checklist_title")}</span>
-            <span className="ag-jr-check-meta">
-              {failing
-                ? t("journal.checklist_fails", { n: failing, total: checklist.length })
-                : t("journal.checklist_pass")}
-            </span>
-          </p>
-          <ul className="ag-jr-check-list">
-            {checklist.map((line) => (
-              <li key={line.rule} data-state={line.state}>
-                <span className="ag-jr-check-mark" aria-hidden="true">
-                  {line.state === "pass" ? "✓" : line.state === "fail" ? "✗" : "–"}
-                </span>
-                <span className="ag-jr-check-text">
-                  <span className="ag-sr">{t(`journal.check_${line.state}`)} </span>
-                  {line.text}
-                </span>
-                <span className="ag-jr-check-value">
-                  {line.shown ?? t("journal.check_no_value")}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <Link page="plan" params={{ tab: "rules" }} className="ag-jr-all">
-            {t("journal.checklist_edit")}
-          </Link>
-        </div>
-      ) : null}
+      {checklist?.length ? <Checklist lines={checklist} /> : null}
     </section>
   );
 
