@@ -42,6 +42,15 @@ def test_paths_for_regular_user(tmp_path):
     assert p.chat == p.root / "chat.json"
 
 
+def test_paths_for_follows_a_moved_users_dir(tmp_path, monkeypatch):
+    # A sign-in test moves USERS_DIR; callers that pass no users_dir must follow,
+    # or the test writes sessions into the checkout's real data/users/.
+    from stocks import accounts
+
+    monkeypatch.setattr(accounts, "USERS_DIR", tmp_path)
+    assert paths_for("jane@example.com").root == tmp_path / slug("jane@example.com")
+
+
 def test_paths_for_owner_maps_to_root_files(tmp_path):
     p = paths_for("Me@Example.com", owner_email="me@example.com", users_dir=tmp_path)
     assert p.root == PROJECT_ROOT
