@@ -59,7 +59,7 @@ _COPY = {
         "hub_title": "Stocks by sector: valuation vs peers",
         "hub_desc": "{n} listed companies in {s} sectors: P/E, FCF yield, ROIC "
                     "and margins next to the median of their peers. Free.",
-        "desc": "{name} ({sym}): P/E, FCF yield, ROIC and margins next to the "
+        "desc": "{who}: P/E, FCF yield, ROIC and margins next to the "
                 "median of {n} peers in {group}. Data as of {day}.",
         "lede": "{industry} · {sector}",
         "as_of": "Data as of {day}",
@@ -95,7 +95,7 @@ _COPY = {
         "hub_title": "Acciones por sector: valoración frente a rivales",
         "hub_desc": "{n} empresas cotizadas en {s} sectores: PER, rentabilidad "
                     "FCF, ROIC y márgenes frente a la mediana de sus rivales.",
-        "desc": "{name} ({sym}): PER, rentabilidad FCF, ROIC y márgenes frente a "
+        "desc": "{who}: PER, rentabilidad FCF, ROIC y márgenes frente a "
                 "la mediana de {n} rivales de {group}. Datos a {day}.",
         "lede": "{industry} · {sector}",
         "as_of": "Datos a {day}",
@@ -132,7 +132,7 @@ _COPY = {
         "hub_title": "Azioni per settore: valutazione vs concorrenti",
         "hub_desc": "{n} società quotate in {s} settori: P/E, rendimento FCF, "
                     "ROIC e margini accanto alla mediana dei concorrenti.",
-        "desc": "{name} ({sym}): P/E, rendimento FCF, ROIC e margini accanto alla "
+        "desc": "{who}: P/E, rendimento FCF, ROIC e margini accanto alla "
                 "mediana di {n} concorrenti di {group}. Dati al {day}.",
         "lede": "{industry} · {sector}",
         "as_of": "Dati al {day}",
@@ -168,13 +168,13 @@ _COPY = {
 }
 
 _TITLES = {
-    "en": ("{name} ({sym}) valuation vs peers", "{name} ({sym}) vs peers",
+    "en": ("{who} valuation vs peers", "{who} vs peers",
            "{sym} valuation vs peers"),
-    "es": ("{name} ({sym}): valoración frente a rivales",
-           "{name} ({sym}) frente a rivales",
+    "es": ("{who}: valoración frente a rivales",
+           "{who} frente a rivales",
            "{sym}: valoración frente a rivales"),
-    "it": ("{name} ({sym}): valutazione vs concorrenti",
-           "{name} ({sym}) vs concorrenti",
+    "it": ("{who}: valutazione vs concorrenti",
+           "{who} vs concorrenti",
            "{sym}: valutazione vs concorrenti"),
 }
 
@@ -274,8 +274,22 @@ def find(symbol: str) -> bool:
     return symbol in _rows()
 
 
+def _known(sym: str, key: str) -> str:
+    """A company fact the scan carries (`sectors._identify`), else this host's
+    profile memo, else "": a fresh host's memo is empty, so the scan comes first."""
+    hit = _rows().get(sym)
+    value = (hit[1].get(key) if hit else None) or (profiles.known(sym) or {}).get(key)
+    return str(value or "")
+
+
 def _name(sym: str) -> str:
-    return str((profiles.known(sym) or {}).get("name") or sym)
+    return _known(sym, "name") or sym
+
+
+def _who(sym: str) -> str:
+    """"Linde plc (LIN)", or "LIN" alone when no name is known: never "LIN (LIN)"."""
+    name = _name(sym)
+    return f"{name} ({sym})" if name != sym else sym
 
 
 def _sector_label(sector: str, lang: str) -> str:
@@ -333,7 +347,8 @@ def _logo(sym: str, cls: str, size: int) -> str:
 
 def _chip(sym: str, lang: str) -> str:
     return (f'<li><a href="{esc(path(sym, lang))}">{_logo(sym, "", 28)}'
-            f'<span class="sp-n"><b>{esc(_name(sym))}</b><small>{esc(sym)}</small>'
+            f'<span class="sp-n"><b>{esc(_name(sym))}</b>'
+            f"{f'<small>{esc(sym)}</small>' if _name(sym) != sym else ''}"
             "</span></a></li>")
 
 
@@ -390,9 +405,9 @@ def _page(sym: str, lang: str, base_url: str, stamp: str) -> str:  # noqa: ARG00
     c = _COPY[lang]
     rows = _rows()
     scan, row = rows[sym]
-    prof = profiles.known(sym) or {}
     name = _name(sym)
-    industry = str(row.get("industry") or prof.get("industry") or "")
+    who = _who(sym)
+    industry = str(row.get("industry") or _known(sym, "industry"))
     sector = _sector_label(scan.sector, lang)
     day = calendar_day(scan.as_of, lang)
     peers = sectors.peer_rows(loaders.sector_scans(), sym, industry or None, scan.sector)
@@ -445,13 +460,13 @@ def _page(sym: str, lang: str, base_url: str, stamp: str) -> str:  # noqa: ARG00
     if facts:
         facts = f'<dl class="sp-facts">{facts}</dl>'
     lede = c["lede"].format(industry=industry, sector=sector) if industry else sector
-    country = str(prof.get("country") or "")
+    country = _known(sym, "country")
     url = guides._abs(base_url, path(sym, lang))
     crumbs, crumbs_ld = _crumbs(lang, base_url, (name, path(sym, lang)))
     main = (
         '<div class="wrap sp-page"><header class="l-head">'
         f'{crumbs}<div class="sp-id">{_logo(sym, "sp-logo", 48)}'
-        f"<h1>{esc(name)} ({esc(sym)})</h1></div>"
+        f"<h1>{esc(who)}</h1></div>"
         f'<p class="lede">{esc(lede)}{esc(" · " + country) if country else ""}</p>'
         f'<p class="l-meta"><time datetime="{esc(scan.as_of)}">'
         f"{esc(c['as_of'].format(day=day))}</time></p>"
@@ -465,9 +480,9 @@ def _page(sym: str, lang: str, base_url: str, stamp: str) -> str:  # noqa: ARG00
         f'<a class="alt" href="{esc(gloss)}">{esc(c["cta_gloss"])}</a></div></aside>'
         f'<p class="sp-note">{esc(c["note"].format(day=day))}</p></div>'
     )
-    title = _fit([t.format(name=name, sym=sym) for t in _TITLES[lang]], guides.TITLE_MAX)
+    title = _fit([t.format(who=who, sym=sym) for t in _TITLES[lang]], guides.TITLE_MAX)
     desc = _fit(
-        [c["desc"].format(name=name, sym=sym, n=n, group=g, day=day)
+        [c["desc"].format(who=who, n=n, group=g, day=day)
          for g in (industry or group, group)],
         guides.DESCRIPTION_MAX,
     )
