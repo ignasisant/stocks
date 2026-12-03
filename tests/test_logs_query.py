@@ -626,29 +626,31 @@ def _launch(user: str, device: str, ts: str, ua: str = "safari/ios") -> dict:
 
 def test_installs_are_one_row_per_account_and_device():
     entries = [
-        _launch("ana", "ios", "2026-10-30T10:00:00Z"),
-        _launch("ana", "ios", "2026-11-02T08:00:00Z"),
-        _launch("ana", "ios", "2026-10-31T09:00:00Z"),
-        _launch("ana", "desktop", "2026-10-29T09:00:00Z", ua="chrome/windows"),
-        _launch("bo", "android", "2026-11-01T17:00:00Z", ua="chrome/android"),
+        _launch("u_aaaaaaaaaaaa", "ios", "2026-10-30T10:00:00Z"),
+        _launch("u_aaaaaaaaaaaa", "ios", "2026-11-02T08:00:00Z"),
+        _launch("u_aaaaaaaaaaaa", "ios", "2026-10-31T09:00:00Z"),
+        _launch("u_aaaaaaaaaaaa", "desktop", "2026-10-29T09:00:00Z", ua="chrome/windows"),
+        _launch("u_bbbbbbbbbbbb", "android", "2026-11-01T17:00:00Z", ua="chrome/android"),
         _launch("guest", "ios", "2026-11-01T12:00:00Z"),
         _launch("-", "ios", "2026-11-01T12:00:00Z"),
         {"timestamp": "2026-11-01T12:00:00Z",
-         "jsonPayload": {"event": "client.vital", "user": "cy"}},
+         "jsonPayload": {"event": "client.vital", "user": "u_cccccccccccc"}},
     ]
     got = lq.installs(entries)
     assert got["accounts"] == 2
     assert got["guest_launches"] == 2
     rows = {(r["user"], r["device"]): r for r in got["rows"]}
-    assert set(rows) == {("ana", "ios"), ("ana", "desktop"), ("bo", "android")}
-    ana = rows[("ana", "ios")]
+    assert set(rows) == {("u_aaaaaaaaaaaa", "ios"), ("u_aaaaaaaaaaaa", "desktop"),
+                         ("u_bbbbbbbbbbbb", "android")}
+    ana = rows[("u_aaaaaaaaaaaa", "ios")]
     assert ana["launches"] == 3
     assert ana["first"] == "2026-10-30T10:00:00Z"
     assert ana["last"] == "2026-11-02T08:00:00Z"
     # Newest launch first.
-    assert got["rows"][0]["user"] == "ana" and got["rows"][0]["device"] == "ios"
+    first = got["rows"][0]
+    assert first["user"] == "u_aaaaaaaaaaaa" and first["device"] == "ios"
     out = lq.render_installs(got)
-    assert "bo" in out and "chrome/android" in out and "accounts: 2" in out
+    assert "u_bbbbbbbbbbbb" in out and "chrome/android" in out and "accounts: 2" in out
 
 
 def test_no_launches_says_so():
@@ -660,7 +662,7 @@ def test_no_launches_says_so():
 # ----------------------------------------------------------------- screenshots
 
 
-def _shot(event: str, user: str = "ana", ts: str = "2026-11-12T10:00:00Z",
+def _shot(event: str, user: str = "u_aaaaaaaaaaaa", ts: str = "2026-11-12T10:00:00Z",
           **fields) -> dict:
     return {"timestamp": ts,
             "jsonPayload": {"event": f"shot.{event}", "user": user, **fields}}
@@ -672,22 +674,22 @@ def test_shots_follow_a_paste_to_the_question_it_was_asked_with():
         _shot("ok", took_ms=2000, **lite),
         _shot("ok", took_ms=4000, via="pick", **lite),
         # Passed over on the way to the free reader that did read it.
-        _shot("failed", user="bo", backend="groq", model="scout", free=True),
-        _shot("ok", user="bo", ts="2026-11-12T11:00:00Z", took_ms=9000,
+        _shot("failed", user="u_bbbbbbbbbbbb", backend="groq", model="scout", free=True),
+        _shot("ok", user="u_bbbbbbbbbbbb", ts="2026-11-12T11:00:00Z", took_ms=9000,
               backend="openrouter", model="qwen:free", free=True, via="paste"),
-        _shot("refused", user="bo", reason="failed", status=503),
+        _shot("refused", user="u_bbbbbbbbbbbb", reason="failed", status=503),
         _shot("refused", reason="too_big", status=413),
         _shot("used", n=2, chars=900),
-        _shot("used", user="bo", n=1, chars=300),
+        _shot("used", user="u_bbbbbbbbbbbb", n=1, chars=300),
         # The browser's half. A refusal the server answered is not counted twice.
-        _shot("client", what="refused", why="failed", sent=True, user="bo"),
+        _shot("client", what="refused", why="failed", sent=True, user="u_bbbbbbbbbbbb"),
         _shot("client", what="refused", why="too_many", sent=False),
         _shot("client", what="ignored", user="guest"),
         _shot("client", what="removed", read=True),
         _shot("client", what="removed", read=False),
         _shot("client", what="opened", ts="2026-11-12T12:00:00Z"),
         {"timestamp": "2026-11-12T10:00:00Z",
-         "jsonPayload": {"event": "chat.cost", "user": "cy"}},
+         "jsonPayload": {"event": "chat.cost", "user": "u_cccccccccccc"}},
     ]
     got = lq.shots(entries)
     assert (got["pastes"], got["read"], got["refused"], got["ours"]) == (5, 3, 2, 1)
@@ -707,11 +709,12 @@ def test_shots_follow_a_paste_to_the_question_it_was_asked_with():
     assert (readers["scout"]["read"], readers["scout"]["passed"]) == (0, 1)
 
     rows = {r["user"]: r for r in got["rows"]}
-    assert set(rows) == {"ana", "bo", "(guests)"}
-    assert rows["ana"] == {"user": "ana", "read": 2, "refused": 2, "used": 2,
-                           "opened": 1, "last": "2026-11-12T12:00:00Z"}
-    assert rows["bo"]["read"] == 1 and rows["bo"]["refused"] == 1
-    assert got["rows"][0]["user"] == "ana"
+    assert set(rows) == {"u_aaaaaaaaaaaa", "u_bbbbbbbbbbbb", "(guests)"}
+    assert rows["u_aaaaaaaaaaaa"] == {"user": "u_aaaaaaaaaaaa", "read": 2, "refused": 2,
+                                      "used": 2, "opened": 1,
+                                      "last": "2026-11-12T12:00:00Z"}
+    assert rows["u_bbbbbbbbbbbb"]["read"] == 1 and rows["u_bbbbbbbbbbbb"]["refused"] == 1
+    assert got["rows"][0]["user"] == "u_aaaaaaaaaaaa"
 
     out = lq.render_shots(got)
     assert "pastes sent         5   read 3 (60%)" in out

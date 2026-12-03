@@ -165,7 +165,8 @@ def run_nudge_fanout(dry_run: bool = False, today: date | None = None) -> dict[s
             data = gather(user, number, days_away(user.prefs, today) or 0, today)
             message = render(data, user.lang)
             if dry_run:
-                print(f"── {user.label} ──\n{message['title']}\n{message['body']}\n")
+                who = obs.pseudonym(user.label)
+                print(f"── {who} ──\n{message['title']}\n{message['body']}\n")
                 status[user.label] = "dry-run"
                 continue
             took = webpush.send_all(user.push_path, message, topic="nudge")
