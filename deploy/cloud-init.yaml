@@ -28,11 +28,11 @@ runcmd:
   - netfilter-persistent save || true
   - systemctl enable --now docker
   # --- Clone the repo so `docker compose build` has the source ---
-  - git clone https://github.com/ignasisant/stocks.git /opt/aguait-stocks
-  - chown -R ubuntu:ubuntu /opt/aguait-stocks
+  - git clone https://github.com/ignasisant/stocks.git /opt/mybrainstock
+  - chown -R ubuntu:ubuntu /opt/mybrainstock
 
 # After boot, SSH in as `ubuntu` and finish:
-#   cd /opt/aguait-stocks/deploy
+#   cd /opt/mybrainstock/deploy
 #   cp .env.example .env             # set SITE_ADDRESS=<ip-with-dashes>.sslip.io
 #   cp ~/secrets.toml secrets.toml   # your real secrets.toml (scp'd up)
 #   docker compose up -d --build

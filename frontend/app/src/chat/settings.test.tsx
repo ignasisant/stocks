@@ -21,7 +21,7 @@ import type { ChatState, ProviderInfo } from "./types";
 
 const provider = (over: Partial<ProviderInfo>): ProviderInfo => ({
   id: "free",
-  label: "Aguait AI",
+  label: "MyBrainStock AI",
   models: ["auto"],
   model: "auto",
   needs_key: false,

@@ -169,7 +169,7 @@ def _bundle(response) -> zipfile.ZipFile:
     assert response.status_code == 200, response.text
     assert response.headers["content-type"] == "application/zip"
     assert response.headers["content-disposition"].startswith(
-        'attachment; filename="aguait-account-'
+        'attachment; filename="mybrainstock-account-'
     )
     return zipfile.ZipFile(io.BytesIO(response.content))
 

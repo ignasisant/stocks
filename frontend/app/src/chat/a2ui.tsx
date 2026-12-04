@@ -11,7 +11,7 @@
  *
  * The catalog is `stocks/chat/a2ui.py`'s, which builds every surface the
  * server sends and is held to this one by `tests/test_chat_a2ui.py`: the
- * basic catalog's layout and inputs (`DateTimeInput` as a day), plus Aguait's `Metric` (the KPI readout),
+ * basic catalog's layout and inputs (`DateTimeInput` as a day), plus the app's own `Metric` (the KPI readout),
  * `Ticker` (a symbol with its logo and its link — every ticker on screen is
  * one), `Chart` (closes the server fetched, drawn as a line: `chart.tsx`) and
  * `Donut` (the book's weights the server summed: `donut.tsx`), `TradeImpact`

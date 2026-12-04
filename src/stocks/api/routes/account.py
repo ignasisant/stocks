@@ -178,7 +178,7 @@ def export(account: AccountExport) -> Response:
         media_type="application/zip",
         headers={
             "Content-Disposition": (
-                f'attachment; filename="aguait-account-{date.today():%Y-%m-%d}.zip"'
+                f'attachment; filename="mybrainstock-account-{date.today():%Y-%m-%d}.zip"'
             )
         },
     )

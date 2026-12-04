@@ -7,7 +7,7 @@
  * where it could report the rows, and the commit's own answer is what gets
  * shown afterwards, not the preview's prediction of it.
  *
- * The layout is the canvas's ("Aguait Importar Refactor", 1a–1c): the task in
+ * The layout is the design canvas's ("Importar Refactor", 1a–1c): the task in
  * the wide column, in the order it is done, and the book beside it in a rail —
  * what it holds now, the repairs it is waiting on, and the last batch with its
  * undo. The rail is read when it is needed and never pushes the task down;

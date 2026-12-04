@@ -302,7 +302,7 @@ _BOOK_RE = re.compile(
 # rendimiento de top stocks" searched the web for generic investing tips
 # (rated 2026-11-10).
 _APP_RE = re.compile(
-    r"\bmy-?brain-?stock\b|\bmy brain stock\b|\baguait\b|"
+    r"\bmy-?brain-?stock\b|\bmy brain stock\b|"
     r"\b(sac\w*|partido|exprim\w*|aprovech\w*|us(?:ar|o|e|ing)|utiliz\w*|"
     r"most out of|make the most of|more out of)\b.{0,40}\btop stocks\b",
     re.IGNORECASE,

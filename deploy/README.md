@@ -15,7 +15,7 @@ Encrypt). Chosen after HF moved Docker Spaces behind PRO, with no owned domain
 
 `VM.Standard.A1.Flex`, 2 OCPU / 12 GB, Ubuntu 24.04 aarch64, cloud-init from
 [`cloud-init.yaml`](cloud-init.yaml) (installs Docker, opens 80/443 on the host
-firewall, clones the repo to `/opt/aguait-stocks`). Note the **public IP**.
+firewall, clones the repo to `/opt/mybrainstock`). Note the **public IP**.
 
 ## 2. Hostname — sslip.io (no signup)
 
@@ -52,14 +52,14 @@ the default list **→ Add Ingress Rules**, twice:
 From your Mac, copy the real app secrets up:
 
 ```bash
-scp secrets.toml ubuntu@<VM_IP>:/opt/aguait-stocks/deploy/secrets.toml
+scp secrets.toml ubuntu@<VM_IP>:/opt/mybrainstock/deploy/secrets.toml
 ```
 
 SSH in and set the env:
 
 ```bash
 ssh ubuntu@<VM_IP>
-cd /opt/aguait-stocks && git pull        # get the latest deploy/ files
+cd /opt/mybrainstock && git pull        # get the latest deploy/ files
 cd deploy
 cp .env.example .env
 # edit .env → SITE_ADDRESS=<ip-with-dashes>.sslip.io
@@ -86,7 +86,7 @@ above).
 ## 6. Launch
 
 ```bash
-cd /opt/aguait-stocks/deploy
+cd /opt/mybrainstock/deploy
 docker compose up -d --build      # first build ~3-5 min on ARM
 docker compose logs -f caddy      # expect "certificate obtained successfully"
 docker compose logs -f app        # expect "Uvicorn running on http://0.0.0.0:8501"
@@ -98,7 +98,7 @@ watermark, never sleeps.
 ## Updating later
 
 ```bash
-cd /opt/aguait-stocks && git pull
+cd /opt/mybrainstock && git pull
 docker compose -f deploy/docker-compose.yml up -d --build
 ```
 

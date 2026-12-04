@@ -75,7 +75,7 @@ ON_BRAND = "#FEFEFF"            # text on a BRAND_CTA fill
 # Back-compat aliases — every green/red profit-loss cue routes through these.
 PROFIT_COLOR, LOSS_COLOR = UP_COLOR, DOWN_COLOR
 
-# Price-chart series hues, straight from the Aguait DS chart spec (section 07):
+# Price-chart series hues, straight from the design system's chart spec (section 07):
 # mid-tone candle green/red that carry on a dark surface without stealing
 # UP/DOWN (reserved for text and badges), plus the SMA overlay amber/blue the
 # spec fixes at 1.5px line weight.

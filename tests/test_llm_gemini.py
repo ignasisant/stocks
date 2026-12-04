@@ -107,9 +107,9 @@ def test_gemini_reads_the_whole_system_prompt(monkeypatch):
             return iter(())
 
     monkeypatch.setattr(genai, "Client", Client)
-    system = llm.Prompt("You are Aguait. ", "Holdings: ASML weight 9%.")
+    system = llm.Prompt("You are MyBrainStock. ", "Holdings: ASML weight 9%.")
     list(llm._gemini_stream_once("k", "m", system, [{"role": "user", "content": "x"}]))
-    assert seen["system"] == "You are Aguait. Holdings: ASML weight 9%."
+    assert seen["system"] == "You are MyBrainStock. Holdings: ASML weight 9%."
 
 
 def test_an_answer_past_the_deadline_is_said_as_slow_not_unavailable():

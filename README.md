@@ -153,7 +153,7 @@ cloud-init live beside it in [`deploy/`](deploy).
 Short version, on the VM:
 
 ```bash
-scp secrets.toml ubuntu@<VM_IP>:/opt/aguait-stocks/deploy/secrets.toml
+scp secrets.toml ubuntu@<VM_IP>:/opt/mybrainstock/deploy/secrets.toml
 echo "SITE_ADDRESS=<ip-with-dashes>.sslip.io" > deploy/.env
 docker compose -f deploy/docker-compose.yml up -d --build
 ```

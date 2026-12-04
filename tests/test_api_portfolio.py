@@ -1606,7 +1606,7 @@ def test_the_tax_file_lists_each_lot_sold_and_each_dividend(client, book):
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/csv")
     disposition = response.headers["content-disposition"]
-    assert disposition.startswith('attachment; filename="aguait-tax-es-all-')
+    assert disposition.startswith('attachment; filename="mybrainstock-tax-es-all-')
     assert disposition.endswith('.csv"')
 
     sale, dividend = _rows(response.text)
@@ -1669,7 +1669,7 @@ def test_the_tax_file_keeps_one_year_by_the_jurisdictions_own_calendar(client, b
         )
         assert response.status_code == 200
         disposition = response.headers["content-disposition"]
-        assert f'filename="aguait-tax-uk-{year}-' in disposition
+        assert f'filename="mybrainstock-tax-uk-{year}-' in disposition
         [row] = _rows(response.text)
         assert (row["date"], row["tax_year"], row["currency"]) == (sold_on, year, "GBP")
         assert row["matched"] in {"s104", "pool", "average"}
