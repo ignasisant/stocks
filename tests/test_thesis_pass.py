@@ -265,3 +265,16 @@ def test_a_key_that_times_out_all_night_gives_the_round_to_the_next_model(
     assert len(asked) == 4
     assert {level for level, _ in asked} == {exit_judge.JUDGE_THINKING} == {"low"}
     assert len({tally for _, tally in asked}) == 1
+
+
+def test_a_forty_thesis_book_is_read_whole_in_one_night(paths, night, monkeypatch):
+    """At 20 calls the round left 2 and 7 of 40 unread with time to spare
+    (prod 2026-12-02, 12-04), and the short-round alert fired on a book that
+    fits the night."""
+    tickers = [f"T{i:02d}" for i in range(40)]
+    for ticker in tickers:
+        _thesis(paths, ticker)
+    news = _news("Data center revenue keeps growing")
+    monkeypatch.setattr(briefing, "thesis_passages", lambda t, since: news)
+    assert briefing.read_theses(paths) == "read 40/40, met 0"
+    assert sorted(night) == tickers

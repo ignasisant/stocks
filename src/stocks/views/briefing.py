@@ -819,7 +819,11 @@ def check_theses(paths, prefs: dict, day: date,
 THESIS_PASS_S = 120.0
 THESIS_PASS_FETCH_S = 45.0
 THESIS_PASS_FETCHERS = 4
-THESIS_PASS_MAX_CALLS = 20
+# A call for every thesis of a forty-name book: at 20 the round stopped with
+# 2 and 7 unread on nights it had time to spare (prod 2026-12-02, 12-04) and
+# the short-round alert fired on a book that fits. THESIS_PASS_S still ends a
+# slow night early.
+THESIS_PASS_MAX_CALLS = 40
 # Rounds in a row that left a thesis unread before `briefing.thesis_pass_short`
 # is logged (a WARNING, emailed: infra/monitoring/policy-thesis-pass-short.json).
 # One short night is a slow feed; two is a round that does not fit the book.
