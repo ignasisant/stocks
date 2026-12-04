@@ -93,9 +93,10 @@
   /* 9:16 (1080×1920): content kept inside y 230–1330; caption band and bottom 330px stay clear. */
   html.portrait, html.portrait body { width: 1080px; height: 1920px; }
   .portrait .glow i:nth-child(3) { left: 60px; bottom: -480px; }
-  .portrait .bar { top: 90px; }
-  .portrait .stage { top: 230px; bottom: 590px; width: 936px; }
-  .portrait.has-shot .stage { width: 936px; bottom: 1050px; }
+  /* 9:16: TikTok/Reels draw their tab row to y≈240 and their caption from y≈1440 (common.py SAFE_Y). */
+  .portrait .bar { top: 270px; }
+  .portrait .stage { top: 350px; bottom: 600px; width: 936px; }
+  .portrait.has-shot .stage { width: 936px; bottom: 1040px; }
   .portrait h1 { font-size: 76px; }
   .portrait.has-shot h1 { font-size: 68px; }
   .portrait .sub { font-size: 32px; max-width: none; }
@@ -111,6 +112,38 @@
   .portrait .arrow i { transform: scaleY(0); transform-origin: top; }
   .portrait .arrow.on i { transform: none; }
   .portrait .shot { left: 72px; right: auto; top: 890px; width: 936px; height: 440px; }
+
+  /* Outro with `phone:` — the app's own phone screen in a handset, brand + headline + CTA beside it.
+     9:16: centred column, the phone runs off the bottom under a fade (platform UI sits there).
+     16:9: copy on the left, the phone on the right. */
+  .po .bar, .po .stage, .po .shot { display: none; }
+  .po-copy { position: absolute; display: flex; flex-direction: column; }
+  .po-lockup { display: flex; align-items: center; gap: 14px; font-family: 'Epilogue', sans-serif; font-weight: 700;
+    letter-spacing: -.02em; font-size: 34px; }
+  .po-lockup img { width: 54px; height: 54px; filter: drop-shadow(0 0 22px color-mix(in srgb, var(--accent) 55%, transparent)); }
+  .po h1 { font-size: 70px; margin: 30px 0 0; }
+  .po .cta { margin-top: 36px; }
+  .po-phone { position: absolute; border-radius: 56px; padding: 12px; background: #0E0D11; border: 2px solid #4A4752;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.05), 0 50px 120px -30px rgba(0,0,0,.9), 0 0 180px -40px var(--cta);
+    opacity: 0; transform: translateY(120px); }
+  body.play .po-phone { animation: rise 1.2s .35s var(--ease) forwards, pfloat 6s 1.6s ease-in-out infinite alternate; }
+  @keyframes pfloat { from { transform: none; } to { transform: translateY(-12px); } }
+  .po-phone img { display: block; width: 100%; height: 100%; border-radius: 45px; object-fit: cover; object-position: top; }
+  .po-fade { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(transparent, var(--bg) 80%); pointer-events: none; }
+  /* 16:9 */
+  body.po:not(.portrait) .po-copy { left: 88px; top: 0; bottom: 0; width: 760px; justify-content: center; }
+  body.po:not(.portrait) .po-phone { left: 930px; top: 86px; width: 390px; height: 693px; }
+  body.po:not(.portrait) .po-fade { height: 150px; }
+  /* 9:16 */
+  .portrait.po .po-copy { left: 40px; right: 40px; top: 270px; align-items: center; text-align: center; }
+  .portrait.po .po-lockup { font-size: 44px; }
+  .portrait.po .po-lockup img { width: 70px; height: 70px; }
+  .portrait.po h1 { font-size: 88px; margin-top: 40px; }
+  .portrait.po .cta { align-self: center; margin-top: 42px; font-size: 40px; padding: 24px 44px; }
+  .portrait.po .cta svg { width: 34px; height: 34px; }
+  .portrait.po .po-phone { left: 240px; width: 600px; height: 1066px; border-radius: 72px; padding: 16px; }
+  .portrait.po .po-phone img { border-radius: 58px; }
+  .portrait.po .po-fade { height: 520px; }
 </style>
 </head>
 <body>
@@ -169,6 +202,24 @@
       `<div class="item"><div class="n">0${i + 1}</div><div><b>${esc(it.title)}</b>${it.text ? `<span>${esc(it.text)}</span>` : ''}</div></div>`).join('') + '</div>';
   }
   s.innerHTML = html;
+  if (d.phone && d.kind === 'outro') {
+    // The phone outro replaces the stage: brand lockup, headline, CTA, and the app's own phone screen.
+    document.body.classList.add('po');
+    const arrow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+    const c = document.createElement('div');
+    c.className = 'po-copy';
+    c.innerHTML = `<div class="po-lockup in" style="animation-delay:.05s">${b.logo ? `<img src="${d.assets}/../${b.logo}" alt="">` : ''}${esc(b.name || rel.product || '')}</div>`
+      + (d.title ? `<h1 class="in" style="animation-delay:.2s">${rich(d.title)}</h1>` : '')
+      + (d.cta ? `<div class="cta in" style="animation-delay:.5s">${esc(d.cta)}${arrow}</div>` : '');
+    const ph = document.createElement('div');
+    ph.className = 'po-phone';
+    ph.innerHTML = `<img src="${d.phone}" alt="">`;
+    const fade = document.createElement('div');
+    fade.className = 'po-fade';
+    document.body.append(ph, fade, c);
+    // 9:16: the phone starts under the copy, whatever its height (a two-line headline pushes it down).
+    if (portrait) document.fonts.ready.then(() => { ph.style.top = (c.offsetTop + c.offsetHeight + 70) + 'px'; });
+  }
   const nodes = [...document.querySelectorAll('.item, .node')];
   const arrows = [...document.querySelectorAll('.arrow')];
   window.__cardStep = (i) => {

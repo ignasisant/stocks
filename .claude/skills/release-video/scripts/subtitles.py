@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from common import CAPTION_BOTTOM, OUT_H, OUT_W, VERTICAL
+from common import CAPTION_BOTTOM, CAPTION_SIDE, OUT_H, OUT_W, VERTICAL
 
 SENTENCE_END = ('.', '?', '!', ':', '…')
 
@@ -226,7 +226,7 @@ def write_ass(
     """
     style = (
         f'{font},{size},&H00FFFFFF,&H00FFFFFF,&H00181818,&H00181818,0,0,0,0,100,100,0.3,0,3,13,0,'
-        '{align},' + ('60,60' if VERTICAL else '120,120') + ',{margin},1'
+        '{align},' + f'{CAPTION_SIDE},{CAPTION_SIDE}' + ',{margin},1'
     )
     head = [
         '[Script Info]',

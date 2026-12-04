@@ -35,7 +35,9 @@ release:
   (seconds into the source), `speed:` (1.25 = faster). Fitted to 16:9 on the brand background, trimmed
   to lead + narration + tail, badge burned on. Use it for footage Playwright cannot record (Claude
   Desktop with the MCP connector). Review every frame of `src` before using it: no real account data.
-- `title` / `outro` — branded card with kicker, title, subtitle and an accent bar.
+- `title` — branded card with kicker, title, subtitle and an accent bar.
+- `outro` — the closing frame: brand lockup, title, `cta` and the app's own phone screen (`phone:`, a PNG
+  from `scripts/phone_shot.py`). See "Cierre" in `references/formato.md`.
 - `card` — heading + up to 6 `items` (`{title, text, on}`), the **"además"** scene or a plain explanation.
 - `diagram` — heading + `items` drawn as a left-to-right flow; arrows light up as each node appears.
   Use it as **plan B**: backend-only changes, or a UI scene that cannot be recorded.

@@ -25,13 +25,18 @@ VERTICAL = FORMAT == '9x16'
 if FORMAT not in ('16x9', '9x16'):
     sys.exit(f'Unknown format {FORMAT!r} (use 16x9 or 9x16)')
 OUT_W, OUT_H = (1080, 1920) if VERTICAL else (1920, 1080)
-# Where the recorded UI is drawn on the canvas (x, y, w, h). Vertical: a square stage with a badge row
-# above it and a caption band below it; the top and bottom keep clear of the platform's own UI
-# (approximate: Reels/TikTok/Shorts differ, so these are constants to tune, not a spec).
-STAGE = (0, 250, 1080, 1200) if VERTICAL else (0, 0, 1920, 1080)
-HEADLINE_Y = 70                          # vertical: scene headline in the empty band above the stage
-BADGE_Y = 196 if VERTICAL else 26          # vertical: centred above the stage; 16:9: top right
-CAPTION_BOTTOM = 330 if VERTICAL else 58   # ASS MarginV of the bottom caption style
+# Vertical safe zones (1080x1920). TikTok and Reels draw their own UI over the video: the tab row at
+# the top (to y≈240), the username, description and sound line at the bottom (from y≈1440), the
+# like/comment icons down the right (x≥950, y≈900–1500). Platforms differ and publish no spec, so
+# these take the largest margins the guides give. Nothing we write sits under them.
+SAFE_Y = (450, 1290)        # vertical: where a subject must sit, under the headline and over the captions
+FLOOR_Y = 1390              # vertical: bottom scrim starts; the platform's caption sits on plain background
+# Where a re-framed 16:9 recording is drawn on the canvas (x, y, w, h). Vertical: the safe band.
+STAGE = (0, SAFE_Y[0], 1080, SAFE_Y[1] - SAFE_Y[0]) if VERTICAL else (0, 0, 1920, 1080)
+HEADLINE_Y = 255 if VERTICAL else 70        # vertical: scene headline under the platform's tab row
+BADGE_Y = 372 if VERTICAL else 26          # vertical: centred under the headline; 16:9: top right
+CAPTION_BOTTOM = 470 if VERTICAL else 58   # ASS MarginV of the bottom caption style (box ends at y 1450)
+CAPTION_SIDE = 140 if VERTICAL else 120    # ASS MarginL/R: vertical clears the right icon column
 SUFFIX = '_9x16' if VERTICAL else ''       # deliverables and per-format build folders
 CLIPS = 'clips' + SUFFIX                   # composed clips (and, for cards, their frames)
 

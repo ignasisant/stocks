@@ -192,7 +192,17 @@ def cmd_check(a: argparse.Namespace, cfg: dict) -> None:
             errs.append(f'{sc["id"]}: video scene needs an existing `src:` file')
         if sc['kind'] == 'ui' and not sc.get('steps'):
             errs.append(f'{sc["id"]}: ui scene without steps')
-        if sc['kind'] in CARD_KINDS:
+        if sc['kind'] == 'outro':
+            # The outro ends on the app itself: its phone screen in a handset (formato.md, "cierre").
+            phone = sc.get('card', {}).get('phone')
+            if not phone:
+                errs.append(
+                    f'{sc["id"]}: the outro needs `card.phone:` a phone-layout PNG of the app '
+                    '(scripts/phone_shot.py makes it)'
+                )
+            elif not (a.work / phone).exists():
+                errs.append(f'{sc["id"]}: phone image {phone} not found')
+        elif sc['kind'] in CARD_KINDS:
             shot = sc.get('card', {}).get('shot')
             ids = {s['id']: s['kind'] for s in board['scenes']}
             ref = shot.get('scene') if isinstance(shot, dict) else shot
