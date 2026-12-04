@@ -13,7 +13,7 @@ free chain's models cannot be trusted to author layout JSON, and they do not
 need to: a model at most chooses *which* surface and with what arguments, the
 way the classifier chooses a tool, and this module lays it out.
 
-The catalog is Aguait's: the basic catalog's layout and input components the
+The catalog is the app's own: the basic catalog's layout and input components the
 drawer needs (a `DateTimeInput` among them, drawn as a day), plus four of its
 own — `Metric` (a label over a figure, the KPI readout), `Ticker` (a symbol
 with its logo, linking to its page: every ticker on screen is one), `Chart`
@@ -37,7 +37,7 @@ from typing import Any
 VERSION = "v0.9"
 # A URI naming the catalog, as A2UI asks. A URN rather than a URL: there is no
 # document to fetch at it, the drawer carries the catalog in its bundle.
-CATALOG_ID = "urn:mybrainstock:a2ui:catalog:aguait:v1"
+CATALOG_ID = "urn:mybrainstock:a2ui:catalog:v1"
 ACTIVITY_TYPE = "a2ui"
 
 # component -> (required props, optional props). What the drawer draws.

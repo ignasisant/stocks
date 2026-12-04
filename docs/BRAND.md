@@ -44,7 +44,7 @@ Se añade uno cuando su cuenta está creada, no antes.
 
 ### Símbolo
 
-El toro: escudo, velas y flecha que sube. Dos colores, siempre de los tokens Aguait.
+El toro: escudo, velas y flecha que sube. Dos colores, siempre de los tokens del sistema de diseño.
 
 | Variante | Archivo | Cuándo |
 |---|---|---|

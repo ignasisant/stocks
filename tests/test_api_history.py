@@ -469,7 +469,7 @@ def test_the_export_is_a_named_attachment_of_the_whole_ledger(client, book):
     assert response.headers["content-type"].startswith("text/csv")
     disposition = response.headers["content-disposition"]
     assert disposition.startswith("attachment; ")
-    assert "aguait-ledger-" in disposition and disposition.endswith('.csv"')
+    assert "mybrainstock-ledger-" in disposition and disposition.endswith('.csv"')
 
     lines = response.text.strip().splitlines()
     assert len(lines) == 1 + len(trades())  # a header and a row per transaction

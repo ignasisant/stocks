@@ -1,7 +1,7 @@
-# Interface design — Aguait (React app, frontend/app)
+# Interface design — MyBrainStock (React app, frontend/app)
 
 Decisions already made. Apply them; do not re-derive. Tokens come from the
-Aguait design system (`web/ds.py` → `--ag-*` on `:root`, read in JS through
+MyBrainStock design system (`web/ds.py` → `--ag-*` on `:root`, read in JS through
 `shell/theme.ts` `token()` / `chart()`). Plain CSS per page (`portfolio.css`),
 no Tailwind.
 
@@ -103,7 +103,7 @@ no Tailwind.
 
 ## Chart data rules
 
-The dataviz skill's rules, fitted to Aguait. They apply to every chart on
+The dataviz skill's rules, fitted to this design system. They apply to every chart on
 every page; a chart that breaks one is wrong, not a style choice.
 
 1. **Series palette.** Identity (which ticker, which bucket, which line)

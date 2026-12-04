@@ -262,7 +262,7 @@ def tax_file(
         media_type="text/csv; charset=utf-8",
         headers={
             "Content-Disposition": (
-                f'attachment; filename="aguait-tax-{code.lower()}-{which}-'
+                f'attachment; filename="mybrainstock-tax-{code.lower()}-{which}-'
                 f'{date.today():%Y-%m-%d}.csv"'
             )
         },

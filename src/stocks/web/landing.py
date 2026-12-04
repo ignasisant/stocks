@@ -1,6 +1,6 @@
 """Marketing landing page — the first thing an anonymous visitor sees.
 
-Ported from the Claude Design canvas file `Aguait Landing.dc.html`. This module
+Ported from the Claude Design canvas file `Landing.dc.html`. This module
 owns only the *markup*: `landing_static` wraps these sections in a standalone
 HTML document (head, SEO tags, JSON-LD) that `server.py` serves at `/` and
 `/es/` straight from Starlette, with no script of the app's own to wait for.

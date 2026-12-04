@@ -473,7 +473,7 @@ def transactions_csv(account: Account, base: Base = None) -> Response:
         media_type="text/csv; charset=utf-8",
         headers={
             "Content-Disposition": (
-                f'attachment; filename="aguait-ledger-{date.today():%Y-%m-%d}.csv"'
+                f'attachment; filename="mybrainstock-ledger-{date.today():%Y-%m-%d}.csv"'
             )
         },
     )
