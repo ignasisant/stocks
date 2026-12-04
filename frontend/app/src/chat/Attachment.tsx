@@ -177,6 +177,16 @@ type Line = {
   why: string;
 };
 
+/**
+ * Oldest first, file order kept within a day: a statement reads as the book
+ * does, and the newest rows end beside the button that writes them.
+ */
+function byDate(lines: Line[]): Line[] {
+  return [...lines].sort((a, b) =>
+    a.row.date < b.row.date ? -1 : a.row.date > b.row.date ? 1 : 0,
+  );
+}
+
 /** One operation, sized for a thumb: checkbox, what it is, what it moves. */
 function Op({
   line,
@@ -576,9 +586,11 @@ export function Attachment({
       why: why.get(same(row)) ?? "",
     }));
     return {
-      ready: all.filter((line) => !line.why),
-      flagged: all.filter((line) => line.why),
-      duplicates: dupes.map((row, i) => ({ i, row, held: true, why: row.why })),
+      ready: byDate(all.filter((line) => !line.why)),
+      flagged: byDate(all.filter((line) => line.why)),
+      duplicates: byDate(dupes.map((row, i) => ({ i, row, held: true, why: row.why }))),
+      // Every row about to be written, warned or not, in the book's order.
+      fresh: byDate(all),
     };
   }, [preview.fresh, preview.flagged, fresh, dupes]);
   const choices = useMemo(
@@ -772,8 +784,11 @@ export function Attachment({
       />
 
       {phone ? (
+        // What the book already holds goes on top, what is new below it: the
+        // chat opens at its foot, so the rows being imported are the ones in
+        // view, warned ones carrying their mark in date order among them.
         <ul className="ag-chat-ops">
-          {[...lines.flagged, ...lines.ready, ...lines.duplicates].map((line) => (
+          {[...lines.duplicates, ...lines.fresh].map((line) => (
             <Op
               key={`${line.held}-${line.i}`}
               line={line}
@@ -795,7 +810,7 @@ export function Attachment({
               </tr>
             </thead>
             <tbody>
-              {fresh.slice(0, 3).map((row, i) => (
+              {lines.fresh.slice(0, 3).map(({ row, i }) => (
                 <tr
                   key={`${row.date}-${row.ticker}-${i}`}
                   data-warn={warnedAt.has(i) ? "" : undefined}
