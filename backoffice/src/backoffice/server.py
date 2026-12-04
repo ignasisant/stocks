@@ -45,6 +45,7 @@ class Refresh:
         self.step = ""
         self.started = 0.0
         self.error = ""
+        self._thread: threading.Thread | None = None
 
     def start(self) -> bool:
         with self._lock:
@@ -52,8 +53,19 @@ class Refresh:
                 return False
             self.running, self.step, self.error = True, "accounts", ""
             self.started = time.time()
-        threading.Thread(target=self._run, daemon=True).start()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
         return True
+
+    def if_stale(self, data: dict) -> bool:
+        """Start one if `data` is past STALE_S, at most once per STALE_S.
+
+        The second limit keeps a refresh that keeps failing (gcloud signed
+        out, bucket down) from being retried on every read of the page.
+        """
+        if not collect.stale(data) or time.time() - self.started < collect.STALE_S:
+            return False
+        return self.start()
 
     def _run(self) -> None:
         try:
@@ -87,6 +99,8 @@ def create(days: int = collect.DAYS, dist: Path = DIST) -> FastAPI:
         if data is None:
             refresh.start()
             raise HTTPException(status_code=404, detail="no snapshot yet; refreshing")
+        # The old one is served meanwhile; the page follows the refresh.
+        refresh.if_stale(data)
         return data
 
     @app.post("/api/refresh", status_code=202)
