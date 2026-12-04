@@ -42,6 +42,11 @@ Options:
 The "Actualizar" button on the page rebuilds the data in the background. That
 takes about 10 s once the log cache is warm.
 
+The data also rebuilds on its own when it is more than an hour old: opening
+the page (or coming back to its tab) shows the last copy and refreshes it in
+the background. A refresh that fails is not retried on its own for another
+hour; the button still works.
+
 ## Develop
 
 ```bash

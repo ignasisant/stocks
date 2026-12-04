@@ -44,6 +44,8 @@ SNAPSHOT_FILE = OUT_DIR / "snapshot.json"
 LOG_FILE = OUT_DIR / "logs.jsonl"
 
 DAYS = 30
+# A snapshot older than this is rebuilt on its own the next time it is read.
+STALE_S = 3600
 OWNER = "owner"
 # A month of these lines is ~12k (2026-12); far above that, the oldest days
 # would silently fall off, so hitting it is reported rather than trusted.
@@ -924,6 +926,15 @@ def snapshot(
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     atomic.write_json(SNAPSHOT_FILE, data)
     return data
+
+
+def stale(data: dict, now: datetime | None = None) -> bool:
+    """Built more than STALE_S ago, or with no date to tell."""
+    try:
+        built = datetime.fromisoformat(data["generated_at"])
+    except (KeyError, TypeError, ValueError):
+        return True
+    return ((now or datetime.now(UTC)) - built).total_seconds() > STALE_S
 
 
 def cached() -> dict | None:

@@ -13,6 +13,7 @@ import { UserDetail } from "./UserDetail.tsx";
 import { Users } from "./Users.tsx";
 
 const POLL_MS = 1000;
+const RECHECK_MS = 5 * 60_000;
 
 const STEPS: Record<string, string> = {
   accounts: "cuentas",
@@ -72,13 +73,24 @@ export function App() {
   }, [load]);
 
   useEffect(() => {
-    void (async () => {
+    // Reading the snapshot starts a refresh server-side when there is none
+    // yet or it is over an hour old: follow it. Again while the page is open.
+    const sync = async () => {
       await load();
-      // A first visit with no snapshot yet starts one server-side: follow it.
       const s = await refreshStatus().catch(() => null);
       if (s?.running) watch();
-    })();
-    return () => window.clearTimeout(poll.current);
+    };
+    void sync();
+    const visible = () => {
+      if (document.visibilityState === "visible") void sync();
+    };
+    const id = window.setInterval(visible, RECHECK_MS);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      window.clearTimeout(poll.current);
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", visible);
+    };
   }, [load, watch]);
 
   const onRefresh = async () => {
