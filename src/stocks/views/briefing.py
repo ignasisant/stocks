@@ -802,7 +802,7 @@ def check_theses(paths, prefs: dict, day: date,
         passages_of=thesis_passages,
         judge=exit_judge.make_thesis_judge(
             prefs, spend_free=spend_free or spend_in_background,
-            timeout_s=THESIS_CALL_TIMEOUT_S, name_of=judged_name),
+            timeout_s=THESIS_CALL_TIMEOUT_S, name_of=judged_name, slow={}),
         budget_s=THESIS_BUDGET_S,
         max_calls=THESIS_MAX_CALLS,
     ) or []
@@ -868,9 +868,11 @@ def read_theses(paths) -> str:
         return fetched[ticker]
 
     asked = 0
+    # One tally for the round: a key that keeps timing out gives the rest of
+    # the round to the next candidate (`engine.complete_attempts` `slow`).
     judge = exit_judge.make_thesis_judge(
         prefs, spend_free=spend_in_background,
-        timeout_s=THESIS_CALL_TIMEOUT_S, name_of=judged_name)
+        timeout_s=THESIS_CALL_TIMEOUT_S, name_of=judged_name, slow={})
 
     def counted(ticker: str, pillars: list[str], passages: list[dict]):
         nonlocal asked
@@ -1436,7 +1438,7 @@ def start(
             passages_of=_passages,
             judge=exit_judge.make_judge(
                 prefs, spend_free=charge,
-                name_of=judged_name),
+                name_of=judged_name, slow={}),
             budget_s=SLOW_RULES_BUDGET_S,
             metrics_of=_metrics,
         ) or []

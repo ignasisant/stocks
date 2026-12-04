@@ -31,6 +31,11 @@ from stocks.chat import engine
 from stocks.llm import structured
 
 JUDGE_TIMEOUT_S = 20.0
+# How long a judge's model reasons before it answers. Gemini flash at its own
+# default took 10-20 s a thesis and often past the 20 s the night's round
+# gives a call (prod 2026-11-28 → 12-03); a yes/no on a few quoted passages
+# needs a short think, not the default one.
+JUDGE_THINKING = "low"
 PASSAGE_CHARS = 2000  # `journal.EXCERPT_CHARS` already cut it to this
 
 # What each event rule asks, in the terms a filing or a headline uses.
@@ -101,9 +106,12 @@ def parse(raw: str) -> dict | None:
 
 def make_judge(prefs: dict, *, spend_free: Callable[[dict], bool],
                timeout_s: float = JUDGE_TIMEOUT_S,
-               name_of: Callable[[str], str | None] | None = None):
+               name_of: Callable[[str], str | None] | None = None,
+               slow: dict | None = None):
     """`journal.Judge` on the reader's own models (their key, or the free
-    chain within their allowance). None comes back when no model answered."""
+    chain within their allowance). None comes back when no model answered.
+    `slow`: one round's timeout tally (`engine.complete_attempts`), shared by
+    the judges of that round."""
 
     def judge(rule: str, ticker: str, passages: list[dict]) -> dict | None:
         question = QUESTIONS.get(rule)
@@ -116,7 +124,7 @@ def make_judge(prefs: dict, *, spend_free: Callable[[dict], bool],
                 judge_input(passages))
             got = engine.complete_attempts(
                 prefs, system, messages, timeout_s, spend_free=spend_free,
-                accept=parse)
+                accept=parse, thinking=JUDGE_THINKING, slow=slow)
         except Exception as exc:  # noqa: BLE001 — judged on the next check
             obs.warn("journal.judge_failed", rule=rule, error_type=type(exc).__name__)
             return None
@@ -181,7 +189,8 @@ def parse_thesis(raw: str) -> dict | None:
 
 def make_thesis_judge(prefs: dict, *, spend_free: Callable[[dict], bool],
                       timeout_s: float = THESIS_TIMEOUT_S,
-                      name_of: Callable[[str], str | None] | None = None):
+                      name_of: Callable[[str], str | None] | None = None,
+                      slow: dict | None = None):
     """`journal.ThesisJudge` on the reader's own models, as `make_judge`."""
 
     def judge(ticker: str, pillars: list[str], passages: list[dict]) -> dict | None:
@@ -194,7 +203,7 @@ def make_thesis_judge(prefs: dict, *, spend_free: Callable[[dict], bool],
                 judge_input(passages))
             return engine.complete_attempts(
                 prefs, system, messages, timeout_s, spend_free=spend_free,
-                accept=parse_thesis)
+                accept=parse_thesis, thinking=JUDGE_THINKING, slow=slow)
         except Exception as exc:  # noqa: BLE001 — judged on the next round
             obs.warn("journal.thesis_judge_failed", error_type=type(exc).__name__)
             return None

@@ -693,6 +693,81 @@ def test_a_key_whose_quota_is_spent_is_not_asked_again(providers, enc, monkeypat
     assert len(calls) == 1
 
 
+def test_a_key_that_times_out_twice_sits_out_the_rest_of_the_round(
+        providers, enc, monkeypatch):
+    # prod 2026-11-28 → 12-03: the night's thesis round spent its 120 s on 20 s
+    # Gemini timeouts, the free chain answering each in under a second.
+    from stocks.chat.engine import completion
+
+    monkeypatch.setattr(completion, "_key_resting", {})
+    calls = []
+
+    def hung(*_a, **_k):
+        calls.append(1)
+        time.sleep(0.3)
+        return "too late"
+
+    monkeypatch.setattr(providers["gemini"], "complete", hung)
+    prefs = enc("gemini")
+
+    def ask(slow):
+        return engine.complete_attempts(
+            prefs, "sys", [{"role": "user", "content": "x"}], 0.05,
+            spend_free=lambda _p: True, slow=slow)
+
+    round_ = {}
+    assert [ask(round_) for _ in range(4)] == ["Free answer."] * 4
+    assert len(calls) == 2
+    # The next round tries the key again, and a caller with no round never
+    # sets it aside.
+    ask({})
+    ask(None)
+    ask(None)
+    assert len(calls) == 5
+
+
+def test_a_key_that_answers_between_timeouts_stays_in_the_round(
+        providers, enc, monkeypatch):
+    from stocks.chat.engine import completion
+
+    monkeypatch.setattr(completion, "_key_resting", {})
+    answers = iter(["slow", "fast", "slow", "fast"])
+    calls = []
+
+    def sometimes(*_a, **_k):
+        calls.append(1)
+        if next(answers) == "slow":
+            time.sleep(0.3)
+        return "Own answer."
+
+    monkeypatch.setattr(providers["gemini"], "complete", sometimes)
+    prefs = enc("gemini")
+    round_: dict = {}
+    got = [engine.complete_attempts(
+        prefs, "sys", [{"role": "user", "content": "x"}], 0.1,
+        spend_free=lambda _p: True, slow=round_) for _ in range(4)]
+    assert got == ["Free answer.", "Own answer.", "Free answer.", "Own answer."]
+    assert len(calls) == 4
+
+
+def test_the_callers_level_of_thinking_reaches_the_providers_thread(
+        providers, enc):
+    from stocks import llm
+
+    seen = []
+
+    def record(*_a, **_k):
+        seen.append(llm._THINKING.get())
+        return "Own answer."
+
+    providers["gemini"].complete = record
+    for level in ("low", ""):
+        engine.complete_attempts(
+            enc("gemini"), "sys", [{"role": "user", "content": "x"}], 5,
+            spend_free=lambda _p: True, thinking=level)
+    assert seen == ["low", ""]
+
+
 def test_patient_callers_take_the_free_chain_one_at_a_time(providers):
     # prod 2026-11-03 07:31: four 08:30 cards at once on groq's 8k tokens a
     # minute — four 429s, groq rested, and the free models behind it too slow.
