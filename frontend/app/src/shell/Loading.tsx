@@ -9,7 +9,8 @@
  *
  * - `ActivityBanner`: the corner banner, for requests out past
  *   `activity.SLOW_MS`. Its bar follows the server's own download when it has
- *   one (`shell/progress`); its hint grows with the wait.
+ *   one (`shell/progress`); below it, a line to learn something from about
+ *   what is loading (`shell/tips`), and a hint once the wait runs long.
  * - `StaleNotice`: figures older than they look — the server's stale answers,
  *   and the last visit's figures drawn while the live ones are out — with the
  *   re-ask counting down, then the press to ask again once nothing will.
@@ -40,6 +41,7 @@ import { barShare, useServerProgress } from "./progress";
 import { useKeptSince, useRetry, useStaleSince, useUpdatingSince } from "./freshness";
 import { retryNow } from "./useApi";
 import { usePresence } from "./useSheet";
+import { useTip } from "./tips";
 import "../ui/ui.css";
 
 /** Re-render every `every` ms while it is not null; returns the time now. */
@@ -64,13 +66,10 @@ function reducedMotion(): boolean {
 /** How long "Done" stays up once everything has landed. */
 const DONE_MS = 900;
 
-/** Seconds into a wait at which its hint changes: still going, can take a
- * while, reload if it never ends. */
-const HINTS: [number, string][] = [
-  [60, "activity.hint_very_long"],
-  [25, "activity.hint_long"],
-  [8, "activity.hint_slow"],
-];
+/** Seconds into a wait at which it says what to do if it never ends. Before
+ * that the tip line keeps the reader company (`shell/tips`): "still going"
+ * told them nothing the climbing seconds did not. */
+const HINTS: [number, string][] = [[60, "activity.hint_very_long"]];
 
 let holds = 0;
 const holdListeners = new Set<() => void>();
@@ -150,9 +149,13 @@ export function ActivityBanner() {
   const { mounted, leaving } = usePresence(busy || done);
   const job = useServerProgress(busy);
   const now = useNow(busy ? 1000 : null);
+  // "Loading data" under the title "Loading" says it twice: only the kinds
+  // that name what is coming are listed.
+  const named = shown.current.slow.filter((kind) => kind !== "activity.other");
+  const tip = useTip(named[0] ?? "activity.other", busy);
   if (!mounted) return null;
 
-  const { slow, since } = shown.current;
+  const { since } = shown.current;
   const seconds = since === null ? 0 : Math.max(0, Math.floor((now - since) / 1000));
   const finishing = !busy;
   const { share, measured } = finishing
@@ -181,9 +184,9 @@ export function ActivityBanner() {
           </span>
         )}
       </div>
-      {finishing ? null : (
+      {finishing || named.length === 0 ? null : (
         <ul className="ag-activity-list">
-          {slow.slice(0, 3).map((kind) => (
+          {named.slice(0, 3).map((kind) => (
             <li key={kind}>{t(kind)}</li>
           ))}
         </ul>
@@ -206,12 +209,26 @@ export function ActivityBanner() {
           <div style={{ width: `${Math.round(share * 100)}%` }} />
         )}
       </div>
+      {tip && !finishing ? <Tip text={t(tip)} /> : null}
       {hint ? (
         <p className="ag-activity-hint">
           {t(hint, { s: Math.round(job?.expected_s ?? 0) })}
         </p>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The line to learn from while waiting. Kept out of the live region: a screen
+ * reader would otherwise read a new fact out every few seconds, over the
+ * progress it is there to report.
+ */
+function Tip({ text }: { text: string }) {
+  return (
+    <p className="ag-activity-tip" aria-hidden="true">
+      {text}
+    </p>
   );
 }
 
@@ -569,6 +586,14 @@ export function PageLoading({ title, steps }: { title: string; steps: LoadingSte
   const { share, measured } = barShare(job, landed, steps.length);
   const hint = hintFor(seconds, job?.expected_s ?? null);
   const serverStep = job ? STEPS[job.step] : undefined;
+  // Picked once: a topic switching each time a part lands would flick the
+  // line away before it is read.
+  const [topic] = useState(
+    () =>
+      steps.find((step) => step.waiting && step.waiting !== "activity.other")
+        ?.waiting ?? "activity.other",
+  );
+  const tip = useTip(topic, true);
   return (
     <section className="ag-page-loading" role="status" aria-live="polite">
       <div className="ag-page-loading-head">
@@ -625,6 +650,7 @@ export function PageLoading({ title, steps }: { title: string; steps: LoadingSte
           ))}
         </ol>
       ) : null}
+      {tip ? <Tip text={t(tip)} /> : null}
       {hint ? (
         <p className="ag-activity-hint">
           {t(hint, { s: Math.round(job?.expected_s ?? 0) })}
