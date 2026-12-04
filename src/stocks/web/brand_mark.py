@@ -1,8 +1,8 @@
 """The bull mark as a Pillow image, for the pictures the server and the brand
 kit draw (`og_image.py`, `scripts/make_brand_kit.py`).
 
-The SVGs in `assets/` are the source: `topstocks-icon.svg` for dark grounds,
-`topstocks-icon-light.svg` for light ones. Each is two filled paths (accent,
+The SVGs in `assets/` are the source: `mybrainstock-icon.svg` for dark grounds,
+`mybrainstock-icon-light.svg` for light ones. Each is two filled paths (accent,
 then ink) with `fill-rule="evenodd"`, so a rasteriser needs only path
 flattening and an XOR per subpath, not an SVG engine in the container.
 
@@ -20,8 +20,8 @@ if TYPE_CHECKING:
     from PIL import Image
 
 ASSETS = Path(__file__).with_name("assets")
-DARK = ASSETS / "topstocks-icon.svg"
-LIGHT = ASSETS / "topstocks-icon-light.svg"
+DARK = ASSETS / "mybrainstock-icon.svg"
+LIGHT = ASSETS / "mybrainstock-icon-light.svg"
 
 _STEPS = 8
 _TOKEN = re.compile(r"[A-Za-z]|-?\d*\.?\d+(?:e-?\d+)?")

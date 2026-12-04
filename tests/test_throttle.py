@@ -26,7 +26,7 @@ def client():
 
     app = Starlette(routes=[Route("/{path:path}", stub)],
                     middleware=[Middleware(server.ClientThrottle)])
-    return TestClient(app, base_url="https://topstocks.example")
+    return TestClient(app, base_url="https://mybrainstock.example")
 
 
 def _request(headers=None, client=("10.0.0.1", 1234), path="/"):
@@ -34,7 +34,7 @@ def _request(headers=None, client=("10.0.0.1", 1234), path="/"):
              "headers": [(k.lower().encode(), v.encode())
                          for k, v in (headers or {}).items()],
              "query_string": b"", "scheme": "https",
-             "server": ("topstocks.example", 443)}
+             "server": ("mybrainstock.example", 443)}
     return Request(scope)
 
 

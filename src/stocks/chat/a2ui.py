@@ -37,7 +37,7 @@ from typing import Any
 VERSION = "v0.9"
 # A URI naming the catalog, as A2UI asks. A URN rather than a URL: there is no
 # document to fetch at it, the drawer carries the catalog in its bundle.
-CATALOG_ID = "urn:topstocks:a2ui:catalog:aguait:v1"
+CATALOG_ID = "urn:mybrainstock:a2ui:catalog:aguait:v1"
 ACTIVITY_TYPE = "a2ui"
 
 # component -> (required props, optional props). What the drawer draws.

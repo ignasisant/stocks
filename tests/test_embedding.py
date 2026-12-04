@@ -91,7 +91,7 @@ def test_every_row_is_unit_length_and_an_empty_text_is_zero():
 def test_a_joined_name_keeps_the_pieces_it_is_made_of():
     model = hybrid._model()
     by_id = {i: p for p, i in model.vocab.ids.items()}
-    assert [by_id[i] for i in model.tokenize("TopStocks")] == ["▁Top", "Stock", "s"]
+    assert [by_id[i] for i in model.tokenize("BestStocks")] == ["▁Best", "Stock", "s"]
 
 
 @needs_model

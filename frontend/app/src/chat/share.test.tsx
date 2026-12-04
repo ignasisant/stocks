@@ -16,7 +16,7 @@ import { SharedBody, SharedList, carriesOn } from "./SharedPanel";
 
 beforeEach(() => {
   vi.stubGlobal("window", {
-    location: { origin: "https://topstocks.app", pathname: "/", search: "" },
+    location: { origin: "https://mybrainstock.app", pathname: "/", search: "" },
     matchMedia: () => ({ matches: false }),
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -26,7 +26,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("the link", () => {
   it("opens the app on the shared answer and credits the share", () => {
-    expect(shareUrl("ab_c-1")).toBe("https://topstocks.app/?share=ab_c-1&src=share");
+    expect(shareUrl("ab_c-1")).toBe("https://mybrainstock.app/?share=ab_c-1&src=share");
   });
 
   it("goes to every platform with the URL encoded once", () => {

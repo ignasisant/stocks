@@ -85,7 +85,7 @@ class Presence(BaseModel):
 def _subject(request: Request) -> str:
     """Who sends: the VAPID `sub`, an https origin push services can reach."""
     origin = public_origin() or request.headers.get("origin", "")
-    return origin if origin.startswith("https://") else "mailto:push@topstocks.invalid"
+    return origin if origin.startswith("https://") else "mailto:push@mybrainstock.invalid"
 
 
 def _sent(row: dict) -> PushSent:

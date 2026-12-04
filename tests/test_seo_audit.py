@@ -32,7 +32,7 @@ from stocks.web import (
     stock_page,
 )
 
-BASE = "https://topstocks.example"
+BASE = "https://mybrainstock.example"
 VARIANTS = sorted(landing.VARIANTS.items())  # [((lang, jur), path), ...]
 IDS = [path for _, path in VARIANTS]
 
@@ -311,7 +311,7 @@ def test_sitemap_lists_exactly_the_landing_variants_and_the_guides(client):
     locs = [e.text for e in tree.findall("s:url/s:loc", ns)]
     public = [*landing.LANDING_PATHS, *_guide_paths()]
     assert sorted(locs) == sorted(f"{BASE}{p}" for p in public)
-    assert {loc.split("/")[2] for loc in locs} == {"topstocks.example"}
+    assert {loc.split("/")[2] for loc in locs} == {"mybrainstock.example"}
     # The two languages are both present.
     assert f"{BASE}/" in locs and f"{BASE}{landing.PATH_ES}" in locs
     # No private route, and no query string, slips in; every one is served.

@@ -182,7 +182,8 @@ def client(monkeypatch, tmp_path) -> TestClient:
     app = Starlette(routes=routes, middleware=[Middleware(server.LandingGate)])
     # What a browser sends on every page load, so a Chrome User-Agent reads as
     # a reader; a test that wants a script passes its own User-Agent.
-    yield TestClient(app, base_url="https://topstocks.example", headers=BROWSER_HEADERS)
+    yield TestClient(app, base_url="https://mybrainstock.example",
+                     headers=BROWSER_HEADERS)
     server._app_document.cache_clear()
     landing_static.document.cache_clear()
     server._gzipped.cache_clear()

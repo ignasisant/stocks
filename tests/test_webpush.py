@@ -131,7 +131,7 @@ def test_each_message_is_encrypted_afresh():
 
 def test_the_vapid_token_verifies_against_the_key_the_browser_was_given(vapid):
     key = webpush._private_key()
-    header = webpush.vapid_header(ENDPOINT, "https://topstocks.example", key,
+    header = webpush.vapid_header(ENDPOINT, "https://mybrainstock.example", key,
                                   now=1_000_000)
     token, k = header.removeprefix("vapid t=").split(", k=")
     assert k == webpush.public_key()
@@ -141,7 +141,7 @@ def test_the_vapid_token_verifies_against_the_key_the_browser_was_given(vapid):
     assert json.loads(unb64(claims)) == {
         "aud": "https://fcm.googleapis.com",
         "exp": 1_000_000 + 12 * 3600,
-        "sub": "https://topstocks.example",
+        "sub": "https://mybrainstock.example",
     }
     raw = unb64(sig)
     der = encode_dss_signature(int.from_bytes(raw[:32], "big"),
@@ -174,7 +174,7 @@ def test_without_a_key_nothing_is_offered(monkeypatch):
 
 def keep(path, browser: Browser, **kw) -> bool:
     return webpush.subscribe(path, endpoint=browser.endpoint, p256dh=browser.p256dh,
-                             auth=b64(browser.auth), origin="https://topstocks.example",
+                             auth=b64(browser.auth), origin="https://mybrainstock.example",
                              lang=kw.get("lang", "en"))
 
 
@@ -402,7 +402,7 @@ def test_a_push_reaches_the_device_readable_and_signed(tmp_path, vapid, outbox):
         "notification": {
             "title": "Tu respuesta está lista",
             "body": "¿Cómo va NVDA?",
-            "navigate": "https://topstocks.example/?thread=t-1",
+            "navigate": "https://mybrainstock.example/?thread=t-1",
         },
     }
 

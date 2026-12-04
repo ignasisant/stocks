@@ -423,7 +423,7 @@ def test_a_cross_site_post_cannot_sign_the_reader_out(client, google, headers):
     client.get(session.LOGIN_PATH)
     client.get(f"{session.CALLBACK_PATH}?state=st-1&code=c")
     response = client.post(
-        session.LOGOUT_PATH, headers={"Host": "topstocks.test", **headers}
+        session.LOGOUT_PATH, headers={"Host": "mybrainstock.test", **headers}
     )
     assert response.status_code == 403
     assert "Set-Cookie" not in response.headers
@@ -435,8 +435,8 @@ def test_a_cross_site_post_cannot_sign_the_reader_out(client, google, headers):
     [
         {"Sec-Fetch-Site": "same-origin"},
         {"Sec-Fetch-Site": "none"},
-        {"Origin": "https://topstocks.test"},
-        {"Referer": "https://topstocks.test/profile"},
+        {"Origin": "https://mybrainstock.test"},
+        {"Referer": "https://mybrainstock.test/profile"},
         {},
     ],
     ids=["sec-fetch-same-origin", "sec-fetch-none", "origin", "referer", "bare"],
@@ -446,7 +446,7 @@ def test_our_own_post_signs_the_reader_out(client, google, headers):
     client.get(session.LOGIN_PATH)
     client.get(f"{session.CALLBACK_PATH}?state=st-1&code=c")
     response = client.post(
-        session.LOGOUT_PATH, headers={"Host": "topstocks.test", **headers}
+        session.LOGOUT_PATH, headers={"Host": "mybrainstock.test", **headers}
     )
     assert response.status_code == 302
     assert "Max-Age=0" in cookies_set(response)[session.COOKIE]

@@ -844,7 +844,7 @@ def _index_bar(
     )
     return (
         '<header class="bar"><div class="wrap bar-in">'
-        f'<a class="brand" href="{home}"><img src="{ASSET_BASE}topstocks-icon.svg" '
+        f'<a class="brand" href="{home}"><img src="{ASSET_BASE}mybrainstock-icon.svg" '
         'alt="" width="28" height="28"><span>MyBrainStock</span></a>'
         f'<nav aria-label="{esc(ui["sections"])}">'
         f'<a href="{home}">{esc(product)}</a>'
@@ -944,7 +944,7 @@ def _index_footer(lang: str, alternates: dict[str, str]) -> str:
     )
     return (
         '<footer class="wrap"><div class="foot-top"><div>'
-        f'<a class="brand" href="{home}"><img src="{ASSET_BASE}topstocks-icon.svg" '
+        f'<a class="brand" href="{home}"><img src="{ASSET_BASE}mybrainstock-icon.svg" '
         'alt="" width="28" height="28"><span>MyBrainStock</span></a>'
         f'<p>{esc(translate("landing.footer_tagline", lang))}</p></div>'
         f'<nav><a href="{home}">{esc(ui["home"])}</a>'

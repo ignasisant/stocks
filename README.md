@@ -1,8 +1,8 @@
 # MyBrainStock
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="src/stocks/web/assets/topstocks-icon.svg">
-  <img src="src/stocks/web/assets/topstocks-icon-light.svg" alt="MyBrainStock logo" width="200">
+  <source media="(prefers-color-scheme: dark)" srcset="src/stocks/web/assets/mybrainstock-icon.svg">
+  <img src="src/stocks/web/assets/mybrainstock-icon-light.svg" alt="MyBrainStock logo" width="200">
 </picture>
 
 **MyBrainStock** is a personal equity tracking toolkit: fetch market
@@ -167,9 +167,9 @@ The image also runs unchanged on any other container host; there,
 Local check of the same image:
 
 ```bash
-docker build -t topstocks .
+docker build -t mybrainstock .
 docker run --rm -p 8501:8501 \
-  -e STOCKS_SECRETS_TOML="$(cat secrets.toml)" topstocks
+  -e STOCKS_SECRETS_TOML="$(cat secrets.toml)" mybrainstock
 ```
 
 ## Usage

@@ -53,7 +53,7 @@ brand:
   text: '#F9F9FA'
   muted: '#B3AFBD'                 # --ag-text-secondary
   border: '#3B3942'
-  logo: assets/logo/mark.svg       # app icon (static/logos/topstocks-icon.svg)
+  logo: assets/logo/mark.svg       # app icon (src/stocks/web/assets/mybrainstock-icon.svg)
 
 music:
   enabled: true

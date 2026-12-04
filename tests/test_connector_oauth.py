@@ -235,7 +235,7 @@ def test_the_whole_flow_ends_in_a_working_token(site, sign_in, book):
     assert tokens["token_type"].lower() == "bearer"
     r = initialize(site, tokens["access_token"])
     assert r.status_code == 200, r.text
-    assert r.json()["result"]["serverInfo"]["name"] == "TopStocks"
+    assert r.json()["result"]["serverInfo"]["name"] == "MyBrainStock"
 
 
 def _tool_names(client: TestClient, token: str) -> set[str]:

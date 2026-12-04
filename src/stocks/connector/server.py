@@ -181,11 +181,11 @@ def build(origin: str) -> tuple[MCPServer, ASGIApp, ASGIApp]:
             apps.tool(resource_uri=views.URI, **spec.kwargs())(spec.fn)
 
     mcp = _Server(
-        name="TopStocks",
+        name="MyBrainStock",
         title="MyBrainStock",
         instructions=INSTRUCTIONS,
         website_url=origin,
-        icons=[Icon(src=f"{origin}/lp/topstocks-icon.svg", mime_type="image/svg+xml")],
+        icons=[Icon(src=f"{origin}/lp/mybrainstock-icon.svg", mime_type="image/svg+xml")],
         version=_version(),
         token_verifier=oauth.Verifier(provider),
         extensions=[apps] if apps is not None else None,

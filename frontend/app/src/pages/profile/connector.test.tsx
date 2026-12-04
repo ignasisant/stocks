@@ -20,7 +20,7 @@ import {
   type Connection,
 } from "./ConnectorCard";
 
-const URL = "https://topstocks.example/mcp";
+const URL = "https://mybrainstock.example/mcp";
 
 const connection = (over: Partial<Connection> = {}): Connection => ({
   id: "g_1",

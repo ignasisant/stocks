@@ -12,7 +12,7 @@ from stocks.analysis.sectors import SectorScan
 from stocks.data import profiles
 from stocks.web import glossary, guides, server, stock_page
 
-BASE = "https://topstocks.example"
+BASE = "https://mybrainstock.example"
 LANGS = tuple(stock_page.PATHS)
 AS_OF = "2026-11-16"
 HOSTILE = '<script>alert("x")</script> & Co'

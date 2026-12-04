@@ -48,8 +48,8 @@ El toro: escudo, velas y flecha que sube. Dos colores, siempre de los tokens Agu
 
 | Variante | Archivo | Cuándo |
 |---|---|---|
-| Fondo oscuro | `src/stocks/web/assets/topstocks-icon.svg` | Por defecto: app, landing, guías, OG, vídeo |
-| Fondo claro | `src/stocks/web/assets/topstocks-icon-light.svg` | Tema claro de la app, README, documentos |
+| Fondo oscuro | `src/stocks/web/assets/mybrainstock-icon.svg` | Por defecto: app, landing, guías, OG, vídeo |
+| Fondo claro | `src/stocks/web/assets/mybrainstock-icon-light.svg` | Tema claro de la app, README, documentos |
 | Logo (símbolo + nombre) | `docs/brand/logo-dark.png`, `logo-light.png` | Donde quepa el nombre: firmas, cabeceras, presentaciones |
 
 - Espacio libre alrededor: un cuarto del lado del símbolo como mínimo.

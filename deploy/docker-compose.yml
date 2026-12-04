@@ -1,4 +1,4 @@
-# TopStocks — Oracle Cloud Always Free VM deploy (sslip.io + Caddy).
+# MyBrainStock — Oracle Cloud Always Free VM deploy (sslip.io + Caddy).
 #
 # Two containers on a private compose network:
 #   app   — the web app (built from the repo-root Dockerfile),
@@ -23,7 +23,7 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-    image: topstocks:latest
+    image: mybrainstock:latest
     restart: unless-stopped
     expose:
       - "8501" # compose-network only; Caddy reaches it as app:8501

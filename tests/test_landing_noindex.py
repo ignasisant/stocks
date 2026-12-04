@@ -30,7 +30,7 @@ def anonymous(monkeypatch):
         routes=server.routes,
         middleware=[Middleware(server.SecurityHeaders), Middleware(server.LandingGate)],
     )
-    return TestClient(app, base_url="https://topstocks.example")
+    return TestClient(app, base_url="https://mybrainstock.example")
 
 
 @pytest.mark.parametrize(

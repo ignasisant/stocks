@@ -214,7 +214,7 @@ def export(entries: Sequence[dict], out: Path | None = None) -> Path:
     if out is None:
         LOGS_DIR.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        out = LOGS_DIR / f"topstocks-{stamp}.jsonl"
+        out = LOGS_DIR / f"mybrainstock-{stamp}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w") as fh:
         for e in entries:

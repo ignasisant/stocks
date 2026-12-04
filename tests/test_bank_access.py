@@ -67,16 +67,16 @@ def test_an_empty_email_never_matches_an_empty_allowlist_entry(monkeypatch):
 
 
 def test_the_configured_redirect_url_wins(monkeypatch):
-    monkeypatch.setenv("EB_REDIRECT_URL", "https://topstocks.app/bank")
-    assert access.redirect_url("https://elsewhere.example/") == "https://topstocks.app/bank"
+    monkeypatch.setenv("EB_REDIRECT_URL", "https://mybrainstock.app/bank")
+    assert access.redirect_url("https://elsewhere.example/") == "https://mybrainstock.app/bank"
 
 
 @pytest.mark.parametrize(
     "url,expected",
     [
-        ("https://topstocks.app/bank?code=x", "https://topstocks.app/bank"),
+        ("https://mybrainstock.app/bank?code=x", "https://mybrainstock.app/bank"),
         # Derived from the origin, so any page it is called from gives /bank.
-        ("https://topstocks.app/portfolio", "https://topstocks.app/bank"),
+        ("https://mybrainstock.app/portfolio", "https://mybrainstock.app/bank"),
         # http is refused by the API at registration time, so there is no
         # redirect URL to offer from a plain local dev server.
         ("http://localhost:8501/", ""),

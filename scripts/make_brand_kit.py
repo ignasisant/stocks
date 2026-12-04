@@ -4,8 +4,8 @@
     uv run scripts/make_brand_kit.py                       # the whole kit
     uv run scripts/make_brand_kit.py cover "Título" [--shot cap.png]  # a video's cover
 
-Source: `src/stocks/web/assets/topstocks-icon.svg` (dark grounds) and
-`topstocks-icon-light.svg` (light grounds), rasterised by
+Source: `src/stocks/web/assets/mybrainstock-icon.svg` (dark grounds) and
+`mybrainstock-icon-light.svg` (light grounds), rasterised by
 `stocks.web.brand_mark`, the same code the server's link previews use.
 
 What the site serves, in `src/stocks/web/assets/`:
@@ -218,7 +218,7 @@ def build_favicon_svg(path: Path) -> None:
     """The tab icon modern browsers pick over the `.ico`: the dark mark on a
     rounded plate of the page colour, so its white half survives a light tab
     strip. Same paths as the master, so it never drifts from it."""
-    svg = (ASSETS / "topstocks-icon.svg").read_text("utf-8")
+    svg = (ASSETS / "mybrainstock-icon.svg").read_text("utf-8")
     box = svg.split('viewBox="', 1)[1].split('"', 1)[0]
     x, y, w, h = (float(v) for v in box.split())
     pad = w * 0.06
@@ -279,7 +279,7 @@ def _wrap(
 
 # The landing film's product panel (`landing_video.py`'s poster), cropped to
 # the dashboard card: a cover always shows the real product, never a bare title.
-DEFAULT_SHOT = ASSETS / "topstocks-intro-es.jpg"
+DEFAULT_SHOT = ASSETS / "mybrainstock-intro-es.jpg"
 DEFAULT_CROP = (80, 250, 1200, 670)
 
 

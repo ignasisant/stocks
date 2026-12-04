@@ -10,12 +10,12 @@ from stocks.notify import links
 
 @pytest.fixture
 def origin(monkeypatch):
-    monkeypatch.setenv("APP_PUBLIC_URL", "https://topstocks.example/")
-    return "https://topstocks.example"
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://mybrainstock.example/")
+    return "https://mybrainstock.example"
 
 
 def test_the_origin_strips_the_trailing_slash(origin):
-    assert config.public_origin() == "https://topstocks.example"
+    assert config.public_origin() == "https://mybrainstock.example"
 
 
 def test_everything_is_none_without_a_configured_origin(monkeypatch):
@@ -29,17 +29,17 @@ def test_everything_is_none_without_a_configured_origin(monkeypatch):
 
 
 def test_page_url_builds_paths_and_query(origin):
-    assert links.page_url(links.PORTFOLIO) == "https://topstocks.example/portfolio"
-    assert links.page_url(links.HOME) == "https://topstocks.example/"
+    assert links.page_url(links.PORTFOLIO) == "https://mybrainstock.example/portfolio"
+    assert links.page_url(links.HOME) == "https://mybrainstock.example/"
     assert (
         links.page_url(links.PORTFOLIO, tab="tax")
-        == "https://topstocks.example/portfolio?tab=tax"
+        == "https://mybrainstock.example/portfolio?tab=tax"
     )
 
 
 def test_ticker_url_uppercases_and_uses_the_param_the_app_reads(origin):
     # The ticker page reads `?ticker=`, not `?symbol=`.
-    assert links.ticker_url("nvda") == "https://topstocks.example/ticker?ticker=NVDA"
+    assert links.ticker_url("nvda") == "https://mybrainstock.example/ticker?ticker=NVDA"
 
 
 def test_ticker_url_escapes_a_symbol_that_needs_it(origin):

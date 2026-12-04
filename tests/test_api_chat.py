@@ -3033,7 +3033,7 @@ def test_the_state_says_whether_the_claude_connector_is_there(
 
     monkeypatch.setattr(server, "public_origin", lambda: None)
     assert signed_in.get("/v1/chat/state").json()["connector"] is False
-    monkeypatch.setattr(server, "public_origin", lambda: "https://topstocks.example")
+    monkeypatch.setattr(server, "public_origin", lambda: "https://mybrainstock.example")
     assert signed_in.get("/v1/chat/state").json()["connector"] is True
 
 

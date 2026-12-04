@@ -67,8 +67,8 @@ ASSET_BASE = "/lp/"
 # shows the English one; the section and its nav link draw only while some cut
 # ships: a player with nothing to play is worse than no section.
 _ASSET_DIR = Path(__file__).parent / "assets"
-VIDEO_FILE = "topstocks-intro-{lang}.mp4"
-VIDEO_POSTER = "topstocks-intro-{lang}.jpg"
+VIDEO_FILE = "mybrainstock-intro-{lang}.mp4"
+VIDEO_POSTER = "mybrainstock-intro-{lang}.jpg"
 # What the page's VideoObject states about the cuts (seo.json_ld): when they
 # were published and how long they run. Re-cutting the video means updating
 # both; test_seo reads the length back out of the files.
@@ -412,7 +412,7 @@ def _icon(key: str) -> str:
 
 
 def _mark(width_class: str = "") -> str:
-    src = esc(f"{ASSET_BASE}topstocks-icon.svg")
+    src = esc(f"{ASSET_BASE}mybrainstock-icon.svg")
     cls = f' class="{width_class}"' if width_class else ""
     return f'<img src="{src}" alt="MyBrainStock" width="28" height="28"{cls}>'
 
@@ -827,7 +827,7 @@ def _gap() -> str:
   <div class="ag-l-compare">
     <div class="broker"><small>{esc(tr("landing.fx_broker"))}</small>
       <b class="ag-l-num">{esc(_money(1412, signed=True))}</b></div>
-    <div class="ours"><small>{esc(tr("landing.fx_topstocks"))}</small>
+    <div class="ours"><small>{esc(tr("landing.fx_mybrainstock"))}</small>
       <b class="ag-l-num">{esc(_money(1168, signed=True))}</b></div>
   </div>
   <span class="ag-l-note">{esc(tr("landing.fx_note"))}</span>
@@ -1148,7 +1148,7 @@ def _depth_a() -> str:
     <div class="ag-l-split">
       <div class="broker"><small>{esc(tr("landing.depthA_broker"))}</small>
         <b class="ag-l-num">{esc(_money(1412, signed=True))}</b></div>
-      <div class="ours"><small>{esc(tr("landing.depthA_topstocks"))}</small>
+      <div class="ours"><small>{esc(tr("landing.depthA_mybrainstock"))}</small>
         <b class="ag-l-num">{esc(_money(1168, signed=True))}</b></div>
     </div>
   </div>
@@ -1335,8 +1335,8 @@ def _mobile_bar() -> str:
 _BAR_JS = """
 <script>
 (function () {
-  if (window.__topstocksLandingBar) return;  /* wire once */
-  window.__topstocksLandingBar = true;
+  if (window.__mybrainstockLandingBar) return;  /* wire once */
+  window.__mybrainstockLandingBar = true;
   const wire = () => {
     const root = document.querySelector(".ag-l");
     const ctas = document.querySelectorAll(
@@ -1447,8 +1447,8 @@ _HINT_JS = """
 _REVEAL_JS = """
 <script>
 (function () {
-  if (window.__topstocksLandingReveal) return;  /* wire once */
-  window.__topstocksLandingReveal = true;
+  if (window.__mybrainstockLandingReveal) return;  /* wire once */
+  window.__mybrainstockLandingReveal = true;
   const root = document.querySelector(".ag-l");
   if (!root || !("IntersectionObserver" in window)) return;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;

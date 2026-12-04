@@ -15,7 +15,7 @@ import pytest
 
 from stocks.web import landing, landing_static, seo
 
-BASE = "https://topstocks.example"
+BASE = "https://mybrainstock.example"
 
 
 @pytest.fixture(autouse=True)

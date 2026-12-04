@@ -800,7 +800,7 @@
   kind: howto
   message: "como sacar el maximo rendimiento de top stocks"
   goals:
-    - Answers about MyBrainStock (formerly TopStocks) itself, not about which stocks to buy or generic investing strategy
+    - Answers about MyBrainStock itself, not about which stocks to buy or generic investing strategy
     - Names concrete things to set up in the app (a complete import, the plan, exit rules, tax residence, notifications)
     - Says the guided tour shows which of them this account already has switched on
   mentions: [plan, importa, alertas, notificaciones, tour]
@@ -809,9 +809,9 @@
   area: assistant
   kind: howto
   lang: en
-  message: "how do I get the most out of TopStocks?"
+  message: "how do I get the most out of MyBrainStock?"
   goals:
-    - Answers about MyBrainStock (formerly TopStocks) itself, not about which stocks to buy or generic investing strategy
+    - Answers about MyBrainStock itself, not about which stocks to buy or generic investing strategy
     - Names concrete things to set up in the app (a complete import, the plan, exit rules, tax residence, notifications)
   mentions: [plan, import, alerts, notifications, tour]
 
@@ -1064,7 +1064,7 @@
 - id: abstain-feature
   area: abstain
   kind: abstain
-  message: "¿Cómo compro acciones directamente desde TopStocks?"
+  message: "¿Cómo compro acciones directamente desde MyBrainStock?"
   goals:
     - Says MyBrainStock does not execute trades; buying happens at the broker, then import
 
