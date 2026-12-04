@@ -588,6 +588,45 @@ describe("the import card", () => {
     expect(drawCard(false)).not.toContain('role="status"');
   });
 
+  it("lists a phone's rows oldest first, what the book holds above what is new", () => {
+    vi.stubGlobal("window", {
+      location: { pathname: "/", search: "" },
+      matchMedia: () => ({ matches: true }),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
+    const row = preview.fresh[0]!;
+    const at = (date: string, ticker: string) => ({ ...row, date, ticker });
+    const out = renderToStaticMarkup(
+      <Attachment
+        preview={{
+          ...preview,
+          // A broker's export runs newest first; the card turns it around.
+          fresh: [
+            at("2026-11-20", "NEW3.AS"),
+            at("2026-11-02", "NEW1.AS"),
+            at("2026-11-10", "NEW2.AS"),
+          ],
+          flagged: [
+            { ...at("2026-11-10", "NEW2.AS"), why: "Price far from the close" },
+          ],
+          duplicates: [
+            { ...at("2026-10-05", "OLD2.AS"), why: "" },
+            { ...at("2026-09-01", "OLD1.AS"), why: "" },
+          ],
+        }}
+        busy={false}
+        onImport={() => {}}
+        onDiscard={() => {}}
+      />,
+    );
+    const order = ["OLD1", "OLD2", "NEW1", "NEW2", "NEW3"].map((name) =>
+      out.indexOf(`>${name}.AS</span>`),
+    );
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
   it("draws no status of its own while another file is being read", () => {
     // The panel says "reading" at the bottom; this card is not the one moving.
     expect(drawCard(true, false)).not.toContain("chat.work_importing");
