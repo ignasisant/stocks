@@ -157,7 +157,7 @@
   "landing.faq_q1": "¿De verdad es gratis?",
   "landing.faq_a1": "Sí. Sin tarjeta y sin plan de pago. El código es público bajo una licencia no comercial (PolyForm Noncommercial).",
   "landing.faq_q2": "¿Qué brókers puedo importar?",
-  "landing.faq_a2": "Revolut (CSV o PDF), Trading 212, DEGIRO, Interactive Brokers, ClickTrade / Saxo, cualquier exchange cripto (Binance, Coinbase, Kraken…), CSV genérico y entrada manual.",
+  "landing.faq_a2": "Revolut (CSV o PDF), Trade Republic (CSV o PDF), Trading 212, DEGIRO, Interactive Brokers, ClickTrade / Saxo, cualquier exchange cripto (Binance, Coinbase, Kraken…), CSV genérico y entrada manual.",
   "landing.faq_q3": "¿Os conectáis a mi cuenta del bróker?",
   "landing.faq_a3": "No. Tú subes un fichero de extracto. MyBrainStock nunca ve las credenciales de tu bróker.",
   "landing.faq_q4": "¿Necesito una cuenta?",
