@@ -843,6 +843,7 @@ async def decision_journal(
 
 NEWS_MAX = 30
 NEWS_CHARS = 700
+NEWS_CHARS_MAX = 2000
 NEWS_DAYS_MAX = 90
 Since = Annotated[str | None, Field(
     description="ISO date to read from; defaults to 14 days ago, at most 90.")]
@@ -869,7 +870,13 @@ def _read_passages(ticker: str, since: date) -> list[dict]:
                        "in a few minutes.") from None
 
 
-async def ticker_news(ticker: Ticker, since: Since = None) -> CallToolResult:
+async def ticker_news(
+    ticker: Ticker,
+    since: Since = None,
+    max_chars: Annotated[int, Field(ge=200, le=NEWS_CHARS_MAX, description=(
+        f"Characters kept of each item, {NEWS_CHARS} by default: raise it "
+        "when an 8-K is cut before its figures."))] = NEWS_CHARS,
+) -> CallToolResult:
     """What the thesis and event rules are judged on, as they read it
     (`briefing.thesis_passages`): the company's 8-Ks with the results
     release's own text, then the headlines, each cut to where it touches the
@@ -886,7 +893,8 @@ async def ticker_news(ticker: Ticker, since: Since = None) -> CallToolResult:
             rows.append({"source": str(p.get("source") or ""),
                          "day": str(p.get("day") or ""),
                          "filing": str(p.get("source") or "").startswith("8-K"),
-                         "text": journal.excerpt(text, at)[:NEWS_CHARS]})
+                         "url": str(p.get("url") or ""),
+                         "text": journal.excerpt(text, at)[:max_chars]})
         rows.sort(key=lambda r: r["day"], reverse=True)
         return {"kind": "news", "ticker": code, "since": start.isoformat(),
                 "total": len(rows), "items": rows[:NEWS_MAX]}

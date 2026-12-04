@@ -61,6 +61,11 @@ def quotes(
                 pct=snapshot.get("pct"),
                 session=snapshot.get("session"),
                 as_of=snapshot.get("as_of"),
+                ref_close=snapshot.get("ref_close"),
+                ref_close_note=bool(snapshot.get("ref_close_note")),
+                currency=snapshot.get("currency"),
+                high_52w=snapshot.get("high_52w"),
+                low_52w=snapshot.get("low_52w"),
             )
             for ticker, snapshot in found.items()
         ],

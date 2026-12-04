@@ -550,9 +550,8 @@ class Quote(BaseModel):
         default=None,
         description=(
             "The listing's own quote currency, minor units included (GBp) — "
-            "the same code `TickerPosition.currency` carries. Set only on the "
-            "single-ticker route, and null for a coin pair, whose symbol "
-            "already names its quote leg."
+            "the same code `TickerPosition.currency` carries. Null for a coin "
+            "pair, whose symbol already names its quote leg."
         ),
     )
     price_base: float | None = Field(

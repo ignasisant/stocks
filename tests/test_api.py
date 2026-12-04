@@ -677,6 +677,19 @@ def test_unreadable_prefs_fall_back_to_eur(client, token, account):
 # ------------------------------------------------------------------- quotes
 
 
+def test_a_batch_quote_carries_what_its_row_already_knows(client, token, monkeypatch):
+    row = {"price": 150.26, "pct": -0.069, "session": "post", "as_of": "2026-12-04",
+           "ref_close": "2026-12-03", "ref_close_note": False, "currency": "USD",
+           "high_52w": 329.88, "low_52w": 70.69}
+    patch_loaders(monkeypatch, "quotes", lambda tickers: {"MRVL": row})
+    quote = client.get(
+        "/v1/market/quotes", params={"tickers": "mrvl"}, headers=AUTH
+    ).json()["quotes"][0]
+    assert (quote["ref_close"], quote["currency"]) == ("2026-12-03", "USD")
+    assert (quote["high_52w"], quote["low_52w"]) == (329.88, 70.69)
+    assert quote["market_open"] is None, "a clock per name is the single route's"
+
+
 def test_quotes_separate_what_priced_from_what_did_not(client, token, monkeypatch):
     patch_loaders(
         monkeypatch, "quotes",

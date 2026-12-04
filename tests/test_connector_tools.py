@@ -1156,6 +1156,21 @@ def test_news_is_what_the_rules_read_newest_first(site, token, monkeypatch):
     assert bad["isError"] is True and "ISO date" in result_text(bad)
 
 
+def test_news_keeps_more_of_a_filing_when_asked(site, token, monkeypatch):
+    from stocks.views import briefing
+
+    body = "Revenue was $1 billion. " + "GAAP EPS was $0.75 per diluted share. " * 40
+    rows = [{"source": "8-K (results)", "day": "2026-12-01", "text": body,
+             "url": "https://sec.example/8k"}]
+    monkeypatch.setattr(briefing, "thesis_passages", lambda t, since: rows)
+    short = ok(call(site, token, "ticker_news", ticker="MRVL"))["items"][0]
+    wide = ok(call(site, token, "ticker_news", ticker="MRVL", max_chars=1500))["items"][0]
+    assert len(short["text"]) == 700 and len(wide["text"]) == 1500
+    assert wide["url"] == "https://sec.example/8k"
+    bad = call(site, token, "ticker_news", ticker="MRVL", max_chars=99999)
+    assert bad["isError"] is True
+
+
 def test_a_thesis_is_tried_without_writing_a_rule(site, token, book, monkeypatch):
     from stocks.chat import exit_judge
     from stocks.views import briefing
