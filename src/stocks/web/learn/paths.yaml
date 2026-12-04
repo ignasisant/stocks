@@ -15,6 +15,7 @@ paths:
       - costs-of-investing
       - market-hours
       - ai-portfolio-analysis
+      - choosing-a-portfolio-tracker
   - id: returns
     icon: show_chart
     lessons:
