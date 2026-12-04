@@ -86,13 +86,13 @@ One message is not a notification: the **Friday email**, sent after the US close
 
 ## Your portfolio in other AI apps (MCP)
 Settings' **MCP** tab connects MyBrainStock to AI apps that speak MCP, so you can ask about your book from there with your real figures and what the assistant remembers about you. Copy the **connector address**, pick your app and follow its steps:
-- **Claude** (claude.ai, Desktop, mobile): Settings → Connectors → Add custom connector, paste the address. Every Claude plan can add one, the free one too (one connector there); on Team and Enterprise the organisation's owner adds it.
-- **Claude Code**: `claude mcp add --transport http topstocks <address>`.
-- **ChatGPT**: Settings → Apps → Advanced settings → Developer mode on, then Create app with the address and OAuth (plans that offer developer mode).
-- **Codex**: `codex mcp add topstocks --url <address>`, then `codex mcp login topstocks`.
-- **Gemini CLI**: `gemini mcp add --transport http topstocks <address>`, then `/mcp auth topstocks` inside Gemini. The Gemini app itself takes no MCP.
+- **Claude** (claude.ai or Desktop; added there, then usable on mobile too): Customize → Connectors (claude.ai/customize/connectors) → + Add → Add custom connector, paste the address, Continue, Add, then Connect if it shows. The address goes there, not into a chat message: pasted in a chat, Claude only fetches it as a web page and nothing connects. Every Claude plan can add one, the free one too (one connector there); on Team and Enterprise the organisation's owner adds it.
+- **Claude Code**: `claude mcp add --scope user --transport http topstocks <address>` (without `--scope user` it is only there in the folder it was run from).
+- **ChatGPT** (web only; Business, Enterprise and Edu — on Business only admins and owners create it, on Enterprise/Edu whoever an admin allows; Pro gets read-only fetch): Plugins (chatgpt.com/plugins) → + → Add custom MCP server, the address under Connection, OAuth, tick "I understand and want to continue", then Create as a plugin. Developer mode is no longer needed.
+- **Codex**: `codex mcp add topstocks --url <address>`, then `codex mcp login topstocks`; the ChatGPT desktop app and the IDE extension share that setup.
+- **Gemini CLI**: `gemini mcp add --scope user --transport http topstocks <address>` (without `--scope user` it lands in that project's `.gemini/settings.json` only), then `/mcp auth topstocks` inside Gemini. The Gemini app itself takes no MCP.
 - **Cursor**, **VS Code** (Copilot agent mode) and **Windsurf**: the tab shows the config entry or command to add.
-- **Le Chat** (Mistral): Connectors → Add connector → Custom MCP connector.
+- **Vibe** (Mistral, formerly Le Chat): Connectors → + Add Connector → Custom MCP Connector, a name without spaces and the address as Server URL, then Connect. Only an administrator adds it; on Free, Pro and Student the account owner is one.
 - **Any other** MCP app: add the address as a remote (HTTP) server; one that only runs local servers can use `npx -y mcp-remote <address>`.
 
 Each app then opens a MyBrainStock screen to approve it. It only reads unless you also tick editing when you approve, and every change it makes is shown first and can be undone; it can never empty your book or delete your account. The tab lists every app connected, with a **Revoke** beside each — signing out of MyBrainStock does not disconnect them. Only on deployments that serve the connector.

@@ -734,6 +734,21 @@ body {
   font-size: 12px;
 }
 
+/* A fact about what is loading (shell/tips): read, not scanned, so body
+   colour and line height rather than the muted hint's. */
+.ag-activity-tip {
+  margin: 10px 0 0;
+  color: var(--ag-text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.ag-page-loading .ag-activity-tip {
+  margin: 0;
+  max-width: 60ch;
+}
+
 .ag-activity-head {
   display: flex;
   justify-content: space-between;
@@ -2385,6 +2400,57 @@ img.ag-search-logo {
   color: var(--ag-text-secondary);
   font-size: var(--ag-fs-md);
   line-height: 1.45;
+}
+
+/* "Did it work?" under an app's connector steps (shell/ConnectorOutcome). */
+.ag-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-md);
+}
+
+.ag-outcome-ask,
+.ag-outcome-reasons,
+.ag-outcome-send {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ag-outcome-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.ag-outcome-q {
+  font-weight: 600;
+  color: var(--ag-text-primary);
+}
+
+.ag-outcome-why {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 560px;
+}
+
+.ag-outcome-done {
+  color: var(--ag-text-secondary);
+}
+
+.ag-outcome-fail {
+  color: var(--ag-down);
+  font-size: var(--ag-fs-sm);
+}
+
+/* Another way to the same connection, set apart from the numbered steps. */
+.ag-wz-alt {
+  margin-top: 10px;
 }
 
 .ag-wz-wrap {

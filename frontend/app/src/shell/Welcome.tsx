@@ -32,6 +32,7 @@
  * point, and the section guide (`onTour`).
  */
 
+import { ConnectorOutcome } from "./ConnectorOutcome";
 import { useEffect, useRef, useState } from "react";
 
 import { LANGUAGE_FLAGS, LANGUAGES } from "../pages/profile/data";
@@ -81,6 +82,15 @@ type Id =
 const AIS = ["claude", "chatgpt", "gemini", "other"] as const;
 const CONNECTABLE = new Set<string>(["claude", "chatgpt"]);
 
+/**
+ * Where an AI's connector settings open directly, so step one does not hang on
+ * menu names that the AI's maker renames now and then.
+ */
+const CONNECTORS_AT: Partial<Record<string, string>> = {
+  claude: "https://claude.ai/customize/connectors",
+  chatgpt: "https://chatgpt.com/plugins",
+};
+
 /** Interests, grouped as the Profile page offers them; an offered area this
  *  table does not know lands under "assets" rather than vanishing. */
 const GROUPS: [string, string[]][] = [
@@ -93,7 +103,17 @@ const GROUPS: [string, string[]][] = [
   ["assets", ["etf", "crypto", "commod"]],
 ];
 
-type Connections = { url: string | null; connections: unknown[] };
+type Connections = {
+  url: string | null;
+  connections: { id: string; created: string }[];
+};
+
+/**
+ * A grant this recent counts as made from the step even when it is already in
+ * the step's first answer: the app reloads after two minutes away, about as
+ * long as the trip to the other app takes, and the step reopens on its return.
+ */
+const FRESH_MS = 15 * 60_000;
 type Statement = { text: string; kind: string };
 type Preview = { statements: Statement[]; over: number; room: number };
 
@@ -153,10 +173,12 @@ function CopyLine({
   text,
   label,
   wrap,
+  onCopied,
 }: {
   text: string;
   label: string;
   wrap?: boolean;
+  onCopied?: () => void;
 }) {
   const t = useT();
   const [done, setDone] = useState(false);
@@ -176,7 +198,10 @@ function CopyLine({
         aria-label={label}
         onClick={() =>
           void navigator.clipboard?.writeText(text).then(
-            () => setDone(true),
+            () => {
+              setDone(true);
+              onCopied?.();
+            },
             () => undefined,
           )
         }
@@ -286,7 +311,21 @@ export function Welcome({
   const [saved, setSaved] = useState(0);
 
   const connector = useConnector(at === "connect");
-  const connected = (connector?.connections.length ?? 0) > 0;
+  // The grants already there when the step opened: only one made since (or
+  // just now, see `FRESH_MS`) says "connected", or an earlier Codex grant would
+  // pass for Claude.
+  const [before, setBefore] = useState<Set<string> | null>(null);
+  const [urlCopied, setUrlCopied] = useState(false);
+  useEffect(() => {
+    if (at === "connect" && connector && !before) {
+      setBefore(new Set(connector.connections.map((c) => c.id)));
+    }
+  }, [at, connector, before]);
+  const connected =
+    before !== null &&
+    (connector?.connections ?? []).some(
+      (c) => !before.has(c.id) || Date.now() - Date.parse(c.created) < FRESH_MS,
+    );
   const hasConnect = CONNECTABLE.has(which) && Boolean(connector?.url);
   const ai = which ? t(`tour.wz_ai_${which}`) : "";
   const shown = found ? found.statements : [];
@@ -608,15 +647,40 @@ export function Welcome({
     body = (
       <section className="ag-welcome-ai">
         <p className="ag-welcome-line">{t("tour.wz_connect_copy")}</p>
-        <CopyLine text={connector?.url ?? ""} label={t("tour.wz_copy_url")} />
+        <CopyLine
+          text={connector?.url ?? ""}
+          label={t("tour.wz_copy_url")}
+          onCopied={() => setUrlCopied(true)}
+        />
         <ol className="ag-wz-steps">
           {[1, 2, 3].map((n) => (
-            <li key={n}>{t(`tour.wz_connect_${which}_${n}`)}</li>
+            <li key={n}>
+              {t(`tour.wz_connect_${which}_${n}`)}
+              {n === 1 && CONNECTORS_AT[which] && (
+                <>
+                  {" "}
+                  <a
+                    href={CONNECTORS_AT[which]}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t("tour.wz_connect_open")}
+                  </a>
+                </>
+              )}
+            </li>
           ))}
         </ol>
+        {which === "claude" && (
+          <p className="ag-welcome-hint ag-wz-alt">
+            {t("tour.wz_connect_claude_team")}
+          </p>
+        )}
+
         <p className={connected ? "ag-welcome-ok" : "ag-welcome-cap"} role="status">
           {connected ? t("tour.wz_connect_ok") : t("tour.wz_connect_wait")}
         </p>
+        {!connected && <ConnectorOutcome app={which} src="tour" copied={urlCopied} />}
       </section>
     );
     foot = (

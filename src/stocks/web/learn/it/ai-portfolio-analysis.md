@@ -31,8 +31,8 @@ Così "quanto pagherei se vendo metà delle mie Apple?" non si risponde a memori
 
 ## Come collegarlo
 In MyBrainStock vai su **Profilo → MCP**, scegli la tua app e copia l'indirizzo del connettore.
-- **Claude** (web o desktop): Impostazioni → Connettori → Aggiungi connettore personalizzato. Va bene qualsiasi piano, anche gratuito.
-- **ChatGPT:** dipende dal piano; guarda in Impostazioni → Connettori se puoi aggiungerne uno personalizzato.
+- **Claude** (web o desktop): Personalizza → Connettori → + Aggiungi → Aggiungi connettore personalizzato, e incolla lì l'indirizzo (non in una chat). Va bene qualsiasi piano, anche gratuito.
+- **ChatGPT:** solo su Business, Enterprise o Edu, dal web: Plugin → + → Aggiungi server MCP personalizzato.
 - **Codex, Cursor, VS Code o Gemini CLI:** la scheda ti dà la riga o il blocco esatto da incollare.
 
 Quando colleghi vedi quali dati chiede. Di base può solo **leggere**. Per fargli registrare operazioni devi spuntare la casella di scrittura, e anche allora ti mostra ogni modifica prima di farla. Puoi scollegarlo quando vuoi.
