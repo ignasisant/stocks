@@ -680,7 +680,13 @@ export function Welcome({
         <p className={connected ? "ag-welcome-ok" : "ag-welcome-cap"} role="status">
           {connected ? t("tour.wz_connect_ok") : t("tour.wz_connect_wait")}
         </p>
-        {!connected && <ConnectorOutcome app={which} src="tour" copied={urlCopied} />}
+        {!connected && (
+          <ConnectorOutcome
+            app={which === "chatgpt" ? "chatgpt" : "claude"}
+            src="tour"
+            copied={urlCopied}
+          />
+        )}
       </section>
     );
     foot = (

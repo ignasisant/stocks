@@ -16,6 +16,7 @@
  */
 
 import { useEffect, useState } from "react";
+import type { Outcome } from "../api.gen";
 import { send } from "./api";
 import { useLang, useT } from "./i18n";
 import { ToggleChip } from "../ui/Toggle";
@@ -38,11 +39,11 @@ type Answer = "yes" | "no";
 
 const KEPT = "ag.mcp.outcome";
 
-function keyOf(app: string, src: Src): string {
+function keyOf(app: Outcome["app"], src: Src): string {
   return `${KEPT}.${src}.${app}`;
 }
 
-export function readAnswer(app: string, src: Src): Answer | null {
+export function readAnswer(app: Outcome["app"], src: Src): Answer | null {
   try {
     const v = localStorage.getItem(keyOf(app, src));
     return v === "yes" || v === "no" ? v : null;
@@ -51,7 +52,7 @@ export function readAnswer(app: string, src: Src): Answer | null {
   }
 }
 
-function keepAnswer(app: string, src: Src, answer: Answer | null): void {
+function keepAnswer(app: Outcome["app"], src: Src, answer: Answer | null): void {
   try {
     if (answer) localStorage.setItem(keyOf(app, src), answer);
     else localStorage.removeItem(keyOf(app, src));
@@ -65,7 +66,7 @@ export function ConnectorOutcome({
   src,
   copied = false,
 }: {
-  app: string;
+  app: Outcome["app"];
   src: Src;
   /** Whether the address or command was copied on this screen. */
   copied?: boolean;

@@ -2461,6 +2461,16 @@ export type OptionsView = {
   "expiries": number;
 };
 
+export type Outcome = {
+  "app": "claude" | "claude_code" | "chatgpt" | "codex" | "gemini" | "cursor" | "vscode" | "windsurf" | "lechat" | "other";
+  "worked": boolean;
+  "reason"?: "not_found" | "error" | "plan" | "no_answer" | "other" | null;
+  "note"?: string;
+  "src"?: "profile" | "tour";
+  "copied"?: boolean;
+  "lang"?: string;
+};
+
 export type PathOut = {
   "id": string;
   "icon": string;
@@ -4605,6 +4615,9 @@ export interface Writes {
   };
   "/connections/copied": {
     POST: { body: Copied; answer: void };
+  };
+  "/connections/outcome": {
+    POST: { body: Outcome; answer: void };
   };
   "/connections/{grant}": {
     DELETE: { body: undefined; answer: void };
