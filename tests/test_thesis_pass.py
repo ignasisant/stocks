@@ -237,3 +237,44 @@ def test_the_round_is_charged_to_the_shared_pot_not_the_readers_chat(
     briefing.check_theses(paths, {}, TODAY)
     assert charged == [briefing.spend_in_background] * 2
     assert "free_msgs" not in paths.prefs.read_text()
+
+
+def test_a_key_that_times_out_all_night_gives_the_round_to_the_next_model(
+    paths, monkeypatch
+):
+    """prod 2026-11-28 → 12-03: the reader's Gemini key ran out of its 20 s on
+    one thesis after another while the free chain answered each in under a
+    second, and the round read 6-7 of 40. The round's judges share one tally,
+    so after two timeouts in a row the rest go straight to the next model, and
+    each asks the model for a short think."""
+    from stocks.chat import engine
+
+    monkeypatch.setattr(briefing, "now_day", lambda p=None: (datetime.now(UTC), TODAY))
+    for ticker in ("NVDA", "MSFT", "AMZN", "META"):
+        _thesis(paths, ticker)
+    news = _news("Microsoft cuts its AI capex plan")
+    monkeypatch.setattr(briefing, "thesis_passages", lambda t, since: news)
+    asked: list[tuple[str, int]] = []
+
+    def complete(prefs, system, messages, timeout_s, **kw):
+        asked.append((kw["thinking"], id(kw["slow"])))
+        return {"verdicts": []}
+
+    monkeypatch.setattr(engine, "complete_attempts", complete)
+    briefing.read_theses(paths)
+    assert len(asked) == 4
+    assert {level for level, _ in asked} == {exit_judge.JUDGE_THINKING} == {"low"}
+    assert len({tally for _, tally in asked}) == 1
+
+
+def test_a_forty_thesis_book_is_read_whole_in_one_night(paths, night, monkeypatch):
+    """At 20 calls the round left 2 and 7 of 40 unread with time to spare
+    (prod 2026-12-02, 12-04), and the short-round alert fired on a book that
+    fits the night."""
+    tickers = [f"T{i:02d}" for i in range(40)]
+    for ticker in tickers:
+        _thesis(paths, ticker)
+    news = _news("Data center revenue keeps growing")
+    monkeypatch.setattr(briefing, "thesis_passages", lambda t, since: news)
+    assert briefing.read_theses(paths) == "read 40/40, met 0"
+    assert sorted(night) == tickers

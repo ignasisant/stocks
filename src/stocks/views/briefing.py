@@ -802,7 +802,7 @@ def check_theses(paths, prefs: dict, day: date,
         passages_of=thesis_passages,
         judge=exit_judge.make_thesis_judge(
             prefs, spend_free=spend_free or spend_in_background,
-            timeout_s=THESIS_CALL_TIMEOUT_S, name_of=judged_name),
+            timeout_s=THESIS_CALL_TIMEOUT_S, name_of=judged_name, slow={}),
         budget_s=THESIS_BUDGET_S,
         max_calls=THESIS_MAX_CALLS,
     ) or []
@@ -819,7 +819,11 @@ def check_theses(paths, prefs: dict, day: date,
 THESIS_PASS_S = 120.0
 THESIS_PASS_FETCH_S = 45.0
 THESIS_PASS_FETCHERS = 4
-THESIS_PASS_MAX_CALLS = 20
+# A call for every thesis of a forty-name book: at 20 the round stopped with
+# 2 and 7 unread on nights it had time to spare (prod 2026-12-02, 12-04) and
+# the short-round alert fired on a book that fits. THESIS_PASS_S still ends a
+# slow night early.
+THESIS_PASS_MAX_CALLS = 40
 # Rounds in a row that left a thesis unread before `briefing.thesis_pass_short`
 # is logged (a WARNING, emailed: infra/monitoring/policy-thesis-pass-short.json).
 # One short night is a slow feed; two is a round that does not fit the book.
@@ -868,9 +872,11 @@ def read_theses(paths) -> str:
         return fetched[ticker]
 
     asked = 0
+    # One tally for the round: a key that keeps timing out gives the rest of
+    # the round to the next candidate (`engine.complete_attempts` `slow`).
     judge = exit_judge.make_thesis_judge(
         prefs, spend_free=spend_in_background,
-        timeout_s=THESIS_CALL_TIMEOUT_S, name_of=judged_name)
+        timeout_s=THESIS_CALL_TIMEOUT_S, name_of=judged_name, slow={})
 
     def counted(ticker: str, pillars: list[str], passages: list[dict]):
         nonlocal asked
@@ -1436,7 +1442,7 @@ def start(
             passages_of=_passages,
             judge=exit_judge.make_judge(
                 prefs, spend_free=charge,
-                name_of=judged_name),
+                name_of=judged_name, slow={}),
             budget_s=SLOW_RULES_BUDGET_S,
             metrics_of=_metrics,
         ) or []

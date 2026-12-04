@@ -950,7 +950,7 @@ def test_the_judge_reads_its_contract_and_asks_one_question_per_event(monkeypatc
     assert set(exit_judge.QUESTIONS) == set(journal.EVENT_RULES)
     asked = {}
 
-    def complete(prefs, system, messages, timeout_s, *, spend_free, accept):
+    def complete(prefs, system, messages, timeout_s, *, spend_free, accept, **_kw):
         asked.update(system=system, text=messages[-1]["content"])
         return accept('{"met": false}')
 
@@ -1169,7 +1169,7 @@ def test_the_thesis_judge_reads_its_contract(monkeypatch):
     assert exit_judge.parse_thesis("all noise") is None
     asked = {}
 
-    def complete(prefs, system, messages, timeout_s, *, spend_free, accept):
+    def complete(prefs, system, messages, timeout_s, *, spend_free, accept, **_kw):
         asked.update(system=system, text=messages[-1]["content"])
         return accept('{"verdicts": [{"pillar": "B", "verdict": "watch", '
                       '"item": 0, "quote": "slip"}]}')
@@ -1193,7 +1193,7 @@ def test_the_judges_are_told_which_company_the_symbol_is(monkeypatch):
     assert exit_judge.named("JD", None) == "JD"
     asked = []
 
-    def complete(prefs, system, messages, timeout_s, *, spend_free, accept):
+    def complete(prefs, system, messages, timeout_s, *, spend_free, accept, **_kw):
         asked.append(system)
         return accept('{"met": false}')
 

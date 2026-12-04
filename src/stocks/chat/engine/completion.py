@@ -58,6 +58,30 @@ def _patiently(complete, *args):
         return complete(*args)
 
 
+# A reader's own key that ran out of time this many calls in a row within one
+# round (`slow=`) is passed over for the rest of that round: the night's
+# thesis pass spent its 120 s on six 20 s Gemini timeouts while the free chain
+# answered each in under a second (prod 2026-11-28 → 12-03, 25 of 40 unread).
+# Per round, not process-wide like QUOTA_REST_S: a slow night says nothing
+# about a caller with a longer deadline.
+SLOW_GIVE_UP = 2
+
+
+def _timed_out(exc: Exception) -> bool:
+    return isinstance(exc, TimeoutError) or "timeout" in type(exc).__name__.lower()
+
+
+def _thinking_at(level: str, complete, *args):
+    # Set on the worker's own thread: a contextvar set by the caller would not
+    # reach it, since the pool does not copy the caller's context.
+    from stocks import llm
+
+    if not level:
+        return complete(*args)
+    with llm.thinking(level):
+        return complete(*args)
+
+
 def complete_attempts(
     prefs: dict,
     system: str,
@@ -68,6 +92,8 @@ def complete_attempts(
     accept: Callable[[str], object] | None = None,
     session_keys: dict[str, str] | None = None,
     patient: bool = False,
+    thinking: str = "",
+    slow: dict[tuple[str, int], int] | None = None,
 ):
     """First resolved provider whose reply `accept` keeps, or None. Never raises.
 
@@ -90,6 +116,12 @@ def complete_attempts(
     line): its free-chain attempt waits for `_FREE_TURN` and sits out the
     chain's rate limits (`llm.patient`) rather than race other such callers
     into them.
+
+    `thinking` is the level (`llm.thinking`) the call reasons at on the
+    providers that can be told: a judge's yes/no on a few passages does not
+    need the model's default minute. `slow` is a round's own tally of
+    timeouts in a row per key, shared by the round's calls: a key at
+    SLOW_GIVE_UP sits out the rest of the round.
 
     The executor is deliberately unwrapped: `with` would block on shutdown
     waiting for a hung worker and defeat the timeout the call exists for.
@@ -114,6 +146,9 @@ def complete_attempts(
         if not free and _key_resting.get(slot, 0.0) > time.monotonic():
             missed.append(f"{getattr(provider, 'id', '')}:resting")
             continue  # its quota is spent; the next candidate answers
+        if not free and slow is not None and slow.get(slot, 0) >= SLOW_GIVE_UP:
+            missed.append(f"{getattr(provider, 'id', '')}:slow")
+            continue  # timed out all round; the next candidate answers
         queued = patient and free
         began = time.monotonic()
         if queued and not _FREE_TURN.acquire(timeout=timeout_s):
@@ -122,13 +157,14 @@ def complete_attempts(
             continue
         pool = ThreadPoolExecutor(max_workers=1)
         try:
+            args = (thinking, provider.complete, key, model, system, messages)
             if queued:
-                future = pool.submit(
-                    _patiently, provider.complete, key, model, system, messages
-                )
+                future = pool.submit(_patiently, _thinking_at, *args)
             else:
-                future = pool.submit(provider.complete, key, model, system, messages)
+                future = pool.submit(_thinking_at, *args)
             raw = future.result(timeout=max(0.0, timeout_s - (time.monotonic() - began)))
+            if slow is not None:
+                slow.pop(slot, None)
             # Bound for `accept`, so a reply it rejects is logged against the
             # provider that sent it (structured.parse's llm.off_contract).
             with obs.context(provider=getattr(provider, "id", ""),
@@ -146,6 +182,11 @@ def complete_attempts(
             missed.append(f"{getattr(provider, 'id', '')}:{type(exc).__name__}")
             if not free and _quota_spent(exc):
                 _key_resting[slot] = time.monotonic() + QUOTA_REST_S
+            if not free and slow is not None:
+                if _timed_out(exc):
+                    slow[slot] = slow.get(slot, 0) + 1
+                else:
+                    slow.pop(slot, None)
             continue  # timeout, bad key, rate limit, unparseable — next one
         finally:
             pool.shutdown(wait=False, cancel_futures=True)

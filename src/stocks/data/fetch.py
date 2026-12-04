@@ -722,8 +722,13 @@ def _disown(ticker: str, symbol: str) -> None:
             return
         _unlisted[key] = time.time()
         _save_unlisted()
-    if obs.first_sighting("yahoo.unlisted", ticker):
-        obs.warn("yahoo.unlisted", tickers=[ticker], why="shell")
+    # A shell is a delisting Yahoo still names, not a broker code to map: not
+    # `yahoo.unlisted`, whose alert asks for an alias. As that, ORGN and CTRA,
+    # sold long ago, paged the owner each week the verdict ran out and the
+    # warm tick asked again (prod 2026-11-23, 11-28, 12-04). A delisted name
+    # still held shows as `data.inconsistency` unpriced_held, open=true.
+    if obs.first_sighting("yahoo.delisted", ticker):
+        obs.event("yahoo.delisted", tickers=[ticker])
 
 
 def _disowned(ticker: str, symbol: str, shell: bool = False) -> bool:
