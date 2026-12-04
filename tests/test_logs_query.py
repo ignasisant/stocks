@@ -612,6 +612,24 @@ def test_the_connector_funnel_counts_accounts_not_events():
     assert "saw the MCP tab" in out and "50.0%" in out and "codex" in out
 
 
+def test_the_connector_funnel_tells_what_readers_said_after_the_steps():
+    entries = [
+        _con("connector.outcome", "a", app="claude", worked=True, grants=1),
+        _con("connector.outcome", "b", app="claude", worked=True, grants=0),
+        _con("connector.outcome", "c", app="claude", worked=False, reason="not_found"),
+        _con("connector.outcome", "d", app="chatgpt", worked=False, reason="plan"),
+        _con("connector.outcome", "e", app="chatgpt", worked=False, reason="plan"),
+    ]
+    got = lq.connector(entries)
+    rows = {r["app"]: r for r in got["outcomes"]}
+    assert rows["claude"] == {"app": "claude", "worked": 2, "failed": 1,
+                              "unbacked": 1, "reasons": {"not_found": 1}}
+    assert rows["chatgpt"]["failed"] == 2 and rows["chatgpt"]["reasons"] == {"plan": 2}
+    assert got["outcomes"][0]["app"] == "chatgpt"  # most failures first
+    out = lq.render_connector(got)
+    assert "said after the steps" in out and "plan 2" in out
+
+
 def test_no_connector_events_says_so():
     assert lq.render_connector(lq.connector([])) == "(no connector events in range)"
 

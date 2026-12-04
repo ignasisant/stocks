@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from stocks import obs
 from stocks.api.deps import Writer
 from stocks.api.security import Authed
+from stocks.config import PROJECT_ROOT
 
 router = APIRouter(tags=["connections"])
 
@@ -166,6 +167,78 @@ def revoke(
 class Copied(BaseModel):
     what: Literal["url", "command"]
     app: App | None = Field(None, description="The app the card was explaining.")
+
+
+#: Why it did not work, as the card offers it — `shell/ConnectorOutcome.tsx`.
+Reason = Literal["not_found", "error", "plan", "no_answer", "other"]
+
+
+class Outcome(BaseModel):
+    app: App = Field(description="The app whose steps the reader followed.")
+    worked: bool
+    reason: Reason | None = Field(
+        None, description="Only with `worked: false`: what went wrong."
+    )
+    note: str = Field(
+        "",
+        max_length=500,
+        description=(
+            "The reader's own words, filed with the in-app feedback, never logged."
+        ),
+    )
+    src: Literal["profile", "tour"] = Field(
+        "profile", description="Where the steps were: Profile's MCP tab or the wizard."
+    )
+    copied: bool = Field(
+        False, description="Whether the address or command was copied on that screen."
+    )
+    lang: str = Field("", max_length=8, description="The reader's language.")
+
+
+@router.post("/connections/outcome", status_code=status.HTTP_204_NO_CONTENT,
+             summary="Say whether connecting an app worked")
+def outcome(caller: Authed, account: Writer, body: Outcome) -> None:
+    """The reader's answer under an app's steps, set beside what the server saw.
+
+    Logged as `connector.outcome` with the account's connections as they stand
+    (how many, the newest one's app and age), so "it did not work" can be told
+    apart from "it worked but they never got as far as Allow", and "it worked"
+    with no connection behind it is visible too. A "no" is also filed as a bug
+    report with the in-app feedback (page `connector:<app>`), so triage sees it
+    and `stocks feedback-reply` can answer it; the note only goes there.
+    """
+    from stocks.connector import store
+    from stocks.connector.server import door
+    from stocks.web import feedback
+
+    assert caller.email is not None
+    rows = store.ledger().grants_for(caller.email)
+    newest = max(rows, key=lambda r: r["created"], default=None)
+    now = int(datetime.now(UTC).timestamp())
+    reason = None if body.worked else (body.reason or "other")
+    newest_app = (
+        (newest["client_name"] or newest["redirect_host"])[:40] if newest else "-"
+    )
+    newest_s = now - int(newest["created"]) if newest else -1
+    obs.event("connector.outcome", app=body.app, worked=body.worked,
+              reason=reason or "-", src=body.src, copied=body.copied,
+              note=len(body.note.strip()), open=door.url is not None,
+              grants=len(rows), newest_app=newest_app, newest_s=newest_s)
+    if body.worked:
+        return
+    lines = [
+        f"MCP {body.app}: did not work ({reason}).",
+        body.note.strip(),
+        f"[src={body.src} copied={body.copied} grants={len(rows)} "
+        f"newest={newest_app} {newest_s}s ago]",
+    ]
+    feedback.submit(
+        "\n".join(line for line in lines if line),
+        "bug",
+        page=f"connector:{body.app}",
+        sender="owner" if account.root == PROJECT_ROOT else account.root.name,
+        lang=body.lang,
+    )
 
 
 @router.post("/connections/copied", status_code=status.HTTP_204_NO_CONTENT,

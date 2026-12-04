@@ -166,3 +166,78 @@ def test_the_copy_names_the_app_the_card_explained(client, sign_in, events):
     assert ("connector.copy", {"what": "command", "app": "codex"}) in events
     body = {"what": "url", "app": "elsewhere"}
     assert client.post("/v1/connections/copied", json=body).status_code == 422
+
+
+# ------------------------------------------------------------------- outcome
+
+
+@pytest.fixture
+def filed(monkeypatch):
+    """What `feedback.submit` was handed, instead of a file on disk."""
+    from stocks.web import feedback
+
+    got: list[dict] = []
+    monkeypatch.setattr(
+        feedback, "submit",
+        lambda text, kind, **kw: got.append({"text": text, "kind": kind, **kw}),
+    )
+    return got
+
+
+def test_it_worked_is_logged_beside_the_connections_the_server_holds(
+    client, sign_in, events, filed
+):
+    grant(name="Claude")
+    sign_in(client, EMAIL)
+    body = {"app": "claude", "worked": True, "src": "tour", "copied": True}
+    assert client.post("/v1/connections/outcome", json=body).status_code == 204
+    [said] = [f for name, f in events if name == "connector.outcome"]
+    assert said["app"] == "claude" and said["worked"] is True
+    assert said["reason"] == "-" and said["src"] == "tour" and said["copied"] is True
+    assert said["grants"] == 1 and said["newest_app"] == "Claude"
+    assert 0 <= said["newest_s"] < 60
+    assert filed == []  # a yes is a log line, not a report
+
+
+def test_it_did_not_work_is_filed_for_triage_and_the_note_never_logged(
+    client, sign_in, events, filed
+):
+    sign_in(client, EMAIL)
+    body = {"app": "chatgpt", "worked": False, "reason": "plan",
+            "note": "No veo Complementos", "lang": "es"}
+    assert client.post("/v1/connections/outcome", json=body).status_code == 204
+    [said] = [f for name, f in events if name == "connector.outcome"]
+    assert said["reason"] == "plan" and said["grants"] == 0
+    assert said["newest_app"] == "-" and said["newest_s"] == -1
+    assert said["note"] == len("No veo Complementos")
+    assert "No veo" not in json.dumps(said)
+    [report] = filed
+    assert report["kind"] == "bug" and report["page"] == "connector:chatgpt"
+    assert "No veo Complementos" in report["text"] and "(plan)" in report["text"]
+    assert "grants=0" in report["text"] and report["lang"] == "es"
+
+
+def test_a_no_without_a_reason_counts_as_other(client, sign_in, events, filed):
+    sign_in(client, EMAIL)
+    client.post("/v1/connections/outcome", json={"app": "codex", "worked": False})
+    [said] = [f for name, f in events if name == "connector.outcome"]
+    assert said["reason"] == "other"
+
+
+@pytest.mark.parametrize("body", [
+    {"app": "elsewhere", "worked": True},
+    {"app": "claude", "worked": False, "reason": "because"},
+    {"app": "claude", "worked": False, "note": "x" * 501},
+    {"app": "claude", "worked": True, "src": "chat"},
+])
+def test_an_outcome_outside_the_card_is_refused(client, sign_in, body):
+    sign_in(client, EMAIL)
+    assert client.post("/v1/connections/outcome", json=body).status_code == 422
+
+
+def test_a_token_cannot_answer_for_an_account(client):
+    body = {"app": "claude", "worked": True}
+    r = client.post("/v1/connections/outcome", json=body, params={"account": EMAIL},
+                    headers=AUTH)
+    assert r.status_code == 403
+    assert client.post("/v1/connections/outcome", json=body).status_code == 401

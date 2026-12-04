@@ -37,15 +37,14 @@ describe("barShare", () => {
 });
 
 describe("hintFor", () => {
-  it("says nothing for a short wait and more as it grows", () => {
+  it("leaves a wait to the tip line until it says what to do", () => {
     expect(hintFor(3, null)).toBeNull();
-    expect(hintFor(8, null)).toBe("activity.hint_slow");
-    expect(hintFor(30, null)).toBe("activity.hint_long");
+    expect(hintFor(30, null)).toBeNull();
     expect(hintFor(75, null)).toBe("activity.hint_very_long");
   });
 
   it("prefers the server's own estimate when it knows one", () => {
     expect(hintFor(30, 42)).toBe("activity.expected");
-    expect(hintFor(30, 1)).toBe("activity.hint_long");
+    expect(hintFor(30, 1)).toBeNull();
   });
 });

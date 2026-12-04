@@ -968,6 +968,7 @@ WRITES = {
     # Noting that the Profile's Claude card had its address or command copied:
     # one log line for the connector funnel, nothing on disk.
     ("/v1/connections/copied", "post"),
+    ("/v1/connections/outcome", "post"),
     # Retiring one of the reader's exit rules in the decision journal: the
     # only journal entries that are theirs. Written by the chat (set_criteria,
     # after a confirm), taken down from the ticker page's journal panel.

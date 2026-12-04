@@ -49,6 +49,11 @@ describe("the MCP card", () => {
     expect(html).toContain("profile.connector_none");
   });
 
+  it("asks whether it worked under the steps", () => {
+    expect(draw(URL, [])).toContain("profile.outcome_q");
+    expect(draw(null, [])).not.toContain("profile.outcome_q");
+  });
+
   it("marks each app's chip with its logo, over its initial", () => {
     const html = renderToStaticMarkup(
       <Connector
@@ -143,10 +148,10 @@ describe("the MCP card", () => {
 describe("the card's helpers", () => {
   it("builds each app's setup line around the address", () => {
     expect(setup("claude_code", URL)).toBe(
-      `claude mcp add --transport http topstocks ${URL}`,
+      `claude mcp add --scope user --transport http topstocks ${URL}`,
     );
     expect(setup("gemini", URL)).toBe(
-      `gemini mcp add --transport http topstocks ${URL}`,
+      `gemini mcp add --scope user --transport http topstocks ${URL}`,
     );
     expect(setup("other", URL)).toBe(`npx -y mcp-remote ${URL}`);
     for (const app of ["claude", "chatgpt", "lechat"] as const) {
