@@ -33,6 +33,7 @@ import { useLang, useT } from "../../shell/i18n";
 import { signOut } from "../../shell/keep";
 import { useApi } from "../../shell/useApi";
 import { Badge } from "../../ui/Badge";
+import { ConnectorOutcome } from "../../shell/ConnectorOutcome";
 import { Card, Chips, Failure, Inline, Prose, Row } from "../../ui/Settings";
 
 /** `GET /connections` — `routes.connections.Connection`. */
@@ -91,7 +92,7 @@ const INFO: Record<App, { name?: string; key: string }> = {
   cursor: { name: "Cursor", key: "profile.connector_how_cursor" },
   vscode: { name: "VS Code", key: "profile.connector_how_vscode" },
   windsurf: { name: "Windsurf", key: "profile.connector_how_windsurf" },
-  lechat: { name: "Le Chat", key: "profile.connector_how_lechat" },
+  lechat: { name: "Vibe", key: "profile.connector_how_lechat" },
   other: { key: "profile.connector_how_other" },
 };
 
@@ -126,17 +127,17 @@ const entry = (root: string, key: string, url: string) =>
 
 /**
  * What to paste for each app that takes a line rather than a form. Apps set
- * up only through their own settings screen (Claude, ChatGPT, Le Chat) have
+ * up only through their own settings screen (Claude, ChatGPT, Vibe) have
  * none: the address above is the whole of it.
  */
 export function setup(app: App, url: string): string | null {
   switch (app) {
     case "claude_code":
-      return `claude mcp add --transport http topstocks ${url}`;
+      return `claude mcp add --scope user --transport http topstocks ${url}`;
     case "codex":
       return `codex mcp add topstocks --url ${url}`;
     case "gemini":
-      return `gemini mcp add --transport http topstocks ${url}`;
+      return `gemini mcp add --scope user --transport http topstocks ${url}`;
     case "cursor":
       return entry("mcpServers", "url", url);
     case "vscode":
@@ -403,6 +404,8 @@ export function Connector({
 }: Connections & { onGone: (id: string) => void; app?: App }) {
   const t = useT();
   const [app, setApp] = useState<App>(() => first ?? lastApp());
+  // Whether anything was copied on this card, for the "did it work?" answer.
+  const [didCopy, setDidCopy] = useState(false);
   if (!url && connections.length === 0) return null;
   const line = url ? setup(app, url) : null;
 
@@ -431,7 +434,10 @@ export function Connector({
               <Copy
                 text={url}
                 label={t("profile.connector_copy_url")}
-                onCopied={() => copied("url", app)}
+                onCopied={() => {
+                  setDidCopy(true);
+                  copied("url", app);
+                }}
               />
             </div>
           </Row>
@@ -463,7 +469,10 @@ export function Connector({
                 <Copy
                   text={line}
                   label={t("profile.connector_copy_command")}
-                  onCopied={() => copied("command", app)}
+                  onCopied={() => {
+                    setDidCopy(true);
+                    copied("command", app);
+                  }}
                 />
               </div>
             )}
@@ -477,6 +486,7 @@ export function Connector({
                 <Inline text={t("profile.connector_after_gemini")} />
               </span>
             )}
+            <ConnectorOutcome app={app} src="profile" copied={didCopy} />
           </Row>
         </>
       )}

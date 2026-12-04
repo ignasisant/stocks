@@ -723,7 +723,7 @@ def render_funnel(summary: dict) -> str:
 #: The connector funnel's events, fetched together (`stocks logs connector`).
 CONNECTOR_EXTRA = (
     'jsonPayload.event=("connector.card" OR "connector.copy" OR "mcp.consent"'
-    ' OR "mcp.grant" OR "mcp.tool")'
+    ' OR "mcp.grant" OR "mcp.tool" OR "connector.outcome")'
 )
 
 _CONNECTOR_STEPS = ("card", "copy", "allow", "used")
@@ -744,11 +744,17 @@ def connector(entries: Iterable[dict]) -> dict:
     `used` is an account with any `mcp.tool` call in range — whether or not
     it saw the card in range, since a connection made last month still
     counts as a reader the connector kept.
+    `outcomes` is what readers answered under an app's steps
+    (`connector.outcome`), per app: accounts that said it worked, said it
+    did not, the reasons given, and how many of the "worked" had no
+    connection on the server when they said so — an answer the funnel above
+    cannot give.
     """
     reached: dict[str, set[str]] = {step: set() for step in _CONNECTOR_STEPS}
     by_src: dict[str, set[str]] = {}
     by_app: dict[str, set[str]] = {}
     grants = denied = 0
+    said: dict[str, dict] = {}
     for entry in entries:
         body = payload(entry)
         name = str(body.get("event") or "")
@@ -770,6 +776,18 @@ def connector(entries: Iterable[dict]) -> dict:
             denied += 1
         elif name == "mcp.tool":
             reached["used"].add(user)
+        elif name == "connector.outcome":
+            row = said.setdefault(str(body.get("app") or "-"), {
+                "worked": set(), "failed": set(), "reasons": {}, "unbacked": set(),
+            })
+            if body.get("worked") in (True, "true", "True"):
+                row["worked"].add(user)
+                if int(body.get("grants") or 0) == 0:
+                    row["unbacked"].add(user)
+            else:
+                row["failed"].add(user)
+                why = str(body.get("reason") or "other")
+                row["reasons"][why] = row["reasons"].get(why, 0) + 1
     return {
         "steps": {step: len(users) for step, users in reached.items()},
         "sources": sorted(
@@ -784,12 +802,28 @@ def connector(entries: Iterable[dict]) -> dict:
         ),
         "grants": grants,
         "denied": denied,
+        "outcomes": sorted(
+            (
+                {
+                    "app": app,
+                    "worked": len(r["worked"]),
+                    "failed": len(r["failed"]),
+                    "unbacked": len(r["unbacked"]),
+                    "reasons": dict(
+                        sorted(r["reasons"].items(), key=lambda kv: (-kv[1], kv[0]))
+                    ),
+                }
+                for app, r in said.items()
+            ),
+            key=lambda r: (r["failed"], r["worked"], r["app"]),
+            reverse=True,
+        ),
     }
 
 
 def render_connector(summary: dict) -> str:
     steps = summary["steps"]
-    if not any(steps.values()) and not summary["grants"]:
+    if not any(steps.values()) and not summary["grants"] and not summary.get("outcomes"):
         return "(no connector events in range)"
     labels = {
         "card": "saw the MCP tab",
@@ -813,6 +847,18 @@ def render_connector(summary: dict) -> str:
         lines += ["\ncopied for:", f"{'app':<24} {'accounts':>8}", "-" * 33]
         for r in summary["apps"]:
             lines.append(f"{r['app'][:24]:<24} {r['accounts']:>8}")
+    if summary.get("outcomes"):
+        lines += [
+            "\nsaid after the steps (accounts):",
+            f"{'app':<14} {'worked':>6} {'failed':>6} {'no conn':>7}  reasons",
+            "-" * 60,
+        ]
+        for r in summary["outcomes"]:
+            why = ", ".join(f"{k} {v}" for k, v in r["reasons"].items())
+            lines.append(
+                f"{r['app'][:14]:<14} {r['worked']:>6} {r['failed']:>6} "
+                f"{r['unbacked']:>7}  {why}"
+            )
     return "\n".join(lines)
 
 
