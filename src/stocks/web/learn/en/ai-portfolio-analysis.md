@@ -31,8 +31,8 @@ So "how much tax if I sell half my Apple?" is not answered from memory: it is ca
 
 ## How to connect it
 In MyBrainStock, go to **Profile → MCP**, pick your app and copy the connector address.
-- **Claude** (web or desktop): Settings → Connectors → Add custom connector. Any plan works, free included.
-- **ChatGPT:** depends on your plan; check Settings → Connectors for an option to add a custom one.
+- **Claude** (web or desktop): Customize → Connectors → + Add → Add custom connector, and paste the address there (not in a chat). Any plan works, free included.
+- **ChatGPT:** only on Business, Enterprise or Edu, from the web: Plugins → + → Add custom MCP server.
 - **Codex, Cursor, VS Code or Gemini CLI:** the tab gives you the exact line or block to paste.
 
 When you connect, you see what data it asks for. By default it can only **read**. To let it record trades you have to tick the write box, and even then it shows you each change before making it. You can disconnect it at any time.
