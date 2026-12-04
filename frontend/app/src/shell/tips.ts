@@ -13,7 +13,7 @@
 import { useEffect, useState } from "react";
 
 /** How long one line stays before the next: time to read two lines twice. */
-export const TIP_MS = 9000;
+const TIP_MS = 9000;
 
 const SEEN = "ag.tips.seen";
 
