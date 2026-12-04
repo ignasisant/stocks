@@ -697,6 +697,25 @@ def test_an_empty_shell_is_an_answer(blank_yahoo, monkeypatch):
     assert fetch.unanswered() == before
 
 
+def test_an_empty_shell_is_logged_as_a_delisting_not_an_unmapped_code(
+        blank_yahoo, monkeypatch):
+    """`yahoo.unlisted` pages the owner to map a bare broker code; a shell is
+    a delisting with nothing to map. ORGN and CTRA, sold long ago, paged it
+    each week the verdict lapsed (prod 2026-11-23, 11-28, 12-04)."""
+    from stocks import obs
+
+    monkeypatch.setattr(fetch.yf, "Ticker", _answered_with(ORGN_SHELL))
+    monkeypatch.setattr(fetch.yf, "download", lambda s, **kw: None)
+    warned: list = []
+    logged: list = []
+    monkeypatch.setattr(obs, "warn", lambda e, **kw: warned.append(e))
+    monkeypatch.setattr(obs, "event", lambda e, **kw: logged.append((e, kw)))
+    monkeypatch.setattr(obs, "first_sighting", lambda *a: True)
+    fetch.splits("ORGN")
+    assert "yahoo.unlisted" not in warned
+    assert ("yahoo.delisted", {"tickers": ["ORGN"]}) in logged
+
+
 def test_an_empty_shell_close_is_an_answer(blank_yahoo, monkeypatch):
     monkeypatch.setattr(fetch.yf, "Ticker", _answered_with(ORGN_SHELL))
     before = fetch.unanswered()
