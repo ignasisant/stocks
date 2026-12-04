@@ -177,65 +177,85 @@ function Filtered({ entries }: { entries: JournalEntry[] }) {
 
   return (
     <>
-      <Row label={t("journal.filter_kind")}>
-        <Chips
-          value={kind}
-          options={["proposals", "rules"] as KindFilter[]}
-          labelOf={(option) =>
-            option === "rules"
-              ? t("journal.rules_head", { n: ruleCount })
-              : t("journal.proposals_head", { n: listed.length - ruleCount })
-          }
-          onPick={(option) => {
-            setKind(option);
-            setState("all");
-          }}
-        />
-      </Row>
-      <Row label={t("journal.filter_state")}>
-        <Chips
-          value={state}
-          options={stateOptions}
-          labelOf={(option) =>
-            option === "all"
-              ? `${t("journal.all_states")} · ${scope.length}`
-              : `${t(`journal.state_${option}`)} · ${counts[option] ?? 0}`
-          }
-          onPick={setState}
-        />
-      </Row>
-      <Row label={t("journal.filter_source")}>
-        <Select
-          value={source}
-          options={sourceOptions}
-          labelOf={(option) =>
-            option === "all" ? t("journal.all_sources") : t(`journal.source_${option}`)
-          }
-          onPick={setSource}
-          label={t("journal.filter_source")}
-        />
-      </Row>
-      <Row label={t("journal.filter_ticker")}>
-        <input
-          className="pr-input pr-input-sm"
-          type="search"
-          value={ticker}
-          placeholder={t("journal.filter_ticker_hint")}
-          aria-label={t("journal.filter_ticker")}
-          autoCapitalize="characters"
-          autoComplete="off"
-          autoCorrect="off"
-          enterKeyHint="search"
-          spellCheck={false}
-          onChange={(event) => setTicker(event.target.value)}
-        />
-      </Row>
+      {/* On a phone the four rows close up into three lines without their
+          labels: the chips, the menu and the search box name themselves. */}
+      <div className="ag-jr-filters">
+        <Row label={t("journal.filter_kind")}>
+          <Chips
+            value={kind}
+            options={["proposals", "rules"] as KindFilter[]}
+            labelOf={(option) =>
+              option === "rules"
+                ? t("journal.rules_head", { n: ruleCount })
+                : t("journal.proposals_head", { n: listed.length - ruleCount })
+            }
+            onPick={(option) => {
+              setKind(option);
+              setState("all");
+            }}
+          />
+        </Row>
+        <Row label={t("journal.filter_state")}>
+          <Chips
+            value={state}
+            options={stateOptions}
+            labelOf={(option) =>
+              option === "all"
+                ? `${t("journal.all_states")} · ${scope.length}`
+                : `${t(`journal.state_${option}`)} · ${counts[option] ?? 0}`
+            }
+            onPick={setState}
+          />
+        </Row>
+        <div className="ag-jr-pair">
+          <Row label={t("journal.filter_source")}>
+            <Select
+              value={source}
+              options={sourceOptions}
+              labelOf={(option) =>
+                option === "all"
+                  ? t("journal.all_sources")
+                  : t(`journal.source_${option}`)
+              }
+              onPick={setSource}
+              label={t("journal.filter_source")}
+            />
+          </Row>
+          <Row label={t("journal.filter_ticker")}>
+            <input
+              className="pr-input pr-input-sm"
+              type="search"
+              value={ticker}
+              placeholder={t("journal.filter_ticker_hint")}
+              aria-label={t("journal.filter_ticker")}
+              autoCapitalize="characters"
+              autoComplete="off"
+              autoCorrect="off"
+              enterKeyHint="search"
+              spellCheck={false}
+              onChange={(event) => setTicker(event.target.value)}
+            />
+          </Row>
+        </div>
+      </div>
       <div className="pr-cardbody">
-        <p className="pr-hint" aria-live="polite">
-          {shown.length
-            ? t("journal.count", { n: shown.length })
-            : t("journal.empty_filtered")}
-        </p>
+        <div className="ag-jr-count">
+          <p className="pr-hint" aria-live="polite">
+            {shown.length
+              ? t("journal.count", { n: shown.length })
+              : t("journal.empty_filtered")}
+          </p>
+          {stays > 0 && kind === "proposals" && (
+            <label className="pr-check">
+              <input
+                type="checkbox"
+                checked={quiet}
+                onChange={(event) => setQuiet(event.target.checked)}
+              />
+              {t("journal.show_stay", { n: stays })}
+            </label>
+          )}
+        </div>
         {shown.length ? null : (
           <button
             type="button"
@@ -248,16 +268,6 @@ function Filtered({ entries }: { entries: JournalEntry[] }) {
           >
             {t("journal.clear_filters")}
           </button>
-        )}
-        {stays > 0 && kind === "proposals" && (
-          <label className="pr-check">
-            <input
-              type="checkbox"
-              checked={quiet}
-              onChange={(event) => setQuiet(event.target.checked)}
-            />
-            {t("journal.show_stay", { n: stays })}
-          </label>
         )}
         {shown.length ? <JournalList entries={shown} /> : null}
       </div>
