@@ -1870,6 +1870,13 @@
   flex: 1 1 8ch;
 }
 
+/* A pasted file the phone kept back: a sentence, so it wraps rather than
+   ending in an ellipsis the way a file's name may. */
+.ag-chat-withheld {
+  flex: 1 1 16ch;
+  min-width: 0;
+}
+
 .ag-chat-pdf-acts {
   display: inline-flex;
   gap: 6px;

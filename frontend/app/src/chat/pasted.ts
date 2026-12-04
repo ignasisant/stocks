@@ -26,6 +26,7 @@ import { pastedFile } from "../pages/import/paste";
 export type Clipboard = {
   files: ArrayLike<File>;
   getData: (format: string) => string;
+  types?: ArrayLike<string>;
 };
 
 /** Separators past which a line is a row: four columns. */
@@ -63,6 +64,20 @@ export function tabular(text: string): boolean {
 export function pastedShot(clip: Clipboard): File | null {
   if (clip.getData("text/plain").trim()) return null;
   return Array.from(clip.files).find((file) => file.type.startsWith("image/")) ?? null;
+}
+
+/**
+ * A file the clipboard held and the browser kept back. An iPhone hands a page
+ * only words and pictures from a paste: a statement copied in Files arrives as
+ * the type "Files" with no file and no text, and pasting it does nothing at
+ * all unless the reader is told the clip is the way in.
+ */
+export function withheldFile(clip: Clipboard): boolean {
+  return (
+    Array.from(clip.types ?? []).includes("Files") &&
+    clip.files.length === 0 &&
+    !clip.getData("text/plain").trim()
+  );
 }
 
 /**

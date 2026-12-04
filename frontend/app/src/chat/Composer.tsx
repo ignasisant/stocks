@@ -119,7 +119,7 @@ import {
   refused as refusedDoc,
   textOf,
 } from "./docs";
-import { pastedShot, pastedStatement, sorted } from "./pasted";
+import { pastedShot, pastedStatement, sorted, withheldFile } from "./pasted";
 import { queueStep } from "./queue";
 import { encoded, keepPicture, MAX_SHOTS, refused, wordsOf, type Way } from "./shots";
 import { Model } from "./Settings";
@@ -365,6 +365,9 @@ export function Composer({
   const docId = useRef(0);
   // A PDF that has arrived and has not been told what it is for.
   const [pdf, setPdf] = useState<{ file: File; via: Way } | null>(null);
+  // A file was pasted and the browser kept it back (an iPhone does): the clip
+  // is offered in its place.
+  const [withheld, setWithheld] = useState(false);
   // Focus lands at the end of the transcript once it is in the field, so the
   // reader can fix a word or press Enter without reaching for the mouse.
   const [caret, setCaret] = useState(false);
@@ -582,6 +585,7 @@ export function Composer({
    * PDF to ask about.
    */
   const take = (files: ArrayLike<File>, via: Way) => {
+    setWithheld(false);
     const { shots: pictures, statement } = sorted(files, state.screenshots);
     for (const picture of pictures) void paste(picture, via);
     if (!statement) return;
@@ -668,6 +672,7 @@ export function Composer({
     wanted.current.clear();
     setDocs([]);
     setDocError(null);
+    setWithheld(false);
     docsWanted.current.clear();
     onSend(
       question,
@@ -789,6 +794,30 @@ export function Composer({
         <p className="ag-chat-note" role="alert">
           {t(docError.key, docError.slots)}
         </p>
+      )}
+      {withheld && (
+        <div className="ag-chat-pdf" role="alert">
+          <span className="ag-chat-withheld">{t("chat.paste_file_withheld")}</span>
+          <span className="ag-chat-pdf-acts">
+            <button
+              type="button"
+              className="ag-chat-btn"
+              disabled={busy || reading}
+              onClick={() => file.current?.click()}
+            >
+              <Glyph name="attach" size={13} />
+              {t("chat.paste_file_pick")}
+            </button>
+            <button
+              type="button"
+              className="ag-chat-doc-x"
+              aria-label={t("chat.close")}
+              onClick={() => setWithheld(false)}
+            >
+              <Glyph name="close" size={12} />
+            </button>
+          </span>
+        </div>
       )}
       {pdf && (
         <div className="ag-chat-pdf" role="group" aria-label={pdf.file.name}>
@@ -963,6 +992,11 @@ export function Composer({
             }}
             onPaste={(event) => {
               if (live) return;
+              if (withheldFile(event.clipboardData)) {
+                event.preventDefault();
+                setWithheld(true);
+                return;
+              }
               const pasted = pastedStatement(event.clipboardData, state.upload_types);
               if (pasted && isPdf(pasted)) {
                 event.preventDefault();
