@@ -775,7 +775,7 @@ def _passages(ticker: str, since: date, items: tuple[str, ...] = _RULE_ITEMS
         if text:
             topics = ", ".join(r.topics)
             out.append({"source": f"{r.form} ({topics})", "day": r.filed.isoformat(),
-                        "text": text})
+                        "text": text, "url": r.url})
     try:
         news = loaders.headlines(ticker) or []
     except Exception:  # noqa: BLE001
@@ -783,7 +783,7 @@ def _passages(ticker: str, since: date, items: tuple[str, ...] = _RULE_ITEMS
     if failed >= 2:
         raise RuntimeError("no source could be read")
     out.extend({"source": h.publisher or "news", "day": h.published.isoformat(),
-                "text": h.title} for h in news if h.published >= since)
+                "text": h.title, "url": h.url} for h in news if h.published >= since)
     return out
 
 

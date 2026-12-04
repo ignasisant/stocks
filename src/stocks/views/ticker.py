@@ -113,13 +113,18 @@ def quote(symbol: str, base: str | None = None) -> Quote:
     snapshot = session_quote(ticker) or {}
     price = snapshot.get("price")
     ccy = base
-    currency = price_base = rate = as_of = None
+    # The listing's own currency, off the quote row that already carries it:
+    # a client that did not ask for `?base=` still has to know what the
+    # price is in.
+    currency = None if is_crypto(ticker) else cast(
+        str | None, snapshot.get("currency"))
+    price_base = rate = as_of = None
     # Only when `?base=` asks for the conversion. The quote row names its own
     # currency; the fundamentals pull — seconds on a name the page has not
     # loaded yet, and this header is the first thing it draws — is asked only
     # when that row did not.
     if ccy and not is_crypto(ticker):
-        currency = cast(str | None, snapshot.get("currency")) or cast(
+        currency = currency or cast(
             str | None, loaders.fundamentals(ticker).info.get("currency")
         )
         if price is not None and currency:
