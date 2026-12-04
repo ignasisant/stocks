@@ -16,7 +16,7 @@
   "journal.filter_state": "State",
   "journal.filter_source": "Where",
   "journal.filter_ticker": "Ticker",
-  "journal.filter_ticker_hint": "e.g. NVDA",
+  "journal.filter_ticker_hint": "Ticker, e.g. NVDA",
   "journal.all_states": "All",
   "journal.all_sources": "Everywhere",
   "journal.state_open": "Open",

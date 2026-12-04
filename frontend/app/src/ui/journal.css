@@ -40,9 +40,18 @@
 
 .ag-jr-what {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.35rem 0.5rem;
   min-width: 0;
+}
+
+/* Logo and symbol are one thing: never broken onto two lines, where the
+   symbol slides under the next pill. */
+.ag-jr-what a.ag-jr-tick {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
 }
 
 .ag-jr-what a.ag-tick,
@@ -79,26 +88,112 @@
   gap: 0.35rem;
 }
 
-/* Narrow (the panel, a phone): date and move on one line, the words under. */
+/* Narrow (the panel, a phone): date, move, ticker and state do not fit one
+   line. The move and its state lead, the date under them, the words last. */
 @container ag-jr (max-width: 34rem) {
   .ag-jr-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.15rem;
+  }
+
+  .ag-jr-what {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  /* Over the date too: the 44px fold would otherwise push the date away
+     from the move it dates. A box one pill tall keeps the state on the move's
+     line; the fold overflows it evenly, into the row's own padding. */
+  .ag-jr-end {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+    height: 1.2rem;
   }
 
   .ag-jr-when {
+    grid-column: 1;
+    grid-row: 2;
     flex-direction: row;
-    gap: 0.4rem;
+    flex-wrap: wrap;
+    gap: 0 0.4rem;
     align-items: baseline;
   }
 
   .ag-jr-line {
     grid-column: 1 / -1;
-    grid-row: 2;
+    grid-row: 3;
+    margin-top: 0.2rem;
+  }
+}
+
+/* --------------------------------------------- Historial's filters (review) */
+
+/* On a wide page these are the settings rows; the pair only groups two. */
+.ag-jr-pair {
+  display: contents;
+}
+
+.ag-jr-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 24px;
+}
+
+.ag-jr-count > .pr-hint,
+.ag-jr-count > .pr-check {
+  margin: 0;
+}
+
+/* Narrow, where the rows would stack a label over each control: four blocks
+   close up into three lines. The labels stay for screen readers; on screen the
+   chips, the menu and the search box name themselves. */
+@container ag-main (max-width: 44rem) {
+  .ag-jr-filters {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 12px 16px;
   }
 
-  .ag-jr-end {
-    grid-column: 3;
-    grid-row: 1;
+  .ag-jr-filters .pr-row {
+    padding: 0;
+  }
+
+  .ag-jr-filters .pr-row::before {
+    display: none;
+  }
+
+  .ag-jr-filters .pr-row-l {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .ag-jr-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  /* Side by side they read as one bar: the search box as tall as the menu. */
+  .ag-jr-pair .pr-row-ctl {
+    flex: 1 1 auto;
+  }
+
+  .ag-jr-pair .pr-select,
+  .ag-jr-pair .pr-input {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .ag-jr-count {
+    justify-content: space-between;
   }
 }
 
