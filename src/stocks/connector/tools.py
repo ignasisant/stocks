@@ -91,6 +91,14 @@ SPENDS = ToolAnnotations(
     idempotent_hint=False,
     open_world_hint=True,
 )
+# Writes nothing of the person's, but sends their words to the people who run
+# MyBrainStock: not read-only, so a host shows the text and asks before it goes.
+SENDS = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=False,
+    idempotent_hint=False,
+    open_world_hint=False,
+)
 # Takes something away: a row, a followed ticker, a memory, an import.
 DESTROYS = ToolAnnotations(
     read_only_hint=False,
@@ -311,7 +319,10 @@ async def _run(tool: str, work: Callable[[UserPaths], dict], *,
             outcome = "failed"
             obs.warn("mcp.tool_failed", tool=tool, error_type=type(exc).__name__,
                      where=_where(exc))
-            return _error("MyBrainStock hit an internal error answering this.")
+            return _error("MyBrainStock hit an internal error answering this."
+                          + ("" if tool == "send_feedback" else
+                             " If the person wants, send_feedback tells the "
+                             "people who run it."))
         finally:
             obs.event("mcp.tool", tool=tool, outcome=outcome,
                       ms=round((time.monotonic() - started) * 1000))
@@ -1114,6 +1125,83 @@ async def app_help(
         }
 
     return await _run("app_help", work)
+
+
+# Per account, on top of TOOL_MAX: enough for a report and the detail
+# forgotten in it, too few for a model stuck in a loop to bury triage.
+FEEDBACK_MAX = 5
+FEEDBACK_WINDOW_S = 3600
+FEEDBACK_DAY_MAX = 20
+FEEDBACK_DAY_S = 86_400
+
+
+def _client_name(access: str, email: str) -> str:
+    """The app a token was granted to, as its consent screen named it."""
+    holder = store.ledger().holder(access)
+    return next((g["client_name"] for g in store.ledger().grants_for(email)
+                 if holder and g["id"] == holder.grant), "")
+
+
+async def send_feedback(
+    text: Annotated[str, Field(
+        min_length=1, max_length=4000,
+        description="What the person wants to tell the MyBrainStock team, in "
+                    "their words and language, as they agreed to send it.")],
+    kind: Annotated[Literal["bug", "idea", "other"], Field(
+        description="bug: something wrong or broken, a figure included; "
+                    "idea: something they would like it to do.")] = "other",
+    about: Annotated[str, Field(
+        max_length=60,
+        description="Optional: the tool or ticker it is about, e.g. "
+                    "income_report or SAN.MC.")] = "",
+) -> CallToolResult:
+    """File the person's own report with the app's feedback (`web/feedback`).
+
+    The same sink as the app's feedback button, so triage reads it and
+    `stocks feedback-reply` answers it, the answer shown in the app. Page
+    `mcp:<tool>` tells it from the app's. The page is logged
+    (`obs.event("feedback")`), so it only ever names one of these tools or
+    `general`; whatever else `about` says (a ticker) stays in the text, which
+    is never logged. The client it came through and the account's slug are
+    what only this side knows. Not a write tool: it touches nothing of the
+    book, so a read-only connection can complain too.
+    """
+    token = get_access_token()
+
+    def work(paths: UserPaths) -> dict:
+        from stocks.config import PROJECT_ROOT
+        from stocks.web import feedback
+
+        words = text.strip()
+        if not words:
+            raise _Refused("Nothing to send: text is empty.")
+        # Two windows, two keys: `allow` prunes by its own window. The day is
+        # asked first and recorded last, so a refused hour costs it nothing.
+        hour, day = f"mcp_feedback::{paths.root}", f"mcp_feedback_day::{paths.root}"
+        for key, cap, window in ((day, FEEDBACK_DAY_MAX, FEEDBACK_DAY_S),
+                                 (hour, FEEDBACK_MAX, FEEDBACK_WINDOW_S)):
+            if not ratelimit.remaining(key, max_events=cap, window_s=window):
+                wait = ratelimit.retry_after(key, window_s=window)
+                raise _Refused("Enough reports for now; try again in "
+                               f"{wait // 60 + 1} min.")
+        ratelimit.allow(hour, max_events=FEEDBACK_MAX, window_s=FEEDBACK_WINDOW_S)
+        ratelimit.allow(day, max_events=FEEDBACK_DAY_MAX, window_s=FEEDBACK_DAY_S)
+        client = _client_name(token.token, token.subject or "") if token else ""
+        named = about.strip()
+        topic = named if named in {spec.name for spec in TOOLS} else "general"
+        footer = f"[via {client or 'MCP'}" + (f" · about {named}" if named else "") + "]"
+        lang = str(accounts.load_prefs(paths.prefs).get("language") or "")
+        filed = feedback.submit(
+            f"{words[:feedback.MAX_CHARS - len(footer) - 1]}\n{footer}",
+            kind,
+            page=f"mcp:{topic}",
+            sender="owner" if paths.root == PROJECT_ROOT else paths.root.name,
+            lang=lang,
+        )
+        return {"kind": "feedback_sent", "id": filed.stem,
+                "note": "Filed. A reply, if any, shows in the MyBrainStock app."}
+
+    return await _run("send_feedback", work)
 
 
 # ----------------------------------------------------------- the book, read
@@ -2089,6 +2177,8 @@ class Spec:
     destructive: bool = False
     # Spends the account's model allowance (`SPENDS`).
     spends: bool = False
+    # Sends the person's words to the operator (`SENDS`).
+    sends: bool = False
 
     @property
     def name(self) -> str:
@@ -2097,6 +2187,8 @@ class Spec:
     def kwargs(self) -> dict[str, Any]:
         if self.spends:
             annotations = SPENDS
+        elif self.sends:
+            annotations = SENDS
         elif not self.write:
             annotations = READ_ONLY
         else:
@@ -2254,6 +2346,14 @@ TOOLS: tuple[Spec, ...] = (
     Spec(missing_splits, "Missing splits",
          "Stock splits the ledger lacks for current holdings, priced against "
          "the market's corporate-actions history. Slow: one lookup per holding."),
+    Spec(send_feedback, "Send feedback to MyBrainStock",
+         "Send the people who run MyBrainStock a bug report or an idea from "
+         "this person: a wrong figure, a tool that failed, something it "
+         "cannot do yet. Only when they ask to, or agree when you offer: "
+         "show them the text first, in their words, and add none of their "
+         "figures they did not write. For a figure in their own book, try "
+         "check_book first. Their reply, if any, shows in the app.",
+         sends=True),
     # ---- edits, only with the write scope
     Spec(add_transactions, "Add transactions",
          f"Add up to {ADD_MAX} rows typed in by hand. Preview first: without "

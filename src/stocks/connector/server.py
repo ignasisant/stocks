@@ -105,6 +105,10 @@ again with the same arguments and the `plan_token`. Never apply an edit the \
 person has not seen. Each applied edit is recorded and `undo_change` takes it \
 back.
 
+When the person says something in MyBrainStock is wrong or missing, offer \
+to pass it on with `send_feedback`, and send it only once they have seen the \
+text and said yes.
+
 The figures are the person's own records, not advice."""
 
 

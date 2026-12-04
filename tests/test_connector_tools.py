@@ -131,9 +131,11 @@ def test_a_read_only_token_is_shown_only_the_reading_tools(site, token):
     shown = listed(site, token)
     assert set(shown) == {spec.name for spec in tools.TOOLS if not spec.write}
     for name, tool in shown.items():
-        # One that spends the model allowance is not read-only (API-10).
-        spends = name in {spec.name for spec in tools.TOOLS if spec.spends}
-        assert tool["annotations"]["readOnlyHint"] is not spends, name
+        # One that spends the model allowance, or sends the person's words
+        # to the operator, is not read-only (API-10): the host asks first.
+        asks = name in {spec.name for spec in tools.TOOLS
+                        if spec.spends or spec.sends}
+        assert tool["annotations"]["readOnlyHint"] is not asks, name
         assert tool["annotations"]["destructiveHint"] is False
         assert tool["title"]
         assert tool["description"]
@@ -1254,6 +1256,61 @@ def test_push_history_and_a_test_push(site, token, editor, book, monkeypatch):
     monkeypatch.setattr(webpush, "send_all", lambda path, message, topic: 2)
     assert ok(call(site, editor, "send_test_push")) == {
         "kind": "push_test", "devices": 2, "took": 2}
+
+
+def test_feedback_is_filed_with_the_apps_own_from_a_read_only_token(
+    site, token, book, monkeypatch, tmp_path
+):
+    from stocks.web import feedback
+
+    monkeypatch.setattr(feedback, "FEEDBACK_DIR", tmp_path / "feedback")
+    monkeypatch.setattr("stocks.storage.persist", lambda path: None)
+    book.prefs.write_text(json.dumps({"currency": "EUR", "language": "es"}))
+    assert "send_feedback" in listed(site, token)  # no edit scope needed
+
+    sent = ok(call(site, token, "send_feedback", kind="bug", about="income_report",
+                   text="  El dividendo de marzo sale dos veces  "))
+    assert sent["kind"] == "feedback_sent"
+    filed = json.loads((tmp_path / "feedback" / f"{sent['id']}.json").read_text())
+    assert filed["kind"] == "bug" and filed["page"] == "mcp:income_report"
+    assert filed["text"] == ("El dividendo de marzo sale dos veces\n"
+                             "[via Claude · about income_report]")
+    assert filed["user"] == book.root.name and filed["lang"] == "es"
+
+    # The page is logged: anything but a tool name stays in the text only.
+    ticker = ok(call(site, token, "send_feedback", text="x" * 4000, about="SAN.MC"))
+    filed = json.loads((tmp_path / "feedback" / f"{ticker['id']}.json").read_text())
+    assert filed["page"] == "mcp:general" and filed["kind"] == "other"
+    assert filed["text"].endswith("\n[via Claude · about SAN.MC]")
+    assert len(filed["text"]) == feedback.MAX_CHARS
+
+    blank = call(site, token, "send_feedback", text="   ")
+    assert blank["isError"] is True and "empty" in result_text(blank)
+
+
+def test_feedback_from_one_account_is_capped_per_hour_and_day(
+    site, token, book, monkeypatch, tmp_path
+):
+    from stocks.web import feedback
+
+    monkeypatch.setattr(feedback, "FEEDBACK_DIR", tmp_path / "feedback")
+    monkeypatch.setattr("stocks.storage.persist", lambda path: None)
+    from stocks import ratelimit
+
+    monkeypatch.setattr(tools, "FEEDBACK_MAX", 2)
+    monkeypatch.setattr(tools, "FEEDBACK_DAY_MAX", 3)
+    for _ in range(2):
+        ok(call(site, token, "send_feedback", text="otra vez"))
+    over = call(site, token, "send_feedback", text="y otra")
+    assert over["isError"] is True and "try again in" in result_text(over)
+    assert len(list((tmp_path / "feedback").glob("*.json"))) == 2
+    # A new hour, the same day: one more, then the day is spent.
+    ratelimit._events.pop(f"mcp_feedback::{book.root}")
+    ok(call(site, token, "send_feedback", text="una más"))
+    ratelimit._events.pop(f"mcp_feedback::{book.root}")
+    day = call(site, token, "send_feedback", text="y otra")
+    assert day["isError"] is True and "try again in" in result_text(day)
+    assert len(list((tmp_path / "feedback").glob("*.json"))) == 3
 
 
 def test_the_version_names_the_tool_catalog():
