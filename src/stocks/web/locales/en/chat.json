@@ -401,6 +401,8 @@
   "chat.doc_failed": "The document could not be read. Try again, or paste the part that matters.",
   "chat.pdf_ask": "Ask about it",
   "chat.pdf_import": "Import its trades",
+  "chat.paste_file_withheld": "An iPhone won't paste files here. Attach it with the clip.",
+  "chat.paste_file_pick": "Choose file",
   "chat.moves_applied": "↔️ {n} position(s) recorded as broker transfers: no gain realized, original dates and cost kept.",
   "chat.whatif_title": "What if you sold today?",
   "chat.whatif_shares": "Shares to sell",

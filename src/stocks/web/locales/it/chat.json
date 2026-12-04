@@ -401,6 +401,8 @@
   "chat.doc_failed": "Non è stato possibile leggere il documento. Riprova, o incolla la parte che conta.",
   "chat.pdf_ask": "Chiedi del documento",
   "chat.pdf_import": "Importa le operazioni",
+  "chat.paste_file_withheld": "L'iPhone non lascia incollare file qui. Allegalo con la graffetta.",
+  "chat.paste_file_pick": "Scegli file",
   "chat.moves_applied": "↔️ {n} posizione/i registrate come trasferimenti tra broker: nessuna plusvalenza realizzata, date e costo originali mantenuti.",
   "chat.whatif_title": "E se vendessi oggi?",
   "chat.whatif_shares": "Azioni da vendere",

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { pastedShot, pastedStatement, sorted, tabular, type Clipboard } from "./pasted";
+import {
+  pastedShot,
+  pastedStatement,
+  sorted,
+  tabular,
+  withheldFile,
+  type Clipboard,
+} from "./pasted";
 
 const KINDS = ["csv", "pdf", "xlsx"];
 
@@ -115,5 +122,30 @@ describe("tabular", () => {
 
   it("wants numbers under the header", () => {
     expect(tabular("a\tb\tc\td\ne\tf\tg\th")).toBe(false);
+  });
+});
+
+describe("withheldFile", () => {
+  const held = (types: string[], text = "", files: File[] = []): Clipboard => ({
+    ...clip(text, files),
+    types,
+  });
+
+  it("tells an iPhone paste of a file from Files: the type and nothing else", () => {
+    expect(withheldFile(held(["Files"]))).toBe(true);
+  });
+
+  it("leaves a file the browser did hand over to the statement reader", () => {
+    const file = new File(["Date,Ticker"], "revolut.csv", { type: "text/csv" });
+    expect(withheldFile(held(["Files"], "", [file]))).toBe(false);
+  });
+
+  it("leaves words alone, even beside a file type", () => {
+    expect(withheldFile(held(["Files", "text/plain"], "revolut.csv"))).toBe(false);
+    expect(withheldFile(held(["text/plain"], "hola"))).toBe(false);
+  });
+
+  it("reads a clipboard without types as nothing kept back", () => {
+    expect(withheldFile(clip(""))).toBe(false);
   });
 });
