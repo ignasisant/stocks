@@ -78,7 +78,7 @@ variable "webpush_private_key" {
 }
 
 variable "app_public_url" {
-  description = "Optional. The app's public origin (e.g. https://topstocks.example) — lets notifications link back into it. Empty = secret not created, messages ship link-free."
+  description = "Optional. The app's public origin (e.g. https://mybrainstock.example) — lets notifications link back into it. Empty = secret not created, messages ship link-free."
   type        = string
   default     = ""
 }

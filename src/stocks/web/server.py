@@ -215,7 +215,7 @@ def connector_open() -> bool:
 
 
 def base_url(request: Request) -> str:
-    """Absolute origin for this request, e.g. `https://topstocks.example`.
+    """Absolute origin for this request, e.g. `https://mybrainstock.example`.
 
     Canonical, hreflang, Open Graph and the sitemap all need absolute URLs, and
     this service is deployed at whatever hostname it is given (a `*.run.app`

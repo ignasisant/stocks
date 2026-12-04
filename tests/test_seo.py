@@ -25,7 +25,7 @@ from stocks.web.landing import (
     PATH_IT,
 )
 
-BASE = "https://topstocks.example"
+BASE = "https://mybrainstock.example"
 
 # Search results truncate a title past ~60 characters and a description past
 # ~160. Both are hand-written copy, so the only way they stay inside the budget
@@ -172,12 +172,12 @@ def test_the_walkthrough_is_described_as_the_cut_the_page_plays(lang):
     assert video["name"] == translate(landing.jur_key("landing.video_title", jur), lang)
     assert video["description"] == translate(
         landing.jur_key("landing.video_body", jur), lang)
-    assert video["contentUrl"] == f"{BASE}{ASSET_BASE}topstocks-intro-{lang}.mp4"
-    assert video["thumbnailUrl"] == f"{BASE}{ASSET_BASE}topstocks-intro-{lang}.jpg"
+    assert video["contentUrl"] == f"{BASE}{ASSET_BASE}mybrainstock-intro-{lang}.mp4"
+    assert video["thumbnailUrl"] == f"{BASE}{ASSET_BASE}mybrainstock-intro-{lang}.jpg"
     stamp = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00"
     assert re.fullmatch(stamp, video["uploadDate"])
     assert video["inLanguage"] == lang
-    seconds = _mp4_seconds(landing._ASSET_DIR / f"topstocks-intro-{lang}.mp4")
+    seconds = _mp4_seconds(landing._ASSET_DIR / f"mybrainstock-intro-{lang}.mp4")
     assert video["duration"] == f"PT{round(seconds)}S"
 
 
@@ -452,11 +452,11 @@ def test_a_shared_answer_card_says_who_asked_in_the_language_they_asked_in():
     assert len(html.unescape(description)) <= seo.SHARE_DESCRIPTION_MAX
     assert 'property="og:locale" content="es_ES"' in tags
     # A re-share of the canonical URL is still counted as a share.
-    assert ('property="og:url" content="https://topstocks.example/'
+    assert ('property="og:url" content="https://mybrainstock.example/'
             '?share=AbCdEfGh123&amp;src=share"') in tags
 
     # The picture is the answer's own, named by the same id.
-    assert ('property="og:image" content="https://topstocks.example/'
+    assert ('property="og:image" content="https://mybrainstock.example/'
             'og/share/AbCdEfGh123.png"') in tags
     assert ('property="og:image:alt" content="Ana se lo preguntó a la IA de '
             'MyBrainStock: ¿Vendo NVDA?"') in tags

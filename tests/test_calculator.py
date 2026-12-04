@@ -16,7 +16,7 @@ import pytest
 from stocks.portfolio.tax import es
 from stocks.web import calculator, csp, guides
 
-BASE = "https://topstocks.example"
+BASE = "https://mybrainstock.example"
 LANGS = tuple(guides.PATHS)
 JS = Path(calculator.__file__).with_name("calculator.js")
 

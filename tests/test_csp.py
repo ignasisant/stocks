@@ -43,7 +43,7 @@ def client(monkeypatch):
         routes=server.routes,
         middleware=[Middleware(server.SecurityHeaders), Middleware(server.LandingGate)],
     )
-    return TestClient(app, base_url="https://topstocks.example")
+    return TestClient(app, base_url="https://mybrainstock.example")
 
 
 def test_the_landing_in_both_languages_is_enforced(client):

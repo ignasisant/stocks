@@ -20,7 +20,7 @@ from stocks import i18n
 from stocks.connector import tools, views
 from tests.patching import patch_loaders
 
-ORIGIN = "https://topstocks.example"
+ORIGIN = "https://mybrainstock.example"
 SOURCES = Path(__file__).resolve().parents[1] / "frontend" / "app" / "src" / "mcp"
 
 

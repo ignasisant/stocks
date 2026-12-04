@@ -64,7 +64,7 @@ const position = (over: Partial<Position> = {}): Position => ({
   cost: 5000,
   pnl_pct: 0.2,
   weight: 0.6,
-  logo: "https://topstocks.example/app/static/logos/AAPL.png",
+  logo: "https://mybrainstock.example/app/static/logos/AAPL.png",
   ...over,
 });
 
@@ -172,11 +172,11 @@ describe("the bridge", () => {
 
   it("opens links through the host and survives a refusal", async () => {
     const { port, bridge, from } = rig();
-    bridge.open("https://topstocks.example/ticker?ticker=AAPL");
+    bridge.open("https://mybrainstock.example/ticker?ticker=AAPL");
     const ask = port.sent[0];
     expect(ask).toMatchObject({
       method: "ui/open-link",
-      params: { url: "https://topstocks.example/ticker?ticker=AAPL" },
+      params: { url: "https://mybrainstock.example/ticker?ticker=AAPL" },
     });
     from({ jsonrpc: "2.0", id: ask?.id, error: { message: "no" } });
     await Promise.resolve();
@@ -189,7 +189,9 @@ describe("the overview", () => {
     expect(html).toContain("connector.view_overview_title");
     expect(html).toContain("connector.view_realized");
     expect(html).toContain('href="/ticker?ticker=AAPL"');
-    expect(html).toContain('src="https://topstocks.example/app/static/logos/AAPL.png"');
+    expect(html).toContain(
+      'src="https://mybrainstock.example/app/static/logos/AAPL.png"',
+    );
     // No mirrored logo: initials, never an image from elsewhere.
     expect(html).toContain(
       '<span class="v-logo v-logo-i" aria-hidden="true">MS</span>',

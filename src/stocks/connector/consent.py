@@ -152,7 +152,7 @@ def _document(lang: str, title: str, body: str) -> str:
         f"<title>{title}</title>{ds_vars_css()}"
         f"{font_links()}"
         f"<style>{_STYLE}</style></head><body><main>"
-        f'<div class="mark"><img src="{ASSET_BASE}topstocks-icon.svg" alt="">'
+        f'<div class="mark"><img src="{ASSET_BASE}mybrainstock-icon.svg" alt="">'
         "MyBrainStock</div>"
         f"{body}</main></body></html>"
     )

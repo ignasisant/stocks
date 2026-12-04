@@ -304,7 +304,7 @@ def hit(url: str, *, ip: str = "1.2.3.4", at: str = "2026-08-31T13:29:11.000Z",
         "timestamp": at,
         "severity": "INFO",
         "httpRequest": {
-            "requestMethod": "GET", "requestUrl": f"https://topstocks.example{url}",
+            "requestMethod": "GET", "requestUrl": f"https://mybrainstock.example{url}",
             "status": status, "remoteIp": ip, "userAgent": ua, "latency": "0.1s",
         },
     }

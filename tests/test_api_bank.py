@@ -28,7 +28,7 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 WHO = {"account": EMAIL}
 # The proxy headers a browser's request arrives with on the deploy; without
 # them the route sees plain http and refuses to derive a redirect URL.
-PROXIED = {"x-forwarded-proto": "https", "host": "topstocks.app"}
+PROXIED = {"x-forwarded-proto": "https", "host": "mybrainstock.app"}
 
 SESSION = {
     "session_id": "sid-1",
@@ -172,7 +172,7 @@ def test_starting_a_consent_stores_the_state_before_handing_over_the_url(
     assert payload["url"] == "https://bank.example/auth?x=1"
     assert payload["state"] == "st-1"
     # Derived from the proxy's headers: the ASGI server itself sees http.
-    assert seen["redirect_url"] == "https://topstocks.app/next/bank"
+    assert seen["redirect_url"] == "https://mybrainstock.app/next/bank"
     assert seen["country"] == "ES"
     assert "st-1" in store.load(account.bank)["pending"]
 

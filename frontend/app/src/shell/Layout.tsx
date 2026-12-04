@@ -25,8 +25,8 @@ import { createPortal } from "react-dom";
 // imported rather than copied into this app: two files would be one logo only
 // until somebody changed one of them. Vite hashes it into the build and emits
 // it beside the bundle; `vite.config.ts` grants the dev server the read.
-import logoUrl from "../../../../src/stocks/web/assets/topstocks-icon.svg?url";
-import logoLightUrl from "../../../../src/stocks/web/assets/topstocks-icon-light.svg?url";
+import logoUrl from "../../../../src/stocks/web/assets/mybrainstock-icon.svg?url";
+import logoLightUrl from "../../../../src/stocks/web/assets/mybrainstock-icon-light.svg?url";
 import { Drawer } from "../chat/Drawer";
 import { useT } from "./i18n";
 import { Feedback } from "./Feedback";

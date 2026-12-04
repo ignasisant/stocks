@@ -11,7 +11,7 @@ const coarse = { matches: false };
 
 beforeEach(() => {
   vi.stubGlobal("window", {
-    location: { origin: "https://topstocks.app" },
+    location: { origin: "https://mybrainstock.app" },
     matchMedia: () => coarse,
   });
 });
@@ -23,19 +23,19 @@ afterEach(() => {
 describe("a shared link", () => {
   it("is absolute on this origin and credited to a share of its kind", () => {
     expect(sharedLink("/ticker?ticker=NVDA", "ticker")).toBe(
-      "https://topstocks.app/ticker?ticker=NVDA&src=share&medium=ticker",
+      "https://mybrainstock.app/ticker?ticker=NVDA&src=share&medium=ticker",
     );
   });
 
   it("keeps what the path carried, encoded once", () => {
     expect(sharedLink("/ticker?ticker=%5EGSPC", "ticker")).toBe(
-      "https://topstocks.app/ticker?ticker=%5EGSPC&src=share&medium=ticker",
+      "https://mybrainstock.app/ticker?ticker=%5EGSPC&src=share&medium=ticker",
     );
   });
 
   it("names no kind when it is given none", () => {
     expect(sharedLink("/?share=abc")).toBe(
-      "https://topstocks.app/?share=abc&src=share",
+      "https://mybrainstock.app/?share=abc&src=share",
     );
   });
 });
@@ -43,7 +43,7 @@ describe("a shared link", () => {
 describe("an invite link", () => {
   it("keeps its own source rather than a share's", () => {
     expect(absolute("/?src=inv-abcdefghjk")).toBe(
-      "https://topstocks.app/?src=inv-abcdefghjk",
+      "https://mybrainstock.app/?src=inv-abcdefghjk",
     );
   });
 });

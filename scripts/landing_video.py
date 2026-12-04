@@ -3,8 +3,8 @@
 
     uv run --with imageio-ffmpeg scripts/landing_video.py [--lang es] [--still 20]
 
-Writes `src/stocks/web/assets/topstocks-intro-<lang>.mp4` and its poster
-`topstocks-intro-<lang>.jpg`. Both are committed, like the share card: a
+Writes `src/stocks/web/assets/mybrainstock-intro-<lang>.mp4` and its poster
+`mybrainstock-intro-<lang>.jpg`. Both are committed, like the share card: a
 container that drew them at boot would need a browser and the fonts.
 
 The film is a web page, not a screen recording. The scenes are the landing's
@@ -328,7 +328,7 @@ def film_html(lang: str) -> str:
     c, fmt = s["c"], s["money"]
     logo = (
         "data:image/svg+xml;base64,"
-        + base64.b64encode((ASSETS / "topstocks-icon.svg").read_bytes()).decode()
+        + base64.b64encode((ASSETS / "mybrainstock-icon.svg").read_bytes()).decode()
     )
     book, area, index = _chart_paths()
 

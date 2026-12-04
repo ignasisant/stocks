@@ -239,8 +239,8 @@ def build(dest: Path, words: int = WORDS, source: Path | None = None) -> Path:
             capitalised = [w.capitalize() for w in common]
             for form in common + capitalised + [w.upper() for w in common[: words // 4]]:
                 keep.update(vocab.tokenize(form))
-            # ...and as the second half of a joined name: "TopStocks" is
-            # ▁Top + Stock + s, and without the bare "Stock" it would be
+            # ...and as the second half of a joined name: "BestStocks" is
+            # ▁Best + Stock + s, and without the bare "Stock" it would be
             # spelled out of fragments that mean nothing.
             for form in capitalised:
                 keep.update(vocab.segment(form))

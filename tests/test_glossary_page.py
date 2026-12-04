@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from stocks import learn
 from stocks.web import calculator, csp, glossary, guides, seo, server
 
-BASE = "https://topstocks.example"
+BASE = "https://mybrainstock.example"
 LANGS = tuple(guides.PATHS)
 
 

@@ -15,7 +15,7 @@ import pytest
 from stocks import learn
 from stocks.web import csp, guides, seo
 
-BASE = "https://topstocks.example"
+BASE = "https://mybrainstock.example"
 LANGS = tuple(guides.PATHS)
 
 

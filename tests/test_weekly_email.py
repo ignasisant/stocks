@@ -20,7 +20,7 @@ D = date(2026, 11, 6)  # a Friday
 START = date(2022, 4, 6)
 SINCE = (D - START).days
 YTD = (D - date(2026, 1, 1)).days
-BASE = "https://topstocks.example"
+BASE = "https://mybrainstock.example"
 
 
 def data(**over) -> wk.WeeklyData:

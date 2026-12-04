@@ -1759,16 +1759,16 @@ def test_log_page_is_the_path_of_this_apps_referer():
     page = sys.modules["stocks.api.app"]._log_page
 
     def asked(referer: str) -> Request:
-        headers = [(b"host", b"topstocks.test")]
+        headers = [(b"host", b"mybrainstock.test")]
         if referer:
             headers.append((b"referer", referer.encode()))
         return Request({"type": "http", "headers": headers})
 
-    assert page(asked("https://topstocks.test/import")) == "/import"
+    assert page(asked("https://mybrainstock.test/import")) == "/import"
     # The query names a ticker or a share: the screen is enough.
-    assert page(asked("https://topstocks.test/ticker?ticker=ASML")) == "/ticker"
+    assert page(asked("https://mybrainstock.test/ticker?ticker=ASML")) == "/ticker"
     assert page(asked("https://elsewhere.test/import")) is None
-    assert page(asked("https://topstocks.test/Some%20Thing/../x")) is None
+    assert page(asked("https://mybrainstock.test/Some%20Thing/../x")) is None
     assert page(asked("")) is None
 # The page reads the file before anything goes out, so a phone that hands over
 # a file it cannot open used to fail with no request and no record at all.

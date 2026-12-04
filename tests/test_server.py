@@ -58,7 +58,7 @@ def client(monkeypatch):
     # developer's own [app] public_url cannot change the expected URLs.
     monkeypatch.setattr("stocks.config.secret", lambda *a, **k: "")
     app = served(server.SecurityHeaders, server.LandingGate)
-    return TestClient(app, base_url="https://topstocks.example")
+    return TestClient(app, base_url="https://mybrainstock.example")
 
 
 # ------------------------------------------------------------------ the gate
@@ -232,7 +232,7 @@ def test_the_english_spain_page_argues_the_spanish_rules(client):
     assert r.status_code == 200
     assert 'lang="en"' in r.text
     assert "Modelo 720" in r.text and "IRC 1091" not in r.text
-    assert 'rel="canonical" href="https://topstocks.example/en-es/"' in r.text
+    assert 'rel="canonical" href="https://mybrainstock.example/en-es/"' in r.text
 
 
 def test_the_spanish_us_page_argues_the_us_rules(client):
@@ -240,32 +240,32 @@ def test_the_spanish_us_page_argues_the_us_rules(client):
     assert r.status_code == 200
     assert 'lang="es"' in r.text
     assert "IRC 1091" in r.text and "Modelo 720" not in r.text
-    assert 'rel="canonical" href="https://topstocks.example/es-us/"' in r.text
+    assert 'rel="canonical" href="https://mybrainstock.example/es-us/"' in r.text
 
 
 def test_the_cross_variants_pair_with_their_own_language_alternate(client):
     """hreflang pairs translations, never two different countries' arguments."""
     r = client.get("/en-es/")
-    assert 'hreflang="es" href="https://topstocks.example/es/"' in r.text
-    assert 'hreflang="en" href="https://topstocks.example/en-es/"' in r.text
+    assert 'hreflang="es" href="https://mybrainstock.example/es/"' in r.text
+    assert 'hreflang="en" href="https://mybrainstock.example/en-es/"' in r.text
 
 
 # --------------------------------------------------------- robots and sitemap
 
 
 def test_robots_is_generated_for_the_host_that_answered(client):
-    r = client.get("/robots.txt", headers={"X-Forwarded-Host": "topstocks.dev"})
+    r = client.get("/robots.txt", headers={"X-Forwarded-Host": "mybrainstock.dev"})
     assert r.headers["content-type"].startswith("text/plain")
-    assert "Sitemap: https://topstocks.dev/sitemap.xml" in r.text
+    assert "Sitemap: https://mybrainstock.dev/sitemap.xml" in r.text
 
 
 def test_the_forwarded_scheme_wins_over_the_socket(client):
     """Cloud Run terminates TLS; the container itself sees plain HTTP."""
     r = client.get(
         "/robots.txt",
-        headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "topstocks.dev"},
+        headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "mybrainstock.dev"},
     )
-    assert "https://topstocks.dev" in r.text
+    assert "https://mybrainstock.dev" in r.text
 
 
 def test_a_spoofed_host_cannot_get_into_the_canonical_url(client):
@@ -276,8 +276,8 @@ def test_a_spoofed_host_cannot_get_into_the_canonical_url(client):
 def test_the_sitemap_is_xml_with_both_pages(client):
     r = client.get("/sitemap.xml")
     assert r.headers["content-type"].startswith("application/xml")
-    assert "<loc>https://topstocks.example/</loc>" in r.text
-    assert "<loc>https://topstocks.example/es/</loc>" in r.text
+    assert "<loc>https://mybrainstock.example/</loc>" in r.text
+    assert "<loc>https://mybrainstock.example/es/</loc>" in r.text
     assert "<lastmod>" in r.text
 
 
@@ -285,7 +285,7 @@ def test_the_sitemap_is_xml_with_both_pages(client):
 
 
 def test_the_brand_mark_is_served(client):
-    r = client.get("/lp/topstocks-icon.svg")
+    r = client.get("/lp/mybrainstock-icon.svg")
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("image/svg")
     assert "max-age" in r.headers["cache-control"]
@@ -373,7 +373,7 @@ def test_doubled_slashes_redirect_once_to_the_single_slash_path(client, path, ta
     """`//` served the page with 200: a second URL for every page. The target
     is always root-relative — a Location of `//host/...` would be a jump to
     another site. (Absolute URLs: httpx reads a leading `//` as a host.)"""
-    r = client.get(f"https://topstocks.example{path}?a=1", follow_redirects=False)
+    r = client.get(f"https://mybrainstock.example{path}?a=1", follow_redirects=False)
     assert r.status_code == 301, path
     assert r.headers["location"] == target + "?a=1"
 
@@ -381,7 +381,7 @@ def test_doubled_slashes_redirect_once_to_the_single_slash_path(client, path, ta
 def test_a_doubled_slash_on_a_stray_host_moves_in_one_hop(pinned_client):
     r = pinned_client.get("https://alias.run.app//es/", follow_redirects=False)
     assert r.status_code == 301
-    assert r.headers["location"] == "https://topstocks.example/es/"
+    assert r.headers["location"] == "https://mybrainstock.example/es/"
 
 
 # --------------------------------------------------------- one canonical host
@@ -392,19 +392,19 @@ def pinned_client(monkeypatch):
     """The same app, with `[app] public_url` pinned to one origin."""
     landing_static.document.cache_clear()
     server._gzipped.cache_clear()
-    monkeypatch.setattr("stocks.config.secret", lambda *a, **k: "https://topstocks.example")
+    monkeypatch.setattr("stocks.config.secret", lambda *a, **k: "https://mybrainstock.example")
     return TestClient(served(server.LandingGate), base_url="https://alias.run.app")
 
 
 def test_a_stray_hostname_is_redirected_to_the_canonical_one(pinned_client):
     r = pinned_client.get("/es/", follow_redirects=False)
     assert r.status_code == 301
-    assert r.headers["location"] == "https://topstocks.example/es/"
+    assert r.headers["location"] == "https://mybrainstock.example/es/"
 
 
 def test_the_redirect_keeps_the_query_string(pinned_client):
     r = pinned_client.get("/ticker?ticker=AAPL", follow_redirects=False)
-    assert r.headers["location"] == "https://topstocks.example/ticker?ticker=AAPL"
+    assert r.headers["location"] == "https://mybrainstock.example/ticker?ticker=AAPL"
 
 
 def test_the_health_probes_answer_on_any_host(pinned_client):
@@ -418,8 +418,8 @@ def test_the_health_probes_answer_on_any_host(pinned_client):
 
 
 def test_the_canonical_host_itself_is_served_not_redirected(monkeypatch):
-    monkeypatch.setattr("stocks.config.secret", lambda *a, **k: "https://topstocks.example")
-    client = TestClient(served(server.LandingGate), base_url="https://topstocks.example")
+    monkeypatch.setattr("stocks.config.secret", lambda *a, **k: "https://mybrainstock.example")
+    client = TestClient(served(server.LandingGate), base_url="https://mybrainstock.example")
     assert client.get("/es/", follow_redirects=False).status_code == 200
 
 
@@ -432,9 +432,9 @@ def test_an_installed_app_on_the_old_host_is_told_how_to_move(pinned_client):
     assert r.status_code == 200
     assert r.headers["cache-control"] == "no-store"
     assert "noindex" in r.headers["x-robots-tag"]
-    assert 'href="https://topstocks.example/"' in r.text
+    assert 'href="https://mybrainstock.example/"' in r.text
     assert "MyBrainStock tiene nueva dirección" in r.text
-    assert '<span class="host">topstocks.example</span>' in r.text
+    assert '<span class="host">mybrainstock.example</span>' in r.text
     assert "/api/v1/push/unsubscribe" in r.text
     assert "unregister()" in r.text
     # Its one inline script and style are allowed by hash, nothing else.
@@ -449,8 +449,8 @@ def test_a_browser_on_the_old_host_still_gets_the_plain_redirect(pinned_client):
 
 
 def test_an_installed_app_on_the_canonical_host_opens_as_usual(monkeypatch):
-    monkeypatch.setattr("stocks.config.secret", lambda *a, **k: "https://topstocks.example")
-    client = TestClient(served(server.LandingGate), base_url="https://topstocks.example")
+    monkeypatch.setattr("stocks.config.secret", lambda *a, **k: "https://mybrainstock.example")
+    client = TestClient(served(server.LandingGate), base_url="https://mybrainstock.example")
     r = client.get("/?installed=1", follow_redirects=False)
     assert "nueva dirección" not in r.text and "new address" not in r.text
 
@@ -744,8 +744,8 @@ def test_the_guides_let_the_landing_faces_in(client):
         assert "font-src 'self';" in policy, path
         assert "fonts.g" not in policy, path
         assert csp.source(seo.FONT_FACES_CSS) in policy, path
-        assert 'src="/lp/topstocks-icon.svg"' in r.text, path
-    assert client.get("/lp/topstocks-icon.svg").status_code == 200
+        assert 'src="/lp/mybrainstock-icon.svg"' in r.text, path
+    assert client.get("/lp/mybrainstock-icon.svg").status_code == 200
 
 
 def test_an_unknown_guide_is_a_404(client):
@@ -855,7 +855,7 @@ def test_the_api_is_not_bounced_to_the_canonical_host(client, monkeypatch):
     """A cross-host 301 drops the Authorization header in several clients, and
     a canary answers about the container that took the request — which is the
     whole point of asking it."""
-    monkeypatch.setattr(server, "public_origin", lambda: "https://topstocks.example")
+    monkeypatch.setattr(server, "public_origin", lambda: "https://mybrainstock.example")
     response = client.get("/api/v1/health", follow_redirects=False)
     assert response.status_code == 200
 
@@ -878,7 +878,7 @@ def metered(monkeypatch):
     monkeypatch.setattr(server, "API_MAX_REQUESTS", 8)
     monkeypatch.setattr(server, "GUEST_API_MAX_REQUESTS", 8)
     app = served(server.ClientThrottle, server.SecurityHeaders, server.LandingGate)
-    yield TestClient(app, base_url="https://topstocks.example")
+    yield TestClient(app, base_url="https://mybrainstock.example")
     ratelimit._events.clear()
 
 
@@ -1271,7 +1271,8 @@ def test_the_ticker_page_carries_a_link_preview_for_its_symbol(member, monkeypat
     text = member.get("/ticker?ticker=nvda").text
     assert 'property="og:title" content="NVDA · NVIDIA · MyBrainStock"' in text
     assert (
-        'property="og:url" content="https://topstocks.example/ticker?ticker=NVDA"' in text
+        'property="og:url" '
+        'content="https://mybrainstock.example/ticker?ticker=NVDA"' in text
     )
     assert STUB in text, "the shell itself is untouched"
     # A name the memo has never seen is still a card, of the symbol alone.
@@ -1425,7 +1426,7 @@ def test_the_faces_are_served_here_and_cached_for_good(client):
         assert r.content[:4] == b"wOF2", file
         assert r.headers["cache-control"] == "public, max-age=31536000, immutable"
     # The brand mark keeps its name across releases, so it keeps the short lease.
-    r = client.get("/lp/topstocks-icon.svg")
+    r = client.get("/lp/mybrainstock-icon.svg")
     assert r.headers["cache-control"] == "public, max-age=3600"
 
 
@@ -1535,7 +1536,7 @@ def test_a_shared_answer_opens_the_app_with_its_own_link_preview(client, monkeyp
 def test_preview_bots_may_fetch_a_shared_answer():
     from stocks.web import seo
 
-    robots = seo.robots_txt("https://topstocks.example")
+    robots = seo.robots_txt("https://mybrainstock.example")
     bots = robots.split("User-agent: *")[0].split("User-agent: Slackbot")[1]
     assert "Allow: /?share=" in bots
 

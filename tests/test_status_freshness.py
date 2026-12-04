@@ -25,7 +25,7 @@ def status(monkeypatch):
     monkeypatch.setattr(schedule, "last_tick", {})
     monkeypatch.setattr(quotes, "last_fill", {})
     monkeypatch.setattr(backup, "last_watch", {})
-    client = TestClient(app, base_url="https://topstocks.example")
+    client = TestClient(app, base_url="https://mybrainstock.example")
     return lambda: client.get("/status").json()
 
 

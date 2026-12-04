@@ -34,7 +34,7 @@ function storage(blocked = false) {
 function page(search = "", blocked = false) {
   vi.stubGlobal("window", {
     sessionStorage: storage(blocked),
-    location: { origin: "https://topstocks.app", pathname: "/portfolio", search },
+    location: { origin: "https://mybrainstock.app", pathname: "/portfolio", search },
   });
 }
 
@@ -68,7 +68,7 @@ describe("leaving for the sign-in", () => {
     const url = new URL((await connectUrl(openrouter, true, "MyBrainStock"))!);
     expect(`${url.origin}${url.pathname}`).toBe("https://openrouter.ai/auth");
     expect(url.searchParams.get("callback_url")).toBe(
-      "https://topstocks.app/portfolio",
+      "https://mybrainstock.app/portfolio",
     );
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(url.searchParams.get("key_label")).toBe("MyBrainStock");
