@@ -101,7 +101,7 @@ go in `references/pronunciacion.yaml` (audio only).
    - **Looks real**: no internal labels (model name, thread title, `example.com`), empty states,
      0 % tiles, error/price-feed banners, mock cards that pass as real captures of another product.
    - **Brand**: karaoke accent, colours and logo match the product being shown (Claude cards = Claude).
-   - **Ending**: CTA readable, last card complete.
+   - **Ending**: the phone outro (formato.md "Cierre"): CTA readable, phone screen sharp and on the video's topic.
    - **Goal check (last, and the one that matters)**: write 3-4 questions about whether the video does
      its job and answer them from the video itself, not from the script. For a "what is X" video: does a
      stranger know what the product is within 5 s; is the NAME both said and on screen from the first
@@ -138,7 +138,7 @@ go in `references/pronunciacion.yaml` (audio only).
 - **AI footage** runs on the same demo account (`env local-demo`). Gemini BYOK via
   `scripts/demo_gemini.py`, model flash-lite. Never the owner's account. Full workflow: `references/formato.md`.
 - **Branding = the web landing**, never a generic dark card: every card has a real `shot`, `*gradient*`
-  title words, the outro a `cta`. `check` enforces the shot.
+  title words, the outro a `cta` and the app's phone screen (`card.phone`). `check` enforces both.
 - **MCP lives in Claude's client**, not the app: Playwright cannot record it, and the connected
   `mcp__topstocks__*` tools read the owner's real book — never put that output on screen.
 - **Review frames densely** (≈2 fps per UI clip), not 6 stills: zooms must land on the narrated element

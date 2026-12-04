@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from common import BADGE_Y, HEADLINE_Y, FPS, OUT_H, OUT_W, STAGE, VERTICAL, ffmpeg, read_json, write_json
+from common import BADGE_Y, FLOOR_Y, HEADLINE_Y, FPS, OUT_H, OUT_W, SAFE_Y, STAGE, VERTICAL, ffmpeg, read_json, write_json
 
 
 def ease(k: float) -> float:
@@ -343,7 +343,8 @@ def headline_image(text: str, cfg: dict) -> Image.Image:
     Scene headline at the top of the 9:16 canvas: big, centred, over a scrim that fades into the UI.
 
     The phone recording fills the whole canvas, so the headline sits on the app itself: the scrim
-    (brand background, opaque behind the text, gone 330 px down) keeps it readable on any page.
+    (brand background, opaque down to under the text, gone by SAFE_Y[0]) keeps it readable on any
+    page. Above it the platform's own tab row: the text starts at HEADLINE_Y, below it.
 
     :param text: str, headline, e.g. 'Tu plan'
     :param cfg: dict, full skill config (brand colours)
@@ -353,18 +354,104 @@ def headline_image(text: str, cfg: dict) -> Image.Image:
     font = ImageFont.truetype(
         str(Path(__file__).resolve().parent.parent / 'assets' / 'fonts' / 'Epilogue-Bold.ttf'), 84
     )
-    h = HEADLINE_Y + 330
+    h = SAFE_Y[0] + 20
     bg = brand.get('background', '#18161C').lstrip('#')
     rgb = tuple(int(bg[i:i + 2], 16) for i in (0, 2, 4))
     im = Image.new('RGBA', (OUT_W, h), (0, 0, 0, 0))
-    solid = HEADLINE_Y + 150
+    solid = HEADLINE_Y + 115
     for y in range(h):
-        a = 235 if y < solid else round(235 * (1 - (y - solid) / (h - solid)) ** 1.6)
+        a = 255 if y < solid else round(255 * (1 - (y - solid) / (h - solid)) ** 1.6)
         im.paste(rgb + (a,), (0, y, OUT_W, y + 1))
     d = ImageDraw.Draw(im)
     left, top, right, bottom = d.textbbox((0, 0), text, font=font)
     d.text(((OUT_W - (right - left)) // 2 - left, HEADLINE_Y + 10), text, font=font, fill=(255, 255, 255, 255))
     return im
+
+
+def floor_image(cfg: dict, fade: int = 140) -> Image.Image:
+    """
+    Bottom scrim of the 9:16 canvas: from FLOOR_Y down the app fades into the brand background.
+
+    TikTok and Reels write the username, description and sound line over the bottom of the video;
+    on the app's own tab bar and input they read as one mess of text, on plain background they read.
+
+    :param cfg: dict, full skill config (brand colours)
+    :param fade: int, px from clear to opaque
+    :return: Image.Image, RGBA, OUT_W wide, pasted at y = FLOOR_Y (higher when the page is moved up)
+    """
+    bg = cfg.get('brand', {}).get('background', '#18161C').lstrip('#')
+    rgb = tuple(int(bg[i:i + 2], 16) for i in (0, 2, 4))
+    h = OUT_H - SAFE_Y[1]  # tall enough to be pasted as high as SAFE_Y[1]
+    im = Image.new('RGBA', (OUT_W, h), (0, 0, 0, 0))
+    for y in range(h):
+        a = 255 if y >= fade else round(255 * (y / fade) ** 1.4)
+        im.paste(rgb + (a,), (0, y, OUT_W, y + 1))
+    return im
+
+
+PAN_S = 0.6     # seconds a pan takes to bring the next subject into the safe band
+PAN_MAX = 720   # px the phone page may move either way (its background is the canvas's: no seam)
+
+
+def pan_track(subjects: list[dict], length: float) -> list[tuple]:
+    """
+    Vertical moves of a full-canvas phone page that keep each subject inside SAFE_Y.
+
+    The page was framed for the whole canvas; on TikTok/Reels only SAFE_Y is clear. Each subject
+    (a highlight, a field being typed) moves the page the least that puts it in the band, and the
+    page stays there while the next one follows close behind. A subject that ends with nothing
+    after it (a question typed and sent) hands the page back to its own framing, where the answer
+    is. The first subject sets the starting offset, so a scene opens already framed.
+
+    :param subjects: list[dict], highlights() output: [{'start', 'end', 'box': [x0, y0, x1, y1]}]
+    :param length: float, scene length in output seconds
+    :return: list[tuple], keyframes (start, dur, from_dy, to_dy) in output seconds and px
+    """
+    lo, hi = SAFE_Y
+    keys, dy = [], None
+    subs = sorted(subjects, key=lambda s: s['start'])
+
+    def move(at: float, to: float) -> None:
+        start = max(at, keys[-1][0] + keys[-1][1])
+        keys.append((start, PAN_S, dy, to))
+
+    for i, s in enumerate(subs):
+        y0, y1 = s['box'][1], s['box'][3]
+        cur = dy or 0.0
+        if y1 - y0 > hi - lo or y0 + cur < lo:
+            want = lo - y0
+        elif y1 + cur > hi:
+            want = hi - y1
+        else:
+            want = cur
+        want = max(-PAN_MAX, min(PAN_MAX, want))
+        if dy is None:
+            keys.append((0.0, 0.0, want, want))
+        elif abs(want - dy) > 1:
+            move(s['start'] - PAN_S, want)
+        dy = want
+        nxt = subs[i + 1]['start'] if i + 1 < len(subs) else length
+        if dy and nxt - s['end'] > 1.0 and s['end'] < length - PAN_S:
+            move(s['end'], 0.0)
+            dy = 0.0
+    return keys
+
+
+def pan_at(keys: list[tuple], t: float) -> int:
+    """
+    Page offset at output time t.
+
+    :param keys: list[tuple], pan_track keyframes
+    :param t: float, output seconds
+    :return: int, px to move the page down (negative: up)
+    """
+    dy = 0.0
+    for start, dur, a, b in keys:
+        if t < start:
+            break
+        k = ease((t - start) / dur) if dur > 0 else 1.0
+        dy = a + (b - a) * k
+    return round(dy)
 
 
 def compose_scene(
@@ -443,6 +530,12 @@ def compose_scene(
     ]
     pill = badge_image(badge, cfg) if badge else None
     title = headline_image(headline, cfg) if headline and VERTICAL else None
+    hl = highlights(events, tl, keys, size, scale, focus)
+    # A phone-layout recording fills the canvas; on TikTok/Reels only SAFE_Y is clear of their UI,
+    # so the page pans to keep each subject there and the bottom fades out under their caption.
+    phone = VERTICAL and is_native(size) and tlj['viewport'][0] < OUT_W
+    pan = pan_track(hl, duration) if phone else []
+    floor = (floor_image(cfg), floor_image(cfg, 40)) if phone else None
     ox, oy, dw = draw_origin(size)
     bg = '#' + cfg.get('brand', {}).get('background', '#18161C').lstrip('#')
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
@@ -454,7 +547,8 @@ def compose_scene(
         pos = bisect.bisect_right(vts_sorted, tv) - 1
         idx = order[max(pos, 0)]
         rect = stage_rect(rect_at(keys, t, size), size, focus)
-        key = (idx, tuple(round(r, 1) for r in rect))
+        dy = pan_at(pan, t)
+        key = (idx, tuple(round(r, 1) for r in rect), dy)
         if key != last_key:
             if cache[0] != idx:
                 with Image.open(src_dir / 'frames' / frames[idx]['file']) as im:
@@ -472,6 +566,14 @@ def compose_scene(
                 img = cache[1].resize(
                     (OUT_W, OUT_H), Image.BICUBIC, box=rect, reducing_gap=2.0
                 )
+                if dy:
+                    page, img = img, Image.new('RGB', (OUT_W, OUT_H), bg)
+                    img.paste(page, (0, dy))
+            if floor:
+                # A page moved up brings its tab bar into the caption band: the floor rises with it,
+                # and fades in short, right under the subject, so the bar does not show through.
+                f = floor[1] if FLOOR_Y + dy < SAFE_Y[1] + 60 else floor[0]
+                img.paste(f, (0, max(SAFE_Y[1], FLOOR_Y + min(dy, 0))), f)
             if title:
                 img.paste(title, (0, 0), title)
             if pill:
@@ -493,7 +595,8 @@ def compose_scene(
         'overrun': round(max(tl.out_length - target, 0), 2),
         'trimmed': round(max(tl.out_length - duration, 0), 2),
         'cut_holds': round(sum(b - a for a, b in tlj['holds']), 2),
-        'highlights': highlights(events, tl, keys, size, scale, focus),
+        'highlights': hl,
+        'pan': pan,
         'sfx': [c for c in sound_cues(events, tl) if c['t'] < n / FPS],
     }
     write_json(clip_dir / 'clip.json', meta)

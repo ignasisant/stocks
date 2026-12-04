@@ -595,8 +595,17 @@ def card_url(scene: dict, cfg: dict, board: dict, shot: str | None = None) -> st
     :param shot: str | None, file URL of the real product image shown beside the copy
     :return: str, URL whose hash carries the card data
     """
+    card = scene.get('card', {})
+    phone = card.get('phone')
+    if phone:
+        # The outro's phone screen: a PNG in the release dir (phone_shot.py makes it).
+        path = (Path(board.get('_work', '.')) / phone).expanduser()
+        if not path.exists():
+            raise RuntimeError(f'phone image not found: {path}')
+        phone = path.resolve().as_uri()
     data = {
-        **scene.get('card', {}),
+        **card,
+        'phone': phone,
         'shot': shot,
         'kind': scene.get('card', {}).get('kind', scene['kind']),
         'release': board.get('release', {}),

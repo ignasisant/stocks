@@ -43,6 +43,8 @@ def layout(board: dict, build: Path, xf: float) -> list[dict]:
                 'clip': d / 'clip.mp4',
                 'meta': meta,
                 'accent': (sc.get('brand') or {}).get('accent') or (sc.get('card') or {}).get('brand', {}).get('accent'),
+                # The phone outro shows its own copy: no burned-in captions over it (the SRT keeps them).
+                'captions': not (sc['kind'] == 'outro' and (sc.get('card') or {}).get('phone')),
                 'wav': (
                     wav if wav.exists() and sc.get('narration', '').strip() else None
                 ),
@@ -87,7 +89,9 @@ def subtitles(
     write_srt(cues, srt_out)
     ass = build / f'subs{SUFFIX}.ass'
     accent = cfg.get('brand', {}).get('accent', '#A98EF7') if sub.get('karaoke', True) else None
-    write_ass(cues, ass, sub['font'], sub['size'], accent)
+    quiet = [(p['start'], p['start'] + p['duration']) for p in parts if not p.get('captions', True)]
+    burned = [c for c in cues if not any(a <= c['start'] < b for a, b in quiet)]
+    write_ass(burned, ass, sub['font'], sub['size'], accent)
     return ass
 
 

@@ -1,5 +1,5 @@
 # Plantilla del formato estándar (references/formato.md). Cambia copy y pasos; mantén la forma.
-# mapa (ui, gancho) → ia (ui, cuenta demo) → mcp (video del usuario; card con shot hasta tenerlo) → cierre (outro con CTA).
+# mapa (ui, gancho) → ia (ui, cuenta demo) → mcp (video del usuario; card con shot hasta tenerlo) → cierre (outro: la app en un teléfono + CTA).
 release:
   version: VERSION
   title: TITULO
@@ -61,4 +61,5 @@ scenes:
   - id: cierre
     kind: outro
     narration: "MyBrainStock. Pruébalo gratis en mybrainstock.com."
-    card: {tag: mybrainstock.com, kicker: 'Gratis · sin registro', title: 'Tu cartera, *leída y en un mapa*', cta: mybrainstock.com, shot: {scene: mapa, at: 0.97}, shot_focus: [25, 45]}
+    # phone: scripts/phone_shot.py --scene mapa --top 'Calidad frente a precio' --gap 70 → phone_mapa.png
+    card: {title: 'Tu cartera, *leída y en un mapa*', cta: 'Gratis en mybrainstock.com', phone: phone_mapa.png}

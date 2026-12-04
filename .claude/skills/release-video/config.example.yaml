@@ -78,7 +78,7 @@ subtitles:
   karaoke: true                    # spoken word in brand.accent
   vertical:                        # 9:16 overrides: captions sit in a band under the stage
     size: 56
-    max_chars: 30
+    max_chars: 26                  # 800 px between the side margins (right icon column)
     max_lines: 2
 
 # Where to record. The app is account-only (no guest mode since #300), so every take runs
