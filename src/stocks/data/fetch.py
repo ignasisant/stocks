@@ -29,6 +29,7 @@ from stocks.data.symbols import (
     cached_isin_symbol,
     code_symbol,
     is_isin,
+    isin_unplaced,
     symbol_for_code,
     symbol_for_isin,
 )
@@ -1055,7 +1056,14 @@ def fetch_many(
         return _coingecko_fallback(gecko, period, interval)
     _place_isins(tickers)
     symbol_of = {t: resolve(t) for t in tickers}
-    tickers = [t for t in tickers if not retired(symbol_of[t])]
+    # yfinance looks a raw ISIN up itself, with the same Yahoo search that just
+    # came back empty, and downloads "" when it misses: an extra request and an
+    # "Empty ticker name" per name (prod 2026-12-04, the weekly email's batch).
+    tickers = [
+        t
+        for t in tickers
+        if not retired(s := symbol_of[t]) and not (is_isin(s) and isin_unplaced(s))
+    ]
     if not tickers:
         return _coingecko_fallback(gecko, period, interval) if gecko else {}
     symbols = list(dict.fromkeys(symbol_of[t] for t in tickers))
