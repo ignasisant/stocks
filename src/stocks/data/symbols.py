@@ -256,6 +256,16 @@ def cached_isin_symbol(isin: str) -> str | None:
     return _load_isin_cache().get(key) if is_isin(key) else None
 
 
+def isin_unplaced(isin: str) -> bool:
+    """Whether a lookup already came back empty for `isin`, this process.
+
+    A miss, or a throttled search still waiting out `RETRY_S`: either way
+    `symbol_for_isin` answers None without asking. No network.
+    """
+    key = (isin or "").strip().upper()
+    return key in _isin_misses or time.monotonic() < _isin_retry.get(key, 0.0)
+
+
 def isin_for_symbol(symbol: str) -> str | None:
     """The ISIN an earlier lookup resolved to `symbol`, if any — the map only.
 

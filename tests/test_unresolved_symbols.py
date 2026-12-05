@@ -86,6 +86,34 @@ def test_unplaced_isin_is_looked_up_once(monkeypatch, tmp_path):
     assert calls == [ISIN], "a miss is remembered for the process"
 
 
+def test_an_isin_the_search_missed_never_reaches_yfinance(monkeypatch, tmp_path, caplog):
+    # Prod 2026-12-04: yfinance looks a raw ISIN up itself and, missing as our
+    # search did, downloads "" -> "['']: ValueError('Empty ticker name')".
+    # The real yf.download, its ISIN lookup answering "" as it did there.
+    import yfinance.multi
+
+    _isolate_isins(monkeypatch, tmp_path)
+    monkeypatch.setattr(symbols, "_quotes", lambda q, n, min_len=0: [])
+    monkeypatch.setattr(yfinance.multi.utils, "get_ticker_by_isin", lambda isin: "")
+
+    with caplog.at_level("WARNING", logger="yfinance"):
+        assert fetch.fetch_many(["US02079K3059"]) == {}
+
+    assert "Empty ticker name" not in caplog.text
+
+
+def test_the_rest_of_the_batch_is_still_asked(monkeypatch, tmp_path):
+    _isolate_isins(monkeypatch, tmp_path)
+    monkeypatch.setattr(symbols, "_quotes", lambda q, n, min_len=0: [])
+    asked: list[list[str]] = []
+    monkeypatch.setattr(fetch.yf, "download", _fake_download(asked, set()))
+
+    out = fetch.fetch_many(["US02079K3059", "AAPL"])
+
+    assert asked == [["AAPL"]]
+    assert set(out) == {"AAPL"}
+
+
 def test_bare_code_disowned_by_yahoo_is_placed_on_its_venue(monkeypatch):
     asked: list[list[str]] = []
     monkeypatch.setattr(fetch.yf, "download", _fake_download(asked, {"SIE", "IFX"}))
