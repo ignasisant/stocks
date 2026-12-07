@@ -187,6 +187,27 @@ def test_runs_are_spent_on_accounts_somebody_reads():
     assert not schedule.eligible({}, 0, today)
 
 
+def test_a_week_away_gets_no_daily_card_even_with_a_device():
+    """Away seven days or more, or never seen through the web: no card and
+    no briefing, device or not."""
+    today = date(2026, 10, 31)
+    assert not schedule.lapsed({"last_seen": "2026-10-25"}, today)
+    assert schedule.lapsed({"last_seen": "2026-10-24"}, today)
+    assert schedule.lapsed({}, today)
+
+
+def test_the_plan_writes_no_card_for_a_lapsed_account_with_a_device(
+    account, monkeypatch
+):
+    account.paths.prefs.write_text(json.dumps(
+        {"language": "en", "last_seen": "2026-10-25", "email": "a@example.com"}))
+    monkeypatch.setattr(schedule, "_roster", lambda: [("jane", account.paths)])
+    monkeypatch.setattr(accounts, "restore_account", lambda *a, **k: False)
+    monkeypatch.setattr("stocks.notify.webpush.devices", lambda path: 1)
+    # Monday 08:45 Madrid, the briefing's slot: nothing, a week after the visit.
+    assert schedule.plan(at("2026-11-02T07:45")) == []
+
+
 def test_the_test_accounts_are_told_apart_by_address_or_slug():
     assert schedule.synthetic("x", {"email": "e2e-4242-1@example.com"})
     assert schedule.synthetic("x", {"email": "ai-eval@topstocks.eval"})
