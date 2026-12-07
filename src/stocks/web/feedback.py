@@ -38,7 +38,7 @@ from stocks.config import DATA_DIR
 from stocks.i18n import DEFAULT_LANG
 
 FEEDBACK_DIR = DATA_DIR / "feedback"
-KINDS = ("bug", "idea", "other")
+KINDS = ("bug", "idea", "other", "book")
 MAX_CHARS = 4000
 
 def submit(

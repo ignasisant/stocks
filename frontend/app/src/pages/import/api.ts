@@ -778,7 +778,7 @@ export type ReuploadHint = {
 /** What looks wrong in the book and comes with its fix (`portfolio.doctor`). */
 export type Finding = {
   key: string;
-  kind: "transfer" | "two_labels" | "oversold" | "duplicate" | "fee_in_coins";
+  kind: "transfer" | "two_labels" | "oversold" | "duplicate" | "fee_in_coins" | "snapshot_overlap";
   ticker: string;
   ids: number[];
   detail: Record<string, unknown>;

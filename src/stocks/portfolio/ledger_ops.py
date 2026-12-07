@@ -148,6 +148,26 @@ def first_fix(
     return None
 
 
+def combined(
+    findings: Sequence[doctor.Finding],
+) -> tuple[list[doctor.Finding], list[dict]]:
+    """Every fixable finding whose rows no earlier pick touches, as one edit.
+
+    A book with several problems is one approval, not one turn per problem.
+    Returns the findings picked and their operations, in order.
+    """
+    picked: list[doctor.Finding] = []
+    ops: list[dict] = []
+    claimed: set[int] = set()
+    for f in findings:
+        if not f.fix or claimed & set(f.ids):
+            continue
+        claimed |= set(f.ids)
+        picked.append(f)
+        ops += f.fix
+    return picked, ops
+
+
 def fix_by_key(
     rows: list[Transaction],
     key: str,

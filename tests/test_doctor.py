@@ -261,3 +261,69 @@ def test_the_other_findings_carry_the_cause_they_already_are():
     )
     [finding] = doctor.scan(dup, resolve)
     assert finding.cause == "duplicate"
+
+
+def test_a_snapshot_that_restates_shares_already_held_is_found_and_deleted(tmp_path):
+    # Pol's case: shares bought at two brokers, then a holdings snapshot at
+    # the statement's end counts the same shares once more.
+    db = tmp_path / "portfolio.db"
+    rows = [
+        Transaction("2025-01-10", "ADBE", "buy", 3, 500.0, "USD", 1, "degiro"),
+        Transaction("2025-02-01", "ADBE", "buy", 2, 510.0, "USD", 1, "ibkr"),
+        Transaction("2025-06-30", "ADBE", "transfer_in", 5, 503.0, "USD", 0,
+                    "ibkr snapshot US00724F1012"),
+    ]
+    ledger.add_many(rows, db)
+    [finding] = doctor.scan(ledger.all_transactions(db), resolve)
+    assert finding.kind == "snapshot_overlap" and finding.ticker == "ADBE"
+    assert finding.ids == (3,) and finding.fix == [{"op": "delete", "ids": [3]}]
+    assert finding.detail["held_before"] == 5.0
+
+    planned = edits.plan(finding.fix, db)
+    assert planned.ok
+    edits.commit(finding.fix, planned.token, source="chat", path=db)
+    assert doctor.scan(ledger.all_transactions(db), resolve) == []
+
+
+def test_an_opening_snapshot_and_a_differing_one_are_left_alone():
+    opening = _ledger(
+        Transaction("2025-06-30", "NOW", "transfer_in", 30, 600.0, "USD", 0,
+                    "ibkr snapshot US81762P1021"),
+    )
+    assert doctor.scan(opening, resolve) == []
+
+    differs = _ledger(
+        Transaction("2025-01-10", "ADBE", "buy", 3, 500.0, "USD", 1, "degiro"),
+        Transaction("2025-06-30", "ADBE", "transfer_in", 5, 503.0, "USD", 0,
+                    "ibkr snapshot US00724F1012"),
+    )
+    assert [f for f in doctor.scan(differs, resolve)
+            if f.kind == "snapshot_overlap"] == []
+
+
+def test_a_buy_made_after_the_snapshot_does_not_make_it_overlap():
+    rows = _ledger(
+        Transaction("2025-02-01", "ADBE", "transfer_in", 5, 503.0, "USD", 0,
+                    "ibkr snapshot US00724F1012"),
+        Transaction("2025-03-01", "ADBE", "buy", 5, 500.0, "USD", 1, "degiro"),
+    )
+    assert [f for f in doctor.scan(rows, resolve)
+            if f.kind == "snapshot_overlap"] == []
+
+
+def test_every_fixable_finding_is_picked_in_one_edit_without_touching_a_row_twice():
+    from stocks.portfolio import ledger_ops
+
+    rows = _ledger(
+        Transaction("2025-01-10", "ADBE", "buy", 3, 500.0, "USD", 1, "degiro"),
+        Transaction("2025-02-01", "ADBE", "buy", 2, 510.0, "USD", 1, "ibkr"),
+        Transaction("2025-06-30", "ADBE", "transfer_in", 5, 503.0, "USD", 0,
+                    "ibkr snapshot US00724F1012"),
+        Transaction("2025-03-10", "AVGO", "buy", 4, 200.0, "USD", 1, "degiro"),
+        Transaction("2025-03-10", "AVGO", "buy", 4, 200.0, "USD", 1, "ibkr"),
+    )
+    found = doctor.scan(rows, resolve)
+    picked, ops = ledger_ops.combined(found)
+    assert {f.kind for f in picked} == {"snapshot_overlap", "duplicate"}
+    touched = [i for op in ops for i in op.get("ids", [])]
+    assert len(touched) == len(set(touched)) == 2

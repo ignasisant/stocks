@@ -23,6 +23,9 @@ Nothing here runs a model, and nothing here writes except `apply` and `undo`.
 from __future__ import annotations
 
 import difflib
+import hashlib
+import logging
+import time
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -45,6 +48,7 @@ from stocks.portfolio import (
 from stocks.portfolio import held as shelf
 from stocks.portfolio.fees import broker_of
 from stocks.portfolio.ledger import Transaction
+from stocks.web import feedback
 
 Translate = Callable[..., str]
 # (ticker, day, currency) -> that day's close in `currency`, split-adjusted,
@@ -639,6 +643,15 @@ def _check(act: Action, rows: list[Transaction], ctx: _Ctx) -> Draft:
     lines += [f"- {_held_line(h, ctx)}" for h in sales[:_FINDINGS]]
     lines += ["- " + ctx.tr("chat.book_finding_reupload", broker=r.broker,
                             ticker=r.ticker, date=r.split_date) for r in hints]
+    unfixed = [f for f in found if not f.fix]
+    if unfixed and _incident(unfixed, ctx):
+        lines.append(ctx.tr("chat.book_incident_filed"))
+    picked, ops = ledger_ops.combined(found)
+    if picked and not sales:
+        summary = (_finding_summary(picked[0], ctx) if len(picked) == 1 else
+                   ctx.tr("chat.book_summary_fixes", count=len(picked)))
+        planned = _planned(ops, summary, ctx)
+        return Draft("\n".join([*lines, "", planned.text]), planned.book)
     fix = ledger_ops.first_fix(found, sales)
     if fix is None:
         return Draft("\n".join(lines))
@@ -649,6 +662,34 @@ def _check(act: Action, rows: list[Transaction], ctx: _Ctx) -> Draft:
                          tickers=_names(fix.sales))
         planned = _planned(fix.ops, summary, ctx)
     return Draft("\n".join([*lines, "", planned.text]), planned.book)
+
+
+# The same account's unfixable problems are filed once a day, not per check.
+_INCIDENT_WINDOW_S = 24 * 3600.0
+_incidents: dict[str, float] = {}
+
+
+def _incident(unfixed: list[doctor.Finding], ctx: _Ctx) -> bool:
+    """Tell the operator about a book problem the chat cannot repair.
+
+    Filed as a `book` feedback (the operator reads it with `stocks feedback`)
+    and logged at ERROR, the level the production alert e-mails. Carries the
+    kinds, labels and row ids only, never amounts. Returns whether it was filed
+    now, so the reader is told only once per window.
+    """
+    slug = ctx.db.parent.name
+    lines = [f"{f.kind} {f.ticker} rows {','.join(str(i) for i in f.ids)}"
+             for f in unfixed]
+    text = "Book check found problems the chat cannot fix:\n" + "\n".join(lines)
+    digest = f"{slug}:{hashlib.sha256(text.encode()).hexdigest()[:16]}"
+    now = time.monotonic()
+    if now - _incidents.get(digest, -_INCIDENT_WINDOW_S) < _INCIDENT_WINDOW_S:
+        return False
+    _incidents[digest] = now
+    feedback.submit(text, "book", page="chat", sender=slug)
+    obs.event("book.incident", level=logging.ERROR,
+              kinds=sorted({f.kind for f in unfixed}), count=len(unfixed))
+    return True
 
 
 def _held_line(sale: shelf.Held, ctx: _Ctx) -> str:
@@ -902,6 +943,9 @@ def _finding_line(f: doctor.Finding, ctx: _Ctx) -> str:
                       gain=f"{d['phantom_gain']:,.2f}", currency=d["currency"])
     if f.kind == "two_labels":
         return ctx.tr("chat.book_finding_two_labels", labels=", ".join(d["labels"]))
+    if f.kind == "snapshot_overlap":
+        return ctx.tr("chat.book_finding_snapshot_overlap", ticker=f.ticker,
+                      date=d["date"], quantity=_n(d["quantity"]))
     if f.kind == "duplicate":
         return ctx.tr("chat.book_finding_duplicate", ticker=f.ticker, date=d["date"],
                       broker=d["broker_dropped"])
@@ -934,5 +978,8 @@ def _finding_summary(f: doctor.Finding, ctx: _Ctx) -> str:
     if f.kind == "two_labels":
         return ctx.tr("chat.book_summary_rename", count=len(f.ids),
                       ticker=", ".join(d["labels"][1:]), to=f.ticker)
+    if f.kind == "snapshot_overlap":
+        return ctx.tr("chat.book_summary_snapshot_overlap", ticker=f.ticker,
+                      date=d["date"])
     return ctx.tr("chat.book_summary_duplicate", ticker=f.ticker, date=d["date"],
                   broker=d["broker_dropped"])

@@ -37,9 +37,13 @@ from stocks.portfolio.ledger import Transaction
 # is an answer too: nothing in the rows accounts for it.
 Cause = Literal["fee", "split", "transfer", "duplicate", "unexplained"]
 
-Kind = Literal["transfer", "two_labels", "oversold", "duplicate", "fee_in_coins"]
+Kind = Literal[
+    "transfer", "two_labels", "oversold", "duplicate", "fee_in_coins",
+    "snapshot_overlap",
+]
 KINDS: tuple[Kind, ...] = (
-    "transfer", "two_labels", "oversold", "duplicate", "fee_in_coins"
+    "transfer", "two_labels", "oversold", "duplicate", "fee_in_coins",
+    "snapshot_overlap",
 )
 
 # The doctor's kinds under the names every other detector logs them by.
@@ -49,6 +53,7 @@ _LOGGED: dict[Kind, consistency.Kind] = {
     "oversold": "oversold",
     "duplicate": "duplicate",
     "fee_in_coins": "fee_in_coins",
+    "snapshot_overlap": "snapshot_overlap",
 }
 
 # Two fills this close in price on the same day are one trade printed twice.
@@ -94,6 +99,7 @@ def scan(
     found += _oversold(rows, joined)
     found += _duplicates(rows)
     found += _fee_in_coins(rows)
+    found += _snapshots(rows, {i for f in found for i in f.ids})
     order = {k: i for i, k in enumerate(KINDS)}
     found.sort(key=lambda f: (-f.weight, order[f.kind]))
     for f in found:
@@ -119,7 +125,9 @@ def by_key(rows: list[Transaction], key: str, resolve=None) -> Finding | None:
 # The kinds a reader can fix in one step. Transfers have their own list
 # (`/import/moves`) and an oversold position has no fix but a missing
 # statement, which `held.reuploads` names when it can.
-FIXABLE: tuple[Kind, ...] = ("two_labels", "duplicate", "fee_in_coins")
+FIXABLE: tuple[Kind, ...] = (
+    "two_labels", "duplicate", "fee_in_coins", "snapshot_overlap"
+)
 
 
 def fixable(
@@ -335,6 +343,59 @@ def _classify(
             return "transfer", {
                 **base, "broker_from": broker_of(tx), "broker_to": broker}
     return "unexplained", base
+
+
+_SNAPSHOT_NOTE = "ibkr snapshot"
+_SIGN = {"buy": 1.0, "transfer_in": 1.0, "sell": -1.0, "transfer_out": -1.0}
+
+
+def _snapshots(rows: list[Transaction], claimed: set[int]) -> list[Finding]:
+    """A holdings snapshot that books shares the book already holds.
+
+    A statement's open-positions page is what is held on its end date, not a
+    purchase, so the importer books it as a `transfer_in` at the broker's
+    average cost. If the rows dated on or before that day already replay to
+    the same quantity (the other broker's buys, the departures of a move), the
+    snapshot counts those shares a second time: the position is doubled and
+    the average cost sits under the truth. The fix deletes the snapshot row.
+
+    A snapshot that opens a position from nothing, or differs from what is
+    replayed, is left alone: that is the statement telling the book something
+    it did not see.
+    """
+    shown = transfers.relabel(rows)
+    out = []
+    for snap, label in zip(rows, shown, strict=True):
+        if (snap.id in claimed or snap.action != "transfer_in"
+                or not snap.note.lower().startswith(_SNAPSHOT_NOTE)):
+            continue
+        held = 0.0
+        for tx, lb in zip(rows, shown, strict=True):
+            if (tx.action not in _SIGN or tx.id == snap.id
+                    or tx.currency != snap.currency or lb.ticker != label.ticker
+                    or tx.note.lower().startswith(_SNAPSHOT_NOTE)
+                    or tx.date > snap.date):
+                continue
+            held += _SIGN[tx.action] * tx.quantity
+        if held <= 1e-6 or abs(held - snap.quantity) > 1e-6 * max(1.0, held):
+            continue
+        out.append(
+            Finding(
+                kind="snapshot_overlap",
+                ticker=label.ticker,
+                ids=(snap.id or 0,),
+                fix=[{"op": "delete", "ids": [snap.id]}],
+                detail={
+                    "date": snap.date,
+                    "quantity": snap.quantity,
+                    "held_before": round(held, 6),
+                    "currency": snap.currency,
+                },
+                weight=snap.quantity * snap.price,
+                cause="duplicate",
+            )
+        )
+    return out
 
 
 def _duplicates(rows: list[Transaction]) -> list[Finding]:

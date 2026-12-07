@@ -309,3 +309,19 @@ def test_the_doctor_says_why_a_book_does_not_balance(lines):
     doctor.scan(rows)
     [line] = [ln for ln in lines if ln["source"] == "doctor"]
     assert (line["kind"], line["cause"]) == ("oversold", "split")
+
+
+def test_one_unfixable_book_is_filed_as_an_incident_once_a_day(monkeypatch, tmp_path):
+    from stocks.chat import book
+    from stocks.portfolio import doctor
+
+    filed = []
+    monkeypatch.setattr(book.feedback, "submit",
+                        lambda text, kind, **kw: filed.append((kind, kw["sender"])))
+    book._incidents.clear()
+    finding = doctor.Finding(kind="oversold", ticker="XYZ", ids=(4, 5))
+    ctx = book._Ctx(db=tmp_path / "slug-abc" / "portfolio.db", tr=lambda k, **kw: k,
+                    resolve=None, today="2026-12-07", currency="EUR")
+    assert book._incident([finding], ctx) is True
+    assert book._incident([finding], ctx) is False
+    assert filed == [("book", "slug-abc")]
