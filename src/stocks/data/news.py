@@ -40,6 +40,13 @@ class Headline:
     url: str
 
 
+def _cut(title: str) -> str:
+    """`title` within TITLE_CHARS, cut at a word with an ellipsis."""
+    if len(title) <= TITLE_CHARS:
+        return title
+    return title[: TITLE_CHARS - 1].rsplit(" ", 1)[0].rstrip(",;:-–— ") + "…"
+
+
 def _fold(text: str) -> str:
     bare = unicodedata.normalize("NFKD", text.casefold())
     return "".join(c for c in bare if not unicodedata.combining(c))
@@ -125,7 +132,7 @@ def parse(stories: list[dict], ticker: str, name: str | None, *,
             continue
         seen.add(key)
         out.append(Headline(
-            title=title[:TITLE_CHARS],
+            title=_cut(title),
             publisher=str(story.get("publisher") or "")[:60],
             published=published,
             url=str(story.get("link") or ""),

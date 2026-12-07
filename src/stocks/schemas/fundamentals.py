@@ -735,3 +735,256 @@ class KpiSourceRow(BaseModel):
 
 class KpiSources(BaseModel):
     kpis: list[KpiSourceRow] = Field(default_factory=list)
+
+
+class MarginRow(BaseModel):
+    year: str
+    gross: float | None = None
+    operating: float | None = None
+    net: float | None = None
+    fcf: float | None = Field(default=None, description="Free cash flow over revenue.")
+
+
+class Margins(BaseModel):
+    """Margins per fiscal year, oldest first; empty when there are no statements."""
+
+    ticker: str
+    rows: list[MarginRow] = Field(default_factory=list)
+
+
+class PayRow(BaseModel):
+    year: str
+    sbc: float | None = Field(default=None, description="Share-based pay, in `currency`.")
+    fcf: float | None = None
+    real_fcf: float | None = Field(
+        default=None, description="Free cash flow less share-based pay."
+    )
+    sbc_pct_revenue: float | None = None
+    sbc_pct_fcf: float | None = Field(
+        default=None, description="Null when free cash flow is not positive."
+    )
+    shares_change_pct: float | None = Field(
+        default=None, description="Share count against the year before."
+    )
+
+
+class StockPay(BaseModel):
+    """What paying people in shares costs against the cash a company makes."""
+
+    ticker: str
+    currency: str | None = None
+    rows: list[PayRow] = Field(default_factory=list, description="Oldest first.")
+
+
+class HealthSignal(BaseModel):
+    key: str = Field(description="Names the i18n label, ticker.health_<key>.")
+    group: str = Field(description="profit | balance | efficiency.")
+    passed: bool | None = Field(
+        default=None, description="Null when the figures to judge it are missing."
+    )
+
+
+class FinancialHealth(BaseModel):
+    """Piotroski's nine signs of financial health for the latest fiscal year."""
+
+    ticker: str
+    year: str | None = None
+    score: int | None = Field(
+        default=None,
+        description="Signs passed; null when fewer than five could be judged.",
+    )
+    judged: int = 0
+    signals: list[HealthSignal] = Field(default_factory=list)
+
+
+class DividendRow(BaseModel):
+    year: int
+    paid: float
+    count: int
+    change_pct: float | None = None
+
+
+class DividendRecord(BaseModel):
+    """What a company paid per share, year by year (`analysis.payout`)."""
+
+    ticker: str
+    currency: str | None = None
+    ttm: float | None = None
+    ttm_count: int = 0
+    yield_pct: float | None = None
+    payout_pct: float | None = None
+    last_ex: str | None = None
+    last_amount: float | None = None
+    streak: int = 0
+    cagr_pct: float | None = None
+    rows: list[DividendRow] = []
+
+
+class Holder13F(BaseModel):
+    name: str
+    pct_held: float | None = None
+    change_pct: float | None = None
+    shares: int | None = None
+    value: float | None = None
+    status: str | None = None
+
+
+class BigHolders(BaseModel):
+    """The big funds that hold a company, a quarter old by construction."""
+
+    ticker: str
+    as_of: str | None = None
+    institutions_pct: float | None = None
+    insiders_pct: float | None = None
+    holders: list[Holder13F] = []
+    sold_out: list[Holder13F] = []
+
+
+class InsiderAfterRow(BaseModel):
+    date: str
+    insider: str
+    role: str
+    side: Literal["buy", "sell"]
+    value: float | None = None
+    move_pct: float = Field(description="Price change from that day to the latest close.")
+    early_pct: float | None = Field(
+        default=None, description="Price change 90 days on, once 90 days have passed."
+    )
+    right: bool = Field(description="Bought and it rose, or sold and it fell.")
+
+
+class InsiderAftermath(BaseModel):
+    """Past open-market insider trades set against what the price did next."""
+
+    ticker: str
+    currency: str | None = None
+    buys: int = 0
+    buys_right: int = 0
+    sells: int = 0
+    sells_right: int = 0
+    rows: list[InsiderAfterRow] = Field(
+        default_factory=list, description="The newest `aftermath.SHOWN`."
+    )
+
+
+class About(BaseModel):
+    """What the company does and who runs it, from its own filing profile."""
+
+    ticker: str
+    summary: str | None = None
+    sector: str | None = None
+    industry: str | None = None
+    country: str | None = None
+    city: str | None = None
+    website: str | None = None
+    employees: int | None = None
+    ceo: str | None = None
+    ceo_title: str | None = None
+    currency: str | None = Field(
+        default=None, description="The statements' own, for revenue per employee."
+    )
+    revenue_per_employee: float | None = None
+
+
+class DownsideStep(BaseModel):
+    kind: Literal["fall", "low", "rule"]
+    price: float = Field(description="In the listing's own currency.")
+    drop_pct: float = Field(description="From today's price; negative.")
+    loss: float | None = Field(
+        default=None, description="Money off the position, in the reporting currency."
+    )
+    rule: str | None = Field(
+        default=None, description="The holder's exit rule at this price."
+    )
+    level: float | None = None
+
+
+class Downside(BaseModel):
+    """What a fall would cost the position, never a forecast."""
+
+    ticker: str
+    held: bool = False
+    base: str | None = None
+    currency: str | None = None
+    shares: float | None = None
+    price: float | None = None
+    value: float | None = None
+    high: float | None = None
+    from_high_pct: float | None = None
+    var_pct: float | None = None
+    cvar_pct: float | None = None
+    var_loss: float | None = None
+    cvar_loss: float | None = None
+    from_high_loss: float | None = None
+    steps: list[DownsideStep] = Field(default_factory=list)
+
+
+class PriceLevel(BaseModel):
+    kind: Literal["high_52w", "low_52w", "swing_low", "sma20", "sma50", "sma200"]
+    price: float
+    dist_pct: float = Field(description="Level over the price, minus one, in %.")
+    day: str | None = Field(default=None, description="The close's day, for extremes.")
+
+
+class TrendCheck(BaseModel):
+    kind: Literal["above_sma20", "above_sma50", "above_sma200", "golden", "momentum"]
+    ok: bool
+    a: float
+    b: float | None = None
+
+
+class Levels(BaseModel):
+    """Price levels around the quote, highest first, and five trend checks.
+
+    Prices are in the listing's own quote unit, like the chart. Empty under
+    ~50 sessions of history."""
+
+    ticker: str
+    price: float | None = None
+    levels: list[PriceLevel] = Field(default_factory=list)
+    checks: list[TrendCheck] = Field(default_factory=list)
+    rsi14: float | None = None
+
+
+class TargetMonth(BaseModel):
+    day: str
+    target: float
+    price: float
+    firms: int
+
+
+class TargetHistory(BaseModel):
+    """Month-end median analyst price target beside the close, oldest first.
+
+    Prices are in the listing's own quote unit. Empty for a name with fewer
+    than three covering firms."""
+
+    ticker: str
+    months: list[TargetMonth] = Field(default_factory=list)
+
+
+class FeedHeadline(BaseModel):
+    title: str
+    publisher: str
+    published: str
+    url: str
+
+
+class FeedFiling(BaseModel):
+    form: str
+    filed: str
+    items: list[str] = Field(
+        default_factory=list, description="SEC item codes, e.g. 2.02, 5.02."
+    )
+    url: str
+
+
+class NewsFeed(BaseModel):
+    """Recent headlines naming the company and its 8-Ks of the past month.
+
+    Each is a link to the original; nothing is summarised or rated. Either
+    list may be empty (non-US names file no 8-Ks)."""
+
+    ticker: str
+    headlines: list[FeedHeadline] = Field(default_factory=list)
+    filings: list[FeedFiling] = Field(default_factory=list)

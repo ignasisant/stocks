@@ -2,6 +2,21 @@
 // Regenerate with `npm run gen:api`; tests/test_frontend_api_types.py guards it.
 /* eslint-disable */
 
+export type About = {
+  "ticker": string;
+  "summary": string | null;
+  "sector": string | null;
+  "industry": string | null;
+  "country": string | null;
+  "city": string | null;
+  "website": string | null;
+  "employees": number | null;
+  "ceo": string | null;
+  "ceo_title": string | null;
+  "currency": string | null;
+  "revenue_per_employee": number | null;
+};
+
 export type ActionBody = {
   "action": SurfacePress;
   "lang"?: string | null;
@@ -339,6 +354,15 @@ export type BetaDriver = {
   "weight": number;
   "beta": number | null;
   "contribution": number;
+};
+
+export type BigHolders = {
+  "ticker": string;
+  "as_of": string | null;
+  "institutions_pct": number | null;
+  "insiders_pct": number | null;
+  "holders": Holder13F[];
+  "sold_out": Holder13F[];
 };
 
 export type Body_remember_v1_search_recent_post = {
@@ -1136,6 +1160,27 @@ export type DividendPayer = {
   "declared": boolean;
 };
 
+export type DividendRecord = {
+  "ticker": string;
+  "currency": string | null;
+  "ttm": number | null;
+  "ttm_count": number;
+  "yield_pct": number | null;
+  "payout_pct": number | null;
+  "last_ex": string | null;
+  "last_amount": number | null;
+  "streak": number;
+  "cagr_pct": number | null;
+  "rows": DividendRow[];
+};
+
+export type DividendRow = {
+  "year": number;
+  "paid": number;
+  "count": number;
+  "change_pct": number | null;
+};
+
 export type DividendYear = {
   "year": number;
   "gross": number;
@@ -1177,6 +1222,33 @@ export type DocumentRead = {
   "cut": boolean;
 };
 
+export type Downside = {
+  "ticker": string;
+  "held": boolean;
+  "base": string | null;
+  "currency": string | null;
+  "shares": number | null;
+  "price": number | null;
+  "value": number | null;
+  "high": number | null;
+  "from_high_pct": number | null;
+  "var_pct": number | null;
+  "cvar_pct": number | null;
+  "var_loss": number | null;
+  "cvar_loss": number | null;
+  "from_high_loss": number | null;
+  "steps": DownsideStep[];
+};
+
+export type DownsideStep = {
+  "kind": "fall" | "low" | "rule";
+  "price": number;
+  "drop_pct": number;
+  "loss": number | null;
+  "rule": string | null;
+  "level": number | null;
+};
+
 export type EarningsCalendar = {
   "upcoming": CalendarEvent[];
   "results": CalendarResult[];
@@ -1203,6 +1275,11 @@ export type EarningsEvent = {
   "reported_eps": number | null;
   "surprise_pct": number | null;
   "beat": boolean | null;
+};
+
+export type EarningsReaction = {
+  "ticker": string;
+  "rows": ReactionRow[];
 };
 
 export type EarningsResultDetail = {
@@ -1378,6 +1455,20 @@ export type Extremes = {
   "scanned": number;
 };
 
+export type FeedFiling = {
+  "form": string;
+  "filed": string;
+  "items": string[];
+  "url": string;
+};
+
+export type FeedHeadline = {
+  "title": string;
+  "publisher": string;
+  "published": string;
+  "url": string;
+};
+
 export type Feedback = {
   "text": string;
   "kind"?: string;
@@ -1423,6 +1514,14 @@ export type FiledTurn = {
   "role": string;
   "content": string;
   "action": string | null;
+};
+
+export type FinancialHealth = {
+  "ticker": string;
+  "year": string | null;
+  "score": number | null;
+  "judged": number;
+  "signals": HealthSignal[];
 };
 
 export type Financials = {
@@ -1629,6 +1728,12 @@ export type Health = {
   "booted": string;
 };
 
+export type HealthSignal = {
+  "key": string;
+  "group": string;
+  "passed": boolean | null;
+};
+
 export type Held = {
   "held": boolean;
 };
@@ -1670,6 +1775,15 @@ export type HistoryPoint = {
   "pnl_pct": number | null;
   "twr": number | null;
   "in_index": number | null;
+};
+
+export type Holder13F = {
+  "name": string;
+  "pct_held": number | null;
+  "change_pct": number | null;
+  "shares": number | null;
+  "value": number | null;
+  "status": string | null;
 };
 
 export type HomeSlot = {
@@ -1811,6 +1925,27 @@ export type Indices = {
   "base": string;
   "windows": IndexWindow[];
   "missing": string[];
+};
+
+export type InsiderAfterRow = {
+  "date": string;
+  "insider": string;
+  "role": string;
+  "side": "buy" | "sell";
+  "value": number | null;
+  "move_pct": number;
+  "early_pct": number | null;
+  "right": boolean;
+};
+
+export type InsiderAftermath = {
+  "ticker": string;
+  "currency": string | null;
+  "buys": number;
+  "buys_right": number;
+  "sells": number;
+  "sells_right": number;
+  "rows": InsiderAfterRow[];
 };
 
 export type InsiderSummary = {
@@ -2041,6 +2176,14 @@ export type LessonRef = {
   "minutes": number;
 };
 
+export type Levels = {
+  "ticker": string;
+  "price": number | null;
+  "levels": PriceLevel[];
+  "checks": TrendCheck[];
+  "rsi14": number | null;
+};
+
 export type ListRequest = {
   "tickers": string[];
   "title"?: string;
@@ -2060,6 +2203,19 @@ export type LiveOut = {
   "ticker": string;
   "facts": string[];
   "why": string;
+};
+
+export type MarginRow = {
+  "year": string;
+  "gross": number | null;
+  "operating": number | null;
+  "net": number | null;
+  "fcf": number | null;
+};
+
+export type Margins = {
+  "ticker": string;
+  "rows": MarginRow[];
 };
 
 export type MarketBank = {
@@ -2441,6 +2597,12 @@ export type NewsCard = {
   "body_key": string;
 };
 
+export type NewsFeed = {
+  "ticker": string;
+  "headlines": FeedHeadline[];
+  "filings": FeedFiling[];
+};
+
 export type Onboarding = {
   "version": string;
   "seen_version": string | null;
@@ -2487,6 +2649,16 @@ export type PathOut = {
   "icon": string;
   "as_of": string;
   "lessons": LessonRef[];
+};
+
+export type PayRow = {
+  "year": string;
+  "sbc": number | null;
+  "fcf": number | null;
+  "real_fcf": number | null;
+  "sbc_pct_revenue": number | null;
+  "sbc_pct_fcf": number | null;
+  "shares_change_pct": number | null;
 };
 
 export type PdfUpload = {
@@ -2716,6 +2888,13 @@ export type PriceEvents = {
   "ticker": string;
   "earnings": EarningsEvent[];
   "cycle": CycleEvent[];
+};
+
+export type PriceLevel = {
+  "kind": "high_52w" | "low_52w" | "swing_low" | "sma20" | "sma50" | "sma200";
+  "price": number;
+  "dist_pct": number;
+  "day": string | null;
 };
 
 export type PriceMismatch = {
@@ -3040,6 +3219,14 @@ export type RatingChange = {
   "target": number | null;
   "prior_target": number | null;
   "target_move": "raised" | "lowered" | "set" | null;
+};
+
+export type ReactionRow = {
+  "date": string;
+  "surprise_pct": number | null;
+  "beat": boolean | null;
+  "move_pct": number | null;
+  "kept_pct": number | null;
 };
 
 export type Reading = {
@@ -3687,6 +3874,12 @@ export type StepOut = {
   "app": string;
 };
 
+export type StockPay = {
+  "ticker": string;
+  "currency": string | null;
+  "rows": PayRow[];
+};
+
 export type Subscription = {
   "endpoint": string;
   "keys": Keys;
@@ -3755,6 +3948,18 @@ export type TagEdit = {
 
 export type Tags = {
   "tags": string[];
+};
+
+export type TargetHistory = {
+  "ticker": string;
+  "months": TargetMonth[];
+};
+
+export type TargetMonth = {
+  "day": string;
+  "target": number;
+  "price": number;
+  "firms": number;
 };
 
 export type TaxAllYears = {
@@ -4159,6 +4364,13 @@ export type TrendBlock = {
   "expected": number | null;
 };
 
+export type TrendCheck = {
+  "kind": "above_sma20" | "above_sma50" | "above_sma200" | "golden" | "momentum";
+  "ok": boolean;
+  "a": number;
+  "b": number | null;
+};
+
 export type TrendRow = {
   "key": string;
   "name": string;
@@ -4485,30 +4697,42 @@ export interface Responses {
   "/sectors/{sector}/rescan": RescanStatus;
   "/sectors/{sector}/verdict": SectorVerdict;
   "/shares/{share_id}": SharedAnswer;
+  "/ticker/{symbol}/about": About;
   "/ticker/{symbol}/analysts": Analysts;
   "/ticker/{symbol}/bars": Bars;
+  "/ticker/{symbol}/big-holders": BigHolders;
   "/ticker/{symbol}/compare": Comparison;
   "/ticker/{symbol}/crypto": AssetStats;
   "/ticker/{symbol}/crypto/cycle": CryptoCycle;
   "/ticker/{symbol}/crypto/holding": CryptoHolding;
   "/ticker/{symbol}/crypto/positioning": CryptoPositioning | null;
   "/ticker/{symbol}/dcf": Dcf;
+  "/ticker/{symbol}/dividend": DividendRecord;
+  "/ticker/{symbol}/downside": Downside;
   "/ticker/{symbol}/entry": EntryFit;
   "/ticker/{symbol}/events": PriceEvents;
   "/ticker/{symbol}/financials": Financials;
   "/ticker/{symbol}/fund": Fund;
   "/ticker/{symbol}/fund/fit": FundFit;
+  "/ticker/{symbol}/health": FinancialHealth;
+  "/ticker/{symbol}/insider-aftermath": InsiderAftermath;
   "/ticker/{symbol}/insiders": Insiders;
+  "/ticker/{symbol}/levels": Levels;
+  "/ticker/{symbol}/margins": Margins;
   "/ticker/{symbol}/metrics": Metrics;
   "/ticker/{symbol}/moat": Moat;
+  "/ticker/{symbol}/news-feed": NewsFeed;
   "/ticker/{symbol}/options": OptionsView;
   "/ticker/{symbol}/peers": Peers;
   "/ticker/{symbol}/position": TickerPosition;
   "/ticker/{symbol}/price-check": PriceCheck;
   "/ticker/{symbol}/profile": Profile;
   "/ticker/{symbol}/quote": Quote;
+  "/ticker/{symbol}/reaction": EarningsReaction;
   "/ticker/{symbol}/shorts": Shorts;
   "/ticker/{symbol}/splits": TickerSplits;
+  "/ticker/{symbol}/stock-pay": StockPay;
+  "/ticker/{symbol}/target-history": TargetHistory;
   "/ticker/{symbol}/trend": Trend;
   "/ticker/{symbol}/valuation": Valuation;
   "/today": TodayCard;

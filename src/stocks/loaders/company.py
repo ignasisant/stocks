@@ -41,6 +41,25 @@ def earnings(ticker: str):
         return [], []
 
 
+@ttl_cache(_EVENTS_TTL, max_entries=32)
+def earnings_reactions(ticker: str, days: tuple[date, ...]):
+    """The move across each of these report dates, one history pull.
+
+    Never raises: the card draws the surprises without the moves.
+    """
+    from stocks.data.earnings import reactions
+
+    try:
+        return reactions(ticker, list(days))
+    except Exception as exc:  # noqa: BLE001
+        obs.warn(
+            "api.earnings_reactions_failed",
+            ticker=ticker,
+            error_type=type(exc).__name__,
+        )
+        return {}
+
+
 @ttl_cache(_EVENTS_TTL, max_entries=32, persist="fundamentals", disk_max=64)
 def fundamentals(ticker: str):
     """One yfinance fundamentals pull: info, income statements, cash flow.
@@ -130,6 +149,24 @@ def rating_changes(ticker: str) -> list[dict]:
     from stocks.data.estimates import rating_changes as fold
 
     return fold(fetch_rating_changes(ticker), date.today())
+
+
+@ttl_cache(_EVENTS_TTL, max_entries=32, persist="target_history", disk_max=64)
+def target_history(ticker: str) -> list[dict]:
+    """Month-end median analyst target against the close, oldest first.
+
+    A refusal raises (never memoized as "no coverage"); an uncovered name
+    answers `[]`.
+    """
+    from stocks.analysis.targets import read
+    from stocks.data.estimates import fetch_rating_changes
+    from stocks.loaders.bars import daily_closes
+
+    points = read(fetch_rating_changes(ticker), daily_closes(ticker, "2y"), date.today())
+    return [
+        {"day": p.day.isoformat(), "target": p.target, "price": p.price, "firms": p.firms}
+        for p in points
+    ]
 
 
 # How long the last in-session options reading answers while the market is
@@ -309,6 +346,23 @@ def headlines(ticker: str):
         except Exception:  # noqa: BLE001
             name = None
     return news.headlines(ticker, name)
+
+
+@ttl_cache(3600.0, max_entries=64)
+def news_feed(ticker: str):
+    """Two weeks of headlines for the ticker page, up to eight. Same name
+    resolution as `headlines`; raises on a failed search."""
+    from stocks.data import edgar, news
+
+    name = None
+    for pick in (edgar.title_for, issuer_name):
+        try:
+            name = pick(ticker)
+        except Exception:  # noqa: BLE001 — the name is a help, not a need
+            name = None
+        if name:
+            break
+    return news.headlines(ticker, name, days=14, limit=8)
 
 
 # 8-Ks are read a month back and narrowed by the caller: one cached feed per

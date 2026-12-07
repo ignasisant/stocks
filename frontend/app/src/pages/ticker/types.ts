@@ -991,3 +991,189 @@ export type Comparison = {
   /** Asked for but not drawn: no history, or no rate into `base`. */
   missing: string[];
 };
+
+/** One reported quarter and what the price did across it. */
+export type ReactionRow = {
+  date: string;
+  surprise_pct: number | null;
+  beat: boolean | null;
+  /** Last close before the date against the first after, in %. */
+  move_pct: number | null;
+  /** The same base against the third session after; null while open. */
+  kept_pct: number | null;
+};
+
+export type EarningsReaction = {
+  ticker: string;
+  /** Newest first. */
+  rows: ReactionRow[];
+};
+
+export type MarginRow = {
+  year: string;
+  gross: number | null;
+  operating: number | null;
+  net: number | null;
+  fcf: number | null;
+};
+/** Oldest first. */
+export type Margins = { ticker: string; rows: MarginRow[] };
+
+export type PayRow = {
+  year: string;
+  sbc: number | null;
+  fcf: number | null;
+  real_fcf: number | null;
+  sbc_pct_revenue: number | null;
+  sbc_pct_fcf: number | null;
+  shares_change_pct: number | null;
+};
+/** Oldest first; `currency` is the statements' own. */
+export type StockPay = { ticker: string; currency: string | null; rows: PayRow[] };
+
+export type HealthSignal = {
+  key: string;
+  group: "profit" | "balance" | "efficiency";
+  passed: boolean | null;
+};
+export type FinancialHealth = {
+  ticker: string;
+  year: string | null;
+  score: number | null;
+  judged: number;
+  signals: HealthSignal[];
+};
+
+export type DividendRow = {
+  year: number;
+  paid: number;
+  count: number;
+  change_pct: number | null;
+};
+export type DividendRecord = {
+  ticker: string;
+  currency: string | null;
+  ttm: number | null;
+  ttm_count: number;
+  yield_pct: number | null;
+  payout_pct: number | null;
+  last_ex: string | null;
+  last_amount: number | null;
+  streak: number;
+  cagr_pct: number | null;
+  /** Complete years, newest first. */
+  rows: DividendRow[];
+};
+
+export type Holder13F = {
+  name: string;
+  pct_held: number | null;
+  change_pct: number | null;
+  shares: number | null;
+  value: number | null;
+  status: "new" | "added" | "cut" | "held" | "sold_out" | null;
+};
+export type BigHolders = {
+  ticker: string;
+  as_of: string | null;
+  institutions_pct: number | null;
+  insiders_pct: number | null;
+  holders: Holder13F[];
+  sold_out: Holder13F[];
+};
+
+export type About = {
+  ticker: string;
+  summary: string | null;
+  sector: string | null;
+  industry: string | null;
+  country: string | null;
+  city: string | null;
+  website: string | null;
+  employees: number | null;
+  ceo: string | null;
+  ceo_title: string | null;
+  currency: string | null;
+  revenue_per_employee: number | null;
+};
+export type InsiderAfterRow = {
+  date: string;
+  insider: string;
+  role: string;
+  side: "buy" | "sell";
+  value: number | null;
+  move_pct: number;
+  early_pct: number | null;
+  right: boolean | null;
+};
+export type InsiderAftermath = {
+  ticker: string;
+  currency: string | null;
+  buys: number;
+  buys_right: number;
+  sells: number;
+  sells_right: number;
+  rows: InsiderAfterRow[];
+};
+
+export type DownsideStep = {
+  kind: "fall" | "low" | "rule";
+  price: number;
+  drop_pct: number;
+  loss: number | null;
+  rule: string | null;
+  level: number | null;
+};
+export type Downside = {
+  ticker: string;
+  held: boolean;
+  base: string | null;
+  currency: string | null;
+  shares: number | null;
+  price: number | null;
+  value: number | null;
+  high: number | null;
+  from_high_pct: number | null;
+  var_pct: number | null;
+  cvar_pct: number | null;
+  var_loss: number | null;
+  cvar_loss: number | null;
+  from_high_loss: number | null;
+  steps: DownsideStep[];
+};
+
+export type PriceLevel = {
+  kind: "high_52w" | "low_52w" | "swing_low" | "sma20" | "sma50" | "sma200";
+  price: number;
+  dist_pct: number;
+  day: string | null;
+};
+export type TrendCheck = {
+  kind: "above_sma20" | "above_sma50" | "above_sma200" | "golden" | "momentum";
+  ok: boolean;
+  a: number;
+  b: number | null;
+};
+export type Levels = {
+  ticker: string;
+  price: number | null;
+  levels: PriceLevel[];
+  checks: TrendCheck[];
+  rsi14: number | null;
+};
+
+export type TargetMonth = { day: string; target: number; price: number; firms: number };
+export type TargetHistory = { ticker: string; months: TargetMonth[] };
+
+export type FeedHeadline = {
+  title: string;
+  publisher: string;
+  published: string;
+  url: string;
+};
+export type FeedFiling = { form: string; filed: string; items: string[]; url: string };
+export type NewsFeed = {
+  ticker: string;
+  headlines: FeedHeadline[];
+  filings: FeedFiling[];
+};

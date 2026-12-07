@@ -891,6 +891,11 @@ RELEASES: tuple[Release, ...] = (
             # Mi plan, the page with the most in it. The guided tour moving to
             # Learn is a line in that step's body, not a card.
             News(slug="split", icon="dashboard_customize", step="plan"),
+            # The company page gained a run of cards that answer what the
+            # price alone cannot (what results did to it, what it can lose,
+            # where it sits, what it prices in). One card, sent to the page's
+            # existing step; each card's detail is app-features.md.
+            News(slug="deeper", icon="query_stats", step="market"),
         ),
     ),
 )
