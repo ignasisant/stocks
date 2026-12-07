@@ -739,7 +739,12 @@ def test_signups_by_where_they_came_from_in_the_window():
         row("none", first_seen="2026-12-02T10:00:00+00:00"),
         row("old", first_seen="2026-09-01T10:00:00+00:00", source="rankia"),
         row("guess", first_seen="2026-12-01T10:00:00+00:00", source="x", estimated=True),
-        row("test", first_seen="2026-12-01T10:00:00+00:00", source="ig", email="ana@test.local"),
+        row(
+            "test",
+            first_seen="2026-12-01T10:00:00+00:00",
+            source="ig",
+            email="ana@test.local",
+        ),
     ]
     data = fold(rows)
     assert data["origins"] == [
