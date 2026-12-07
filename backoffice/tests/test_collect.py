@@ -729,3 +729,54 @@ def test_an_unresolved_pseudonym_is_activity_but_not_an_account():
     )
     t = data["totals"]
     assert (t["accounts"], t["deleted"], t["pseudonyms"], t["dau"]) == (1, 0, 1, 2)
+
+
+def test_signups_by_where_they_came_from_in_the_window():
+    rows = [
+        row("ig1", first_seen="2026-12-01T10:00:00+00:00", source="instagram"),
+        row("ig2", first_seen="2026-12-02T10:00:00+00:00", source="instagram"),
+        row("tt", first_seen="2026-12-02T10:00:00+00:00", source="tiktok"),
+        row("none", first_seen="2026-12-02T10:00:00+00:00"),
+        row("old", first_seen="2026-09-01T10:00:00+00:00", source="rankia"),
+        row("guess", first_seen="2026-12-01T10:00:00+00:00", source="x", estimated=True),
+        row("test", first_seen="2026-12-01T10:00:00+00:00", source="ig", email="ana@test.local"),
+    ]
+    data = fold(rows)
+    assert data["origins"] == [
+        {"source": "instagram", "signups": 2},
+        {"source": "", "signups": 1},
+        {"source": "tiktok", "signups": 1},
+    ]
+    # Agrees with the window's signup count: nothing is tallied twice or dropped.
+    assert sum(o["signups"] for o in data["origins"]) == data["totals"]["new_30d"]
+
+
+def test_a_signup_tag_from_the_log_fills_an_account_with_no_prefs_tag():
+    rows = [row("ana", first_seen="2026-12-01T10:00:00+00:00")]
+    lines = [
+        line("2026-12-01T10:00:00Z", "ana", "auth.signup", src="instagram"),
+        line("2026-12-02T10:00:00Z", "ana", "auth.signup", src="tiktok"),
+    ]
+    data = fold(rows, lines)
+    assert data["origins"] == [{"source": "instagram", "signups": 1}]
+
+
+def test_the_prefs_tag_wins_over_the_log_tag():
+    rows = [row("ana", first_seen="2026-12-01T10:00:00+00:00", source="rankia")]
+    lines = [line("2026-12-01T10:00:00Z", "ana", "auth.signup", src="instagram")]
+    assert fold(rows, lines)["origins"] == [{"source": "rankia", "signups": 1}]
+
+
+def test_a_signup_in_the_window_is_not_estimated_by_earlier_use():
+    # The folder is older than the log's first line and the account was used
+    # before its signup line: the signup still stands, and its tag counts.
+    rows = [row("ana", first_seen="2026-11-01T10:00:00+00:00")]
+    lines = [
+        line("2026-11-20T10:00:00Z", "ana", "session.start"),
+        line("2026-11-25T10:00:00Z", "ana", "auth.signup"),
+    ]
+    data = fold(rows, lines)
+    u = data["users"][0]
+    assert u["first_seen"].startswith("2026-11-25") and not u["estimated"]
+    assert data["totals"]["new_30d"] == 1
+    assert data["origins"] == [{"source": "", "signups": 1}]

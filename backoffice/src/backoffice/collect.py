@@ -80,6 +80,8 @@ _FIELDS = (
     "device",
     "kind",
     "vote",
+    # Where a signup came from (web.attribution), a token, never a person.
+    "src",
 )
 # What the timeline shows.
 TIMELINE_EVENTS = frozenset(
@@ -614,6 +616,8 @@ def fold(
     # The log's signup is production's word; a stale local copy lacks the
     # newer accounts' folders, so their first_seen cannot be the only source.
     signed_up: dict[str, str] = {}
+    # The tag the earliest signup in the window carried, if any.
+    signup_src: dict[str, str] = {}
 
     for line in lines:
         uid = key(str(line.get("user") or ""))
@@ -657,7 +661,9 @@ def fold(
         elif event == "app.launch":
             p["launches"] += 1
         elif event == "auth.signup":
-            signed_up[uid] = min(signed_up.get(uid, ts), ts)
+            if uid not in signed_up or ts < signed_up[uid]:
+                signed_up[uid] = ts
+                signup_src[uid] = str(line.get("src") or "")
         if event in TIMELINE_EVENTS:
             p["timeline"].append(
                 {
@@ -726,6 +732,10 @@ def fold(
             # Used before the date its folder gives: the folder was made again
             # (a local copy), so the real signup is older than anything known.
             u.update(first_seen=first, estimated=True)
+        # The account's own record wins; the log only fills an account whose
+        # signup is in the window but whose prefs were not read (a local copy).
+        if not u["source"] and signup_src.get(uid):
+            u["source"] = signup_src[uid]
 
     def signup_day(u: dict) -> str:
         return "" if u["estimated"] else u["first_seen"][:10]
@@ -803,8 +813,18 @@ def fold(
         return sum(1 for r in real if any(d >= start for d in r["active_days"]))
 
     month = (today - timedelta(days=days - 1)).isoformat()
+    # Where the window's signups said they came from (`first_source`, written
+    # once at signup by web.attribution). An account with no tag is not
+    # "direct": a shared link or a typed address carries none either.
+    origins = Counter(
+        r["source"] for r in real if signup_day(r) >= month
+    )
     return {
         "today": today.isoformat(),
+        "origins": [
+            {"source": s, "signups": n}
+            for s, n in sorted(origins.items(), key=lambda kv: (-kv[1], kv[0]))
+        ],
         "days": days,
         "totals": {
             "accounts": len(kept),

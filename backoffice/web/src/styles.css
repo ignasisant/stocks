@@ -768,7 +768,8 @@ td.bo-num {
 }
 
 .bo-funnel,
-.bo-cohorts {
+.bo-cohorts,
+.bo-origins {
   display: grid;
   align-content: start;
   gap: 6px;
@@ -776,7 +777,8 @@ td.bo-num {
 }
 
 .bo-funnel h2,
-.bo-cohorts h2 {
+.bo-cohorts h2,
+.bo-origins h2 {
   font-size: var(--ag-fs-md);
 }
 
