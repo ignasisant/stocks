@@ -140,6 +140,9 @@ export type Cohort = {
   weeks: { eligible: number; active: number; open: boolean }[];
 };
 
+/** Signups in the window by their signup tag; "" is no tag. */
+export type Origin = { source: string; signups: number };
+
 export type Snapshot = {
   today: string;
   days: number;
@@ -154,6 +157,7 @@ export type Snapshot = {
   feedback_error: string;
   funnel: Funnel;
   cohorts: Cohort[];
+  origins: Origin[];
   /** "/home" → "Inicio": the app's menu names. */
   sections: Record<string, string>;
 };

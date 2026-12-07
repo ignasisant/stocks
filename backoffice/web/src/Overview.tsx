@@ -1,6 +1,7 @@
 import type { Snapshot } from "./api.ts";
 import { Activation } from "./Activation.tsx";
 import { Bars } from "./Bars.tsx";
+import { Origins } from "./Origins.tsx";
 import { big, money, num } from "./format.ts";
 
 const plural = (n: number, one: string, many: string) =>
@@ -103,6 +104,8 @@ export function Overview({ data, now }: { data: Snapshot; now: number }) {
         days={data.days}
         now={now}
       />
+
+      <Origins origins={data.origins} days={data.days} />
     </section>
   );
 }
