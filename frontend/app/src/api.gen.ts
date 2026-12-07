@@ -1494,9 +1494,20 @@ export type Fund = {
   "asset_classes": unknown[][];
   "average_traded": number | null;
   "traded_currency": string | null;
+  "capture": FundCapture | null;
+  "capture_3y": FundCapture | null;
   "wrapper": FundWrapper | null;
   "closed_end": ClosedEnd | null;
   "cash": CashYield | null;
+};
+
+export type FundCapture = {
+  "up": number;
+  "down": number;
+  "months": number;
+  "since": string;
+  "benchmark": string;
+  "currency": string;
 };
 
 export type FundFit = {

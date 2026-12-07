@@ -251,8 +251,8 @@ export default function Page() {
     [ticker, base],
   );
   const fund = useApi(
-    () => (ticker ? getFund(ticker) : Promise.resolve(null)),
-    [ticker],
+    () => (ticker ? getFund(ticker, base) : Promise.resolve(null)),
+    [ticker, base],
   );
   // Once per symbol, beside the quote: the range pills redraw the chart, not
   // the trend. A money-market or bond fund answers empty without a download.

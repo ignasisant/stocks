@@ -31,6 +31,7 @@ from stocks.analysis.compare import (
 from stocks.analysis.compare import MAX_OTHERS as MAX_COMPARED
 from stocks.analysis.compare import RANGES as COMPARE_RANGES
 from stocks.analysis.compare import lines as compare_lines
+from stocks.analysis.fund_capture import SHORT_WINDOW
 from stocks.analysis.fundamentals import (
     annual_financials,
     quarterly_eps,
@@ -69,7 +70,7 @@ from stocks.data.insiders import (
     summarize,
     with_roles,
 )
-from stocks.data.listing import listing_currencies
+from stocks.data.listing import listing_currencies, quote_unit
 from stocks.jsonsafe import num as _num
 from stocks.portfolio import platforms
 from stocks.portfolio.custody import UNKNOWN as BROKER_UNKNOWN
@@ -94,6 +95,7 @@ from stocks.schemas import (
     EuShortPositions,
     Financials,
     Fund,
+    FundCapture,
     FundFit,
     FundHolding,
     FundOverlap,
@@ -1350,7 +1352,7 @@ def _sec_filer(ticker: str) -> bool | None:
 
 
 @router.get("/{symbol}/fund", response_model=Fund, summary="Fund profile")
-def fund(symbol: Symbol) -> Fund:
+def fund(symbol: Symbol, base: Base = None) -> Fund:
     """What an ETF, mutual fund or listed closed-end fund is and what it holds.
 
     `is_fund: false` for an ordinary company, which is an answer and not an
@@ -1395,6 +1397,41 @@ def fund(symbol: Symbol) -> Fund:
         average_traded=_num(profile.average_traded),
         traded_currency=profile.traded_currency,
         wrapper=_wrapper(ticker, profile),
+        capture=_capture(ticker, profile, _base_currency(base) or "EUR"),
+        capture_3y=_capture(
+            ticker, profile, _base_currency(base) or "EUR", SHORT_WINDOW
+        ),
+    )
+
+
+def _capture(
+    ticker: str, profile, base: str, window: int | None = None
+) -> FundCapture | None:
+    """The fund against the index its basket reads against, in `base`.
+
+    The index is the one `fund_wrapper` reads off the name and category, the
+    same one the wrapper line names. The fund's own currency is its major
+    unit (pence to pounds) so the rate applied is the one its quote needs.
+    """
+    from stocks.analysis import fund_wrapper
+    from stocks.data.symbols import isin_for_symbol
+
+    bench = fund_wrapper.read(
+        ticker, profile.name, profile.category, isin_for_symbol(ticker)
+    ).benchmark
+    if bench is None:
+        return None
+    native, _ = quote_unit(profile.currency)
+    got = loaders.fund_capture(ticker, native, bench.ticker, base, window)
+    if got is None:
+        return None
+    return FundCapture(
+        up=got.up,
+        down=got.down,
+        months=got.months,
+        since=got.since,
+        benchmark=bench.name,
+        currency=base,
     )
 
 

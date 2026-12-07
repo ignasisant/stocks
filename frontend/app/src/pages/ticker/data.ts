@@ -195,7 +195,9 @@ export const getAnalysts = (ticker: string) => get<Analysts>(`${at(ticker)}/anal
 /** Implied volatility and the put/call mix; `listed: false` for most non-US names. */
 export const getOptions = (ticker: string) => get<OptionsView>(`${at(ticker)}/options`);
 
-export const getFund = (ticker: string) => get<Fund>(`${at(ticker)}/fund`);
+/** `base` is the reader's currency: the capture ratio is read in it. */
+export const getFund = (ticker: string, base: string) =>
+  get<Fund>(`${at(ticker)}/fund`, { base });
 
 /** The reader's entry checklist on the name; `set: false` without one. */
 export const getEntryFit = (ticker: string) => get<EntryFit>(`${at(ticker)}/entry`);

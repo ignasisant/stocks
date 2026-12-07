@@ -745,6 +745,26 @@ export type Fund = {
   average_traded?: number | null;
   traded_currency?: string | null;
   wrapper?: FundWrapper | null;
+  /** Upside and downside capture against the index the basket reads against. */
+  capture?: FundCapture | null;
+  /** The same over the last 36 common months: a window beside the full one. */
+  capture_3y?: FundCapture | null;
+};
+
+/**
+ * How much of the index's rise a fund kept in its up months, and of its fall
+ * in its down months, over the months both have. Fractions: 1.05 is 105 %.
+ */
+export type FundCapture = {
+  up: number;
+  down: number;
+  months: number;
+  /** ISO month-end: the first month the ratio counts. */
+  since: string;
+  /** The index, by name. */
+  benchmark: string;
+  /** The reader's currency both series were put in. */
+  currency: string;
 };
 
 /**
