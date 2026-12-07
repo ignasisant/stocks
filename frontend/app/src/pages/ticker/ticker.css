@@ -727,9 +727,10 @@
    in space the card reserves, so nothing jumps when a finger lands or lifts.
    The title leads and the rows follow on one line each, cut off rather than
    allowed to overflow. */
-/* The price chart reads out in a strip over its plot with a mouse too: a box
-   beside the crosshair covered the line it was reading. The same rules as the
-   touch strip below, for every pointer. */
+/* The price chart keeps its strip over the plot for every pointer: the window's
+   last bar when idle, and the pointed bar on a phone. With a mouse the pointed
+   bar floats as a card beside the pointer (`.tk-tip-float`, below), so the
+   strip's room is never blank. */
 .tk-plot-strip {
   padding-top: var(--tk-readout, 44px);
 }
@@ -767,8 +768,8 @@
   flex: 1 0 auto;
 }
 
-.tk-plot-strip .tk-tip,
-.tk-plot-strip .ag-tip-flip {
+.tk-plot-strip .tk-tip:not(.tk-tip-float),
+.tk-plot-strip .ag-tip-flip:not(.tk-tip-float) {
   top: 0;
   left: 0 !important;
   right: 0;
@@ -821,7 +822,7 @@
     display: none;
   }
 
-  .tk-plot .tk-tip {
+  .tk-plot .tk-tip:not(.tk-tip-float) {
     top: 0;
     left: 0 !important;
     right: 0;
@@ -840,7 +841,7 @@
     background: var(--ag-surface-sunken);
   }
 
-  .tk-plot .ag-tip-flip {
+  .tk-plot .ag-tip-flip:not(.tk-tip-float) {
     transform: none;
   }
 
