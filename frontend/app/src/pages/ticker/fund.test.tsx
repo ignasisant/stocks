@@ -144,6 +144,64 @@ describe("an ordinary fund", () => {
   });
 });
 
+describe("a fund's capture", () => {
+  const capture = {
+    up: 1.05,
+    down: 0.92,
+    months: 60,
+    since: "2021-06-30",
+    benchmark: "MSCI ACWI",
+    currency: "EUR",
+  };
+
+  it("prints up over down, with the note saying against which index and from when", () => {
+    const html = render({ ...base, quote_type: "ETF", closed_end: null, capture });
+    expect(html).toContain("ticker.fund_capture");
+    expect(html).toContain("105");
+    expect(html).toContain("92");
+    expect(html).toContain("ticker.fund_capture_note");
+  });
+
+  it("is n/a, not a hidden tile, when there is no capture", () => {
+    const html = render({
+      ...base,
+      quote_type: "ETF",
+      closed_end: null,
+      capture: null,
+      capture_3y: null,
+    });
+    expect(html).toContain("ticker.fund_capture");
+    expect(html).not.toContain("ticker.fund_capture_note");
+    expect(html).not.toContain("ticker.fund_capture_3y_note");
+  });
+
+  it("shows the three-year window beside the full history, with its own note", () => {
+    const html = render({
+      ...base,
+      quote_type: "ETF",
+      closed_end: null,
+      capture,
+      capture_3y: { ...capture, up: 1.2, down: 0.8, months: 36, since: "2023-06-30" },
+    });
+    expect(html).toContain("ticker.fund_capture_3y");
+    expect(html).toContain("120");
+    expect(html).toContain("ticker.fund_capture_3y_note");
+    expect(html).toContain("ticker.fund_capture_note");
+  });
+
+  it("gives the three-year tile n/a when the history cannot fill it, and the full one still shows", () => {
+    const html = render({
+      ...base,
+      quote_type: "ETF",
+      closed_end: null,
+      capture,
+      capture_3y: null,
+    });
+    expect(html).toContain("ticker.fund_capture_note");
+    expect(html).not.toContain("ticker.fund_capture_3y_note");
+  });
+});
+
 describe("a money-market fund", () => {
   const cash: Fund = {
     ...base,

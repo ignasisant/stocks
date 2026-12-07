@@ -87,7 +87,10 @@ LEFT_OUT = {
                      "crypto/positioning", "dcf", "entry", "events",
                      "financials", "fund", "fund/fit", "insiders", "metrics",
                      "moat", "options", "peers", "profile", "quote", "shorts",
-                     "splits", "trend", "valuation")},
+                     "splits", "trend", "valuation", "about", "big-holders",
+                     "dividend", "downside", "health", "insider-aftermath",
+                     "levels", "margins", "news-feed", "reaction",
+                     "stock-pay", "target-history")},
 }
 
 

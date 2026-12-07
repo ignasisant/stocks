@@ -438,6 +438,48 @@ def price_reaction(ticker: str, event_date: date) -> float | None:
     return (closes[min(after)] / closes[max(before)] - 1) * 100
 
 
+def reactions(ticker: str, days: list[date]) -> dict[date, tuple[float, float | None]]:
+    """The move across each print, in ONE history pull for all of them.
+
+    Per date: (move over the print, move kept three sessions on) in %, with
+    the same window as `price_reaction` — last close before the date against
+    the first close after. The second figure is None when three sessions have
+    not closed yet. A date the history does not cover is left out.
+    """
+    import yfinance as yf
+
+    if not days:
+        return {}
+    try:
+        hist = yf.Ticker(resolve(ticker)).history(
+            start=min(days) - timedelta(days=7),
+            end=max(days) + timedelta(days=14),
+            interval="1d",
+            auto_adjust=True,
+        )
+    except Exception:
+        return {}
+    if hist is None or hist.empty:
+        return {}
+    series = sorted(
+        (ts.date(), float(v)) for ts, v in hist["Close"].dropna().items()
+    )
+    out: dict[date, tuple[float, float | None]] = {}
+    for day in days:
+        before = [i for i, (d, _) in enumerate(series) if d < day]
+        after = [i for i, (d, _) in enumerate(series) if d > day]
+        if not before or not after or not series[before[-1]][1]:
+            continue
+        base = series[before[-1]][1]
+        first = after[0]
+        kept = first + 2
+        out[day] = (
+            (series[first][1] / base - 1) * 100,
+            (series[kept][1] / base - 1) * 100 if kept < len(series) else None,
+        )
+    return out
+
+
 def upcoming(
     holdings: list[Holding] | None = None,
     within_days: int | None = 30,

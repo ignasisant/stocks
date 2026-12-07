@@ -50,6 +50,15 @@ class FundWrapper(BaseModel):
     )
 
 
+class FundCapture(BaseModel):
+    up: float = Field(description="Upside capture, a fraction: 1.05 == 105 %.")
+    down: float = Field(description="Downside capture, a fraction: 0.92 == 92 %.")
+    months: int = Field(description="Months both the fund and its index are in.")
+    since: str = Field(description="First month the ratio counts, ISO month-end.")
+    benchmark: str = Field(description="The index it was read against, by name.")
+    currency: str = Field(description="The reader's currency both were put in.")
+
+
 class Fund(BaseModel):
     ticker: str
     is_fund: bool
@@ -100,6 +109,22 @@ class Fund(BaseModel):
         ),
     )
     traded_currency: str | None = None
+    capture: FundCapture | None = Field(
+        default=None,
+        description=(
+            "Upside and downside capture against the index its basket reads "
+            "against, from the first month both have. Null when there is no "
+            "such index, no currency to convert from, or too few months."
+        ),
+    )
+    capture_3y: FundCapture | None = Field(
+        default=None,
+        description=(
+            "The same capture over the last 36 common month-ends, beside the "
+            "full-history one. Null unless the fund and its index both have 36 "
+            "months: a shorter history is not a three-year window."
+        ),
+    )
     wrapper: FundWrapper | None = Field(
         default=None,
         description=(

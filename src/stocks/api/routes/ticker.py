@@ -20,7 +20,15 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException, Path, Query, status
 
 from stocks import accounts, loaders, obs
-from stocks.analysis import crypto_market, review
+from stocks.analysis import (
+    aftermath,
+    crypto_market,
+    downside,
+    levels,
+    payout,
+    review,
+    statements,
+)
 from stocks.analysis.compare import (
     INDICES,
     OFFERED_PEERS,
@@ -31,6 +39,7 @@ from stocks.analysis.compare import (
 from stocks.analysis.compare import MAX_OTHERS as MAX_COMPARED
 from stocks.analysis.compare import RANGES as COMPARE_RANGES
 from stocks.analysis.compare import lines as compare_lines
+from stocks.analysis.fund_capture import SHORT_WINDOW
 from stocks.analysis.fundamentals import (
     annual_financials,
     quarterly_eps,
@@ -69,17 +78,20 @@ from stocks.data.insiders import (
     summarize,
     with_roles,
 )
-from stocks.data.listing import listing_currencies
+from stocks.data.listing import listing_currencies, quote_unit
+from stocks.data.symbols import is_nav_line
 from stocks.jsonsafe import num as _num
 from stocks.portfolio import platforms
 from stocks.portfolio.custody import UNKNOWN as BROKER_UNKNOWN
 from stocks.portfolio.custody import mix as custody_mix
 from stocks.portfolio.restate import restate_position, restate_trades
 from stocks.schemas import (
+    About,
     Analysts,
     AnnualRow,
     AssetStats,
     Bars,
+    BigHolders,
     CashYield,
     ClosedEnd,
     CompareLine,
@@ -88,35 +100,58 @@ from stocks.schemas import (
     Custodian,
     CycleEvent,
     Dcf,
+    DividendRecord,
+    DividendRow,
+    Downside,
+    DownsideStep,
     EarningsEvent,
+    EarningsReaction,
     EntryCheck,
     EntryFit,
     EuShortPositions,
+    FeedFiling,
+    FeedHeadline,
+    FinancialHealth,
     Financials,
     Fund,
+    FundCapture,
     FundFit,
     FundHolding,
     FundOverlap,
     FundSectorRow,
     FundWrapper,
+    HealthSignal,
+    Holder13F,
+    InsiderAftermath,
+    InsiderAfterRow,
     Insiders,
     InsiderSummary,
     InsiderTrade,
+    Levels,
+    MarginRow,
+    Margins,
     Metrics,
     Moat,
     MoatPillar,
+    NewsFeed,
     OptionsView,
+    PayRow,
     Peer,
     Peers,
     PriceCheck,
     PriceEvents,
+    PriceLevel,
     Profile,
     ProjectedRow,
     Quote,
+    ReactionRow,
     ShortHolderRow,
     Shorts,
     SourceCheck,
     SourcedFigure,
+    StockPay,
+    TargetHistory,
+    TargetMonth,
     TickerPosition,
     TickerSplit,
     TickerSplitPick,
@@ -124,6 +159,7 @@ from stocks.schemas import (
     TickerSplitsApplied,
     Trade,
     Trend,
+    TrendCheck,
     UsShortInterest,
     Valuation,
 )
@@ -156,7 +192,15 @@ Range = Annotated[
 # Indicator columns `analysis.history` appends. Named here so the response shape
 # is a promise rather than whatever the frame happened to carry.
 _SERIES = (
-    "Open", "High", "Low", "Close", "Volume", "SMA20", "SMA50", "SMA200", "RSI14",
+    "Open",
+    "High",
+    "Low",
+    "Close",
+    "Volume",
+    "SMA20",
+    "SMA50",
+    "SMA200",
+    "RSI14",
 )
 
 # The two custody buckets that are not brands: a hand-entered row, and shares
@@ -300,8 +344,7 @@ def compare(
             opening = [*INDICES, *([etf] if etf else []), *shares[:OPENING_PEERS]]
             asked = _compared(ticker, ",".join(opening))
             closes |= {
-                name: pool.submit(carried(_closes_or_none), name, fetch)
-                for name in asked
+                name: pool.submit(carried(_closes_or_none), name, fetch) for name in asked
             }
         names = [ticker, *asked]
         quoted = pool.submit(carried(listing_currencies), names)
@@ -434,8 +477,12 @@ def _closes_or_none(ticker: str, label: str) -> pd.Series | None:
     try:
         closes = loaders.bar_closes(ticker, label)
     except Exception as exc:  # noqa: BLE001
-        obs.warn("api.compare_closes_failed", ticker=ticker,
-                 error_type=type(exc).__name__, error=str(exc)[:300])
+        obs.warn(
+            "api.compare_closes_failed",
+            ticker=ticker,
+            error_type=type(exc).__name__,
+            error=str(exc)[:300],
+        )
         return None
     return None if closes.dropna().empty else closes
 
@@ -477,6 +524,45 @@ def quote(symbol: Symbol, base: Base = None) -> Quote:
     return reads.quote(symbol, _base_currency(base))
 
 
+@router.get(
+    "/{symbol}/reaction",
+    response_model=EarningsReaction,
+    summary="How the price reacts to results",
+)
+def reaction(symbol: Symbol) -> EarningsReaction:
+    """The last twelve reported quarters: the surprise and the move across each.
+
+    One history pull for every date. Empty for a fund or a coin, which never
+    report, and for a name Yahoo gives no results for.
+    """
+    ticker = symbol.strip().upper()
+    if (
+        split_pair(ticker)
+        or is_fund(ticker)
+        or loaders.is_closed_end(ticker, fetch=False)
+    ):
+        return EarningsReaction(ticker=ticker)
+    _, results = loaders.earnings(ticker)
+    today = date.today()
+    shown = sorted(
+        (r for r in results if r.date < today), key=lambda r: r.date, reverse=True
+    )[:12]
+    moves = loaders.earnings_reactions(ticker, tuple(r.date for r in shown))
+    return EarningsReaction(
+        ticker=ticker,
+        rows=[
+            ReactionRow(
+                date=str(r.date),
+                surprise_pct=None if r.mixed_basis else r.surprise_pct,
+                beat=r.beat,
+                move_pct=(m := moves.get(r.date)) and m[0],
+                kept_pct=m[1] if m else None,
+            )
+            for r in shown
+        ],
+    )
+
+
 @router.get("/{symbol}/events", response_model=PriceEvents, summary="Chart events")
 def events(symbol: Symbol) -> PriceEvents:
     """Reporting dates and what printed, for the verticals on the price chart.
@@ -496,8 +582,10 @@ def events(symbol: Symbol) -> PriceEvents:
     if pair := split_pair(ticker):
         return PriceEvents(
             ticker=ticker,
-            cycle=[CycleEvent(date=day, kind=kind)
-                   for day, kind in CYCLE_EVENTS.get(pair[0], ())],
+            cycle=[
+                CycleEvent(date=day, kind=kind)
+                for day, kind in CYCLE_EVENTS.get(pair[0], ())
+            ],
         )
     if is_fund(ticker) or loaders.is_closed_end(ticker, fetch=False):
         return PriceEvents(ticker=ticker, earnings=[])
@@ -510,9 +598,7 @@ def events(symbol: Symbol) -> PriceEvents:
                 date=str(day),
                 eps_estimate=(r := reported.get(day)) and r.eps_estimate,
                 reported_eps=r.reported_eps if r else None,
-                surprise_pct=(
-                    r.surprise_pct if r and not r.mixed_basis else None
-                ),
+                surprise_pct=(r.surprise_pct if r and not r.mixed_basis else None),
                 beat=r.beat if r else None,
             )
             for day in dates
@@ -615,8 +701,12 @@ def position(symbol: Symbol, account: Account, base: Base = None) -> TickerPosit
     try:
         table = loaders.positions_table(db, mtime, ccy)
     except Exception as exc:
-        obs.warn("api.position_value_failed", ticker=ticker,
-                 error_type=type(exc).__name__, error=str(exc)[:300])
+        obs.warn(
+            "api.position_value_failed",
+            ticker=ticker,
+            error_type=type(exc).__name__,
+            error=str(exc)[:300],
+        )
         table = pd.DataFrame()
     value = None
     weight = None
@@ -848,15 +938,19 @@ def financials(symbol: Symbol) -> Financials:
     annual = annual_financials(raw)
     quarterly = quarterly_eps(raw)
 
-    rows = [
-        AnnualRow(
-            year=str(year),
-            revenue=_num(row.get("Revenue")),
-            net_income=_num(row.get("Net Income")),
-            eps=_num(row.get("EPS")),
-        )
-        for year, row in annual.iterrows()
-    ] if not annual.empty else []
+    rows = (
+        [
+            AnnualRow(
+                year=str(year),
+                revenue=_num(row.get("Revenue")),
+                net_income=_num(row.get("Net Income")),
+                eps=_num(row.get("EPS")),
+            )
+            for year, row in annual.iterrows()
+        ]
+        if not annual.empty
+        else []
+    )
 
     projected: list[ProjectedRow] = []
     estimate_ccy = None
@@ -872,24 +966,28 @@ def financials(symbol: Symbol) -> Financials:
             if _currency_clash(raw.info.get("financialCurrency"), estimate_ccy)
             else projection(raw_estimates, int(annual.index[-1]))
         )
-        projected = [
-            ProjectedRow(
-                period=str(period),
-                revenue=_num(row.get("Revenue")),
-                revenue_low=_num(row.get("RevenueLow")),
-                revenue_high=_num(row.get("RevenueHigh")),
-                # True once the path runs past the last published estimate and
-                # is carried forward on a growth rate. The page draws those
-                # bars as "extrapolated" rather than "consensus", and a client
-                # that cannot tell them apart is presenting a guess as a poll.
-                revenue_extrapolated=bool(row.get("RevenueExt")),
-                eps=_num(row.get("EPS")),
-                eps_low=_num(row.get("EPSLow")),
-                eps_high=_num(row.get("EPSHigh")),
-                eps_extrapolated=bool(row.get("EPSExt")),
-            )
-            for period, row in frame.iterrows()
-        ] if not frame.empty else []
+        projected = (
+            [
+                ProjectedRow(
+                    period=str(period),
+                    revenue=_num(row.get("Revenue")),
+                    revenue_low=_num(row.get("RevenueLow")),
+                    revenue_high=_num(row.get("RevenueHigh")),
+                    # True once the path runs past the last published estimate and
+                    # is carried forward on a growth rate. The page draws those
+                    # bars as "extrapolated" rather than "consensus", and a client
+                    # that cannot tell them apart is presenting a guess as a poll.
+                    revenue_extrapolated=bool(row.get("RevenueExt")),
+                    eps=_num(row.get("EPS")),
+                    eps_low=_num(row.get("EPSLow")),
+                    eps_high=_num(row.get("EPSHigh")),
+                    eps_extrapolated=bool(row.get("EPSExt")),
+                )
+                for period, row in frame.iterrows()
+            ]
+            if not frame.empty
+            else []
+        )
 
     return Financials(
         ticker=ticker,
@@ -898,7 +996,9 @@ def financials(symbol: Symbol) -> Financials:
         quarterly_eps=[
             {"period": str(period), "eps": _num(row.iloc[0])}
             for period, row in quarterly.iterrows()
-        ] if not quarterly.empty else [],
+        ]
+        if not quarterly.empty
+        else [],
         projection=projected,
         estimate_currency=estimate_ccy,
         source=getattr(raw, "source", None),
@@ -920,9 +1020,7 @@ def _currency_clash(statements: str | None, estimates: str | None) -> bool:
     return bool(statements and estimates and statements != estimates)
 
 
-def _trades(
-    db: str, mtime: float, ticker: str, code: str | None = None
-) -> list[Trade]:
+def _trades(db: str, mtime: float, ticker: str, code: str | None = None) -> list[Trade]:
     """The caller's buys and sells of one name, chart-ready.
 
     Relabelling and split-scaling both live in `corporate.own_fills`: the two
@@ -987,7 +1085,8 @@ def crypto_stats(symbol: Symbol) -> AssetStats:
         max_supply=max_supply,
         total_supply=_num(entry.get("total_supply")),
         issued_pct=crypto_market.issued_share(
-            _num(entry.get("circulating")) or circulating, max_supply),
+            _num(entry.get("circulating")) or circulating, max_supply
+        ),
         rank=int(rank) if isinstance(rank, (int, float)) else None,
         category=COIN_CATEGORY.get(coin),
     )
@@ -1091,6 +1190,197 @@ def dcf(symbol: Symbol) -> Dcf:
     `reason` and no number.
     """
     return reads.dcf(symbol)
+
+
+@router.get("/{symbol}/margins", response_model=Margins, summary="Margins by year")
+def margins(symbol: Symbol) -> Margins:
+    """Gross, operating, net and free-cash-flow margin for each fiscal year.
+
+    Off the statements pull the KPI grid and the charts share, so it is a cache
+    read. A bank or insurer has no free-cash-flow margin to give and comes back
+    without one.
+    """
+    ticker = symbol.strip().upper()
+    rows = statements.margins(loaders.fundamentals(ticker))
+    return Margins(
+        ticker=ticker,
+        rows=[
+            MarginRow(
+                year=m.year,
+                gross=_num(m.gross),
+                operating=_num(m.operating),
+                net=_num(m.net),
+                fcf=_num(m.fcf),
+            )
+            for m in rows
+        ],
+    )
+
+
+@router.get("/{symbol}/stock-pay", response_model=StockPay, summary="Pay in shares")
+def stock_pay(symbol: Symbol) -> StockPay:
+    """Share-based pay against free cash flow: the cash left once the pay a
+    company hands out in shares is counted as the cost it is."""
+    ticker = symbol.strip().upper()
+    raw = loaders.fundamentals(ticker)
+    return StockPay(
+        ticker=ticker,
+        currency=raw.info.get("financialCurrency") or None,
+        rows=[
+            PayRow(
+                year=r.year,
+                sbc=_num(r.sbc),
+                fcf=_num(r.fcf),
+                real_fcf=_num(r.real_fcf),
+                sbc_pct_revenue=_num(r.sbc_pct_revenue),
+                sbc_pct_fcf=_num(r.sbc_pct_fcf),
+                shares_change_pct=_num(r.shares_change_pct),
+            )
+            for r in statements.stock_pay(raw)
+        ],
+    )
+
+
+@router.get(
+    "/{symbol}/health", response_model=FinancialHealth, summary="Financial health"
+)
+def financial_health(symbol: Symbol) -> FinancialHealth:
+    """Piotroski's nine signs for the latest year; the score is null for a
+    bank and when fewer than five signs could be judged."""
+    ticker = symbol.strip().upper()
+    scored = statements.health(loaders.fundamentals(ticker))
+    return FinancialHealth(
+        ticker=ticker,
+        year=scored.year,
+        score=scored.score,
+        judged=scored.judged,
+        signals=[
+            HealthSignal(key=s.key, group=s.group, passed=s.passed)
+            for s in scored.signals
+        ],
+    )
+
+
+@router.get(
+    "/{symbol}/dividend", response_model=DividendRecord, summary="Dividend record"
+)
+def dividend_record(symbol: Symbol) -> DividendRecord:
+    """What the company paid per share each year, the run of raises, the growth
+    rate and the yield and payout now. Empty for a name that pays nothing.
+
+    The yield is the last twelve months' payments over the last price, and is
+    left out when the two are not in the same currency (a London line quotes
+    in pence). A failed history pull is the app-wide 503, never "pays nothing".
+    """
+    ticker = symbol.strip().upper()
+    if is_crypto(ticker) or is_fund(ticker):
+        return DividendRecord(ticker=ticker)
+    history = loaders.dividend_histories((ticker,)).get(ticker)
+    if history is None or not history.payments:
+        return DividendRecord(ticker=ticker)
+    made = payout.record(history, date.today())
+    info = loaders.fundamentals(ticker).info or {}
+    price = info.get("currentPrice") or info.get("regularMarketPrice")
+    same = str(info.get("currency") or "").upper() == (history.currency or "")
+    ratio = info.get("payoutRatio")
+    return DividendRecord(
+        ticker=ticker,
+        currency=history.currency,
+        ttm=_num(made.ttm) or None,
+        ttm_count=made.ttm_count,
+        yield_pct=_num(made.ttm / price * 100) if price and same and made.ttm else None,
+        payout_pct=_num(ratio * 100) if isinstance(ratio, int | float) else None,
+        last_ex=made.last_ex,
+        last_amount=_num(made.last_amount),
+        streak=made.streak,
+        cagr_pct=_num(made.cagr_pct),
+        rows=[
+            DividendRow(
+                year=r.year, paid=r.paid, count=r.count, change_pct=_num(r.change_pct)
+            )
+            for r in made.years
+        ],
+    )
+
+
+@router.get("/{symbol}/big-holders", response_model=BigHolders, summary="Big funds")
+def big_holders(symbol: Symbol) -> BigHolders:
+    """The biggest funds that hold the company and which way each moved over the
+    last filed quarter (SEC 13F). A quarter old by construction: `as_of` says
+    which. Empty for a name the filings index does not know (non-US)."""
+    ticker = symbol.strip().upper()
+    if is_crypto(ticker) or is_fund(ticker):
+        return BigHolders(ticker=ticker)
+    found = loaders.institutions(ticker)
+    if found is None:
+        return BigHolders(ticker=ticker)
+
+    def row(h) -> Holder13F:
+        return Holder13F(
+            name=h.name,
+            pct_held=_num(h.pct_held),
+            change_pct=_num(h.change_pct),
+            shares=h.shares,
+            value=_num(h.value),
+            status=h.status,
+        )
+
+    return BigHolders(
+        ticker=ticker,
+        as_of=found.as_of.isoformat() if found.as_of else None,
+        institutions_pct=_num(found.institutions_pct),
+        insiders_pct=_num(found.insiders_pct),
+        holders=[row(h) for h in found.holders],
+        sold_out=[row(h) for h in found.sold_out],
+    )
+
+
+@router.get("/{symbol}/about", response_model=About, summary="The company")
+def about(symbol: Symbol) -> About:
+    """What the company does, where, how many people it employs and who runs it.
+
+    Yahoo's profile, which is English whatever the app's language. Revenue per
+    employee is the latest fiscal year's revenue over today's headcount, in the
+    statements' own currency, and is left out when either is missing.
+    """
+    ticker = symbol.strip().upper()
+    if is_crypto(ticker) or is_fund(ticker):
+        return About(ticker=ticker)
+    raw = loaders.fundamentals(ticker)
+    info = raw.info or {}
+
+    def text(key: str) -> str | None:
+        value = info.get(key)
+        return value.strip() or None if isinstance(value, str) else None
+
+    employees = info.get("fullTimeEmployees")
+    employees = (
+        int(employees) if isinstance(employees, int | float) and employees > 0 else None
+    )
+    boss = next(
+        (
+            o
+            for o in info.get("companyOfficers") or []
+            if "ceo" in str(o.get("title", "")).lower()
+            or "chief executive" in str(o.get("title", "")).lower()
+        ),
+        None,
+    )
+    revenue = statements.latest_revenue(raw)
+    return About(
+        ticker=ticker,
+        summary=text("longBusinessSummary"),
+        sector=text("sector"),
+        industry=text("industry"),
+        country=text("country"),
+        city=text("city"),
+        website=text("website"),
+        employees=employees,
+        ceo=(boss or {}).get("name"),
+        ceo_title=(boss or {}).get("title"),
+        currency=text("financialCurrency"),
+        revenue_per_employee=_num(revenue / employees) if revenue and employees else None,
+    )
 
 
 @router.get("/{symbol}/moat", response_model=Moat, summary="Moat evidence")
@@ -1246,6 +1536,212 @@ def insiders(symbol: Symbol) -> Insiders:
     )
 
 
+@router.get(
+    "/{symbol}/target-history",
+    response_model=TargetHistory,
+    summary="Analyst price target against the price, month by month",
+)
+def analyst_target_history(symbol: Symbol) -> TargetHistory:
+    """Median of every covering firm's latest target at each month-end, beside
+    that month's close. Months with fewer than three firms are left out."""
+    ticker = symbol.strip().upper()
+    if is_nav_line(ticker):
+        return TargetHistory(ticker=ticker)
+    return TargetHistory(
+        ticker=ticker,
+        months=[TargetMonth(**m) for m in loaders.target_history(ticker)],
+    )
+
+
+@router.get(
+    "/{symbol}/news-feed",
+    response_model=NewsFeed,
+    summary="Recent headlines and 8-K filings",
+)
+def news_feed(symbol: Symbol) -> NewsFeed:
+    """Up to eight headlines of the past two weeks and the month's 8-Ks, each
+    a link to the original. A failed lookup of one side leaves it empty: the
+    other still answers."""
+    ticker = symbol.strip().upper()
+    if is_nav_line(ticker):
+        return NewsFeed(ticker=ticker)
+    try:
+        found = loaders.news_feed(ticker)
+    except Exception:  # noqa: BLE001 — one feed down is not the page down
+        found = []
+    try:
+        filed = loaders.current_reports(ticker)
+    except Exception:  # noqa: BLE001
+        filed = []
+    return NewsFeed(
+        ticker=ticker,
+        headlines=[
+            FeedHeadline(
+                title=h.title,
+                publisher=h.publisher,
+                published=h.published.isoformat(),
+                url=h.url,
+            )
+            for h in found
+        ],
+        filings=[
+            FeedFiling(
+                form=f.form, filed=f.filed.isoformat(), items=list(f.items), url=f.url
+            )
+            for f in filed[:8]
+        ],
+    )
+
+
+@router.get("/{symbol}/levels", response_model=Levels, summary="Price levels and trend")
+def price_levels(symbol: Symbol) -> Levels:
+    """Averages, the year's closing extremes and the last quarter's low, each
+    with its distance from the price, plus five trend checks. Timing context,
+    not a forecast. Empty for a fund's NAV line or under ~50 sessions."""
+    ticker = symbol.strip().upper()
+    if is_nav_line(ticker):
+        return Levels(ticker=ticker)
+    got = levels.read(loaders.daily_closes(ticker, "2y"))
+    if got is None:
+        return Levels(ticker=ticker)
+    return Levels(
+        ticker=ticker,
+        price=got.price,
+        rsi14=got.rsi14,
+        levels=[
+            PriceLevel(
+                kind=lv.kind,  # ty: ignore[invalid-argument-type]
+                price=lv.price,
+                dist_pct=lv.dist_pct,
+                day=lv.day.isoformat() if lv.day else None,
+            )
+            for lv in got.levels
+        ],
+        checks=[TrendCheck(**asdict(c)) for c in got.checks],
+    )
+
+
+@router.get(
+    "/{symbol}/downside",
+    response_model=Downside,
+    summary="What a fall would cost this account's position",
+)
+def position_downside(symbol: Symbol, account: Account, base: Base = None) -> Downside:
+    """The position's value at risk on a bad day, its distance from the year's
+    high and a ladder of falls with the money each takes off, the holder's own
+    exit rules among them. Empty for a name the account does not hold."""
+    from stocks.chat import journal
+
+    ticker = symbol.strip().upper()
+    held = position(symbol, account, base)
+    if not held.held or not held.value or not held.shares:
+        return Downside(ticker=ticker)
+    reading = downside.read(loaders.daily_closes(ticker, "1y"))
+    if reading is None:
+        return Downside(
+            ticker=ticker,
+            held=True,
+            base=held.base,
+            currency=held.currency,
+            shares=held.shares,
+            value=_num(held.value),
+        )
+    rules = [
+        journal.rule_row(e)
+        for e in journal.criteria(journal.load(account.journal), side="exit")
+        if journal.same_name(e.ticker.upper(), ticker)
+    ]
+    value = held.value
+
+    def money(pct: float | None) -> float | None:
+        return None if pct is None else _num(downside.loss(value, pct))
+
+    steps = [
+        DownsideStep(
+            kind=s.kind,  # ty: ignore[invalid-argument-type]
+            price=round(s.price, 4),
+            drop_pct=round(s.drop_pct, 2),
+            loss=money(s.drop_pct),
+            rule=s.rule,
+            level=s.level,
+        )
+        for s in downside.ladder(reading, rules, held.avg_cost_native)
+    ]
+    return Downside(
+        ticker=ticker,
+        held=True,
+        base=held.base,
+        currency=held.currency,
+        shares=held.shares,
+        price=_num(round(reading.price, 4)),
+        value=_num(value),
+        high=_num(round(reading.high, 4)),
+        from_high_pct=_num(round(reading.from_high_pct, 2)),
+        var_pct=_num(reading.var_pct),
+        cvar_pct=_num(reading.cvar_pct),
+        var_loss=money(reading.var_pct),
+        cvar_loss=money(reading.cvar_pct),
+        from_high_loss=money(reading.from_high_pct),
+        steps=steps,
+    )
+
+
+@router.get(
+    "/{symbol}/insider-aftermath",
+    response_model=InsiderAftermath,
+    summary="Price after insider trades",
+)
+def insider_aftermath(symbol: Symbol) -> InsiderAftermath:
+    """What the price did after the open-market buys and sales the insiders card
+    lists (the last year, one row per insider, day and side).
+
+    Hindsight, not a signal: a row is "right" when a buy rose or a sale fell.
+    Prices are the listing's own closes, so trades and closes never mix
+    currencies; the value shown is the filing's.
+    """
+    ticker = symbol.strip().upper()
+    if is_crypto(ticker) or is_fund(ticker):
+        return InsiderAftermath(ticker=ticker)
+    filed = insiders(symbol)
+    trades = [
+        aftermath.Trade(
+            day=date.fromisoformat(t.date),
+            insider=t.insider,
+            role=t.role,
+            value=t.value,
+            open_market=t.is_open_market,
+        )
+        for t in filed.trades
+        if t.date
+    ]
+    if not trades:
+        return InsiderAftermath(ticker=ticker)
+    closes = loaders.daily_closes(ticker, "2y")
+    found = aftermath.follow(trades, closes)
+    currency = next((t.currency for t in filed.trades if t.currency), None)
+    return InsiderAftermath(
+        ticker=ticker,
+        currency=currency,
+        buys=sum(1 for r in found if r.side == "buy"),
+        buys_right=sum(1 for r in found if r.side == "buy" and r.right),
+        sells=sum(1 for r in found if r.side == "sell"),
+        sells_right=sum(1 for r in found if r.side == "sell" and r.right),
+        rows=[
+            InsiderAfterRow(
+                date=r.day.isoformat(),
+                insider=r.insider,
+                role=r.role,
+                side=r.side,  # ty: ignore[invalid-argument-type]
+                value=_num(r.value),
+                move_pct=round(r.move_pct, 1),
+                early_pct=None if r.early_pct is None else round(r.early_pct, 1),
+                right=r.right,
+            )
+            for r in found[: aftermath.SHOWN]
+        ],
+    )
+
+
 @router.get("/{symbol}/shorts", response_model=Shorts, summary="Short selling")
 def shorts(symbol: Symbol) -> Shorts:
     """What is being bet against the company.
@@ -1350,7 +1846,7 @@ def _sec_filer(ticker: str) -> bool | None:
 
 
 @router.get("/{symbol}/fund", response_model=Fund, summary="Fund profile")
-def fund(symbol: Symbol) -> Fund:
+def fund(symbol: Symbol, base: Base = None) -> Fund:
     """What an ETF, mutual fund or listed closed-end fund is and what it holds.
 
     `is_fund: false` for an ordinary company, which is an answer and not an
@@ -1395,6 +1891,41 @@ def fund(symbol: Symbol) -> Fund:
         average_traded=_num(profile.average_traded),
         traded_currency=profile.traded_currency,
         wrapper=_wrapper(ticker, profile),
+        capture=_capture(ticker, profile, _base_currency(base) or "EUR"),
+        capture_3y=_capture(
+            ticker, profile, _base_currency(base) or "EUR", SHORT_WINDOW
+        ),
+    )
+
+
+def _capture(
+    ticker: str, profile, base: str, window: int | None = None
+) -> FundCapture | None:
+    """The fund against the index its basket reads against, in `base`.
+
+    The index is the one `fund_wrapper` reads off the name and category, the
+    same one the wrapper line names. The fund's own currency is its major
+    unit (pence to pounds) so the rate applied is the one its quote needs.
+    """
+    from stocks.analysis import fund_wrapper
+    from stocks.data.symbols import isin_for_symbol
+
+    bench = fund_wrapper.read(
+        ticker, profile.name, profile.category, isin_for_symbol(ticker)
+    ).benchmark
+    if bench is None:
+        return None
+    native, _ = quote_unit(profile.currency)
+    got = loaders.fund_capture(ticker, native, bench.ticker, base, window)
+    if got is None:
+        return None
+    return FundCapture(
+        up=got.up,
+        down=got.down,
+        months=got.months,
+        since=got.since,
+        benchmark=bench.name,
+        currency=base,
     )
 
 
@@ -1429,8 +1960,9 @@ def entry_fit(symbol: Symbol, account: Account, base: Base = None) -> EntryFit:
     if any(r.rule == "weight_max" for r in checklist.rules):
         db = str(account.db)
         with obs.swallow("api.entry_weight", ticker=ticker):
-            table = loaders.positions_table(db, loaders.db_mtime(db),
-                                            reporting_currency(account, base))
+            table = loaders.positions_table(
+                db, loaders.db_mtime(db), reporting_currency(account, base)
+            )
             share = value_weights(table).get(ticker) if not table.empty else None
             weight = None if share is None or pd.isna(share) else float(share)
     readings = entry.check(checklist, metrics, weight)
@@ -1484,8 +2016,12 @@ def fund_fit(symbol: Symbol, account: Account, base: Base = None) -> FundFit:
     try:
         table = loaders.positions_table(db, mtime, ccy)
     except Exception as exc:  # noqa: BLE001 — a fund page without the book
-        obs.warn("api.fund_fit_failed", ticker=ticker,
-                 error_type=type(exc).__name__, error=str(exc)[:300])
+        obs.warn(
+            "api.fund_fit_failed",
+            ticker=ticker,
+            error_type=type(exc).__name__,
+            error=str(exc)[:300],
+        )
         return answer
     if table.empty:
         return answer
@@ -1494,7 +2030,8 @@ def fund_fit(symbol: Symbol, account: Account, base: Base = None) -> FundFit:
     labels = [str(label) for label in table.index]
     symbols = {label: _symbol_of(label) for label in labels}
     own = [
-        label for label in labels
+        label
+        for label in labels
         if label.upper() == ticker or symbols[label].upper() == ticker
     ]
     share = float(sum(w for label in own if pd.notna(w := weights.get(label))))
@@ -1530,7 +2067,11 @@ def fund_fit(symbol: Symbol, account: Account, base: Base = None) -> FundFit:
         report = loaders.basket_report(db, mtime, ccy, "2y")
         if report is not None and report.weights:
             split = loaders.allocation_weights(
-                db, mtime, ccy, report.meta, "sector",
+                db,
+                mtime,
+                ccy,
+                report.meta,
+                "sector",
                 report.allocation("sector").to_dict(),
             )
             answer.sectors = [
@@ -1540,12 +2081,17 @@ def fund_fit(symbol: Symbol, account: Account, base: Base = None) -> FundFit:
                 )
             ]
     except Exception as exc:  # noqa: BLE001 — the card goes on without them
-        obs.warn("api.fund_fit_sectors_failed", ticker=ticker,
-                 error_type=type(exc).__name__, error=str(exc)[:300])
+        obs.warn(
+            "api.fund_fit_sectors_failed",
+            ticker=ticker,
+            error_type=type(exc).__name__,
+            error=str(exc)[:300],
+        )
 
     if own:
         txs = [
-            t for t in loaders.ledger_state(db, mtime, ccy).txs
+            t
+            for t in loaders.ledger_state(db, mtime, ccy).txs
             if t.ticker in own or t.action == "split"
         ]
         trades = [t for t in txs if t.action in ("buy", "sell")]
@@ -1555,15 +2101,17 @@ def fund_fit(symbol: Symbol, account: Account, base: Base = None) -> FundFit:
         if volume:
             answer.commission = sum(b.commission for b in brokers.values()) / volume
         try:
-            spreads = fees.spread_by_broker(
-                txs, loaders.trade_bars(db, mtime), base=ccy
-            )
+            spreads = fees.spread_by_broker(txs, loaders.trade_bars(db, mtime), base=ccy)
             measured = sum(s.measured_volume for s in spreads.values())
             if measured:
                 answer.spread = sum(s.spread for s in spreads.values()) / measured
         except Exception as exc:  # noqa: BLE001 — an estimate, see `fees_`
-            obs.warn("api.fund_fit_spread_failed", ticker=ticker,
-                     error_type=type(exc).__name__, error=str(exc)[:300])
+            obs.warn(
+                "api.fund_fit_spread_failed",
+                ticker=ticker,
+                error_type=type(exc).__name__,
+                error=str(exc)[:300],
+            )
     return answer
 
 

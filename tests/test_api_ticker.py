@@ -1467,3 +1467,35 @@ def test_a_name_listed_after_the_book_started_says_so():
     assert df.index[0].normalize() == pd.Timestamp("2023-03-01")
     empty, none_later = _since_axis(None, pd.Timestamp("2021-06-14"))
     assert empty.empty and none_later is False
+
+
+# -------------------------------------------------------------------- reaction
+
+
+def test_reaction_pairs_each_report_with_its_move(client, monkeypatch):
+    """Newest first, the future date left out, and a mixed-basis surprise null."""
+    results = [
+        FakeResult(date(2024, 2, 1), 1.0, 1.2, 20.0),
+        FakeResult(date(2024, 5, 1), 1.0, 0.9, -10.0),
+        FakeResult(date(2099, 1, 1)),
+        FakeResult(date(2024, 8, 1), 1.0, 3.0, 200.0, mixed_basis=True),
+    ]
+    patch_loaders(monkeypatch, "earnings", lambda t: ([], results))
+    patch_loaders(
+        monkeypatch,
+        "earnings_reactions",
+        lambda t, days: {date(2024, 2, 1): (4.0, 6.0), date(2024, 5, 1): (-3.0, None)},
+    )
+    monkeypatch.setattr("stocks.api.routes.ticker.is_fund", lambda t: False)
+
+    rows = client.get("/v1/ticker/AAPL/reaction", headers=AUTH).json()["rows"]
+    assert [r["date"] for r in rows] == ["2024-08-01", "2024-05-01", "2024-02-01"]
+    assert rows[0]["surprise_pct"] is None and rows[0]["move_pct"] is None
+    assert rows[1]["move_pct"] == -3.0 and rows[1]["kept_pct"] is None
+    assert rows[2]["move_pct"] == 4.0 and rows[2]["kept_pct"] == 6.0
+
+
+def test_a_fund_has_no_reaction(client, monkeypatch):
+    patch_loaders(monkeypatch, "earnings", lambda t: pytest.fail("asked"))
+    monkeypatch.setattr("stocks.api.routes.ticker.is_fund", lambda t: True)
+    assert client.get("/v1/ticker/SPY/reaction", headers=AUTH).json()["rows"] == []

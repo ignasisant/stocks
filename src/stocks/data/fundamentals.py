@@ -56,6 +56,34 @@ class RawFundamentals:
     source_years: tuple[str, ...] = ()
 
 
+SHARES_ROW = "Diluted Average Shares"
+
+
+def with_shares(income: pd.DataFrame, balance: pd.DataFrame, info: dict) -> pd.DataFrame:
+    """`income` carrying a share-count row when Yahoo's own is missing.
+
+    Yahoo dropped "Diluted Average Shares" from the statements; every per-share
+    figure (DCF, dilution, moat) reads it. The balance sheet's "Ordinary
+    Shares Number" is the period-end count for the same years, and the quote's
+    `sharesOutstanding` stands in for the newest year when that is absent too.
+    A row Yahoo does give is left untouched.
+    """
+    if income is None or income.empty or SHARES_ROW in income.index:
+        return income
+    counts = pd.Series(dtype=float, index=income.columns)
+    if balance is not None and "Ordinary Shares Number" in balance.index:
+        held = balance.loc["Ordinary Shares Number"]
+        counts = held.reindex(income.columns).astype(float)
+    if counts.isna().all():
+        now = (info or {}).get("sharesOutstanding")
+        if not now:
+            return income
+        counts.iloc[0] = float(now)
+    out = income.copy()
+    out.loc[SHARES_ROW] = counts
+    return out
+
+
 def fetch_fundamentals(ticker: str) -> RawFundamentals:
     """Download snapshot info + annual + quarterly statements for one ticker.
 
@@ -93,7 +121,7 @@ def fetch_fundamentals(ticker: str) -> RawFundamentals:
         # rows back by the symbol they passed in.
         ticker=ticker.upper(),
         info=blob or {},
-        income=income,
+        income=with_shares(income, balance, blob or {}),
         income_q=income_q,
         balance=balance,
         cashflow=cashflow,

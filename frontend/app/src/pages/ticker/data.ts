@@ -18,6 +18,18 @@ import type {
   AlertForm,
   AlertRule,
   Analysts,
+  BigHolders,
+  About,
+  Downside,
+  Levels,
+  NewsFeed,
+  TargetHistory,
+  InsiderAftermath,
+  DividendRecord,
+  EarningsReaction,
+  FinancialHealth,
+  Margins,
+  StockPay,
   OptionsView,
   AssetStats,
   Bars,
@@ -78,6 +90,26 @@ export const getQuote = (ticker: string, base: string) =>
 /** Once per symbol, not per range: it reads its own two years of daily bars. */
 export const getTrend = (ticker: string) => get<Trend>(`${at(ticker)}/trend`);
 
+export const getReaction = (ticker: string) =>
+  get<EarningsReaction>(`${at(ticker)}/reaction`);
+export const getMargins = (ticker: string) => get<Margins>(`${at(ticker)}/margins`);
+export const getStockPay = (ticker: string) => get<StockPay>(`${at(ticker)}/stock-pay`);
+export const getHealth = (ticker: string) =>
+  get<FinancialHealth>(`${at(ticker)}/health`);
+export const getDividend = (ticker: string) =>
+  get<DividendRecord>(`${at(ticker)}/dividend`);
+export const getBigHolders = (ticker: string) =>
+  get<BigHolders>(`${at(ticker)}/big-holders`);
+export const getTargetHistory = (ticker: string) =>
+  get<TargetHistory>(`${at(ticker)}/target-history`);
+export const getNewsFeed = (ticker: string) => get<NewsFeed>(`${at(ticker)}/news-feed`);
+export const getLevels = (ticker: string) => get<Levels>(`${at(ticker)}/levels`);
+
+export const getDownside = (ticker: string, base: string) =>
+  get<Downside>(`${at(ticker)}/downside`, { base });
+export const getAbout = (ticker: string) => get<About>(`${at(ticker)}/about`);
+export const getInsiderAftermath = (ticker: string) =>
+  get<InsiderAftermath>(`${at(ticker)}/insider-aftermath`);
 export const getEvents = (ticker: string) => get<PriceEvents>(`${at(ticker)}/events`);
 
 export const getProfile = (ticker: string) => get<Profile>(`${at(ticker)}/profile`);
@@ -195,7 +227,9 @@ export const getAnalysts = (ticker: string) => get<Analysts>(`${at(ticker)}/anal
 /** Implied volatility and the put/call mix; `listed: false` for most non-US names. */
 export const getOptions = (ticker: string) => get<OptionsView>(`${at(ticker)}/options`);
 
-export const getFund = (ticker: string) => get<Fund>(`${at(ticker)}/fund`);
+/** `base` is the reader's currency: the capture ratio is read in it. */
+export const getFund = (ticker: string, base: string) =>
+  get<Fund>(`${at(ticker)}/fund`, { base });
 
 /** The reader's entry checklist on the name; `set: false` without one. */
 export const getEntryFit = (ticker: string) => get<EntryFit>(`${at(ticker)}/entry`);

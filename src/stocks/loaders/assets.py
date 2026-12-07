@@ -35,6 +35,50 @@ def fund_profile(ticker: str):
         return None
 
 
+@ttl_cache(86400.0, max_entries=64)
+def fund_capture(
+    ticker: str, native: str | None, benchmark: str, base: str, window: int | None = None
+):
+    """A fund's upside and downside capture against `benchmark`, in `base`.
+
+    `window` limits it to the last that many common month-ends (None: all).
+
+    Both daily histories come off the shared bar download, the benchmark's
+    converted at the daily ECB rate the book is valued at. A day's ttl like the
+    profile: the ratio moves with month-ends, not with the market. None when
+    either history or the rate is missing, or the overlap is too short.
+    """
+    from stocks.analysis.fund_capture import INDEX_CURRENCY, capture, in_currency
+    from stocks.analysis.portfolio import fx_frame
+    from stocks.loaders.bars import daily_closes
+
+    if not native:
+        return None  # nothing to convert from: say so before any download
+
+    def rate(currency, index, target):
+        return fx_frame([currency], index, target).get(currency)
+
+    try:
+        fund = in_currency(daily_closes(ticker, "max"), native, base, rate)
+        index = in_currency(
+            daily_closes(benchmark, "max"),
+            INDEX_CURRENCY.get(benchmark, "USD"),
+            base,
+            rate,
+        )
+        if fund is None or index is None:
+            return None
+        return capture(fund, index, window)
+    except Exception as exc:
+        obs.warn(
+            "api.fund_capture_failed",
+            ticker=ticker,
+            error_type=type(exc).__name__,
+            error=str(exc)[:300],
+        )
+        return None
+
+
 @ttl_cache(14400.0, max_entries=32)
 def closed_end(ticker: str):
     """A listed closed-end fund's own figures, or None for anything else.

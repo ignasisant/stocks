@@ -932,3 +932,29 @@ def test_quarter_labels_are_the_companys_fiscal_quarters():
     # A calendar-year filer, or one whose year end is unknown, keeps "YYYYQn".
     assert fiscal_quarter(date(2026, 9, 30), date(2025, 12, 31)) == "2026Q3"
     assert fiscal_quarter(date(2026, 9, 30), None) == "2026Q3"
+
+
+def test_with_shares_fills_a_missing_share_row_from_the_balance_sheet():
+    from stocks.data.fundamentals import SHARES_ROW, with_shares
+
+    cols = pd.to_datetime(["2025-06-30", "2024-06-30"])
+    income = pd.DataFrame({cols[0]: [1.0], cols[1]: [2.0]}, index=["Net Income"])
+    balance = pd.DataFrame(
+        {cols[0]: [7.4e9], cols[1]: [7.5e9]}, index=["Ordinary Shares Number"]
+    )
+    out = with_shares(income, balance, {})
+    assert list(out.loc[SHARES_ROW]) == [7.4e9, 7.5e9]
+    assert SHARES_ROW not in income.index
+
+
+def test_with_shares_falls_back_to_the_quote_and_keeps_yahoos_own_row():
+    from stocks.data.fundamentals import SHARES_ROW, with_shares
+
+    cols = pd.to_datetime(["2025-06-30", "2024-06-30"])
+    income = pd.DataFrame({cols[0]: [1.0], cols[1]: [2.0]}, index=["Net Income"])
+    out = with_shares(income, pd.DataFrame(), {"sharesOutstanding": 7.4e9})
+    assert out.loc[SHARES_ROW].iloc[0] == 7.4e9 and pd.isna(out.loc[SHARES_ROW].iloc[1])
+    own = income.copy()
+    own.loc[SHARES_ROW] = [5.0, 6.0]
+    assert with_shares(own, pd.DataFrame(), {"sharesOutstanding": 1.0}) is own
+    assert with_shares(income, pd.DataFrame(), {}) is income

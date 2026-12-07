@@ -211,6 +211,27 @@ class EarningsEvent(BaseModel):
     )
 
 
+class ReactionRow(BaseModel):
+    date: str
+    surprise_pct: float | None = None
+    beat: bool | None = None
+    move_pct: float | None = Field(
+        default=None,
+        description="Last close before the date against the first after.",
+    )
+    kept_pct: float | None = Field(
+        default=None,
+        description="The same base against the third session after; null while open.",
+    )
+
+
+class EarningsReaction(BaseModel):
+    """The last reported quarters, each with what the price did across it."""
+
+    ticker: str
+    rows: list[ReactionRow] = Field(default_factory=list, description="Newest first.")
+
+
 class CycleEvent(BaseModel):
     """A dated event in a coin's history the chart marks: a halving, an ETF
     approval, a protocol upgrade."""

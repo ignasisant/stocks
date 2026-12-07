@@ -35,6 +35,17 @@ import {
   useRef,
   useState,
 } from "react";
+import { ReactionSection } from "./Reaction";
+import { DividendSection } from "./Dividend";
+import { DownsideSection } from "./Downside";
+import { LevelsSection } from "./Levels";
+import { NewsFeedSection } from "./NewsFeed";
+import { ScenariosSection } from "./Scenarios";
+import { TargetHistorySection } from "./TargetHistory";
+import { AboutSection } from "./About";
+import { AftermathSection } from "./Aftermath";
+import { BigHoldersSection } from "./BigHolders";
+import { HealthSection, MarginsSection, StockPaySection } from "./Statements";
 import { type Query, useApi } from "../../shell/useApi";
 import { useInView } from "../../shell/useInView";
 import { Skeleton } from "../../shell/Layout";
@@ -50,6 +61,18 @@ import { PeerBars, WorthSection } from "./Worth";
 import {
   getAnalysts,
   getOptions,
+  getReaction,
+  getDividend,
+  getAbout,
+  getDownside,
+  getLevels,
+  getNewsFeed,
+  getTargetHistory,
+  getInsiderAftermath,
+  getBigHolders,
+  getMargins,
+  getStockPay,
+  getHealth,
   getBars,
   getComparables,
   getCrypto,
@@ -251,8 +274,8 @@ export default function Page() {
     [ticker, base],
   );
   const fund = useApi(
-    () => (ticker ? getFund(ticker) : Promise.resolve(null)),
-    [ticker],
+    () => (ticker ? getFund(ticker, base) : Promise.resolve(null)),
+    [ticker, base],
   );
   // Once per symbol, beside the quote: the range pills redraw the chart, not
   // the trend. A money-market or bond fund answers empty without a download.
@@ -344,10 +367,22 @@ export default function Page() {
   const reads = wanted("reading") && bars.state !== "loading";
   const wantsMetrics = wanted("fundamentals") || wanted("valuation") || reads;
   const wantsFinancials = wanted("results");
-  const wantsDcf = wanted("dcf") || wanted("worth");
+  const wantsDcf = wanted("dcf") || wanted("worth") || wanted("scenarios");
   const wantsMoat = wanted("moat") || reads;
   const wantsInsiders = wanted("insiders") || reads;
   const wantsShorts = wanted("shorts");
+  const wantsReaction = wanted("reaction");
+  const wantsMargins = wanted("margins");
+  const wantsStockPay = wanted("stockpay");
+  const wantsHealth = wanted("health");
+  const wantsDividend = wanted("dividend");
+  const wantsHolders = wanted("holders");
+  const wantsAbout = wanted("about");
+  const wantsDownside = wanted("downside");
+  const wantsLevels = wanted("levels");
+  const wantsTargets = wanted("targets");
+  const wantsFeed = wanted("feed");
+  const wantsAftermath = wanted("aftermath");
   const wantsAnalysts = wanted("analysts") || wanted("worth") || reads;
   const wantsCycle = wanted("cycle");
   const wantsPositioning = wanted("positioning");
@@ -393,6 +428,82 @@ export default function Page() {
     () =>
       ticker && company && wantsShorts ? getShorts(ticker) : Promise.resolve(undefined),
     [ticker, company, wantsShorts],
+  );
+  const margins = useApi(
+    () =>
+      ticker && company && wantsMargins
+        ? getMargins(ticker)
+        : Promise.resolve(undefined),
+    [ticker, company, wantsMargins],
+  );
+  const stockPay = useApi(
+    () =>
+      ticker && company && wantsStockPay
+        ? getStockPay(ticker)
+        : Promise.resolve(undefined),
+    [ticker, company, wantsStockPay],
+  );
+  const health = useApi(
+    () =>
+      ticker && company && wantsHealth ? getHealth(ticker) : Promise.resolve(undefined),
+    [ticker, company, wantsHealth],
+  );
+  const dividend = useApi(
+    () =>
+      ticker && company && wantsDividend
+        ? getDividend(ticker)
+        : Promise.resolve(undefined),
+    [ticker, company, wantsDividend],
+  );
+  const levels = useApi(
+    () =>
+      ticker && company && wantsLevels ? getLevels(ticker) : Promise.resolve(undefined),
+    [ticker, company, wantsLevels],
+  );
+  const feed = useApi(
+    () =>
+      ticker && company && wantsFeed ? getNewsFeed(ticker) : Promise.resolve(undefined),
+    [ticker, company, wantsFeed],
+  );
+  const targets = useApi(
+    () =>
+      ticker && company && wantsTargets
+        ? getTargetHistory(ticker)
+        : Promise.resolve(undefined),
+    [ticker, company, wantsTargets],
+  );
+  const downside = useApi(
+    () =>
+      ticker && company && wantsDownside
+        ? getDownside(ticker, base)
+        : Promise.resolve(undefined),
+    [ticker, base, company, wantsDownside],
+  );
+  const about = useApi(
+    () =>
+      ticker && company && wantsAbout ? getAbout(ticker) : Promise.resolve(undefined),
+    [ticker, company, wantsAbout],
+  );
+  const aftermath = useApi(
+    () =>
+      ticker && company && wantsAftermath
+        ? getInsiderAftermath(ticker)
+        : Promise.resolve(undefined),
+    [ticker, company, wantsAftermath],
+  );
+  const holders = useApi(
+    () =>
+      ticker && company && wantsHolders
+        ? getBigHolders(ticker)
+        : Promise.resolve(undefined),
+    [ticker, company, wantsHolders],
+  );
+  const reaction = useApi(
+    () =>
+      ticker && company && wantsReaction
+        ? getReaction(ticker)
+        : Promise.resolve(undefined),
+    [ticker, company, wantsReaction],
   );
   const analysts = useApi(
     () =>
@@ -701,6 +812,30 @@ export default function Page() {
               ticker={ticker}
               mine={mine}
             />
+            <Slot
+              key={`levels:${ticker}`}
+              id="levels"
+              title={t("ticker.levels_title")}
+              ready={settled(levels)}
+              onSeen={onSeen}
+            >
+              {levels.state === "loaded" && levels.data ? (
+                <LevelsSection data={levels.data} currency={live?.currency ?? null} />
+              ) : null}
+            </Slot>
+            {held ? (
+              <Slot
+                key={`downside:${ticker}`}
+                id="downside"
+                title={t("ticker.downside_title")}
+                ready={settled(downside)}
+                onSeen={onSeen}
+              >
+                {downside.state === "loaded" && downside.data ? (
+                  <DownsideSection data={downside.data} />
+                ) : null}
+              </Slot>
+            ) : null}
           </Section>
 
           {/* A fund: its profile and how it sits with the reader's book. */}
@@ -802,10 +937,46 @@ export default function Page() {
                     <DcfSection dcf={dcf.data} />
                   ) : null}
                 </Slot>
+
+                <Slot
+                  key={`scenarios:${ticker}`}
+                  id="scenarios"
+                  title={t("ticker.scenarios_title")}
+                  ready={settled(dcf)}
+                  onSeen={onSeen}
+                >
+                  {dcf.state === "loaded" && dcf.data ? (
+                    <ScenariosSection dcf={dcf.data} />
+                  ) : null}
+                </Slot>
               </Section>
 
               {/* The business: annual results, the KPI grid, how defensible. */}
               <Section at="business" label={t("ticker.tab_business")}>
+                <Slot
+                  key={`about:${ticker}`}
+                  id="about"
+                  title={t("ticker.about_title")}
+                  ready={settled(about)}
+                  onSeen={onSeen}
+                >
+                  {about.state === "loaded" && about.data ? (
+                    <AboutSection data={about.data} />
+                  ) : null}
+                </Slot>
+
+                <Slot
+                  key={`feed:${ticker}`}
+                  id="feed"
+                  title={t("ticker.feed_title")}
+                  ready={settled(feed)}
+                  onSeen={onSeen}
+                >
+                  {feed.state === "loaded" && feed.data ? (
+                    <NewsFeedSection data={feed.data} />
+                  ) : null}
+                </Slot>
+
                 <Slot
                   key={`results:${ticker}`}
                   id="results"
@@ -815,6 +986,66 @@ export default function Page() {
                 >
                   {financials.state === "loaded" && financials.data ? (
                     <FinancialsChart data={financials.data} />
+                  ) : null}
+                </Slot>
+
+                <Slot
+                  key={`reaction:${ticker}`}
+                  id="reaction"
+                  title={t("ticker.reaction_title")}
+                  ready={settled(reaction)}
+                  onSeen={onSeen}
+                >
+                  {reaction.state === "loaded" && reaction.data ? (
+                    <ReactionSection data={reaction.data} />
+                  ) : null}
+                </Slot>
+
+                <Slot
+                  key={`margins:${ticker}`}
+                  id="margins"
+                  title={t("ticker.margins_title")}
+                  ready={settled(margins)}
+                  onSeen={onSeen}
+                >
+                  {margins.state === "loaded" && margins.data ? (
+                    <MarginsSection data={margins.data} />
+                  ) : null}
+                </Slot>
+
+                <Slot
+                  key={`stockpay:${ticker}`}
+                  id="stockpay"
+                  title={t("ticker.stockpay_title")}
+                  ready={settled(stockPay)}
+                  onSeen={onSeen}
+                >
+                  {stockPay.state === "loaded" && stockPay.data ? (
+                    <StockPaySection data={stockPay.data} />
+                  ) : null}
+                </Slot>
+
+                <Slot
+                  key={`health:${ticker}`}
+                  id="health"
+                  title={t("ticker.health_title")}
+                  ready={settled(health)}
+                  onSeen={onSeen}
+                >
+                  {health.state === "loaded" && health.data ? (
+                    <HealthSection data={health.data} />
+                  ) : null}
+                </Slot>
+
+                <Slot
+                  key={`dividend:${ticker}`}
+                  id="dividend"
+                  title={t("ticker.dividend_title")}
+                  ready={settled(dividend)}
+                  onSeen={onSeen}
+                >
+                  {dividend.state === "loaded" && dividend.data ? (
+                    <DividendSection data={dividend.data} />
                   ) : null}
                 </Slot>
 
@@ -864,6 +1095,21 @@ export default function Page() {
                   </Slot>
 
                   <Slot
+                    key={`targets:${ticker}`}
+                    id="targets"
+                    title={t("ticker.targets_title")}
+                    ready={settled(targets)}
+                    onSeen={onSeen}
+                  >
+                    {targets.state === "loaded" && targets.data ? (
+                      <TargetHistorySection
+                        data={targets.data}
+                        currency={live?.currency ?? null}
+                      />
+                    ) : null}
+                  </Slot>
+
+                  <Slot
                     key={`insiders:${ticker}`}
                     id="insiders"
                     title={t("ticker.insider_activity")}
@@ -872,6 +1118,30 @@ export default function Page() {
                   >
                     {insiders.state === "loaded" && insiders.data ? (
                       <InsidersSection insiders={insiders.data} />
+                    ) : null}
+                  </Slot>
+
+                  <Slot
+                    key={`aftermath:${ticker}`}
+                    id="aftermath"
+                    title={t("ticker.aftermath_title")}
+                    ready={settled(aftermath)}
+                    onSeen={onSeen}
+                  >
+                    {aftermath.state === "loaded" && aftermath.data ? (
+                      <AftermathSection data={aftermath.data} />
+                    ) : null}
+                  </Slot>
+
+                  <Slot
+                    key={`holders:${ticker}`}
+                    id="holders"
+                    title={t("ticker.holders_title")}
+                    ready={settled(holders)}
+                    onSeen={onSeen}
+                  >
+                    {holders.state === "loaded" && holders.data ? (
+                      <BigHoldersSection data={holders.data} />
                     ) : null}
                   </Slot>
 
@@ -1041,10 +1311,23 @@ type SlotId =
   | "fundamentals"
   | "valuation"
   | "dcf"
+  | "scenarios"
   | "analysts"
   | "moat"
   | "insiders"
   | "shorts"
+  | "reaction"
+  | "margins"
+  | "stockpay"
+  | "health"
+  | "dividend"
+  | "holders"
+  | "about"
+  | "downside"
+  | "levels"
+  | "targets"
+  | "feed"
+  | "aftermath"
   | "compare"
   | "cycle"
   | "positioning";

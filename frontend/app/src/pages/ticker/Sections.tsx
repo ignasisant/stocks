@@ -1066,6 +1066,7 @@ function WrapperLines({ fund, wrapper }: { fund: Fund; wrapper: FundWrapper }) {
  */
 function FundTiles({ fund }: { fund: Fund }) {
   const t = useT();
+  const lang = useLang();
   const na = t("ticker.na");
   const bonds =
     fund.is_bond_fund || (fund.bond_duration !== null && !fund.holdings.length);
@@ -1093,6 +1094,20 @@ function FundTiles({ fund }: { fund: Fund }) {
       cell(percent(fund.turnover, { digits: 1, tight: true }) ?? DASH),
       "ticker.fund_turnover_help",
     ],
+    [
+      "ticker.fund_capture",
+      fund.capture
+        ? `${percent(fund.capture.up, { digits: 0, tight: true })} / ${percent(fund.capture.down, { digits: 0, tight: true })}`
+        : na,
+      "ticker.fund_capture_help",
+    ],
+    [
+      "ticker.fund_capture_3y",
+      fund.capture_3y
+        ? `${percent(fund.capture_3y.up, { digits: 0, tight: true })} / ${percent(fund.capture_3y.down, { digits: 0, tight: true })}`
+        : na,
+      "ticker.fund_capture_help",
+    ],
     bonds
       ? [
           "ticker.fund_duration",
@@ -1117,12 +1132,39 @@ function FundTiles({ fund }: { fund: Fund }) {
       "ticker.fund_traded_help",
     ],
   ];
+  const capture = fund.capture;
+  const capture3y = fund.capture_3y;
+  // The index and the first month are said beside the figure: a ratio read
+  // against one index from one month is not the same claim as another.
+  const monthOf = (iso: string) =>
+    new Intl.DateTimeFormat(lang, { month: "short", year: "numeric" }).format(
+      new Date(`${iso}T00:00:00Z`),
+    );
   return (
-    <KpiGrid>
-      {tiles.map(([label, value, help]) => (
-        <Kpi key={label} label={t(label)} value={value} help={t(help)} />
-      ))}
-    </KpiGrid>
+    <>
+      <KpiGrid>
+        {tiles.map(([label, value, help]) => (
+          <Kpi key={label} label={t(label)} value={value} help={t(help)} />
+        ))}
+      </KpiGrid>
+      {capture ? (
+        <Note>
+          {t("ticker.fund_capture_note", {
+            index: capture.benchmark,
+            since: monthOf(capture.since),
+            months: capture.months,
+          })}
+        </Note>
+      ) : null}
+      {capture3y ? (
+        <Note>
+          {t("ticker.fund_capture_3y_note", {
+            index: capture3y.benchmark,
+            since: monthOf(capture3y.since),
+          })}
+        </Note>
+      ) : null}
+    </>
   );
 }
 
