@@ -353,6 +353,8 @@
   "profile.install_help": "Una scorciatoia che si apre senza la barra del browser.",
   "profile.install_button": "Installa",
   "profile.install_ios": "In Safari, tocca Condividi › Aggiungi alla schermata Home. Si apre a schermo intero e può avvisarti quando l'assistente ha finito.",
+  "profile.install_menu": "In Chrome, apri il menu ⋮ e tocca Installa app (o Aggiungi alla schermata Home). Si apre nella sua finestra.",
+  "profile.install_safari": "Chrome e i browser delle app non possono aggiungerla alla schermata Home su iPhone. Apri questa pagina in Safari e tocca Condividi › Aggiungi alla schermata Home.",
   "profile.notify_no_devices": "Nessun dispositivo riceve ancora notifiche. Attivale qui sopra.",
   "profile.invite_title": "Invita un amico",
   "profile.invite_note": "Mandagli l'app. Il tuo link non mostra nulla del tuo portafoglio.",

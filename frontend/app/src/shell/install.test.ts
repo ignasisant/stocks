@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  MAX_ASKS,
+  REASK_MS,
   VISIT_DAYS,
   _setDeferred,
   appleMobile,
@@ -102,6 +104,23 @@ describe("asked", () => {
     expect(asked(broken)).toBe(true);
     expect(() => markAsked(broken)).not.toThrow();
   });
+
+  it("holds off for REASK_MS, then asks again, at most MAX_ASKS times", () => {
+    const store = memory();
+    const first = 1_000_000;
+    markAsked(store, first);
+    expect(asked(store, first + REASK_MS - 1)).toBe(true);
+    expect(asked(store, first + REASK_MS)).toBe(false);
+    markAsked(store, first + REASK_MS);
+    expect(MAX_ASKS).toBe(2);
+    expect(asked(store, first + 10 * REASK_MS)).toBe(true);
+  });
+
+  it("takes a browser asked before the times were kept as asked for good", () => {
+    const store = memory();
+    store.setItem("installAsked", "1");
+    expect(asked(store, Number.MAX_SAFE_INTEGER)).toBe(true);
+  });
 });
 
 describe("install", () => {
@@ -119,6 +138,30 @@ describe("install", () => {
       }),
     );
     expect(installWay()).toBeNull();
+  });
+
+  it("points Android's browser at its menu until the event comes", () => {
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
+    vi.stubGlobal("navigator", {
+      userAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile Safari/537.36",
+      maxTouchPoints: 5,
+    });
+    expect(installWay()).toBe("menu");
+  });
+
+  it("offers Android's menu nowhere in an in-app browser or WebView", () => {
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
+    vi.stubGlobal("navigator", {
+      userAgent: "Mozilla/5.0 (Linux; Android 14; wv) Version/4.0 Chrome/130",
+      maxTouchPoints: 5,
+    });
+    expect(installWay()).toBeNull();
+  });
+
+  it("points an iPhone browser that cannot add to Home Screen at Safari", () => {
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
+    vi.stubGlobal("navigator", { userAgent: CHROME_IPHONE, maxTouchPoints: 5 });
+    expect(installWay()).toBe("safari");
   });
 
   it("replays the kept event once and reports the choice", async () => {

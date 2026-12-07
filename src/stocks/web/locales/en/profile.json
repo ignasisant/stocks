@@ -353,6 +353,8 @@
   "profile.install_help": "A shortcut that opens without the browser bar.",
   "profile.install_button": "Install",
   "profile.install_ios": "In Safari, tap Share › Add to Home Screen. It opens full screen and can tell you when the assistant finishes.",
+  "profile.install_menu": "In Chrome, open the ⋮ menu and tap Install app (or Add to Home screen). It opens in its own window.",
+  "profile.install_safari": "Chrome and in-app browsers on iPhone cannot add it to the Home Screen. Open this page in Safari, then tap Share › Add to Home Screen.",
   "profile.notify_no_devices": "No device receives notifications yet. Switch them on above.",
   "profile.invite_title": "Invite a friend",
   "profile.invite_note": "Send them the app. Your link shows nothing of your portfolio.",

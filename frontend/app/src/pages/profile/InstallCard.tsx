@@ -16,14 +16,27 @@ export function InstallRow() {
   const way = useInstallWay();
   if (!way) return null;
   // A row of the Interface card: one line, the way in on its right.
-  return way === "prompt" ? (
-    <Row label={t("profile.install_row")} help={t("profile.install_help")} middle>
-      <button type="button" className="pr-btn" onClick={() => void install()}>
-        {t("profile.install_button")}
-      </button>
-    </Row>
-  ) : (
-    <Row label={t("profile.install_row")} help={t("profile.install_ios")} middle>
+  if (way === "prompt") {
+    return (
+      <Row label={t("profile.install_row")} help={t("profile.install_help")} middle>
+        <button type="button" className="pr-btn" onClick={() => void install()}>
+          {t("profile.install_button")}
+        </button>
+      </Row>
+    );
+  }
+  return (
+    <Row
+      label={t("profile.install_row")}
+      help={t(
+        way === "ios"
+          ? "profile.install_ios"
+          : way === "safari"
+            ? "profile.install_safari"
+            : "profile.install_menu",
+      )}
+      middle
+    >
       <span />
     </Row>
   );
