@@ -353,6 +353,8 @@
   "profile.install_help": "Un acceso directo que abre sin la barra del navegador.",
   "profile.install_button": "Instalar",
   "profile.install_ios": "En Safari, toca Compartir › Añadir a pantalla de inicio. Se abre a pantalla completa y puede avisarte cuando el asistente termina.",
+  "profile.install_menu": "En Chrome, abre el menú ⋮ y toca Instalar aplicación (o Añadir a pantalla de inicio). Se abre en su propia ventana.",
+  "profile.install_safari": "Chrome y los navegadores de apps no pueden añadirla a la pantalla de inicio en iPhone. Abre esta página en Safari y toca Compartir › Añadir a pantalla de inicio.",
   "profile.notify_no_devices": "Ningún dispositivo recibe notificaciones todavía. Actívalas arriba.",
   "profile.invite_title": "Invita a alguien",
   "profile.invite_note": "Envíale la app. Tu enlace no muestra nada de tu cartera.",
