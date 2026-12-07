@@ -40,7 +40,7 @@ class After:
 
 def _close_on(closes: pd.Series, day: date) -> tuple[date, float] | None:
     """First close on or after `day`."""
-    at = closes.index.searchsorted(pd.Timestamp(day))
+    at = closes.index.searchsorted(pd.Timestamp(day))  # ty: ignore[no-matching-overload]
     if at >= len(closes):
         return None
     return closes.index[at].date(), float(closes.iloc[at])
@@ -66,7 +66,7 @@ def follow(trades: list[Trade], closes: pd.Series) -> list[After]:
         merged[key] = (
             t
             if prior is None
-            else Trade(t.day, t.insider, t.role, prior.value + t.value, True)
+            else Trade(t.day, t.insider, t.role, (prior.value or 0.0) + t.value, True)
         )
     rows: list[After] = []
     for (day, _, side), t in merged.items():

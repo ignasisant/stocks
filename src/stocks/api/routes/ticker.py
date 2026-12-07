@@ -1610,7 +1610,7 @@ def price_levels(symbol: Symbol) -> Levels:
         rsi14=got.rsi14,
         levels=[
             PriceLevel(
-                kind=lv.kind,  # type: ignore[arg-type]
+                kind=lv.kind,  # ty: ignore[invalid-argument-type]
                 price=lv.price,
                 dist_pct=lv.dist_pct,
                 day=lv.day.isoformat() if lv.day else None,
@@ -1658,9 +1658,9 @@ def position_downside(symbol: Symbol, account: Account, base: Base = None) -> Do
 
     steps = [
         DownsideStep(
-            kind=s.kind,  # type: ignore[arg-type]
-            price=_num(round(s.price, 4)),
-            drop_pct=_num(round(s.drop_pct, 2)),
+            kind=s.kind,  # ty: ignore[invalid-argument-type]
+            price=round(s.price, 4),
+            drop_pct=round(s.drop_pct, 2),
             loss=money(s.drop_pct),
             rule=s.rule,
             level=s.level,
@@ -1731,7 +1731,7 @@ def insider_aftermath(symbol: Symbol) -> InsiderAftermath:
                 date=r.day.isoformat(),
                 insider=r.insider,
                 role=r.role,
-                side=r.side,
+                side=r.side,  # ty: ignore[invalid-argument-type]
                 value=_num(r.value),
                 move_pct=round(r.move_pct, 1),
                 early_pct=None if r.early_pct is None else round(r.early_pct, 1),

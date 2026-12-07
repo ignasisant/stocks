@@ -9,8 +9,8 @@ import { valuePerShare } from "./dcfmath";
 import type { Dcf } from "./types";
 
 /** How far bear and bull move the explicit growth, and the discount rate. */
-export const GROWTH_STEP = 0.05;
-export const WACC_STEP = 0.01;
+const GROWTH_STEP = 0.05;
+const WACC_STEP = 0.01;
 const GROWTH_FLOOR = -0.15;
 
 export type Scenario = {

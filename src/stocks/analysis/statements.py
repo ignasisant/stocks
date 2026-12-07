@@ -202,6 +202,7 @@ def health(raw: RawFundamentals) -> Health:
     roa_now, roa_prev = roa(y, p), (roa(p, pp) if pp is not None else None)
     cfo_now = _at(cfo, y)
     shares_now, shares_prev = _at(shares, y), _at(shares, p)
+    net_now = _at(net, y)
     checks = [
         ("roa_positive", "profit", None if roa_now is None else roa_now > 0),
         ("cfo_positive", "profit", None if cfo_now is None else cfo_now > 0),
@@ -209,7 +210,7 @@ def health(raw: RawFundamentals) -> Health:
         (
             "cash_beats_profit",
             "profit",
-            None if cfo_now is None or _at(net, y) is None else cfo_now > _at(net, y),
+            None if cfo_now is None or net_now is None else cfo_now > net_now,
         ),
         ("debt_falling", "balance", gt(lev(p), lev(y))),
         ("liquidity_rising", "balance", gt(current(y), current(p))),

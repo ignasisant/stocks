@@ -755,7 +755,7 @@ export type Fund = {
  * How much of the index's rise a fund kept in its up months, and of its fall
  * in its down months, over the months both have. Fractions: 1.05 is 105 %.
  */
-export type FundCapture = {
+type FundCapture = {
   up: number;
   down: number;
   months: number;
@@ -1009,7 +1009,7 @@ export type EarningsReaction = {
   rows: ReactionRow[];
 };
 
-export type MarginRow = {
+type MarginRow = {
   year: string;
   gross: number | null;
   operating: number | null;
@@ -1019,7 +1019,7 @@ export type MarginRow = {
 /** Oldest first. */
 export type Margins = { ticker: string; rows: MarginRow[] };
 
-export type PayRow = {
+type PayRow = {
   year: string;
   sbc: number | null;
   fcf: number | null;
@@ -1031,7 +1031,7 @@ export type PayRow = {
 /** Oldest first; `currency` is the statements' own. */
 export type StockPay = { ticker: string; currency: string | null; rows: PayRow[] };
 
-export type HealthSignal = {
+type HealthSignal = {
   key: string;
   group: "profit" | "balance" | "efficiency";
   passed: boolean | null;
@@ -1044,7 +1044,7 @@ export type FinancialHealth = {
   signals: HealthSignal[];
 };
 
-export type DividendRow = {
+type DividendRow = {
   year: number;
   paid: number;
   count: number;
@@ -1165,7 +1165,7 @@ export type Levels = {
 export type TargetMonth = { day: string; target: number; price: number; firms: number };
 export type TargetHistory = { ticker: string; months: TargetMonth[] };
 
-export type FeedHeadline = {
+type FeedHeadline = {
   title: string;
   publisher: string;
   published: string;
