@@ -304,7 +304,7 @@ export function Welcome({
   const [horizon, setHorizon] = useState(kept0?.horizon ?? "");
   const [focus, setFocus] = useState<string[]>(kept0?.focus ?? []);
   const [constraints, setConstraints] = useState<string[]>(kept0?.constraints ?? []);
-  const [notes, setNotes] = useState("");
+  const [notes, setNotes] = useState(kept0?.notes ?? "");
   const [options, setOptions] = useState<ProfileOptions | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -359,8 +359,8 @@ export function Welcome({
       }
       return;
     }
-    writeKept({ at, uses, which, risk, horizon, focus, constraints });
-  }, [firstRun, at, uses, which, risk, horizon, focus, constraints]);
+    writeKept({ at, uses, which, risk, horizon, focus, constraints, notes });
+  }, [firstRun, at, uses, which, risk, horizon, focus, constraints, notes]);
   const skipped = () => note(at, "skipped", since.current);
 
   /** The screens this reader will see, in order; "done" is not counted. */

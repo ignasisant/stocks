@@ -1,5 +1,6 @@
 # Plantilla del formato estándar (references/formato.md). Cambia copy y pasos; mantén la forma.
 # mapa (ui, gancho) → ia (ui, cuenta demo) → mcp (video del usuario; card con shot hasta tenerlo) → cierre (outro: la app en un teléfono + CTA).
+# Escena de concepto opcional `kind: explainer2d` (bloque `explainer2d:`, solo 9:16; ver references/explainer2d.md). `kind: anim3d` (3D) existe pero está dormido.
 release:
   version: VERSION
   title: TITULO
@@ -8,6 +9,8 @@ release:
 scenes:
   - id: mapa
     kind: ui
+    # claims: one entry per narration sentence (ids from claims.md, `gather` writes it); `-` only for a question or the CTA.
+    claims: ['-', C1, C2]
     narration: "¿Cuáles de tus acciones son buen negocio… y además están baratas? Mira tu cartera en un mapa: arriba, mejor negocio; a la derecha, más barato. Pulsa dos años y cada punto deja su rastro: Tesla ha pasado de calidad cincuenta y tres a veintiocho."
     setup: &mapsetup
       - {do: goto, url: '/review?in=all'}
@@ -29,7 +32,8 @@ scenes:
       - {do: hover, target: {css: '.ag-rev-dot[aria-label^="TSLA"]'}, on: veintiocho}
   - id: ia
     kind: ui
-    narration: "Y pregúntale a la IA: ha leído tu cartera entera. No te da titulares: te dice qué vigilar, por qué, y con tus propias cifras."
+    claims: [C3, C4]
+    narration: "Y pregúntale al asistente: ha leído tu cartera entera. No te da titulares: te dice qué vigilar, por qué, y con tus propias cifras."
     setup:
       - {do: goto, url: '/review?in=all'}
       - {do: wait_for, target: {text: 'Calidad frente a precio', exact: true}}
@@ -56,10 +60,12 @@ scenes:
       - {do: highlight, target: {css: '.ag-chat-assistant .ag-chat-bubble li'}, on: cifras}
   - id: mcp
     kind: card
+    claims: [C5]
     narration: "Y si usas Claude, conéctalo por MCP: tu cartera, dentro de tu propio chat."
     card: {tag: mybrainstock.com, kicker: Conector MCP, title: 'Tu cartera, *dentro de Claude*', shot: {scene: mapa, at: 0.5}, shot_focus: [50, 40], items: [{title: 'Claude Desktop o claude.ai', text: 'Añade el conector de MyBrainStock', on: Claude}, {title: 'Pregunta como siempre', text: 'Claude lee posiciones, rentabilidad e impuestos', on: cartera}]}
   - id: cierre
     kind: outro
+    claims: ['-', '-']
     narration: "MyBrainStock. Pruébalo gratis en mybrainstock.com."
     # phone: scripts/phone_shot.py --scene mapa --top 'Calidad frente a precio' --gap 70 → phone_mapa.png
     card: {title: 'Tu cartera, *leída y en un mapa*', cta: 'Gratis en mybrainstock.com', phone: phone_mapa.png}

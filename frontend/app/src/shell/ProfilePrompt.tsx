@@ -50,6 +50,7 @@ import {
   saveProfile,
   toggled,
 } from "./investorProfile";
+import { dropDraft, readDraft, writeDraft } from "./draft";
 import { useSession } from "./session";
 import { claimNudge, isTouring, onTouring, whenFirstLoadDecided } from "./tourPark";
 import { useDialog } from "./useDialog";
@@ -157,6 +158,9 @@ export function ProfilePrompt() {
   );
 }
 
+/** The session key the dialog's unsaved answers wait under. */
+const DRAFT = "profile-prompt";
+
 function Dialog({
   options,
   initial,
@@ -168,7 +172,10 @@ function Dialog({
 }) {
   const t = useT();
   const { reload } = useSession();
-  const [profile, setProfile] = useState(initial);
+  // What was typed so far survives a reload; leaving on purpose drops it.
+  const [profile, setProfile] = useState(
+    () => readDraft<InvestorProfile>(DRAFT) ?? initial,
+  );
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const scrim = useRef<HTMLDivElement>(null);
@@ -176,9 +183,20 @@ function Dialog({
   useExitGhost(scrim);
   useDialog(card);
 
+  useEffect(() => writeDraft(DRAFT, profile), [profile]);
+
+  // Every way out of the dialog on purpose ends the draft; a reload does not.
+  function close() {
+    dropDraft(DRAFT);
+    onDone();
+  }
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onDone();
+      if (event.key === "Escape") {
+        dropDraft(DRAFT);
+        onDone();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -188,7 +206,7 @@ function Dialog({
     setBusy(true);
     setFailed(false);
     saveProfile(profile)
-      .then(onDone)
+      .then(close)
       // Kept open with what was chosen: the reader answered five questions and
       // a failed save must not throw the answers away.
       .catch(() => setFailed(true))
@@ -199,14 +217,14 @@ function Dialog({
     // Closed first, written after, as the Home card's "don't show again": the
     // press is the decision, and a failed write costs one more ask next
     // session rather than an error in front of somebody saying no.
-    onDone();
+    close();
     void send("PATCH", "/prefs", { profile_prompt_off: true }, { touches: ["/prefs"] })
       .then(reload)
       .catch(() => undefined);
   }
 
   return (
-    <div ref={scrim} className="ag-tour-scrim" role="presentation" onClick={onDone}>
+    <div ref={scrim} className="ag-tour-scrim" role="presentation" onClick={close}>
       <div
         ref={card}
         tabIndex={-1}
@@ -283,7 +301,7 @@ function Dialog({
           <button type="button" className="ag-tour-quiet ag-tour-lead" onClick={never}>
             {t("profile.iv_never")}
           </button>
-          <button type="button" className="ag-tour-quiet" onClick={onDone}>
+          <button type="button" className="ag-tour-quiet" onClick={close}>
             {t("profile.iv_skip")}
           </button>
           <button type="button" className="ag-tour-cta" disabled={busy} onClick={save}>

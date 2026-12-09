@@ -11,7 +11,7 @@ release:
   # badge: '...'   # optional pill burned on every ui/video frame; leave unset (never a sample-data label)
   scenes:
   - id: gancho
-    kind: card                         # title | card | diagram | outro | ui | video
+    kind: card                         # title | card | diagram | outro | ui | video | explainer2d | anim3d
     narration: MyBrainStock estrena el comparador con el índice…
     card: {kicker: Novedad, title: 'Compara con *el índice*', shot: {scene: exportar, at: 0.8}}
   - id: exportar
@@ -35,6 +35,22 @@ release:
   (seconds into the source), `speed:` (1.25 = faster). Fitted to 16:9 on the brand background, trimmed
   to lead + narration + tail, badge burned on. Use it for footage Playwright cannot record (Claude
   Desktop with the MCP connector). Review every frame of `src` before using it: no real account data.
+- `explainer2d` — recommended for concept scenes (9:16 only). A 2D animated explainer: starry set, glass box with
+  animated SVG props (coin, stack, bars, balance, jar, piggy, shield, ribbon, calendar, percent), live counter
+  badge, top pill and big title with highlighted words; `shots[]` cut on `at` seconds or `on: <word>`. Fitted to
+  lead + narration + tail like `anim3d`. Full recipe, props and options: `references/explainer2d.md`.
+  KNOWN RULE CONFLICT, decided: the "no top headlines" rule (memory `video-no-top-headlines`) applies to `ui`
+  scenes; explainer scenes follow the reference style (top pill + big title). Numbers still need a claim.
+- `anim3d` — OPTIONAL and DORMANT (the 2D `explainer2d` is the default for concept scenes; see `references/PARIDAD.md`). A toy 3D scene
+  (three.js, vendored, rendered offline with headless Chromium) fitted to lead + narration + tail. Needs an
+  `anim3d:` block: `set` (`mbs` = brand dark; others are canal toy sets), `cam` (`close|medium|wide` or
+  `{p:[x,y,z], t:[x,y,z]}`), `speaker` (actor id whose mouth follows the voice), `actors:` of `person`
+  (`shirt`, `pants`, `hair`, `anim`: idle|wave|think|point|jump|walk|dance…), `prop` (`shape`
+  box|sphere|cone|cylinder, `size`, `color`, `anim`: spin|bounce|grow, `delay`), `pos [x,y,z]`, `face`.
+  Brand tokens come from config `brand:`. Standalone: `python scripts/anim3d_render.py --spec s.json --still 2
+  --out f.png` (also `--from/--to`, `--scale 0.5`). Portrait framing is tuned; 16:9 needs camera tweaks.
+  Never draw figures or claims in it: a number on screen must come from a `ui`/card scene. Details in
+  `scripts/anim3d/README.md`; example in `assets/templates/anim3d_twr.json`.
 - `title` — branded card with kicker, title, subtitle and an accent bar.
 - `outro` — the closing frame: brand lockup, title, `cta` and the app's own phone screen (`phone:`, a PNG
   from `scripts/phone_shot.py`). See "Cierre" in `references/formato.md`.

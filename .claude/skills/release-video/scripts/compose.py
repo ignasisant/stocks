@@ -364,7 +364,13 @@ def headline_image(text: str, cfg: dict) -> Image.Image:
         im.paste(rgb + (a,), (0, y, OUT_W, y + 1))
     d = ImageDraw.Draw(im)
     left, top, right, bottom = d.textbbox((0, 0), text, font=font)
-    d.text(((OUT_W - (right - left)) // 2 - left, HEADLINE_Y + 10), text, font=font, fill=(255, 255, 255, 255))
+    # A long headline shrinks to fit inside the side margins rather than being cut by the edges.
+    size = 84
+    while right - left > OUT_W - 230 and size > 56:
+        size -= 2
+        font = font.font_variant(size=size)
+        left, top, right, bottom = d.textbbox((0, 0), text, font=font)
+    d.text(((OUT_W - (right - left)) // 2 - left, HEADLINE_Y + 10 + (84 - size) // 2), text, font=font, fill=(255, 255, 255, 255))
     return im
 
 

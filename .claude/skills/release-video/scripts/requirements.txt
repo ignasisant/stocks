@@ -5,3 +5,6 @@ numpy==2.5.4
 pillow==13.0.0
 playwright==1.64.1
 PyYAML==6.0.3
+jsonschema==4.26.0          # local_llm.py (Ollama client, revisar)
+num2words==0.5.14             # escuchar.py (cifras a letra)
+mlx-whisper==0.4.3; sys_platform == "darwin" and platform_machine == "arm64"  # escuchar (Whisper local, Apple Silicon)

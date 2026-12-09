@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>explainer2d</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face{font-family:Epilogue;src:url(./fonts/Epilogue-Variable.ttf);font-weight:100 900}
+@font-face{font-family:'Instrument Sans';src:url(./fonts/InstrumentSans-Bold.ttf);font-weight:700}
+@font-face{font-family:'Instrument Sans';src:url(./fonts/InstrumentSans-SemiBold.ttf);font-weight:600}
+@font-face{font-family:'Martian Mono';src:url(./fonts/MartianMono-Variable.ttf);font-weight:100 800}
+html,body{margin:0;background:#0b0a12;overflow:hidden}
+#stage{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:0 0;overflow:hidden;
+  font-family:Epilogue,'Instrument Sans',sans-serif;color:#F9F9FA}
+canvas,#svg{position:absolute;left:0;top:0;width:1080px;height:1920px}
+#pill{position:absolute;left:0;right:0;top:255px;display:flex;justify-content:center}
+#pill span{display:inline-flex;align-items:center;gap:14px;padding:16px 34px;border-radius:999px;font:700 34px 'Instrument Sans';
+  letter-spacing:.16em;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.16);backdrop-filter:blur(8px);
+  box-shadow:0 8px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.18)}
+#pill i{width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 16px var(--accent)}
+#title{position:absolute;left:60px;right:60px;top:345px;text-align:center;font-weight:800;font-size:112px;line-height:1.02;
+  letter-spacing:-.02em;text-shadow:0 6px 28px rgba(0,0,0,.55)}
+#title .ln{display:block;white-space:nowrap}
+#title b{font-weight:800;color:var(--hl);text-shadow:0 0 36px var(--hlglow),0 6px 28px rgba(0,0,0,.5)}
+#sub{position:absolute;left:90px;right:90px;top:0;text-align:center;font:600 42px 'Instrument Sans';color:var(--muted)}
+#badge{position:absolute;left:0;right:0;display:flex;justify-content:center;top:1150px}
+#badge div{min-width:330px;text-align:center;padding:14px 56px 12px;border-radius:34px;background:rgba(14,12,22,.72);
+  border:3px solid var(--bcol);box-shadow:0 0 44px color-mix(in srgb,var(--bcol) 55%,transparent),0 14px 40px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.14)}
+#badge small{display:block;font:700 28px 'Instrument Sans';letter-spacing:.14em;color:var(--muted);text-transform:uppercase;margin-bottom:2px}
+#badge strong{display:block;font:800 96px/1.05 Epilogue;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--bcol)}
+#wm{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;text-align:center;top:1300px;font:700 30px 'Instrument Sans';letter-spacing:.1em;color:rgba(249,249,250,.55)}
+#stage.canal #title{color:#fff;text-shadow:0 7px 0 #1B3A5C,0 12px 34px rgba(10,40,80,.35)}
+#stage.canal #title b{color:#FFC93C;text-shadow:0 7px 0 #7A4A00,0 12px 34px rgba(90,50,0,.35)}
+#stage.canal #pill span{background:#1D2233;border:none;color:#fff;box-shadow:0 10px 26px rgba(10,30,60,.35)}
+#stage.canal #pill i{background:#FFC93C;box-shadow:none}
+#stage.canal #wm{color:#1D2233}
+#stage.canal #sub{color:#1D2233}
+#stage.canal #badge div{background:#fff;color:#1D2233;border-color:var(--bcol)}
+#stage.canal #badge small{color:#4A4F66}
+</style></head>
+<body><div id="stage">
+<canvas id="bg" width="1080" height="1920"></canvas>
+<svg id="svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
+<canvas id="fx" width="1080" height="1920"></canvas>
+<div id="pill"><span><i></i><em id="pilltxt" style="font-style:normal"></em></span></div>
+<div id="title"></div><div id="sub"></div>
+<div id="badge"><div><small id="blabel"></small><strong id="bnum"></strong></div></div>
+<div id="wm"></div>
+</div>
+<script src="./props.js"></script>
+<script src="./engine.js"></script>
+</body></html>

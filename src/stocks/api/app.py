@@ -325,9 +325,31 @@ async def _timed(request: Request, call_next):
     return response
 
 
+def _log_book(request: Request) -> str | None:
+    """Which version of the account's book this request reads: its file's
+    mtime and size. A restore stamps the bucket's mtime (`storage._stamp`), so
+    the same book reads the same stamp on every boot and a changed one shows.
+    None for a request with no account, or no book yet."""
+    if not LOG_USER:
+        return None
+    try:
+        who = security.visitor(request, request.headers.get("authorization", ""))
+        if not who.email:
+            return None
+        db = accounts.paths_for(who.email, accounts.configured_owner()).db
+        st = db.stat()
+        return f"{int(st.st_mtime)}:{st.st_size}"
+    except Exception:  # noqa: BLE001 — a log field never fails a request
+        return None
+
+
 @app.middleware("http")
 async def _bind_user(request: Request, call_next):
-    fields = {"user": _log_user(request), "trace": obs.trace_id(request.headers)}
+    fields = {
+        "user": _log_user(request),
+        "book": _log_book(request),
+        "trace": obs.trace_id(request.headers),
+    }
     page = _log_page(request)
     if page:
         fields["page"] = page

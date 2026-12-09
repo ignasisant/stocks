@@ -19,6 +19,7 @@ const place = {
   horizon: "",
   focus: ["tech", "etf"],
   constraints: [],
+  notes: "Anclarme al precio de compra.",
 };
 
 describe("the first-run wizard's kept place", () => {
@@ -64,6 +65,7 @@ describe("the first-run wizard's kept place", () => {
     expect(readKept(store)).toEqual({
       at: "focus",
       uses: null,
+      notes: "",
       which: "",
       risk: "",
       horizon: "",
