@@ -93,7 +93,9 @@ def _quarters_zero_filled(
     )
 
 
-def one_off_per_share(one_offs: pd.DataFrame, shares: pd.DataFrame) -> pd.DataFrame:
+def one_off_per_share(
+    one_offs: pd.DataFrame | None, shares: pd.DataFrame | None
+) -> pd.DataFrame:
     """Per-share after-tax one-offs for each period, as reported.
 
     Columns end/filed/eps/kind. Negative, since it is the gains taken out:
@@ -111,21 +113,24 @@ def one_off_per_share(one_offs: pd.DataFrame, shares: pd.DataFrame) -> pd.DataFr
         claimed: dict[tuple[date, str], tuple[float, str]] = {}
         for tag in tags:
             sub = one_offs[one_offs["tag"] == tag]
-            for row in sub.itertuples(index=False):
-                key = (row.end, row.kind)
+            for end, kind, val, when in zip(
+                sub["end"], sub["kind"], sub["val"], sub["filed"]
+            ):
+                key = (end, kind)
                 if key not in claimed:
                     # Gains only: a loss on the same tag is part of the earnings
                     # the reader is pricing, and stays in.
-                    claimed[key] = (max(float(row.val), 0.0), row.filed)
+                    claimed[key] = (max(float(val), 0.0), when)
         for key, (val, when) in claimed.items():
             usd[key] = usd.get(key, 0.0) + sign * val
             filed[key] = min(filed.get(key, when), when)
 
-    count = (
-        {(row.end, row.kind): float(row.val) for row in shares.itertuples(index=False)}
-        if shares is not None and not shares.empty
-        else {}
-    )
+    count: dict[tuple[date, str], float] = {}
+    if shares is not None and not shares.empty:
+        count = {
+            (end, kind): float(val)
+            for end, kind, val in zip(shares["end"], shares["kind"], shares["val"])
+        }
     rows = []
     for key, total in sorted(usd.items()):
         if total == 0:
