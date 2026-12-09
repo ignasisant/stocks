@@ -117,18 +117,25 @@ def transcribe(audio: bytes, *, language: str | None = None,
     and both the name and the type have to say so, because the backend picks
     its decoder off them and rejects a WebM introduced as a WAV.
     """
-    if len(audio) < MIN_BYTES:
-        raise TranscriptionFailed("chat.voice_empty")
-    if len(audio) > MAX_BYTES:
-        raise TranscriptionFailed("chat.voice_too_long",
-                                  seconds=int(MAX_SECONDS))
     seconds = clip_seconds(audio)
+
+    def refuse(key: str, **fields) -> TranscriptionFailed:
+        # These never reach the backend, so neither stt.ok nor stt.failed says
+        # anything: without this line a 422 in prod carries no reason at all.
+        obs.warn("stt.refused", key=key, bytes=len(audio),
+                 content_type=content_type,
+                 seconds=None if seconds is None else round(seconds, 1))
+        return TranscriptionFailed(key, **fields)
+
+    if len(audio) < MIN_BYTES:
+        raise refuse("chat.voice_empty")
+    if len(audio) > MAX_BYTES:
+        raise refuse("chat.voice_too_long", seconds=int(MAX_SECONDS))
     if seconds is not None:
         if seconds < MIN_SECONDS:
-            raise TranscriptionFailed("chat.voice_empty")
+            raise refuse("chat.voice_empty")
         if seconds > MAX_SECONDS:
-            raise TranscriptionFailed("chat.voice_too_long",
-                                      seconds=int(MAX_SECONDS))
+            raise refuse("chat.voice_too_long", seconds=int(MAX_SECONDS))
     key = llm.free_secret(_BACKEND)
     if not key:
         raise TranscriptionFailed("chat.voice_unavailable")
