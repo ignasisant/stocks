@@ -160,7 +160,7 @@ export const EXPLORE: Row[] = [
 /** What this browser knows about installing, which `/onboarding` cannot. */
 export type Device = {
   /** `shell/install.ts`'s `installWay()`: null where nothing can be installed. */
-  way: "prompt" | "ios" | null;
+  way: "prompt" | "ios" | "menu" | "safari" | null;
   installed: boolean;
 };
 

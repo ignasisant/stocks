@@ -53,10 +53,20 @@ export function InstallNudge() {
               onClick: () => void install(),
             },
           });
-        } else {
+        } else if (way === "ios") {
           toast.stay(t("common.install_nudge_ios"), {
             id: "install",
             detail: t("common.install_nudge_ios_detail"),
+          });
+        } else if (way === "safari") {
+          toast.stay(t("common.install_nudge_safari"), {
+            id: "install",
+            detail: t("common.install_nudge_safari_detail"),
+          });
+        } else {
+          toast.stay(t("common.install_nudge_menu"), {
+            id: "install",
+            detail: t("common.install_nudge_menu_detail"),
           });
         }
       }, SETTLE_MS);

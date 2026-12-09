@@ -46,6 +46,7 @@ from stocks.portfolio import (
     transfers,
 )
 from stocks.portfolio.crypto_map import FIAT
+from stocks.portfolio.ibkr import SNAPSHOT_NOTE
 from stocks.portfolio.ledger import DB_PATH, Transaction
 from stocks.portfolio.statement import ParseResult
 
@@ -75,13 +76,19 @@ _SPLIT_RATIOS = [1.5] + [float(n) for n in range(2, 51)]
 # lands on a different price column the second time around.
 DUPLICATE = "duplicate"
 NEAR_DUPLICATE = "near_duplicate"
-_DUPE_FIELDS = (DUPLICATE, NEAR_DUPLICATE)
+# An IBKR holdings line for shares the book already holds (or holds a different
+# count of): the balance read again, not a new arrival.
+SNAPSHOT_OVERLAP = "snapshot_overlap"
+_DUPE_FIELDS = (DUPLICATE, NEAR_DUPLICATE, SNAPSHOT_OVERLAP)
 
 # Actions whose quantity is a share count, so (date, ticker, action, quantity)
 # already names one trade. Dividends, fees and splits carry no share count and
 # two of them on one day for one ticker are ordinary, so they get the exact
 # check only.
 _QUANTIFIED = ("buy", "sell")
+
+# An ISIN as a broker prints it: country, nine characters, check digit.
+_ISIN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
 
 # lookup(ticker) -> True (exists), False (doesn't), None (couldn't check)
 Lookup = Callable[[str], bool | None]
@@ -132,6 +139,16 @@ ISSUE_TEXT = {
         "your portfolio or this file already has a {action} of {quantity} "
         "{ticker} on {date} at another price — probably the same trade read "
         "twice"
+    ),
+    "validate.snapshot_duplicate": (
+        "your portfolio already holds {quantity} {ticker} on {date} — this "
+        "holdings line is that same balance, so importing it counts the "
+        "shares twice"
+    ),
+    "validate.snapshot_overlap": (
+        "your portfolio holds {held} {ticker} on {date} but this holdings line "
+        "says {quantity} — left out of the import, because the statement and "
+        "your trades disagree; check which one is right"
     ),
     "validate.oversell": (
         "sells {quantity} but only {held} were held on {date} — is an earlier "
@@ -298,6 +315,7 @@ def validate(
         _check_duplicate(c, seen, similar)
         _check_rebooked(c, rebooked)
         _check_booked_as_transfer(c, legs)
+        _check_snapshot(c, prior)
     _rescue_fills(checked, prior)
     _check_oversells(checked, prior, splits)
     return Validation(checked=checked)
@@ -785,6 +803,41 @@ def _market_splits(
                 )
             )
     return rows
+
+
+def _check_snapshot(c: Checked, prior: list[Transaction]) -> None:
+    """An IBKR holdings line the book already accounts for is not added again.
+
+    A holdings line is a balance, not a purchase (stocks.portfolio.ibkr). When
+    the book already holds those shares, importing it books them a second time.
+    A different count is not imported either: the statement and the trades
+    disagree, and the person decides which one is right before any share lands.
+    Nothing held is a new arrival and passes.
+    """
+    t = c.tx
+    if t.action != transfers.TRANSFER_IN or not t.note.startswith(SNAPSHOT_NOTE):
+        return
+    # The same security can sit under its broker's ISIN (DEGIRO books NOW as
+    # US81762P1021), and the holdings line names that ISIN in its note.
+    isin = t.note[len(SNAPSHOT_NOTE):].strip()
+    labels = {t.ticker} | ({isin} if _ISIN.fullmatch(isin) else set())
+    held = sum(_held_at(prior, label, t.date) for label in labels)
+    if held <= 1e-6:
+        return
+    same = abs(held - t.quantity) <= 1e-6 * max(1.0, held)
+    c.issues.append(
+        Issue(
+            "warning",
+            SNAPSHOT_OVERLAP,
+            "validate.snapshot_duplicate" if same else "validate.snapshot_overlap",
+            {
+                "ticker": t.ticker,
+                "date": t.date,
+                "quantity": f"{t.quantity:g}",
+                "held": f"{held:g}",
+            },
+        )
+    )
 
 
 def _dupe_key(t: Transaction) -> tuple:
