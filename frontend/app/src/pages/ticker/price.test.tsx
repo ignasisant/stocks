@@ -151,6 +151,8 @@ const valuation: Valuation = {
   current_tone: "orange",
   dates: [],
   pe: [],
+  recurring_current: null,
+  recurring_pe: [],
   windows: [
     {
       window: "1y",

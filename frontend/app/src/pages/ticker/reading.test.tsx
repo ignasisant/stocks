@@ -85,8 +85,8 @@ describe("ReadingSection", () => {
 
   it("takes the moat's band and tone", () => {
     const html = render({ moat });
-    expect(html).toContain("ticker.read_moat");
-    expect(html).toContain("tk-signal-dot ag-tone-up");
+    expect(html).toContain("moat_rating_wide");
+    expect(html).toContain("ag-kpi-link ag-tone-up");
   });
 
   it("gives the street's rating and the median target", () => {
