@@ -36,12 +36,12 @@ pushes, so the bucket is always current for the next boot.
 from __future__ import annotations
 
 import hashlib
-from typing import Any
 import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 from stocks import atomic, obs, secrets_env
 from stocks.config import PROJECT_ROOT
