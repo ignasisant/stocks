@@ -35,6 +35,7 @@ import { createPortal } from "react-dom";
 import { asBase64 } from "../chat/api";
 import { canRecord, dictate, join, VoiceFailed, type Dictation } from "../chat/voice";
 import { ApiError, get, scoped, send } from "./api";
+import { readDraft, writeDraft } from "./draft";
 import { useLang, useT } from "./i18n";
 import { onReport, type ReportContext } from "./report";
 import { useRoute } from "./router";
@@ -49,6 +50,9 @@ type Kind = (typeof KINDS)[number];
 
 /** The ceiling the store applies (`web/feedback.MAX_CHARS`). */
 const MAX = 4000;
+
+/** The session key an unsent report waits under. */
+const FEEDBACK_DRAFT = "feedback";
 
 /** The store's ceiling on `page` (`api/routes/feedback.Feedback.page`). */
 const PAGE_MAX = 120;
@@ -94,7 +98,9 @@ export function Feedback() {
   const [open, setOpen] = useState(false);
   // Not sent while that is unknown: the box it would be sent by is not drawn.
   const asking = !!statement && held === undefined;
-  const [text, setText] = useState("");
+  // Kept for the tab until sent, so a reload does not lose what was typed.
+  const [text, setText] = useState(() => readDraft<string>(FEEDBACK_DRAFT) ?? "");
+  useEffect(() => writeDraft(FEEDBACK_DRAFT, text), [text]);
   const [kind, setKind] = useState<Kind>("bug");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);

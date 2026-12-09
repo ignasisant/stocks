@@ -15,6 +15,7 @@
 
 import { useState } from "react";
 import type { ChangeEvent, DragEvent, FocusEvent, ReactNode, RefObject } from "react";
+import { readDraft, writeDraft } from "../../shell/draft";
 import { useT } from "../../shell/i18n";
 import { MAX_BYTES, acceptOf } from "./api";
 import { note } from "./api";
@@ -23,6 +24,9 @@ import { Eyebrow } from "./Card";
 import { Glyph } from "./Glyph";
 import { platformHint } from "./text";
 import { Way } from "./Way";
+
+/** The session key the pasted text waits under until read in. */
+export const PASTE_DRAFT = "import-paste";
 
 export function Source({
   platforms,
@@ -162,6 +166,9 @@ export function Source({
             <textarea
               className="im-paste"
               id="im-paste"
+              // Kept for the tab until it is read in (`shell/draft.ts`).
+              defaultValue={readDraft<string>(PASTE_DRAFT) ?? ""}
+              onChange={(event) => writeDraft(PASTE_DRAFT, event.target.value)}
               onBlur={onPaste}
               placeholder={t("import.paste_placeholder")}
               rows={8}

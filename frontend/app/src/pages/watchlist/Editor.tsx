@@ -26,6 +26,7 @@ import type { Query } from "../../shell/useApi";
 import { NotSignedIn, get, send } from "../../shell/api";
 import { useT } from "../../shell/i18n";
 import { Loaded } from "../../shell/Layout";
+import { dropDraft, readDraft, writeDraft } from "../../shell/draft";
 import { useApi } from "../../shell/useApi";
 import { isString, useKept } from "../../shell/viewMemory";
 import { WatchlistAdd, type Added } from "./WatchlistAdd";
@@ -229,6 +230,12 @@ function EntryRow({
   );
 }
 
+/** Keeps typed text as a draft, or drops it once the field is empty. */
+function keepDraft(key: string, text: string) {
+  if (text) writeDraft(key, text);
+  else dropDraft(key);
+}
+
 /** A row opened: its groups, the name it goes by here, and a position off the book. */
 function RowEditor({
   id,
@@ -246,15 +253,27 @@ function RowEditor({
   const t = useT();
   // The company's own name, as the placeholder of a name typed over it.
   const profile = useTickerProfile(entry.ticker);
-  const [name, setName] = useState(entry.name);
+  // Text typed and not yet left is kept per ticker and field, so a reload
+  // does not lose it; a field that is left, or that the server rewrites, drops it.
+  const draftOf = (field: string) => `watch-draft:${entry.ticker}:${field}`;
+  const [name, setName] = useState(
+    () => readDraft<string>(draftOf("name")) ?? entry.name,
+  );
   const [named, setNamed] = useState(entry.name);
-  const [newGroup, setNewGroup] = useState("");
-  const [shares, setShares] = useState(asText(entry.shares));
-  const [cost, setCost] = useState(asText(entry.cost));
+  const [newGroup, setNewGroup] = useState(
+    () => readDraft<string>(draftOf("group")) ?? "",
+  );
+  const [shares, setShares] = useState(
+    () => readDraft<string>(draftOf("shares")) ?? asText(entry.shares),
+  );
+  const [cost, setCost] = useState(
+    () => readDraft<string>(draftOf("cost")) ?? asText(entry.cost),
+  );
   const [stored, setStored] = useState([entry.shares, entry.cost]);
   if (named !== entry.name) {
     setNamed(entry.name);
     setName(entry.name);
+    dropDraft(draftOf("name"));
   }
   // The server's answer replaces what was typed, as the name does: a field
   // that kept its own text after a refused write would show a number nobody
@@ -263,8 +282,11 @@ function RowEditor({
     setStored([entry.shares, entry.cost]);
     setShares(asText(entry.shares));
     setCost(asText(entry.cost));
+    dropDraft(draftOf("shares"));
+    dropDraft(draftOf("cost"));
   }
   const commit = (field: "shares" | "cost", text: string) => {
+    dropDraft(draftOf(field));
     const value = parsed(text, entry[field]);
     if (value === undefined) {
       // Unparseable or unchanged: put back what is stored.
@@ -283,6 +305,7 @@ function RowEditor({
   const commitGroup = () => {
     const tag = newGroup.trim();
     if (!tag) return;
+    dropDraft(draftOf("group"));
     setNewGroup("");
     if (!entry.tags.some((held) => sameTag(held, tag))) toggleTag(tag);
   };
@@ -312,7 +335,10 @@ function RowEditor({
             enterKeyHint="done"
             placeholder={t("watchlist.new_group")}
             value={newGroup}
-            onChange={(event) => setNewGroup(event.target.value)}
+            onChange={(event) => {
+              setNewGroup(event.target.value);
+              keepDraft(draftOf("group"), event.target.value);
+            }}
             onKeyDown={(event) => event.key === "Enter" && commitGroup()}
             // A name typed and left (a tap elsewhere on a phone) is meant.
             onBlur={commitGroup}
@@ -327,8 +353,14 @@ function RowEditor({
           enterKeyHint="done"
           placeholder={profile?.name || entry.ticker}
           value={name}
-          onChange={(event) => setName(event.target.value)}
-          onBlur={() => name !== entry.name && onEdit(entry.ticker, { name })}
+          onChange={(event) => {
+            setName(event.target.value);
+            keepDraft(draftOf("name"), event.target.value);
+          }}
+          onBlur={() => {
+            dropDraft(draftOf("name"));
+            if (name !== entry.name) onEdit(entry.ticker, { name });
+          }}
           onKeyDown={blur}
         />
       </label>
@@ -352,7 +384,10 @@ function RowEditor({
                 enterKeyHint="done"
                 placeholder="0"
                 value={shares}
-                onChange={(event) => setShares(event.target.value)}
+                onChange={(event) => {
+                  setShares(event.target.value);
+                  keepDraft(draftOf("shares"), event.target.value);
+                }}
                 onBlur={() => commit("shares", shares)}
                 onKeyDown={blur}
               />
@@ -366,7 +401,10 @@ function RowEditor({
                 enterKeyHint="done"
                 placeholder="0,00"
                 value={cost}
-                onChange={(event) => setCost(event.target.value)}
+                onChange={(event) => {
+                  setCost(event.target.value);
+                  keepDraft(draftOf("cost"), event.target.value);
+                }}
                 onBlur={() => commit("cost", cost)}
                 onKeyDown={blur}
               />
