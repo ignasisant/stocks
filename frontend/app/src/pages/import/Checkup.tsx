@@ -234,6 +234,11 @@ function useDescribe() {
         });
       case "fee_in_coins":
         return vocab.tn("import.fix_fee_in_coins", Number(d.buys ?? 0));
+      case "snapshot_overlap":
+        return t("import.fix_snapshot_overlap", {
+          date: String(d.date ?? ""),
+          ticker: finding.ticker,
+        });
       default:
         return finding.kind;
     }

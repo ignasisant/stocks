@@ -53,6 +53,9 @@ Kind = Literal[
     "two_labels",
     # Crypto bought with the fee's coins still counted as held (doctor).
     "fee_in_coins",
+    # A broker's holdings snapshot booked on top of the shares the book already
+    # replays to that day: one position counted twice (doctor).
+    "snapshot_overlap",
     # A name the book holds that no price source quotes: carried at cost.
     "unpriced_held",
     # A dividend yield or payout no payer has, dropped from the KPIs: the

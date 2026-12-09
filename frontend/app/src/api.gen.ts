@@ -392,7 +392,7 @@ export type BookCompare = {
 
 export type BookFinding = {
   "key": string;
-  "kind": "transfer" | "two_labels" | "oversold" | "duplicate" | "fee_in_coins";
+  "kind": "transfer" | "two_labels" | "oversold" | "duplicate" | "fee_in_coins" | "snapshot_overlap";
   "ticker": string;
   "ids": number[];
   "fix": {

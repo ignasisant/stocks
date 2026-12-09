@@ -101,14 +101,19 @@ class BookFinding(BaseModel):
     """Something that looks wrong in the book (`stocks.portfolio.doctor`)."""
 
     key: str = Field(description="Names this finding on this book; the same on a rescan.")
-    kind: Literal["transfer", "two_labels", "oversold", "duplicate", "fee_in_coins"] = (
+    kind: Literal[
+        "transfer", "two_labels", "oversold", "duplicate", "fee_in_coins",
+        "snapshot_overlap",
+    ] = (
         Field(
             description=(
                 "`transfer`: a sale at one broker and an arrival at another that "
                 "are one move of shares. `two_labels`: one security kept under two "
                 "labels. `oversold`: a sale of shares the book never saw arrive. "
                 "`duplicate`: one trade imported from two brokers. `fee_in_coins`: "
-                "Revolut crypto buys booked with the coins their fee took."
+                "Revolut crypto buys booked with the coins their fee took. "
+                "`snapshot_overlap`: a broker's holdings snapshot counting shares "
+                "the book already holds on that day."
             )
         )
     )
