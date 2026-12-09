@@ -613,6 +613,13 @@ def fold(
         }
     )
     last_visit: dict[tuple[str, str], float] = {}
+    # What each account did on each day of the window before this one too,
+    # so the KPIs can say how the period compared with the one before it.
+    def blank_hist() -> dict:
+        return {"days": set(), "chats": Counter(), "tokens": Counter(), "imports": set()}
+
+    hist: dict[str, dict] = defaultdict(blank_hist)
+    lo2 = (today - timedelta(days=2 * days - 1)).isoformat()
     # The log's signup is production's word; a stale local copy lacks the
     # newer accounts' folders, so their first_seen cannot be the only source.
     signed_up: dict[str, str] = {}
@@ -625,11 +632,21 @@ def fold(
             continue
         ts = str(line["ts"])
         day = ts[:10]
+        event = str(line.get("event") or "")
+        if day >= lo2:
+            h = hist[uid]
+            if event in PERSON_EVENTS or line.get("device"):
+                h["days"].add(day)
+            if event == "chat.answered":
+                h["chats"][day] += 1
+            elif event == "chat.cost":
+                h["tokens"][day] += int(line.get("tokens") or 0)
+            elif event == "import.committed":
+                h["imports"].add(day)
         if day < first_day:
             continue
         p = per[uid]
         at = _epoch(ts)
-        event = str(line.get("event") or "")
         if event in PERSON_EVENTS or line.get("device"):
             p["days"].add(day)
             p["last"] = max(p["last"], at)
@@ -819,6 +836,27 @@ def fold(
     origins = Counter(
         r["source"] for r in real if signup_day(r) >= month
     )
+
+    def period(lo: date, hi: date) -> dict:
+        """What the real accounts did between lo and hi, both days included."""
+        a, b = lo.isoformat(), hi.isoformat()
+        got = {"active": 0, "chats": 0, "tokens": 0, "imported": 0, "signups": 0}
+        for r in real:
+            h = hist.get(r["id"]) or blank_hist()
+            got["active"] += any(a <= d <= b for d in h["days"])
+            got["chats"] += sum(n for d, n in h["chats"].items() if a <= d <= b)
+            got["tokens"] += sum(n for d, n in h["tokens"].items() if a <= d <= b)
+            got["imported"] += any(a <= d <= b for d in h["imports"])
+            got["signups"] += bool(s := signup_day(r)) and a <= s <= b
+        return got
+
+    # The window before this one, same length: the comparison the KPIs show.
+    before = period(today - timedelta(days=2 * days - 1), today - timedelta(days=days))
+    week_before = period(today - timedelta(days=13), today - timedelta(days=7))
+    yesterday = period(today - timedelta(days=1), today - timedelta(days=1))
+    # Accounts before this window: today's, less the ones that signed up in it.
+    # Accounts with no known signup day count as before, as the total does.
+    accounts_before = len(kept) - sum(1 for r in kept if signup_day(r) >= first_day)
     return {
         "today": today.isoformat(),
         "origins": [
@@ -843,6 +881,22 @@ def fold(
             "tokens": sum(r["tokens"] for r in real),
             "usd": round(sum(r["usd"] for r in real), 4),
             "unpriced": sum(r["unpriced"] for r in real),
+            # The same measures over the period before, for the KPI deltas.
+            "prev": {
+                "accounts": accounts_before,
+                "dau": yesterday["active"],
+                "wau": week_before["active"],
+                "mau": before["active"],
+                "new_7d": week_before["signups"],
+                "new_30d": before["signups"],
+                "imported": before["imported"],
+                "chats": before["chats"],
+                "tokens": before["tokens"],
+            },
+            # Accounts whose imports landed in this window, to compare with prev.imported.
+            "imported_period": period(
+                today - timedelta(days=days - 1), today
+            )["imported"],
         },
         "daily": list(daily.values()),
         **activation([r for r in real if signup_day(r) >= first_day], signup_day, today),

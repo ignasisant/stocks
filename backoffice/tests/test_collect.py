@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -785,3 +785,21 @@ def test_a_signup_in_the_window_is_not_estimated_by_earlier_use():
     assert u["first_seen"].startswith("2026-11-25") and not u["estimated"]
     assert data["totals"]["new_30d"] == 1
     assert data["origins"] == [{"source": "", "signups": 1}]
+
+
+def test_totals_compare_with_the_window_before():
+    """Each KPI's previous-period figure counts the same way over the window before."""
+    ago = lambda n: (TODAY - timedelta(days=n)).isoformat()  # noqa: E731
+    rows = [row("ana"), row("bob")]
+    lines = [
+        line(f"{ago(40)}T10:00:00Z", "ana", "chat.answered"),  # prev 30-day window
+        line(f"{ago(40)}T10:00:00Z", "ana", "client.vital"),
+        line(f"{ago(1)}T10:00:00Z", "bob", "client.vital"),  # yesterday
+        line(f"{ago(0)}T10:00:00Z", "ana", "client.vital"),
+        line(f"{ago(0)}T10:00:00Z", "ana", "chat.answered"),
+    ]
+    prev = fold(rows, lines, days=30)["totals"]["prev"]
+    assert prev["mau"] == 1  # ana, last window only
+    assert prev["chats"] == 1
+    assert prev["dau"] == 1  # bob yesterday
+    assert prev["wau"] == 0  # nobody in days 7-13 back
