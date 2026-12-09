@@ -822,7 +822,7 @@
     display: none;
   }
 
-  .tk-plot .tk-tip:not(.tk-tip-float) {
+  .tk-plot .tk-tip {
     top: 0;
     left: 0 !important;
     right: 0;
