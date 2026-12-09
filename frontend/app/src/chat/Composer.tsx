@@ -110,6 +110,7 @@ import type { ChatState, Doc, SettingsPatch, SkillsMode } from "./types";
 import { canRecord, dictate, join, VoiceFailed, type Dictation } from "./voice";
 import { useAssistantFills } from "../shell/assistant";
 import { takeDraft } from "./draft";
+import { readDraft, writeDraft } from "../shell/draft";
 import { noteShot } from "./api";
 import {
   isPdf,
@@ -133,6 +134,8 @@ const MODES: SkillsMode[] = ["auto", "manual", "off"];
  * picked stays picked, across questions and reloads.
  */
 const DEEP_KEPT = "chatDeep";
+/** The session key an unsent question waits under. */
+const COMPOSER_DRAFT = "chat-composer";
 
 function keptDeep(): boolean {
   try {
@@ -307,7 +310,9 @@ export function Composer({
 }) {
   const t = useT();
   const lang = useLang();
-  const [text, setText] = useState("");
+  // The unsent question survives a reload (`shell/draft.ts`); sending clears it.
+  const [text, setText] = useState(() => readDraft<string>(COMPOSER_DRAFT) ?? "");
+  useEffect(() => writeDraft(COMPOSER_DRAFT, text), [text]);
   const [picking, setPicking] = useState(false);
   const byok = state.providers.some((p) => p.id === state.answering && p.needs_key);
   const [deep, setDeep] = useState(() => byok && keptDeep());

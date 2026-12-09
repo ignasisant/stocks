@@ -14,6 +14,7 @@
  */
 
 import { useState } from "react";
+import { dropDraft, readDraft, writeDraft } from "../shell/draft";
 import { useLang, useT } from "../shell/i18n";
 import { filed, group, stamp } from "./format";
 import { Glyph } from "../ui/Glyph";
@@ -49,8 +50,13 @@ function Row({
 }) {
   const t = useT();
   const lang = useLang();
-  const [mode, setMode] = useState<"rest" | "rename" | "delete">("rest");
-  const [draft, setDraft] = useState(conv.title);
+  // A rename typed but not saved survives a reload: reopen it where it was left.
+  const key = `thread-rename:${conv.id}`;
+  const [seed] = useState(() => readDraft<string>(key));
+  const [mode, setMode] = useState<"rest" | "rename" | "delete">(() =>
+    seed === null ? "rest" : "rename",
+  );
+  const [draft, setDraft] = useState(seed ?? conv.title);
 
   if (mode === "rename") {
     return (
@@ -58,6 +64,7 @@ function Row({
         className="ag-chat-card ag-chat-editing"
         onSubmit={(event) => {
           event.preventDefault();
+          dropDraft(key);
           onRename(draft.trim());
           setMode("rest");
         }}
@@ -67,7 +74,10 @@ function Row({
           value={draft}
           aria-label={t("chat.rename")}
           autoFocus
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            writeDraft(key, event.target.value);
+          }}
         />
         <div className="ag-chat-confirm-row">
           <button type="submit" className="ag-chat-btn ag-chat-btn-on">
@@ -77,6 +87,7 @@ function Row({
             type="button"
             className="ag-chat-btn"
             onClick={() => {
+              dropDraft(key);
               setDraft(conv.title);
               setMode("rest");
             }}

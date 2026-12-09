@@ -27,6 +27,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, FocusEvent } from "react";
 import { Loaded, Refreshable, Skeleton } from "../../shell/Layout";
+import { dropDraft } from "../../shell/draft";
 import { useT } from "../../shell/i18n";
 import { reportProblem } from "../../shell/report";
 import { Link, useRoute } from "../../shell/router";
@@ -58,7 +59,7 @@ import { Repairs } from "./RepairCard";
 import { Rich } from "./Rich";
 import { Sample } from "./Sample";
 import { ReadAs } from "./ReadAs";
-import { Source } from "./Source";
+import { PASTE_DRAFT, Source } from "./Source";
 import { STUCK_AFTER, missed } from "./stuck";
 import { RowTable } from "./Tables";
 import { Tiers } from "./Tiers";
@@ -348,6 +349,8 @@ function Importer({
     const text = event.target.value.trim();
     if (!text || text === pasted.current) return;
     pasted.current = text;
+    // Read in: it is staged now, so a reload must not bring it back to stage again.
+    dropDraft(PASTE_DRAFT);
     const asFile = pastedFile(text, kinds);
     if ("wrong" in asFile) {
       // A base64 format nothing here reads: named here, where it can be said

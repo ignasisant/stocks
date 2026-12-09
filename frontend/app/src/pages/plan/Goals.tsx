@@ -39,6 +39,7 @@ import { oddsLabel, percent } from "../../shell/format";
 import { formatter, num, numberLang } from "../../shell/numbers";
 import { Link } from "../../shell/router";
 import { useApi } from "../../shell/useApi";
+import { dropDraft, readDraft, writeDraft } from "../../shell/draft";
 import { MixBar } from "../../ui/MixBar";
 import { Card, describe, Failure, Inline, Row, Select } from "../../ui/Settings";
 import type { Projection } from "../portfolio/api";
@@ -1069,14 +1070,21 @@ function FigureField({
   const t = useT();
   const id = useId();
   const shown = value === null ? "" : String(value);
-  const [draft, setDraft] = useState(shown);
+  // Typed but not yet left: kept per field so a reload does not lose it.
+  const key = `plan-figure:${label}`;
+  const [draft, setDraft] = useState(() => readDraft<string>(key) ?? shown);
   // Shown once the field is left with a bad figure, then live until it is fixed.
   const [told, setTold] = useState(false);
   // A save came back, or was refused and rolled back: show what is stored.
+  // The first run is the mount, which must keep a restored draft.
+  const seen = useRef(shown);
   useEffect(() => {
+    if (seen.current === shown) return;
+    seen.current = shown;
+    dropDraft(key);
     setDraft(shown);
     setTold(false);
-  }, [shown]);
+  }, [shown, key]);
 
   const checked = checkFigure(draft, { min, max, above, whole });
   const bound = (figure: number | undefined) =>
@@ -1092,6 +1100,7 @@ function FigureField({
       return;
     }
     setTold(false);
+    dropDraft(key);
     if (checked.value !== value) onCommit(checked.value);
   };
 
@@ -1110,11 +1119,15 @@ function FigureField({
           value={draft}
           placeholder={placeholder}
           disabled={disabled}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            writeDraft(key, event.target.value);
+          }}
           onBlur={commit}
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur();
             if (event.key === "Escape") {
+              dropDraft(key);
               setDraft(shown);
               setTold(false);
             }
