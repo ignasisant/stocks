@@ -30,6 +30,7 @@ import { Glyph } from "../../ui/Glyph";
 import type { Translate } from "./format";
 import "./brief.css";
 import { TickerCell } from "../../shell/tickers";
+import { dropDraft, readDraft, writeDraft } from "../../shell/draft";
 
 export type BriefPlan = {
   markets: string[];
@@ -167,6 +168,9 @@ function Plan({ plan }: { plan: BriefPlan }) {
 /** Past this share of the ceiling the box counts what is left. */
 const COUNT_FROM = 0.8;
 
+/** The session key the brief being written waits under until saved. */
+const BRIEF_DRAFT = "brief";
+
 /**
  * The editor, in the card's place. `onClose(changed)` tells the card whether
  * the brief changed, so it can write the card for it there and then.
@@ -175,7 +179,9 @@ export function BriefEditor({ onClose }: { onClose: (changed: boolean) => void }
   const t = useT();
   const [read, setRead] = useState<Brief | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [draft, setDraft] = useState("");
+  // The text being written survives a reload until saved (`shell/draft.ts`).
+  const [draft, setDraft] = useState(() => readDraft<string>(BRIEF_DRAFT) ?? "");
+  useEffect(() => writeDraft(BRIEF_DRAFT, draft), [draft]);
   const [working, setWorking] = useState<"saving" | "resetting" | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
@@ -192,8 +198,10 @@ export function BriefEditor({ onClose }: { onClose: (changed: boolean) => void }
     scoped(scope.signal, () => get<Brief>("/daily/brief")).then(
       (got) => {
         if (!alive) return;
+        // Unsaved text from before a reload comes back as the draft, not over.
+        const kept = readDraft<string>(BRIEF_DRAFT);
         setRead(got);
-        setDraft(got.text);
+        setDraft(kept && kept.trim() !== got.text.trim() ? kept : got.text);
       },
       () => alive && setLoadFailed(true),
     );
@@ -220,6 +228,7 @@ export function BriefEditor({ onClose }: { onClose: (changed: boolean) => void }
       const saved = await send("PUT", "/daily/brief", { text: said });
       setRead(saved);
       setDraft(saved.text);
+      dropDraft(BRIEF_DRAFT);
       setChanged(true);
       setUnderstood(true);
     } catch (failure) {
@@ -235,6 +244,7 @@ export function BriefEditor({ onClose }: { onClose: (changed: boolean) => void }
     setFailed(null);
     try {
       await send("DELETE", "/daily/brief");
+      dropDraft(BRIEF_DRAFT);
       onClose(true);
     } catch {
       setFailed("home.brief_error");

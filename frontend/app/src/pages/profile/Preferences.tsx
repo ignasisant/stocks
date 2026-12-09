@@ -12,6 +12,7 @@ import { useState } from "react";
 import { get } from "../../shell/api";
 import { useT } from "../../shell/i18n";
 import { useApi } from "../../shell/useApi";
+import { dropDraft, readDraft, writeDraft } from "../../shell/draft";
 import {
   CHURCH_RATES,
   CURRENCIES,
@@ -47,6 +48,7 @@ function NumberField({
   value,
   onCommit,
   label,
+  draftKey,
   min,
   max,
   step,
@@ -56,22 +58,27 @@ function NumberField({
   value: number;
   onCommit: (next: number) => void;
   label: string;
+  /** Names the field for its unsaved text, which survives a reload. */
+  draftKey: string;
   min?: number;
   max?: number;
   step?: number;
   suffix?: string;
   disabled?: boolean;
 }) {
-  const [draft, setDraft] = useState(String(value));
+  const key = `pref-number:${draftKey}`;
+  const [draft, setDraft] = useState(() => readDraft<string>(key) ?? String(value));
   const [shown, setShown] = useState(value);
   // The stored value changed under us (a save came back, or was refused and
   // rolled back): show what is stored, not what was typed at it.
   if (shown !== value) {
     setShown(value);
     setDraft(String(value));
+    dropDraft(key);
   }
 
   const commit = () => {
+    dropDraft(key);
     const parsed = Number(draft);
     if (draft.trim() === "" || Number.isNaN(parsed)) {
       setDraft(String(value));
@@ -98,7 +105,10 @@ function NumberField({
         max={max}
         step={step}
         disabled={disabled}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          writeDraft(key, event.target.value);
+        }}
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
@@ -355,6 +365,7 @@ export function Preferences({
                 >
                   <NumberField
                     label={t("profile.tax_other_income")}
+                    draftKey="tax_other_income"
                     value={prefs.tax_other_income}
                     min={0}
                     step={1000}
@@ -376,6 +387,7 @@ export function Preferences({
                 >
                   <NumberField
                     label={t("profile.tax_subnational")}
+                    draftKey="tax_subnational_rate"
                     value={Math.round(prefs.tax_subnational_rate * 10000) / 100}
                     min={0}
                     max={100}

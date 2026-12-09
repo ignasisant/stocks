@@ -21,6 +21,14 @@
   subtitles keep the written form.
 - Audience is always the public: benefit first, no internal names, no backend detail. Never promise returns or tell anyone what to buy.
 
+## Claims — the script says only what `claims.md` says
+`gather` writes `claims.md` (`| id | claim | origin | certainty |`). Each narration sentence is backed by
+one or more claims, written in the scene's `claims:` list of `escenas.yaml`, one entry per sentence in
+order (`claims: ['-', C1, 'C2,C3']`). `-` is for a question or the outro CTA only. The ids are never
+spoken: they live beside the narration, so voice and subtitles are untouched. `release.py check` fails
+when a sentence has no entry, cites a missing id or a `baja` claim. The `Claims` column of the table
+shown for approval lets the user see where each line comes from.
+
 ## What goes in
 Classify every change from the PRs / feature description:
 | class | in the video? |
@@ -37,11 +45,12 @@ A backend change with no UI that users still benefit from → a `diagram` scene 
 
 Fuentes: PR <links>. Entorno: <env>.
 
-| # | Escena | Narración | En pantalla |
-|---|---|---|---|
-| 1 | Gancho | … | Tarjeta de título |
-| 2 | <feature> | … | <page>, clic en …, zoom a … |
+| # | Escena | Narración | Claims | En pantalla |
+|---|---|---|---|---|
+| 1 | Gancho | … | - | Tarjeta de título |
+| 2 | <feature> | frase 1. frase 2. | C3 · C4,C7 | <page>, clic en …, zoom a … |
 …
+Claims usados: <ids, certeza `media` marcada: se miran en la app antes de aprobar>.
 Fuera del vídeo: <internal changes left out and why>.
 ```
 
@@ -53,6 +62,9 @@ Instagram / TikTok (≤40 palabras): <hook + benefit>. mybrainstock.com
 Hashtags: #inversión #bolsa #cartera #finanzaspersonales
 X (≤280): <one line + link>
 LinkedIn (≤80 palabras): <what shipped and why it matters>
+
+Calendario: fila añadida en ~/Movies/mybrainstock-videos/calendario.md (plantilla assets/templates/calendario.md; sin repetir tema ni gancho de los últimos 10; fórmulas en references/ganchos.md).
+Publicación (references/publicacion.md): gancho A: … · gancho B (reel de prueba): … · estadísticas a las 48 h: <fecha>
 
 PRs: <owner/repo#n>, …
 ```

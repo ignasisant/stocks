@@ -252,6 +252,19 @@ td.bo-num {
   margin: 0;
 }
 
+.bo-delta {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.bo-delta-up {
+  color: var(--ag-up);
+}
+
+.bo-delta-down {
+  color: var(--ag-down);
+}
+
 .bo-kpi-value {
   font-family: var(--ag-font-display);
   font-size: var(--ag-fs-2xl);

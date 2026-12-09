@@ -86,6 +86,10 @@ from stocks.portfolio.ledger import RETURN_OF_CAPITAL, Transaction
 from stocks.portfolio.statement import ParseResult, money, parse_date
 from stocks.portfolio.transfers import TRANSFER_IN
 
+# Note an open-positions holding is booked under. Validation reads it back to
+# tell a balance that is already in the book from a new arrival.
+SNAPSHOT_NOTE = "ibkr snapshot"
+
 # "AAPL(US0378331005) Cash Dividend USD 0.24 per Share" -> AAPL
 _DESC_TICKER = re.compile(r"^([A-Z0-9.\- ]+?)\s*\(")
 
@@ -615,7 +619,7 @@ def _positions(
                     quantity=qty,
                     price=price,
                     currency=section.get(row, "currency") or "USD",
-                    note=f"ibkr snapshot {isin}".strip(),
+                    note=f"{SNAPSHOT_NOTE} {isin}".strip(),
                 )
             )
         except ValueError as exc:

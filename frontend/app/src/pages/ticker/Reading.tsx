@@ -1,13 +1,15 @@
 /**
- * The read, at the top of a company's page: one line per question a reader
+ * The read, at the top of a company's page: one tile per question a reader
  * brings to it — is the business any good, is the price, which way is it
  * going, what do the analysts and the insiders say, and when is the next
- * report — each coloured by the card that answers it in full and a link to
- * that card. Under them, the Review page's verdict on it as a buy.
+ * report. Each tile is a glyph, the question, the answer in a word or a
+ * figure, and one short line of context; its tone colours the glyph and the
+ * top edge, and it links to the card that answers it in full. Under them, the
+ * Review page's verdict on it as a buy.
  *
  * No judgement is made here. Every tone is the one its own card already
  * draws: the moat's band, the P/E against its five years and the trend
- * (`Price.tsx` `cell`), the street's mean rating (`Analysts.tsx`). A line
+ * (`Price.tsx` `cell`), the street's mean rating (`Analysts.tsx`). A tile
  * whose card has not answered yet says so rather than guessing.
  */
 
@@ -33,14 +35,23 @@ import type {
 /** undefined: not answered yet; null: the feed has nothing. */
 type Maybe<T> = T | null | undefined;
 
+type Glyph = "shield" | "tag" | "trend" | "bars" | "person" | "calendar";
+
 type Signal = {
   key: string;
   label: string;
-  text: string;
-  /** up | down | warn | flat — the `ag-tone-*` ink of the dot. */
+  /** The answer, in a word or a figure. */
+  value: string;
+  /** One short line of context under it; empty drops out. */
+  sub: string;
+  glyph: Glyph;
+  /** up | down | warn | flat — the `ag-tone-*` ink of the glyph. */
   tone: string;
   to: SectionKey;
 };
+
+/** A catalogue word in lower case ("amplio") as a tile's headline. */
+const capital = (word: string) => word.charAt(0).toLocaleUpperCase() + word.slice(1);
 
 /** The cards' own tone words, on the app's four inks. */
 function ink(tone: string | null | undefined): string {
@@ -48,6 +59,38 @@ function ink(tone: string | null | undefined): string {
   if (tone === "red" || tone === "down") return "down";
   if (tone === "orange" || tone === "warn") return "warn";
   return "flat";
+}
+
+/** 16px line glyphs, drawn in the tile's ink. Decorative: the label says it. */
+const GLYPH: Record<Glyph, string[]> = {
+  shield: ["M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"],
+  tag: ["M3 12V4h8l10 10-8 8L3 12z", "M7.5 7.5h.01"],
+  trend: ["M3 17l6-6 4 4 8-8", "M15 7h6v6"],
+  bars: ["M5 20V12", "M12 20V5", "M19 20v-6"],
+  person: ["M12 12a4 4 0 100-8 4 4 0 000 8z", "M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"],
+  calendar: ["M3 6h18v14H3z", "M3 10h18", "M8 3v4", "M16 3v4"],
+};
+
+function Glyph({ name }: { name: Glyph }) {
+  return (
+    <svg
+      className="ag-kpi-glyph"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {GLYPH[name].map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  );
 }
 
 export function ReadingSection({
@@ -83,61 +126,65 @@ export function ReadingSection({
     today: isoToday(),
     t,
   };
-  const joined = (...parts: string[]) =>
-    parts.filter((part) => part && part !== DASH).join(" · ") || DASH;
+  const dash = (text: string) => (text === DASH ? "" : text);
 
   const pe = cell("pe", shared);
   const run = cell("trend", shared);
   const next = cell("next_results", shared);
 
+  const upside =
+    analysts?.covered && isNum(analysts.targets?.upside_median)
+      ? (percent(analysts.targets.upside_median, {
+          digits: 0,
+          signed: "always",
+          tight: true,
+        }) ?? DASH)
+      : null;
+
   const signals: Signal[] = [
     {
       key: "business",
       label: t("ticker.read_business"),
-      text:
+      value:
         moat === undefined
           ? pending
           : moat?.rating_key
-            ? t("ticker.read_moat", { rating: t(moat.rating_key) })
+            ? capital(t(moat.rating_key))
             : DASH,
+      sub: "",
+      glyph: "shield",
       tone: ink(moat?.rating_tone),
       to: "business",
     },
     {
       key: "price",
-      label: t("ticker.read_price"),
-      text: pe.value === DASH ? DASH : joined(`${pe.label} ${pe.value}`, pe.note),
+      label: pe.label,
+      value: pe.value,
+      sub: dash(pe.note),
+      glyph: "tag",
       tone: ink(pe.tone),
       to: "valuation",
     },
     {
       key: "trend",
       label: t("ticker.trend"),
-      text: joined(run.value, run.note),
+      value: run.value,
+      sub: dash(run.note),
+      glyph: "trend",
       tone: ink(run.tone),
       to: "price",
     },
     {
       key: "analysts",
       label: t("ticker.read_analysts"),
-      text:
+      value:
         analysts === undefined
           ? pending
           : !analysts?.covered
             ? t("ticker.read_uncovered")
-            : joined(
-                ratingLabel(t, analysts.rating),
-                isNum(analysts.targets?.upside_median)
-                  ? t("ticker.read_target", {
-                      pct:
-                        percent(analysts.targets.upside_median, {
-                          digits: 0,
-                          signed: "always",
-                          tight: true,
-                        }) ?? DASH,
-                    })
-                  : "",
-              ),
+            : ratingLabel(t, analysts.rating),
+      sub: upside ? t("ticker.read_target", { pct: upside }) : "",
+      glyph: "bars",
       tone:
         analysts?.covered && isNum(analysts.rating_mean)
           ? ratingTone(analysts.rating_mean)
@@ -147,7 +194,9 @@ export function ReadingSection({
     {
       key: "insiders",
       label: t("ticker.read_insiders"),
-      text: insiderText(t, insiders, pending),
+      value: insiderText(t, insiders, pending),
+      sub: "",
+      glyph: "person",
       // Only buying reads as a signal: insiders sell for a hundred reasons
       // (taxes, a house, a vesting schedule) and buy for one. A cluster of
       // routine buyers is a calendar, not a view.
@@ -161,7 +210,9 @@ export function ReadingSection({
     {
       key: "calendar",
       label: next.label,
-      text: joined(next.value, next.note),
+      value: next.value,
+      sub: dash(next.note),
+      glyph: "calendar",
       tone: "flat",
       to: "price",
     },
@@ -174,21 +225,19 @@ export function ReadingSection({
         {signals.map((one) => (
           <li key={one.key}>
             <a
-              className="tk-signal"
+              className={`ag-kpi-link ag-tone-${one.tone}`}
               href={`#${sectionId(one.to)}`}
               onClick={(event) => {
                 event.preventDefault();
                 jumpTo(one.to);
               }}
             >
-              <span
-                className={`tk-signal-dot ag-tone-${one.tone}`}
-                aria-hidden="true"
-              />
-              <span className="tk-signal-text">
-                <b>{one.label}</b>
-                <span>{one.text}</span>
+              <span className="ag-kpi-link-head">
+                <Glyph name={one.glyph} />
+                <span className="ag-kpi-link-label">{one.label}</span>
               </span>
+              <span className="ag-kpi-link-value">{one.value}</span>
+              {one.sub ? <span className="ag-kpi-link-sub">{one.sub}</span> : null}
             </a>
           </li>
         ))}

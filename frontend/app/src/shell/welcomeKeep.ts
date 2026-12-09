@@ -7,8 +7,8 @@
  * `onFinished` stamps the account), so a reload mid-way opens it again; this
  * is what makes that a resume and not a restart. Kept in `sessionStorage`,
  * like a parked tour (`tourPark.ts`): one tab, survives a reload, gone with
- * the tab. Only closed answers are kept — never the pasted AI summary or the
- * notes, which are the reader's own words.
+ * the tab. Closed answers and the notes are kept; the pasted AI summary is not,
+ * as it is long and the reader can paste it again.
  */
 
 export type Kept = {
@@ -19,6 +19,7 @@ export type Kept = {
   horizon: string;
   focus: string[];
   constraints: string[];
+  notes: string;
 };
 
 const KEY = "ag-welcome";
@@ -52,6 +53,7 @@ export function readKept(store: Store | null = session()): Kept | null {
       horizon: text(v.horizon),
       focus: list(v.focus),
       constraints: list(v.constraints),
+      notes: text(v.notes),
     };
   } catch {
     return null;

@@ -356,6 +356,10 @@ export function PriceChart({
   const [zoom, setZoom] = useState<{ from: number; to: number } | null>(null);
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
   const [hover, setHover] = useState<number | null>(null);
+  // Where the pointer is over the plot, in viewBox units: a mouse reads its
+  // bar in a card beside the pointer. Null for a keyboard step or the RSI
+  // strip, which read in the strip instead.
+  const [aim, setAim] = useState<number | null>(null);
   // Two bars being compared (`Chart`'s `onSpan`), in bar order.
   const [span, setSpan] = useState<{ a: number; b: number } | null>(null);
   // On a phone, the last stretch two fingers measured: it outlives the lift
@@ -890,14 +894,32 @@ export function PriceChart({
 
   const picked =
     mobile && zoomable(pick) && pick ? moveBetween(close, pick.a, pick.b) : null;
-  // The readout is a strip over the plot, never a box beside the crosshair: a
-  // box sat on the line the reader was following. With nothing pointed at, a
-  // desktop strip reads the window's last bar, so the space it keeps is never
-  // blank; a phone's hero already prints that price.
+  // With nothing pointed at, the desktop strip reads the window's last bar, so
+  // the space it keeps is never blank; a phone's hero already prints that price.
   const lastAt = whole?.z ?? null;
   const pointed = measure ? spanTip(measure) : hover === null ? null : tooltip(hover);
   const tip = pointed ?? (mobile || lastAt === null ? null : tooltip(lastAt));
-  const strip = heading ? (tip?.more ? tip : null) : tip;
+  // A mouse on the plot reads its bar in a card beside the pointer, below it or
+  // above when the pointer is in the lower half. The strip keeps the window's
+  // last bar while the card is up, so its room is never blank and nothing
+  // jumps. A phone keeps the strip for the pointed bar.
+  const floatAt =
+    !mobile && !measure && hover !== null && aim !== null && pointed
+      ? {
+          x: xOf(hover),
+          title: pointed.title,
+          lines: pointed.lines,
+          up: aim > box.height / 2,
+          top: `calc(var(--tk-readout, 44px) + ${Math.round(aim + (aim > box.height / 2 ? 0 : 12))}px)`,
+        }
+      : null;
+  const strip = heading
+    ? tip?.more
+      ? tip
+      : null
+    : floatAt && lastAt !== null
+      ? tooltip(lastAt)
+      : tip;
   const tipX = measure
     ? (xOf(measure.a) + xOf(measure.z)) / 2
     : xOf(hover ?? lastAt ?? 0);
@@ -1077,15 +1099,20 @@ export function PriceChart({
         walk={{
           at: hover === null ? null : hover - from,
           last: to - from,
-          set: (index) => setHover(index === null ? null : from + index),
+          set: (index) => {
+            setAim(null);
+            setHover(index === null ? null : from + index);
+          },
         }}
         readout={pointed ? spoken(pointed.title, pointed.lines) : null}
-        onPointer={(x) => {
+        onPointer={(x, y) => {
           setHover(markerAt(x));
+          setAim(y);
           setDrag((now) => now && { from: now.from, to: indexAt(x) });
         }}
         onLeave={() => {
           setHover(null);
+          setAim(null);
           setDrag(null);
           setSpan(null);
         }}
@@ -1385,8 +1412,14 @@ export function PriceChart({
           height={mobile ? RSI_PHONE_HEIGHT : RSI_HEIGHT}
           inside={mobile}
           at={measure ? null : hover}
-          onPointer={(x) => setHover(indexAt(x))}
-          onLeave={() => setHover(null)}
+          onPointer={(x) => {
+            setAim(null);
+            setHover(indexAt(x));
+          }}
+          onLeave={() => {
+            setAim(null);
+            setHover(null);
+          }}
           color={rsiColor}
           t={t}
         />
@@ -1399,6 +1432,16 @@ export function PriceChart({
           title={strip.title}
           lines={strip.lines}
           more={strip.more}
+        />
+      ) : null}
+
+      {floatAt ? (
+        <Tooltip
+          frame={box}
+          x={floatAt.x}
+          title={floatAt.title}
+          lines={floatAt.lines}
+          float={{ top: floatAt.top, up: floatAt.up }}
         />
       ) : null}
 

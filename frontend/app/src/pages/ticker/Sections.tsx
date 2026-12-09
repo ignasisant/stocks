@@ -121,6 +121,20 @@ function Cautions({ codes }: { codes: string[] }) {
  * hangs on its weight, which only the Review page draws, so the link goes
  * there. The warnings are left to `Cautions` below, not said twice.
  */
+/** A 0–100 score as a bar with its name beside it; the figure is the text. */
+function Meter({ label, raw, shown }: { label: string; raw: number; shown: string }) {
+  const width = Math.max(0, Math.min(100, raw));
+  return (
+    <span className="tk-score">
+      <span className="tk-score-name">{label}</span>
+      <span className="tk-score-bar" aria-hidden="true">
+        <span className="tk-score-fill" style={{ width: `${width}%` }} />
+      </span>
+      <span className="tk-score-value">{shown}</span>
+    </span>
+  );
+}
+
 export function Judged({
   ticker,
   judged,
@@ -152,7 +166,7 @@ export function Judged({
   return (
     <div className="tk-judged" role="group" aria-label={t("ticker.judged_title")}>
       <div className="tk-judged-head">
-        <span className="tk-watch-title">{t("ticker.judged_title")}</span>
+        <span className="tk-judged-title">{t("ticker.judged_title")}</span>
         <span className="tk-watch-item">
           <Chip
             chip={{
@@ -163,26 +177,38 @@ export function Judged({
           <Help text={help(`review.verdict_${judged.verdict}_help`)} />
         </span>
         {quality !== null && cheapness !== null ? (
-          <span className="tk-judged-scores">
-            {t("ticker.judged_scores", { quality, cheapness })}
+          <span className="tk-judged-meters">
+            <Meter
+              label={t("ticker.judged_quality")}
+              raw={judged.quality ?? 0}
+              shown={quality}
+            />
+            <Meter
+              label={t("ticker.judged_price")}
+              raw={judged.cheapness ?? 0}
+              shown={cheapness}
+            />
           </span>
         ) : null}
         <Link className="tk-judged-link" page="review" params={{ add: ticker }}>
           {t("ticker.judged_link")}
         </Link>
       </div>
-      {implied !== null ? (
-        <p className={feared ? "tk-judged-implied is-warn" : "tk-judged-implied"}>
-          {past !== null
-            ? t("ticker.judged_implied_past", { implied, past })
-            : t("ticker.judged_implied", { implied })}
-          <Help text={help("review.metric_implied_growth_help")} />
-        </p>
-      ) : null}
-      {reasons.length > 0 ? (
-        <p className="tk-judged-why">
-          {reasons.map((code) => t(`review.reason_${code}`)).join(" · ")}
-        </p>
+      {implied !== null || reasons.length > 0 ? (
+        <div className="tk-judged-foot">
+          {implied !== null ? (
+            <span className={feared ? "tk-pill is-warn" : "tk-pill"}>
+              {t("ticker.judged_implied", { implied })}
+              {past !== null ? ` · ${t("ticker.judged_past", { past })}` : null}
+              <Help text={help("review.metric_implied_growth_help")} />
+            </span>
+          ) : null}
+          {reasons.map((code) => (
+            <span key={code} className="tk-pill">
+              {t(`review.reason_${code}`)}
+            </span>
+          ))}
+        </div>
       ) : null}
     </div>
   );

@@ -429,9 +429,17 @@ def valuation(symbol: str) -> Valuation:
     banded = verdict("pe_ttm", current)
     dates: list[str] = []
     pe: list[float | None] = []
+    recurring = result.get("recurring") or {}
+    recurring_pe: list[float | None] = []
     if series is not None and not series.empty:
         dates = [str(pd.Timestamp(ts).date()) for ts in series.index]
         pe = [_num(v) for v in series]
+        # Same dates as the GAAP line, blank where the recurring line has no
+        # figure, so the client draws both on one axis.
+        rec_series = recurring.get("pe")
+        if rec_series is not None and not rec_series.empty:
+            aligned = rec_series.reindex(series.index)
+            recurring_pe = [_num(v) for v in aligned]
         # A line that stops before the last close runs on blank to it, so a
         # client trimming to "the last N days" counts them from today and the
         # gap reads as no figure, not as a chart that ends today.
@@ -441,6 +449,7 @@ def valuation(symbol: str) -> Valuation:
             )
             dates += [str(ts.date()) for ts in tail]
             pe += [None] * len(tail)
+            recurring_pe += [None] * len(tail)
     return Valuation(
         ticker=ticker,
         source=result.get("source"),
@@ -451,6 +460,8 @@ def valuation(symbol: str) -> Valuation:
         dates=dates,
         pe=pe,
         windows=windows,
+        recurring_current=_num(recurring.get("current")),
+        recurring_pe=recurring_pe,
     )
 
 

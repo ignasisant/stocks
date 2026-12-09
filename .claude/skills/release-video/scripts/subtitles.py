@@ -212,20 +212,38 @@ def karaoke_events(cue: dict, accent: str) -> list[tuple[float, float, str]]:
 
 
 def write_ass(
-    cues: list[dict], path: Path, font: str, size: int, accent: str | None = None
+    cues: list[dict],
+    path: Path,
+    font: str,
+    size: int,
+    accent: str | None = None,
+    box: bool = False,
+    outline: int = 7,
+    bold: bool = True,
 ) -> None:
     """
-    Write cues as ASS with a high-contrast boxed style (bottom by default, top when flagged).
+    Write cues as ASS: bottom by default (top when flagged). Default is the canal look: heavy white
+    text with a black outline and no box. box=True gives the old opaque backing box.
 
     :param cues: list[dict], cues
     :param path: Path, destination
     :param font: str, font family name available in the fonts dir
     :param size: int, font size in output px
     :param accent: str | None, #RRGGBB of the spoken word (karaoke); None keeps plain white cues
+    :param box: bool, draw an opaque box behind the text instead of an outline
+    :param outline: int, outline width in px when there is no box
+    :param bold: bool, heavy weight
     :return: None
     """
+    weight = -1 if bold else 0
+    if box:
+        border = '3,13,0'
+        colours = '&H00181818,&H00181818'
+    else:
+        border = f'1,{outline},2'
+        colours = '&H00000000,&H00000000'
     style = (
-        f'{font},{size},&H00FFFFFF,&H00FFFFFF,&H00181818,&H00181818,0,0,0,0,100,100,0.3,0,3,13,0,'
+        f'{font},{size},&H00FFFFFF,&H00FFFFFF,{colours},{weight},0,0,0,100,100,0.3,0,{border},'
         '{align},' + f'{CAPTION_SIDE},{CAPTION_SIDE}' + ',{margin},1'
     )
     head = [

@@ -26,6 +26,7 @@ import {
   saveProfile,
   toggled,
 } from "../../shell/investorProfile";
+import { dropDraft, readDraft, writeDraft } from "../../shell/draft";
 import { useApi } from "../../shell/useApi";
 import { useSession } from "../../shell/session";
 import { residenceClash } from "../../shell/residence";
@@ -383,12 +384,18 @@ function Summary({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** The session key a notes draft waits under until it is stored. */
+const NOTES_DRAFT = "investor-notes";
+/** How long the typing has to stop before a save goes out. */
+const SAVE_PAUSE_MS = 800;
+
 /**
- * Free text, committed when the field is left — never on every keystroke.
+ * Free text, saved once typing pauses or the field is left — never on every
+ * keystroke. One PUT per character would be a request storm.
  *
- * One PUT per character would be a request storm, and a half-typed sentence is
- * not a note anybody meant to save. The same bargain the number fields on the
- * Preferences tab make.
+ * What is typed is also kept for the tab (`draft`), so a reload while the
+ * field still holds unsaved text brings it back and saves it, rather than
+ * losing it with the page.
  */
 export function Notes({
   value,
@@ -409,16 +416,47 @@ export function Notes({
   disabled?: boolean;
   onCommit: (text: string) => void;
 }) {
-  const [draft, setDraft] = useState(value);
-  // A save that came back normalised (or another tab's edit) has to win over a
-  // draft nobody is typing into any more.
-  useEffect(() => setDraft(value), [value]);
+  // Unsaved text from before a reload, taken once: the first render holds it.
+  const pending = useRef(readDraft<string>(NOTES_DRAFT));
+  const [draft, setDraft] = useState(() => pending.current ?? value);
+  // What this field last sent. The server's echo of it must not overwrite what
+  // is being typed by then; only a value from somewhere else (another tab) does.
+  const sent = useRef(value);
+  const pause = useRef<number | undefined>(undefined);
+  const save = (text: string) => {
+    window.clearTimeout(pause.current);
+    const clean = text.trim();
+    if (clean === sent.current) return;
+    sent.current = clean;
+    onCommit(clean);
+  };
+  // Save the text a reload found unsaved, or forget it if it is stored already.
+  useEffect(() => {
+    const restored = pending.current;
+    if (restored === null) return;
+    pending.current = null;
+    if (restored.trim() === value) dropDraft(NOTES_DRAFT);
+    else save(restored);
+    // Fires on each value, but only the first run has a draft to take: `save`
+    // is new every render, and re-running it on it would re-send stale text.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  useEffect(() => {
+    if (value === sent.current) return;
+    sent.current = value;
+    setDraft(value);
+    dropDraft(NOTES_DRAFT);
+  }, [value]);
   const field = useRef<HTMLTextAreaElement>(null);
+  const keep = (text: string) => {
+    setDraft(text);
+    writeDraft(NOTES_DRAFT, text);
+  };
   const add = (text: string) => {
     const next = draft.trim() ? `${draft.trim()} ${text}` : text;
     if (next.length > NOTES_MAX) return;
-    setDraft(next);
-    onCommit(next);
+    keep(next);
+    save(next);
   };
   // A pasted answer fills what room is left rather than being refused whole:
   // the request asked for the ceiling, and an answer a little over it is still
@@ -446,9 +484,15 @@ export function Notes({
         maxLength={NOTES_MAX}
         aria-label={label}
         placeholder={placeholder}
-        disabled={disabled}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={() => onCommit(draft.trim())}
+        // Not disabled while a save is in flight: a pause in typing saves, and
+        // a disabled box would drop focus and whatever the reader types next.
+        onChange={(event) => {
+          const text = event.target.value;
+          keep(text);
+          window.clearTimeout(pause.current);
+          pause.current = window.setTimeout(() => save(text), SAVE_PAUSE_MS);
+        }}
+        onBlur={() => save(draft)}
       />
       <span className="pr-hint pr-notes-n">
         {draft.length} / {NOTES_MAX}

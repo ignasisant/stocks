@@ -29,6 +29,8 @@ from typing import cast
 
 import pandas as pd
 
+from stocks import obs
+
 # Trailing windows to average the multiple over, in calendar days.
 WINDOWS: dict[str, int] = {"6mo": 182, "1y": 365, "2y": 730, "5y": 1825}
 
@@ -273,6 +275,49 @@ def _receipt_ratio(trailing_eps, filed_eps: float, rate: float) -> float | None:
     return quoted / base
 
 
+def _recurring_line(
+    ticker: str,
+    facts: pd.DataFrame,
+    splits: pd.Series,
+    price: pd.Series,
+    end: pd.Timestamp,
+    current_pe: float | None,
+) -> dict | None:
+    """The recurring-EPS P/E line, or None when it cannot be drawn honestly.
+
+    Built on the same price and split basis as the GAAP line, from the XBRL
+    one-offs (analysis.recurring_eps). A failed read is logged and leaves the
+    GAAP line alone; the recurring line is an extra, never a replacement.
+    """
+    # Imported here: recurring_eps builds on this module's split and quarter maths.
+    from stocks.analysis.recurring_eps import recurring_quarters
+    from stocks.data import edgar
+
+    try:
+        inputs = edgar.recurring_inputs(ticker)
+        if inputs is None:
+            return None
+        quarters = recurring_quarters(facts, inputs, splits)
+    except Exception as exc:
+        obs.warn(
+            "api.pe_recurring_failed",
+            ticker=ticker,
+            error_type=type(exc).__name__,
+            error=str(exc)[:300],
+        )
+        return None
+    if quarters.empty:
+        return None
+    known = reconstruct_ttm_eps(quarters)
+    pe = pe_series(price, known)
+    if pe.empty:
+        return None
+    stats = window_stats(pe, current=current_pe, end=end)
+    last = cast(pd.Timestamp, pe.index.max())
+    current = float(pe.iloc[-1]) if last >= end - pd.Timedelta(days=FRESH_DAYS) else None
+    return {"pe": pe, "stats": stats, "current": current}
+
+
 def pe_vs_history(
     ticker: str,
     close: pd.Series | None = None,
@@ -295,7 +340,8 @@ def pe_vs_history(
     from stocks.data.listing import quote_unit
 
     empty = {"source": None, "basis": None, "pe": pd.Series(dtype=float),
-             "stats": pd.DataFrame(), "current": current_pe, "as_of": None}
+             "stats": pd.DataFrame(), "current": current_pe, "as_of": None,
+             "recurring": None}
     feeds = [("SEC EDGAR", edgar.diluted_eps_facts)]
     if fmp.has_key():
         feeds.append(("FMP", fmp.diluted_eps_facts))
@@ -376,7 +422,12 @@ def pe_vs_history(
         last = cast(pd.Timestamp, pe.index.max())
         if current is None and last >= as_of - pd.Timedelta(days=FRESH_DAYS):
             current = float(pe.iloc[-1])
+        recurring = None
+        if source == "SEC EDGAR" and basis == "ttm" and filed_in == "USD":
+            recurring = _recurring_line(
+                ticker, facts, splits, price, as_of, current_pe
+            )
         return {"source": source, "basis": basis, "pe": pe, "stats": stats,
-                "current": current, "as_of": as_of}
+                "current": current, "as_of": as_of, "recurring": recurring}
 
     return empty

@@ -29,8 +29,15 @@ from common import (  # noqa: E402
     read_json,
 )
 
-KINDS = {'ui', 'card', 'title', 'outro', 'diagram', 'video'}
+KINDS = {'ui', 'card', 'title', 'outro', 'diagram', 'video', 'explainer2d', 'anim3d'}
 CARD_KINDS = {'card', 'title', 'outro', 'diagram'}
+
+
+EXPLAINER2D_PROPS = {'coin', 'stack', 'bars', 'balance', 'jar', 'piggy', 'shield', 'checklist', 'taxyears', 'ribbon', 'growth', 'calendar', 'window', 'percent', 'persona', 'image', 'juan', 'bank', 'coinflow', 'pile', 'yearflip', 'moneybars', 'stamp', 'bubble', 'tags', 'ficha'}
+
+
+def _known_prop(name) -> bool:
+    return name in EXPLAINER2D_PROPS
 
 
 def build_dir(work: Path) -> Path:
@@ -74,9 +81,11 @@ def cmd_gather(a: argparse.Namespace, cfg: dict) -> None:
     :param cfg: dict, config
     :return: None
     """
+    from claims import write_claims
     from gather import gather
 
     ctx = gather(a.work, a.pr or [], a.jira or [], a.repo, a.owner)
+    claims = write_claims(a.work, ctx, a.feature or [])
     for pr in ctx['prs']:
         print(
             f'PR {pr["repo"]}#{pr["number"]} [{pr["state"]}] {pr["title"]}  files={len(pr["files"])} jira={pr["jira_keys"]}'
@@ -88,6 +97,10 @@ def cmd_gather(a: argparse.Namespace, cfg: dict) -> None:
         )
     print(
         f'→ {a.work / "contexto.json"}  (add anything the PRs do not say under "notes")'
+    )
+    print(
+        f'→ {claims}  (candidate claims: set each certainty after looking at the app; '
+        'the script may cite only these)'
     )
 
 
@@ -190,6 +203,19 @@ def cmd_check(a: argparse.Namespace, cfg: dict) -> None:
                 pos = hit + 1 if sc['kind'] == 'ui' else pos
         if sc['kind'] == 'video' and not Path(str(sc.get('src', ''))).expanduser().exists():
             errs.append(f'{sc["id"]}: video scene needs an existing `src:` file')
+        if sc['kind'] == 'anim3d' and not (isinstance(sc.get('anim3d'), dict) and sc['anim3d'].get('actors')):
+            errs.append(f'{sc["id"]}: anim3d scene needs an `anim3d:` block with `actors:`')
+        if sc['kind'] == 'explainer2d' and not VERTICAL:
+            errs.append(f'{sc["id"]}: explainer2d is 9:16 only; build with --format 9x16')
+        if sc['kind'] == 'explainer2d':
+            e = sc.get('explainer2d')
+            shots = e.get('shots') if isinstance(e, dict) else None
+            if not isinstance(e, dict) or not (e.get('title') or shots):
+                errs.append(f'{sc["id"]}: explainer2d scene needs an `explainer2d:` block with `title:` or `shots:`')
+            else:
+                bad = [p.get('type') for sh in (shots or [e]) for p in sh.get('props', []) if not _known_prop(p.get('type'))]
+                if bad:
+                    errs.append(f'{sc["id"]}: unknown explainer2d prop(s) {sorted(set(map(str, bad)))}; see references/explainer2d.md')
         if sc['kind'] == 'ui' and not sc.get('steps'):
             errs.append(f'{sc["id"]}: ui scene without steps')
         if sc['kind'] == 'outro':
@@ -228,13 +254,66 @@ def cmd_check(a: argparse.Namespace, cfg: dict) -> None:
                     print(f'WARN {sc["id"]}: no zoom/click/hover to follow; 9:16 shows the page centre (add `focus: [x, y]`, fractions 0-1)')
             if sc.get('kind') == 'video':
                 print(f'WARN {sc["id"]}: external video is letterboxed into the 9:16 stage (it keeps its own 16:9)')
+    from claims import check_board
+
+    claim_errs, claim_warns = check_board(board, a.work)
+    errs += claim_errs
+    for w in claim_warns:
+        print(f'WARN {w}')
     limit = rel.get('max_duration', cfg['max_duration'])
     budget = int(limit * cfg['words_per_second'] * 0.92)
     print(f'narration words {total} / budget {budget} for {limit}s')
+    if getattr(a, 'consistencia', False):
+        errs += _consistencia(a.work, board, cfg)
     if total > budget:
         errs.append(f'narration has {total} words; {limit}s allows about {budget}')
     print('\n'.join(f'ERROR {e}' for e in errs) or 'OK')
     sys.exit(1 if errs else 0)
+
+
+def _consistencia(work: Path, board: dict, cfg: dict) -> list[str]:
+    """
+    Cross-check script, scenes and timing: every narration line is in guion.md, and once audio
+    exists each scene's spoken text matches its narration and its pace stays near words_per_second.
+
+    :param work: Path, work dir
+    :param board: dict, storyboard
+    :param cfg: dict, config
+    :return: list[str], errors (pace outliers are only printed as WARN)
+    """
+    from recorder import _norm
+
+    errs: list[str] = []
+    flat = lambda t: ' '.join(_norm(w) for w in t.split())  # noqa: E731
+    guion = work / 'guion.md'
+    gtxt = flat(guion.read_text(encoding='utf-8')) if guion.exists() else None
+    if gtxt is None:
+        print('WARN consistencia: no guion.md in the work dir; script check skipped')
+    tpath = next(iter(work.glob('**/audio/timings.json')), None)
+    timings = read_json(tpath) if tpath else {}
+    wps = cfg['words_per_second']
+    from tts import load_lexicon, to_spoken
+
+    lexicon = load_lexicon(cfg.get('lexicon', 'pronunciacion.yaml'))
+    for sc in board['scenes']:
+        text = sc.get('narration', '').strip()
+        if not text:
+            continue
+        if gtxt is not None and flat(text) not in gtxt:
+            errs.append(f'{sc["id"]}: narration is not in guion.md (script and board drifted)')
+        expected, _ = to_spoken(text, lexicon)
+        left = re.findall(r'\d\S*', expected)
+        if left:
+            errs.append(f'{sc["id"]}: digits would be read raw ({" ".join(left)}); write them so the number rules say them')
+        t = timings.get(sc['id'])
+        if not t:
+            continue
+        if flat(t.get('spoken', '')) != flat(expected):
+            errs.append(f'{sc["id"]}: audio was spoken from different text; rerun tts')
+        n, dur = len(text.split()), float(t.get('duration') or 0)
+        if dur and not 0.55 * wps <= n / dur <= 1.6 * wps:
+            print(f'WARN {sc["id"]}: pace {n / dur:.1f} words/s against {wps} planned')
+    return errs
 
 
 def cmd_tts(a: argparse.Namespace, cfg: dict) -> None:
@@ -365,6 +444,18 @@ def cmd_build(a: argparse.Namespace, cfg: dict) -> None:
             'badge',
             board['release'].get('badge') if sc.get('kind') in ('ui', 'video') else None,
         )
+        if sc.get('kind') == 'explainer2d':
+            from explainer2d_render import render_explainer2d
+
+            meta = render_explainer2d(build / CLIPS / sc['id'], sc['explainer2d'], timings.get(sc['id'], {}), cfg)
+            print(f'CLIP {sc["id"]:<14} {meta["duration"]:5.1f}s  explainer2d')
+            continue
+        if sc.get('kind') == 'anim3d':
+            from anim3d_render import render_anim3d
+
+            meta = render_anim3d(build / CLIPS / sc['id'], sc['anim3d'], timings.get(sc['id'], {}), cfg)
+            print(f'CLIP {sc["id"]:<14} {meta["duration"]:5.1f}s  anim3d')
+            continue
         if sc.get('kind') == 'video':
             meta = compose_video(
                 build / CLIPS / sc['id'],
@@ -409,6 +500,32 @@ def cmd_qa(a: argparse.Namespace, cfg: dict) -> None:
     rep = qa(a.work, build, board, cfg, read_json(build / 'audio' / 'timings.json'))
     print(json.dumps(rep, ensure_ascii=False, indent=1))
     sys.exit(0 if rep['ok'] else 1)
+
+
+def cmd_escuchar(a: argparse.Namespace, cfg: dict) -> None:
+    """
+    Optional local filter: Whisper hears each scene and compares it with the spoken narration.
+
+    :param a: argparse.Namespace, CLI args
+    :param cfg: dict, config
+    :return: None
+    """
+    from escuchar import run
+
+    sys.exit(run(a.work, build_dir(a.work), load_storyboard(a.work), cfg, a.model, a.max_wer, a.scenes))
+
+
+def cmd_revisar(a: argparse.Namespace, cfg: dict) -> None:
+    """
+    Optional local filter: a local vision model reviews one frame per scene of the mounted video.
+
+    :param a: argparse.Namespace, CLI args
+    :param cfg: dict, config
+    :return: None
+    """
+    from revisar_local import run
+
+    sys.exit(run(a.work, build_dir(a.work), load_storyboard(a.work), a.model, a.scenes))
 
 
 def cmd_clean(a: argparse.Namespace, cfg: dict) -> None:
@@ -488,7 +605,13 @@ def main() -> None:
         '--repo', default='ignasisant/stocks', help='repo for bare PR numbers'
     )
     s.add_argument('--owner', default='ignasisant')
-    sub.add_parser('check', parents=[work, fmt])
+    s.add_argument(
+        '--feature',
+        nargs='*',
+        help='free-text description of the feature: each sentence becomes a claim (no PR needed)',
+    )
+    s = sub.add_parser('check', parents=[work, fmt])
+    s.add_argument('--consistencia', action='store_true', help='also cross-check guion.md, scenes and timings')
     sub.add_parser('tts', parents=[work, scenes])
     s = sub.add_parser('browser')
     s.add_argument('action', choices=['start', 'wait', 'tabs', 'stop'])
@@ -511,6 +634,11 @@ def main() -> None:
     sub.add_parser('build', parents=[work, scenes, fmt])
     sub.add_parser('qa', parents=[work, fmt])
     sub.add_parser('clean', parents=[work])
+    s = sub.add_parser('escuchar', parents=[work, scenes, fmt], help='optional: Whisper vs narration (needs mlx-whisper)')
+    s.add_argument('--model', default='mlx-community/whisper-large-v3-turbo')
+    s.add_argument('--max-wer', type=float, default=0.05)
+    s = sub.add_parser('revisar', parents=[work, scenes, fmt], help='optional: local VLM frame review (needs Ollama)')
+    s.add_argument('--model', default='qwen3-vl:8b-instruct')
     a = p.parse_args()
     cfg = load_config(a.config)
     apply_language(cfg, getattr(a, 'work', None))
@@ -524,6 +652,8 @@ def main() -> None:
         'build': cmd_build,
         'qa': cmd_qa,
         'clean': cmd_clean,
+        'escuchar': cmd_escuchar,
+        'revisar': cmd_revisar,
     }[a.cmd](a, cfg)
 
 

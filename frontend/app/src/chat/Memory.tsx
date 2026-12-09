@@ -20,6 +20,7 @@
 
 import { useEffect, useState } from "react";
 import { ApiError, scoped } from "../shell/api";
+import { dropDraft, readDraft, writeDraft } from "../shell/draft";
 import { useLang, useT } from "../shell/i18n";
 import { Status } from "../ui/Status";
 import {
@@ -36,6 +37,9 @@ import type { Memories, MemoryChange, Memory as Saved, Suggestion } from "./type
 
 /** `learnings.UNUSED_DAYS`: what an "idle" proposal means. */
 const IDLE_DAYS = 60;
+
+/** An edit in progress, kept per memory so a reload does not lose it. */
+type EditDraft = { text: string; until: string };
 
 /** When a memory was saved: `stamp`, with the year once it is not this one's. */
 function saved(iso: string, lang: string): string {
@@ -136,15 +140,27 @@ function Row({
 }) {
   const t = useT();
   const lang = useLang();
-  const [mode, setMode] = useState<"rest" | "edit" | "delete">("rest");
-  const [draft, setDraft] = useState(memory.text);
-  const [until, setUntil] = useState(memory.until ?? "");
+  // An unsaved edit survives a reload: reopen it where it was left.
+  const key = `memory-edit:${memory.id}`;
+  const [seed] = useState(() => readDraft<EditDraft>(key));
+  const [mode, setMode] = useState<"rest" | "edit" | "delete">(() =>
+    seed ? "edit" : "rest",
+  );
+  const [draft, setDraft] = useState(seed?.text ?? memory.text);
+  const [until, setUntil] = useState(seed?.until ?? memory.until ?? "");
   const [working, setWorking] = useState(false);
   const [failed, setFailed] = useState(false);
   const [more, setMore] = useState(false);
   const dated = memory.kind !== "routine";
   const long = memory.text.length > LONG;
   const why = changed(memory.history?.at(-1), t, lang);
+
+  useEffect(() => {
+    if (mode !== "edit") return;
+    const same = draft === memory.text && until === (memory.until ?? "");
+    if (same) dropDraft(key);
+    else writeDraft(key, { text: draft, until });
+  }, [mode, draft, until, key, memory.text, memory.until]);
 
   const save = async () => {
     const text = draft.trim();
@@ -153,6 +169,7 @@ function Row({
     if (text !== memory.text) changes.text = text;
     if (dated && until !== (memory.until ?? "")) changes.until = until || null;
     if (!Object.keys(changes).length) {
+      dropDraft(key);
       setMode("rest");
       return;
     }
@@ -160,6 +177,7 @@ function Row({
     setFailed(false);
     try {
       onSaved(await editMemory(memory.id, changes));
+      dropDraft(key);
       setMode("rest");
     } catch {
       setFailed(true);
@@ -229,6 +247,7 @@ function Row({
               type="button"
               className="ag-chat-btn"
               onClick={() => {
+                dropDraft(key);
                 setDraft(memory.text);
                 setUntil(memory.until ?? "");
                 setMode("rest");
@@ -323,8 +342,10 @@ function Row({
         title={t("chat.mem_edit")}
         aria-label={t("chat.mem_edit")}
         onClick={() => {
-          setDraft(memory.text);
-          setUntil(memory.until ?? "");
+          if (!readDraft<EditDraft>(key)) {
+            setDraft(memory.text);
+            setUntil(memory.until ?? "");
+          }
           setMode("edit");
         }}
       >

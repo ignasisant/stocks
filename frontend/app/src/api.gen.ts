@@ -4483,6 +4483,8 @@ export type Valuation = {
   "dates": string[];
   "pe": (number | null)[];
   "windows": ValuationWindow[];
+  "recurring_current": number | null;
+  "recurring_pe": (number | null)[];
 };
 
 export type ValuationWindow = {

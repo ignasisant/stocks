@@ -200,7 +200,9 @@ def options_view(ticker: str) -> dict | None:
     return view
 
 
-@ttl_cache(_EVENTS_TTL, max_entries=32, persist="valuation", disk_max=64)
+# Renamed when the recurring-EPS line was added: entries persisted under the
+# old name lack its key, and a rename is what retires them.
+@ttl_cache(_EVENTS_TTL, max_entries=32, persist="valuation_recurring", disk_max=64)
 def valuation(ticker: str) -> dict:
     """P/E reconstructed against its own history: {source, pe, stats, current}.
 

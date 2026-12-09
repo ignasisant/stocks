@@ -465,6 +465,10 @@ export type Valuation = {
   dates: string[];
   pe: (number | null)[];
   windows: ValuationWindow[];
+  /** Today's P/E on recurring EPS (GAAP without one-off gains), approximate. */
+  recurring_current: number | null;
+  /** The recurring P/E on `dates`; empty when no line can be drawn. */
+  recurring_pe: (number | null)[];
 };
 
 export type MoatPillar = {

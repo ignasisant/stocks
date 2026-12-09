@@ -284,6 +284,67 @@ def diluted_eps_facts(ticker: str) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=cols)
 
 
+# Pre-tax one-off gains a filer tags when a period carries them, read for the
+# recurring P/E line (analysis.recurring_eps). Discontinued operations are per
+# share; the one-offs are USD; the share count is the diluted weighted average.
+DISCONTINUED_PS_TAG = "IncomeLossFromDiscontinuedOperationsNetOfTaxPerDilutedShare"
+DILUTED_SHARES_TAG = "WeightedAverageNumberOfDilutedSharesOutstanding"
+ONE_OFF_TAGS = [
+    "GainLossOnSaleOfBusiness",
+    "GainLossOnDispositionOfAssets1",
+    "DeconsolidationGainOrLossAmount",
+    "GainsLossesOnExtinguishmentOfDebt",
+]
+
+
+def _tagged_periods(gaap: dict, tags: list[str], unit: str) -> pd.DataFrame:
+    """Discrete quarter and fiscal-year values of `tags` in one unit.
+
+    Columns tag/end/filed/val/kind. Year-to-date rows (a 10-Q's nine months)
+    fail the duration check and are dropped; a value filed more than once
+    keeps the earliest filing, as the EPS feed does.
+    """
+    cols = ["tag", "end", "filed", "val", "kind"]
+    best: dict[tuple[str, date, str], tuple[float, str]] = {}
+    for tag in tags:
+        for f in gaap.get(tag, {}).get("units", {}).get(unit, []):
+            dur = _duration_days(f)
+            if dur is None or "val" not in f or "filed" not in f:
+                continue
+            if 80 <= dur <= 100:
+                kind = "Q"
+            elif 350 <= dur <= 385:
+                kind = "FY"
+            else:
+                continue
+            key = (tag, date.fromisoformat(f["end"]), kind)
+            if key not in best or f["filed"] < best[key][1]:
+                best[key] = (float(f["val"]), f["filed"])
+    rows = sorted(
+        (tag, end, filed, val, kind)
+        for (tag, end, kind), (val, filed) in best.items()
+    )
+    return pd.DataFrame(rows, columns=cols)
+
+
+def recurring_inputs(ticker: str) -> dict[str, pd.DataFrame] | None:
+    """Raw inputs for the recurring P/E line, from one XBRL payload.
+
+    `disc_ps` is discontinued operations per diluted share, `one_offs` the
+    tagged pre-tax items (tag/end/filed/val/kind, USD), `shares` the diluted
+    weighted share count. None for a non-US filer (no companyfacts payload).
+    """
+    facts = company_facts(ticker)
+    if facts is None:
+        return None
+    gaap = facts.get("facts", {}).get("us-gaap", {})
+    return {
+        "disc_ps": _tagged_periods(gaap, [DISCONTINUED_PS_TAG], "USD/shares"),
+        "one_offs": _tagged_periods(gaap, ONE_OFF_TAGS, "USD"),
+        "shares": _tagged_periods(gaap, [DILUTED_SHARES_TAG], "shares"),
+    }
+
+
 # ------------------------------------------------------------ press releases
 # A US filer's earnings release is an 8-K under Item 2.02 with the release
 # itself as exhibit 99.1 — the company's own account of the quarter, which is
