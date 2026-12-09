@@ -700,7 +700,11 @@ export function ValuationChart({
     if (!window || last === undefined) return [];
     const floor = Date.parse(last) - window.days * 86_400_000;
     return data.dates
-      .map((day, index) => ({ day, value: data.pe[index] ?? null }))
+      .map((day, index) => ({
+        day,
+        value: data.pe[index] ?? null,
+        recurring: data.recurring_pe[index] ?? null,
+      }))
       .filter((row) => Date.parse(row.day) >= floor);
   }, [data, window]);
   // Each fill sits on the line at its day's multiple, not at a P/E worked out
@@ -749,13 +753,19 @@ export function ValuationChart({
       : 0;
 
   const values = kept.map((row) => row.value);
+  const recurringValues = kept.map((row) => row.recurring);
+  const hasRecurring = recurringValues.some((value) => isNum(value));
   const box = frame({
     width: measured,
     height: fitHeight(measured, 260, 230),
     left: narrow ? 8 : 52,
     bottom: 30,
   });
-  const span = bounds([values, window.mean === null ? [] : [window.mean]]);
+  const span = bounds([
+    values,
+    recurringValues,
+    window.mean === null ? [] : [window.mean],
+  ]);
   const y = span ? scale(span.lo, span.hi, box.height - box.bottom, box.top) : null;
   const band_ = plotWidth(box) / Math.max(1, kept.length);
   const tipTitle = hover === null ? "" : (kept[hover]?.day.slice(0, 10) ?? "");
@@ -766,6 +776,15 @@ export function ValuationChart({
           {
             text: `P/E ${isNum(values[hover]) ? num(values[hover] as number, 1) : DASH}`,
           },
+          ...(hasRecurring && isNum(recurringValues[hover])
+            ? [
+                {
+                  text: t("ticker.pe_recurring_tip", {
+                    pe: num(recurringValues[hover] as number, 1),
+                  }),
+                },
+              ]
+            : []),
           ...(window.mean === null
             ? []
             : [{ text: t("ticker.pe_avg_line", { avg: num(window.mean, 1) }) }]),
@@ -902,6 +921,21 @@ export function ValuationChart({
                   strokeWidth={LINE.primary}
                 />
               ))}
+              {/* Recurring EPS, dashed over the GAAP line: same dates, same axis. */}
+              {hasRecurring
+                ? runs(recurringValues).map((run) => (
+                    <polyline
+                      key={`pe-rec-${run[0]}`}
+                      className="tk-line"
+                      points={run
+                        .map((i) => `${xOf(i)},${y(recurringValues[i] as number)}`)
+                        .join(" ")}
+                      stroke={colors.brandAccent}
+                      strokeWidth={LINE.primary}
+                      strokeDasharray="5 4"
+                    />
+                  ))
+                : null}
               {/* The reader's fills, drawn as on the price chart. */}
               {fills.map((fill, at) => (
                 <FillMark
@@ -956,6 +990,18 @@ export function ValuationChart({
             {hover !== null && kept[hover] ? (
               <Tooltip frame={box} x={xOf(hover)} title={tipTitle} lines={tipLines} />
             ) : null}
+            {hasRecurring ? (
+              <Legend
+                items={[
+                  { label: t("ticker.pe_gaap"), color: colors.brandAccent },
+                  {
+                    label: t("ticker.pe_recurring"),
+                    color: colors.brandAccent,
+                    dashed: true,
+                  },
+                ]}
+              />
+            ) : null}
             {fills.length ? (
               <Legend
                 items={[
@@ -985,6 +1031,7 @@ export function ValuationChart({
           <Empty>{t("ticker.pe_insufficient")}</Empty>
         )}
       </div>
+      {hasRecurring ? <Note>{t("ticker.pe_recurring_caption")}</Note> : null}
       {/* Which filing feed backed the reconstruction. Not a footnote. */}
       <Note>
         {t(data.basis === "annual" ? "ticker.pe_caption_annual" : "ticker.pe_caption", {
