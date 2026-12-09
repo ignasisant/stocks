@@ -114,7 +114,7 @@ def one_off_per_share(
         for tag in tags:
             sub = one_offs[one_offs["tag"] == tag]
             for end, kind, val, when in zip(
-                sub["end"], sub["kind"], sub["val"], sub["filed"]
+                sub["end"], sub["kind"], sub["val"], sub["filed"], strict=True
             ):
                 key = (end, kind)
                 if key not in claimed:
@@ -129,7 +129,9 @@ def one_off_per_share(
     if shares is not None and not shares.empty:
         count = {
             (end, kind): float(val)
-            for end, kind, val in zip(shares["end"], shares["kind"], shares["val"])
+            for end, kind, val in zip(
+                shares["end"], shares["kind"], shares["val"], strict=True
+            )
         }
     rows = []
     for key, total in sorted(usd.items()):
