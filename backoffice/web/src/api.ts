@@ -113,6 +113,22 @@ export type Totals = {
   tokens: number;
   usd: number;
   unpriced: number;
+  /** Accounts that imported something in this window. */
+  imported_period?: number;
+  /** The same measures over the window before, for the KPI comparisons. */
+  prev?: Prev;
+};
+
+export type Prev = {
+  accounts: number;
+  dau: number;
+  wau: number;
+  mau: number;
+  new_7d: number;
+  new_30d: number;
+  imported: number;
+  chats: number;
+  tokens: number;
 };
 
 export type LogsStatus = {
