@@ -234,6 +234,32 @@ describe("Tooltip", () => {
     expect(rich).toContain("tk-tip-more");
     expect(plain).not.toContain("tk-tip-more");
   });
+
+  it("floats beside the pointer when given a place, below or above it", () => {
+    const below = renderToStaticMarkup(
+      <Tooltip
+        frame={box}
+        x={10}
+        title="d"
+        lines={lines}
+        float={{ top: "calc(44px + 100px)", up: false }}
+      />,
+    );
+    const above = renderToStaticMarkup(
+      <Tooltip
+        frame={box}
+        x={10}
+        title="d"
+        lines={lines}
+        float={{ top: "calc(44px + 200px)", up: true }}
+      />,
+    );
+    expect(below).toContain("tk-tip-float");
+    expect(below).not.toContain("tk-tip-more");
+    expect(below).toContain("top:calc(44px + 100px)");
+    expect(below).not.toContain("ag-tip-up");
+    expect(above).toContain("ag-tip-up");
+  });
 });
 
 describe("Legend", () => {
