@@ -478,6 +478,7 @@ export function Tooltip({
   title,
   lines,
   more = false,
+  float,
 }: {
   frame: Frame;
   /** Anchor, in viewBox units. */
@@ -490,13 +491,21 @@ export function Tooltip({
    * than cut the rows the reader pointed at it for.
    */
   more?: boolean;
+  /**
+   * A card beside the pointer on a mouse: `top` is where the card starts (a
+   * CSS length, the plot's readout room plus the pointer), `up` opens it above
+   * that point rather than below.
+   */
+  float?: { top: string; up: boolean };
 }) {
   return (
     <Tip
       at={tipAt(x, f.width)}
       title={title}
       items={lines.map(({ swatch, ...line }) => ({ ...line, color: swatch }))}
-      className={more ? "tk-tip tk-tip-more" : "tk-tip"}
+      className={float ? "tk-tip tk-tip-float" : more ? "tk-tip tk-tip-more" : "tk-tip"}
+      top={float?.top}
+      up={float?.up}
     />
   );
 }

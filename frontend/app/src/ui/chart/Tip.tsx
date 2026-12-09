@@ -117,8 +117,8 @@ export function Tip({
   at: number;
   title: string;
   items?: TipItem[];
-  /** Pixels down the plot, for a box that follows the pointer both ways. */
-  top?: number;
+  /** Down the plot, for a box that follows the pointer both ways: pixels, or a CSS length. */
+  top?: number | string;
   /** Opens above `top` rather than below it, for a pointer low in the plot. */
   up?: boolean;
   /** Allowed the plot's whole width, for a box with more than a figure a row. */

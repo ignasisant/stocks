@@ -520,3 +520,51 @@ def test_a_listed_share_with_a_suffix_is_still_looked_up():
         today=TODAY,
     )
     assert asked == ["RMS.PA"] and len(v.importable) == 1
+
+
+def _snapshot(ticker="AAPL", day="2026-01-02", qty=5.0):
+    # What stocks.portfolio.ibkr books for a holdings line of an open-positions block.
+    return Transaction(
+        date=day, ticker=ticker, action="transfer_in", quantity=qty, price=100.0,
+        note="ibkr snapshot US0378331005",
+    )
+
+
+def test_a_holdings_line_the_book_already_holds_is_not_imported_again():
+    prior = [_buy(qty=5.0, day="2025-02-09")]
+    v = validate(_result([_snapshot(qty=5.0)]), prior, known=KNOWN, today=TODAY)
+    assert v.fresh == []
+    assert [c.issues[0].key for c in v.duplicates] == ["validate.snapshot_duplicate"]
+
+
+def test_a_holdings_line_with_a_different_count_is_left_out_and_named():
+    # The shape of the Pol miss: IBKR lists 30 while the book bought 33 earlier.
+    prior = [_buy(qty=9.0, day="2025-02-09"), _buy(qty=24.0, day="2025-04-10")]
+    v = validate(_result([_snapshot(qty=30.0)]), prior, known=KNOWN, today=TODAY)
+    assert v.fresh == []
+    issue = v.duplicates[0].issues[0]
+    assert issue.key == "validate.snapshot_overlap"
+    assert issue.params["held"] == "33"
+    assert "holds 33 AAPL" in issue.message
+
+
+def test_a_holdings_line_for_shares_the_book_does_not_hold_is_a_new_arrival():
+    v = validate(_result([_snapshot(qty=5.0)]), [], known=KNOWN, today=TODAY)
+    assert v.fresh == [v.checked[0].tx]
+    assert v.duplicates == []
+
+
+def test_a_holding_booked_under_its_isin_still_counts_against_the_statement():
+    # DEGIRO books the share under the ISIN; the holdings line names it as NOW.
+    isin = "US81762P1021"
+    prior = [_buy(ticker=isin, qty=33.0, day="2025-02-09")]
+    snap = _snapshot(ticker="NOW", qty=30.0)
+    snap = Transaction(
+        date=snap.date, ticker="NOW", action="transfer_in", quantity=30.0,
+        price=100.0, note=f"ibkr snapshot {isin}",
+    )
+    v = validate(_result([snap]), prior, known={"NOW"}, today=TODAY)
+    assert v.fresh == []
+    issue = v.duplicates[0].issues[0]
+    assert issue.key == "validate.snapshot_overlap"
+    assert issue.params["held"] == "33"
