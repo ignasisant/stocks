@@ -36,6 +36,7 @@ pushes, so the bucket is always current for the next boot.
 from __future__ import annotations
 
 import hashlib
+from typing import Any
 import os
 import threading
 import time
@@ -232,7 +233,7 @@ def _log_restore(key: str, body: bytes) -> None:
     restores of the same book read as the same version.
     """
     parts = key.split("/")
-    fields = {}
+    fields: dict[str, Any] = {}
     if len(parts) > 3 and parts[:2] == ["data", "users"]:
         fields["account"] = parts[2]
         parts = parts[3:]
