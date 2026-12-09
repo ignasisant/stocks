@@ -92,6 +92,9 @@ def chat(tmp_path, monkeypatch):
     """Two earlier talks — Monday's about PEG, Tuesday's about Inditex — and
     the one in progress on Wednesday."""
     path = tmp_path / "chat.json"
+    # Retention is measured from the wall clock, the talks are dated in
+    # fixed days: keep them in reach whatever today is, or they lapse.
+    monkeypatch.setattr(conversations, "KEEP_DAYS", 100_000)
     _talk(path, monkeypatch, date(2026, 11, 9), "Ratio PEG",
           "¿Qué es el ratio PEG y cómo se calcula?",
           "El PEG divide el PER entre el crecimiento esperado de beneficios")
