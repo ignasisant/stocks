@@ -1,6 +1,6 @@
 # release-video — explainer/social video of a MyBrainStock release
 
-Turns a PR or a feature description into a ≤60 s 16:9 video (real app footage of a throwaway demo account + Spanish neural voice +
+Turns a PR or a feature description into a ≤60 s video, 9:16 first for social (16:9 optional) (app footage and designed renders of a throwaway demo account + Spanish neural voice +
 subtitles + soft music), an `.srt`, a script (`guion.md`) and post copy per network (`notas_release.md`).
 Claude drives it through `SKILL.md`. Adapted from Amphora's hermes-release-video.
 

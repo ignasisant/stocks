@@ -1,0 +1,40 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="icon" href="data:,">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<style>
+@font-face{font-family:"Epilogue";src:url("./fonts/Epilogue-Variable.ttf") format("truetype");font-weight:100 900;font-style:normal;font-display:block}
+@font-face{font-family:"Instrument Sans";src:url("./fonts/InstrumentSans-SemiBold.ttf") format("truetype");font-weight:600;font-display:block}
+@font-face{font-family:"Instrument Sans";src:url("./fonts/InstrumentSans-Bold.ttf") format("truetype");font-weight:700 800;font-display:block}
+/* Zonas seguras 9:16 (1080x1920): TikTok/Reels/Shorts dibujan su interfaz encima del vídeo.
+   Pestañas arriba hasta y=240 · usuario/descripción/sonido abajo desde y=1440 · iconos a la derecha x>=950, y 900-1500.
+   Zona libre para el sujeto: y 450-1290. Textos grandes, entre y=255 y la zona libre; subtítulos acaban en y=1440. */
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:#000;overflow:hidden}
+:root{--u:1px}
+#stage{position:relative;overflow:hidden;font-family:"Instrument Sans",system-ui,sans-serif}
+canvas{display:block}
+#ov{position:absolute;inset:0;pointer-events:none}
+#pill{position:absolute;top:calc(255*var(--u));left:50%;transform:translateX(-50%);background:rgba(20,22,40,.88);color:#fff;
+  font-weight:800;font-size:calc(38*var(--u));padding:calc(12*var(--u)) calc(34*var(--u));border-radius:calc(60*var(--u));
+  border:calc(2*var(--u)) solid rgba(255,255,255,.18);white-space:nowrap;letter-spacing:.02em}
+#tw{position:absolute;top:calc(345*var(--u));left:0;right:0;text-align:center;padding:0 calc(60*var(--u))}
+#title{color:var(--br-text,#F9F9FA);font-family:Epilogue,"Instrument Sans",sans-serif;font-weight:800;font-size:calc(108*var(--u));line-height:1.03;
+  text-shadow:0 calc(6*var(--u)) 0 rgba(0,0,0,.35),0 0 calc(24*var(--u)) rgba(0,0,0,.45);transform-origin:50% 0}
+.hl{color:var(--br-accent,#A98EF7)}.gr{color:var(--br-up,#2AC77E)}.rd{color:#FF6B6B}
+#sub{display:inline-block;margin-top:calc(26*var(--u));background:var(--br-cta,#7F3FE8);color:var(--br-text,#F9F9FA);font-weight:700;
+  font-size:calc(54*var(--u));line-height:1.1;padding:calc(14*var(--u)) calc(30*var(--u));border-radius:calc(26*var(--u));
+  box-shadow:0 calc(6*var(--u)) 0 rgba(0,0,0,.25);font-family:"Instrument Sans",system-ui,sans-serif}
+#badge{position:absolute;left:50%;top:calc(1195*var(--u));transform:translateX(-50%);display:none;background:rgba(8,10,22,.85);
+  border:calc(3*var(--u)) solid rgba(255,255,255,.2);border-radius:calc(40*var(--u));padding:calc(10*var(--u)) calc(40*var(--u));
+  font-family:Epilogue,"Instrument Sans",sans-serif;font-weight:800;font-size:calc(92*var(--u));line-height:1.1;white-space:nowrap;color:#fff;letter-spacing:.01em}
+#cap{position:absolute;left:0;right:0;bottom:calc(480*var(--u));text-align:center;padding:0 calc(140*var(--u)) 0 calc(60*var(--u));
+  color:#fff;font-weight:900;font-size:calc(64*var(--u));line-height:1.1;
+  -webkit-text-stroke:calc(10*var(--u)) #000;paint-order:stroke fill;text-shadow:0 calc(5*var(--u)) 0 rgba(0,0,0,.5)}
+#cap b{color:var(--br-accent,#A98EF7)}
+#wm{position:absolute;right:calc(150*var(--u));bottom:calc(400*var(--u));color:rgba(255,255,255,.8);font-weight:700;
+  font-size:calc(32*var(--u));text-shadow:0 calc(2*var(--u)) calc(6*var(--u)) rgba(0,0,0,.6)}
+</style></head>
+<body><div id="stage"><canvas id="c"></canvas>
+<div id="ov"><div id="pill"></div><div id="tw"><div id="title"></div><div id="sub"></div></div><div id="badge"></div><div id="cap"></div><div id="wm"></div></div></div>
+<script type="module" src="./engine.js"></script>
+</body></html>

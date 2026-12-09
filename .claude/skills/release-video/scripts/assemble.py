@@ -1,6 +1,7 @@
 """Final cut: crossfaded scene clips + burned subtitles, narration over a ducked music bed, −16 LUFS, MP4."""
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -91,7 +92,11 @@ def subtitles(
     accent = cfg.get('brand', {}).get('accent', '#A98EF7') if sub.get('karaoke', True) else None
     quiet = [(p['start'], p['start'] + p['duration']) for p in parts if not p.get('captions', True)]
     burned = [c for c in cues if not any(a <= c['start'] < b for a, b in quiet)]
-    write_ass(burned, ass, sub['font'], sub['size'], accent)
+    accent = sub.get('highlight', accent) if accent else None
+    write_ass(
+        burned, ass, sub['font'], sub['size'], accent,
+        box=sub.get('box', False), outline=sub.get('outline', 7), bold=sub.get('bold', True),
+    )
     return ass
 
 
@@ -294,6 +299,8 @@ def assemble(work: Path, build: Path, board: dict, cfg: dict, timings: dict) -> 
     )
     audio = mix_audio(parts, total, cfg, build)
     out = work / f'release_{version}{SUFFIX}.mp4'
+    # Mux to a temp file and swap it in: an open player keeps the old inode instead of freezing on a rewritten one.
+    tmp = out.with_name(out.stem + '.tmp.mp4')
     run(
         [
             ff,
@@ -319,9 +326,10 @@ def assemble(work: Path, build: Path, board: dict, cfg: dict, timings: dict) -> 
             '-shortest',
             '-movflags',
             '+faststart',
-            str(out),
+            str(tmp),
         ]
     )
+    os.replace(tmp, out)
     write_json(
         build / f'layout{SUFFIX}.json',
         [

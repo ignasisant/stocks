@@ -1,4 +1,4 @@
-# Formato estándar MyBrainStock (≈35–45 s, 16:9; export 9:16 con `--format 9x16`)
+# Formato estándar MyBrainStock (≈35–45 s, 9:16 primero con `--format 9x16`; 16:9 opcional)
 
 Every video starts from `assets/templates/escenas.yaml` (`init` copies it). Change the copy and the
 steps; keep the shape. It is the shape the 2026-11 "mapa + IA" video reached after many takes, so
@@ -18,13 +18,27 @@ One differentiator per scene. Basics (value, TWR, FIFO) never get a scene of the
 ## Non-negotiables
 - **Never a bare title.** Every card has `card.shot` (the outro: `card.phone`) (a ui scene id, `{scene: id, at: 0–1}`, or a PNG in
   the release dir); `check` fails without it. The shot sits in the landing's bordered card with a slow
-  Ken Burns; aim it with `shot_focus: [x%, y%]` and `shot_zoom: [from, to]`.
+  Ken Burns; aim it with `shot_focus: [x%, y%]` and `shot_zoom: [from, to]`. What the shot shows is
+  the feature, not necessarily an app capture: see "Designed renders" below.
 - **Landing branding, not Ánfora.** Colours, fonts and glows come from `brand:` in config
   (= `src/stocks/web/landing_css.py`, dark). Titles mark the gradient words with `*asterisks*`:
   `'Tu cartera, *dentro de Claude*'`. Kicker = mono eyebrow pill. Outro carries `cta:`.
 - **Hook in ≤2 s on real UI**: a question with stakes, already zoomed on where the answer is.
 - **Looks real**: no sample/example label anywhere (no `release.badge`, narration, tags); `tag:` is a neutral brand line.
 - **Short copy**: ≈2.4 words/s; cards ≤2 items; subtitles ≤42 chars × 2 lines.
+
+## Designed renders: the default for new videos (user, 2026-12-04, supersedes "a real shot behind every card")
+Captures of the app fail on a phone (tiny text, scroll jumps, taps landing on the nav, preselected state,
+figures that drift daily). The default is an HTML scene at 540×960 in the brand tokens (`brand:`), animated
+with CSS/JS and recorded through the same `ui` pipeline, so karaoke, safe zones and zooms still apply.
+Not the app's exact UI, but video-native: clearer, big type, one idea.
+- **Truthful**: figures, labels and behaviour are what the app really does; numbers come from the demo
+  book, words match the narration. Never invent a capability.
+- **Looks real**: still no sample/"ejemplo" label anywhere, and a designed render never passes as a
+  capture of another vendor's UI (Claude client: a real capture, see "MCP clip").
+- **No scene headlines** at the top (`headline:` omitted); content centred in the free zone (y 450–1290),
+  captions and the outro card carry the message.
+- Real captures are still right when the app itself is the proof (an answer arriving in the chat).
 
 ## Polish (on by default)
 - **Karaoke subtitles**: the word being said turns `brand.accent`. Off: `subtitles.karaoke: false`.
@@ -33,6 +47,9 @@ One differentiator per scene. Basics (value, TWR, FIFO) never get a scene of the
   mixed under the voice before loudnorm (`sfx.volume_db` −12, per-effect `sfx.gain`, `sfx.enabled`).
   The wavs in `assets/sfx/` are synthesized by `scripts/make_sfx.py` (original, license-free); rerun it
   to regenerate.
+
+## No standing link on screen (user rule 2026-12-06)
+`mybrainstock.com` shows only in the outro CTA, never as a corner watermark or persistent tag across the video. `explainer2d_render.py` defaults the watermark to empty; leave `watermark` unset in specs. Check qa frames of the middle scenes for any URL.
 
 ## Cierre (picked by the user 2026-12-03, over a centred logo and a big shot)
 The last frame is the one people screenshot and the one a loop lands on, so it ends on the product:
@@ -115,3 +132,12 @@ derecha (x≥950, y≈900–1500). Por eso (`common.py`, tomando el margen mayor
 - Tarjetas y cierre empiezan en y 270.
 Sin zooms en móvil: el teléfono ya muestra la app a tamaño legible. Antes de entregar, mira la vertical
 con las zonas pintadas encima o súbela a TikTok Studio (vista previa, Descartar).
+
+## Gancho que ganó
+Resultado de cada A/B de gancho (`publicacion.md`), a las 48 h, para que la próxima release parta de
+lo medido y no de intuición. Una línea por vídeo: fecha, fórmula (`ganchos.md`), gancho ganador, métrica.
+Mismo registro en `calendario.md` (plantilla en `assets/templates/calendario.md`, copia en
+`~/Movies/mybrainstock-videos/`). Vacío hasta que haya datos propios; las cifras de otros creadores
+son hipótesis, no entran aquí.
+
+- (sin datos todavía)

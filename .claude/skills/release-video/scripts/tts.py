@@ -31,24 +31,76 @@ def load_lexicon(name: str | None = 'pronunciacion.yaml') -> dict:
     return yaml.safe_load(path.read_text()) or {}
 
 
+NUMBER = re.compile(r'^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$')  # 3.000 · 1,98 · 25
+UNIT = re.compile(r'^(%|€)(.*)$')  # "1,98 %" and "59 €": the unit is its own token
+UNIT_WORDS = {'%': 'por ciento', '€': 'euros'}
+
+
+def number_words(core: str, unit: str = '') -> str | None:
+    """
+    Say a written number the way a Spanish narrator would: 0,20 % → "cero coma veinte por ciento".
+
+    A decimal that starts with 0 is read digit by digit ("0,05" → "cero coma cero cinco"), since the
+    whole number would be read as 5. Returns None when `core` is not a plain number.
+
+    :param core: str, token without punctuation, e.g. '0,20' or '3.000'
+    :param unit: str, '%' | '€' | '' (spoken after the number)
+    :return: str | None, Spanish words
+    """
+    from num2words import num2words
+
+    m = NUMBER.match(core)
+    if not m:
+        return None
+    whole, dec = m.group(1), m.group(2)
+    words = num2words(int(whole.replace('.', '')), lang='es')
+    if dec:
+        if dec.startswith('0'):
+            digits = ' '.join(num2words(int(d), lang='es') for d in dec)
+        else:
+            digits = num2words(int(dec), lang='es')
+        words += f' coma {digits}'
+    if unit:
+        words += f' {UNIT_WORDS[unit]}'
+    return words
+
+
 def to_spoken(text: str, lexicon: dict) -> tuple[str, list[tuple[str, int]]]:
     """
-    Apply the lexicon token by token, remembering how many spoken words each token became.
+    Apply the number rules and the lexicon token by token, remembering how many spoken words each token became.
+
+    Numbers and their units are said in words, so the voice never reads digits itself.
 
     :param text: str, narration as written (and as subtitled)
     :param lexicon: dict, written → spoken replacements
     :return: tuple[str, list[tuple[str, int]]], spoken text and (display token, spoken word count)
     """
     spoken, mapping = [], []
-    for tok in TOKEN.findall(text):
+    toks = TOKEN.findall(text)
+    i = 0
+    while i < len(toks):
+        tok = toks[i]
         m = re.match(r'^([«“"(¿¡]*)(.*?)([»”").,;:!?…]*)$', tok)
         lead, core, trail = m.groups()
-        rep = (
-            lexicon.get(core) or lexicon.get(core.upper()) or lexicon.get(core.lower())
-        )
+        unit, unit_trail = '', ''
+        nxt = UNIT.match(toks[i + 1]) if i + 1 < len(toks) else None
+        if nxt and number_words(core):
+            unit, unit_trail = nxt.group(1), nxt.group(2)
+        rep = number_words(core, unit) if NUMBER.match(core) else None
+        if not rep:
+            rep = (
+                lexicon.get(core) or lexicon.get(core.upper()) or lexicon.get(core.lower())
+            )
         said = f'{lead}{rep}{trail}' if rep else tok
         spoken.append(said)
         mapping.append((tok, len(WORD.findall(rep or core))))
+        i += 1
+        if unit:
+            # the unit token was spoken inside the number: keep its punctuation, no extra words
+            if unit_trail:
+                spoken[-1] += unit_trail
+            mapping.append((toks[i], 0))
+            i += 1
     return ' '.join(spoken), mapping
 
 
@@ -171,6 +223,56 @@ def _elevenlabs(text: str, cfg: dict, mp3: Path) -> list[dict]:
     return words
 
 
+def tighten_gaps(wav: Path, words: list[dict], gap: float) -> list[dict]:
+    """
+    Shorten every silence longer than `gap` seconds to `gap` (a natural breath, not a TTS full stop).
+
+    Rewrites the wav in place and returns the word timings moved to the shortened audio.
+
+    :param wav: Path, mono wav to edit in place
+    :param words: list[dict], provider timings [{'start', 'end'}] of the untouched audio
+    :param gap: float, longest silence kept, seconds
+    :return: list[dict], timings on the shortened audio
+    """
+    import wave
+
+    import numpy as np
+
+    with wave.open(str(wav)) as w:
+        sr, params = w.getframerate(), w.getparams()
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
+    hop = int(sr * 0.01)
+    n = len(x) // hop
+    rms = np.sqrt(np.mean(x[: n * hop].reshape(n, hop).astype(np.float64) ** 2, axis=1))
+    quiet = rms < 0.02 * max(rms.max(), 1)
+    cuts, i = [], 0
+    while i < n:
+        if quiet[i]:
+            j = i
+            while j < n and quiet[j]:
+                j += 1
+            if (j - i) * 0.01 > gap and i > 0 and j < n:
+                cuts.append((i * 0.01 + gap / 2, j * 0.01 - gap / 2))
+            i = j
+        else:
+            i += 1
+    if not cuts:
+        return words
+    keep, prev = [], 0
+    for a, b in cuts:
+        keep.append(x[prev : int(a * sr)])
+        prev = int(b * sr)
+    keep.append(x[prev:])
+    with wave.open(str(wav), 'wb') as w:
+        w.setparams(params)
+        w.writeframes(np.concatenate(keep).tobytes())
+
+    def shift(t: float) -> float:
+        return t - sum(min(max(t - a, 0), b - a) for a, b in cuts)
+
+    return [{**wd, 'start': shift(wd['start']), 'end': shift(wd['end'])} for wd in words]
+
+
 def synth_scene(scene: dict, cfg: dict, lexicon: dict, out_dir: Path) -> dict:
     """
     Produce <id>.wav and the word timings for one scene, retrying flaky providers.
@@ -214,6 +316,8 @@ def synth_scene(scene: dict, cfg: dict, lexicon: dict, out_dir: Path) -> dict:
         ]
     )
     mp3.unlink(missing_ok=True)
+    if cfg['voice'].get('tighten_gap'):
+        words = tighten_gaps(wav, words, float(cfg['voice']['tighten_gap']))
     dur = media_duration(wav)
     return {
         'id': scene['id'],

@@ -717,11 +717,11 @@ async def record(
             viewport=size, screen=size, device_scale_factor=scale
         )
         ui_ctx, login = None, None
-        # External clips (kind: video) are cut in at build time, never recorded.
+        # External clips (kind: video) and anim3d scenes are made at build time, never recorded.
         scenes = [
             s
             for s in board['scenes']
-            if (not only or s['id'] in only) and s['kind'] != 'video'
+            if (not only or s['id'] in only) and s['kind'] not in ('video', 'anim3d')
         ]
         # UI scenes first: cards take their `shot` from recorded UI frames.
         scenes.sort(key=lambda s: s['kind'] != 'ui')

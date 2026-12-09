@@ -16,15 +16,15 @@ R=.claude/skills/release-video/scripts/release.py; PY=~/.cache/release-video/ven
 ## Inputs
 A PR (URL / `owner/repo#n` / number) and/or a feature description — at least one. Optional: focus,
 duration (60 s), language (es-ES), environment (`local-demo` default, `local-demo-en` for en-US).
-There is no `--auto`: the script is approved by the user in 100 % of cases. Output is 16:9 1080p30 (landing, YouTube, X, LinkedIn).
-Vertical 9:16 (1080×1920, Reels/TikTok/Shorts) is a second export of the same script: after the 16:9
-build run `$PY $R record|build|qa --work $W --format 9x16` (`check --format 9x16` first). Videos are
-made for social, so 9:16 is the primary deliverable: ship it first. UI scenes are re-recorded in the
-phone layout (`video.mobile_ui_viewport`, 540×960, drawn 2× over the whole 1080×1920 canvas; headline and captions sit on the UI): the
+There is no `--auto`: the script is approved by the user in 100 % of cases. Videos are made for social, so
+**9:16 (1080×1920, Reels/TikTok/Shorts) is the primary deliverable** and 16:9 1080p30 (landing, YouTube, X,
+LinkedIn) is optional: run `$PY $R check|record|build|qa --work $W --format 9x16` (16:9 is the default
+format of the commands, so the flag is needed for the primary one). Ship the 9:16 first. UI scenes are
+re-recorded in the phone layout (`video.mobile_ui_viewport`, 540×960, drawn 2× over the whole 1080×1920 canvas; headline and captions sit on the UI): the
 app's real mobile UI, legible on a phone. A scene overrides its desktop steps with a `mobile:` block
 (`setup`/`steps`): no side-menu closers or zooms, tab strips scroll, scroll the subject into view.
 Set `mobile_ui_viewport: null` to fall back to cropping the 16:9 take (`focus: [fx, fy]`).
-Deliverable: `release_<ver>_9x16.mp4`/`.srt`. Free: ffmpeg only.
+Deliverable: `release_<ver>_9x16.mp4`/`.srt`; optional `release_<ver>.mp4`. Free: ffmpeg only.
 
 **Start from the standard format: read `references/formato.md` first.** It fixes the spine (hook on
 real UI → mapa → IA → MCP → branded outro), the landing branding and the demo-account workflow, so a
@@ -35,6 +35,11 @@ new video is copy and steps, not a redesign.
    `escenas.yaml` copied from `assets/templates/escenas.yaml` (the standard format).
 2. `$PY $R gather --work $W --pr <refs…>` → `contexto.json` (PR body, commits, files). With no PR,
    read the code / `src/stocks/web/onboarding.py` card and write the context in `W/contexto.json` by hand.
+   `gather` also writes `W/claims.md` (re-running it only appends): every claim the video may make with
+   its origin (PR title/body, `--feature "text"` sentences, landing/tour copy) and certainty. Open the
+   app and raise or lower each certainty: `alta` seen or said by the product itself, `media` only declared
+   by a PR (check it in the app before approval), `baja` inferred (may not be cited). Nothing outside
+   that table goes into the narration. Adapted from the canal's `investigador`.
 3. Classify changes (visible feature / improvement / fix / internal). Internal stays out. Same bar as
    `CLAUDE.md`: a scene is somewhere new to go; "one more broker" is a line, not a scene.
 
@@ -53,7 +58,11 @@ Before writing it, analyse the PRODUCT, not the scene you are about to film:
   product coverage (what is in, what is left out and why) and the goal questions you will check.
 After approval, any change to narration or headline goes back to the user first.
 Read `references/guion.md` and `references/escenas.md`. Write both in `W`; `$PY $R check --work $W`
-validates kinds, word budget (≈2.4 words/s) and that every `on:` word is in its narration. The
+validates kinds, word budget (≈2.4 words/s), that every `on:` word is in its narration and that every
+narration sentence cites a claim: the scene's `claims:` list has one entry per sentence (ids from
+`claims.md`, several as `'C3,C4'`; `-` only for a question or the outro CTA). It fails on a sentence
+without an entry, an unknown id or a `baja` claim, and warns on `media` ones. A legacy board opts out
+with `release.claims: false`. Self-tests: `$PY scripts/claims.py --selftest`. The
 script rules the duration: cut words, never speed the voice. Always show narration and
 on-screen content and **wait for approval**. No promises of returns, no advice ("compra X"):
 it is a tool for tracking and understanding a portfolio.
@@ -110,6 +119,21 @@ go in `references/pronunciacion.yaml` (audio only).
    - **Headlines** in 9:16 hold ~25 characters; check none is clipped at the sides.
    Report the problems you fixed and any you could not (e.g. needs a real capture).
 
+## Optional: local filters (free, no Claude tokens)
+Two pre-filters ported from the canal. Both are **filters, not verdicts**: the self-review gate above
+still decides, and a flag only tells you where to look first.
+- `$PY $R escuchar --work $W --format 9x16 [--max-wer 0.05]` — Whisper (`mlx-whisper`, Apple Silicon) hears
+  each scene's wav and compares it with the spoken narration. Writes `build/audio/escucha.json` (WER per scene,
+  mis-heard words, long pauses). Names Whisper writes as spelled («S&P», «MyBrainStock») are not counted as
+  errors: the voice said the lexicon form. The check cannot catch a voice that is wrong but spelled right.
+  First run downloads the model (~1.6 GB). Exit 1 if WER > limit: fix `pronunciacion*.yaml` or the text.
+- `$PY $R revisar --work $W --format 9x16 [--scenes a,b]` — Ollama `qwen3-vl:8b-instruct` reads one frame per
+  scene of the mounted video against the card title/subtitle and narration. Writes
+  `build/qa_9x16/revision_local.json` (`marcadas` = scenes to look at first). Needs `ollama serve` and
+  `ollama pull qwen3-vl:8b-instruct`; ~3–40 s per run for five scenes. Fails with exit 2 if Ollama is down.
+Both read the build from the mandatory `build` step (`build/audio`, `build/video_9x16.mp4`); run them after
+`build`. Trial period: adopt them as a gate only after they miss no problem Claude sees, across three videos.
+
 ## Optional: measure and choose
 - **Pace targets from references**: `$PY scripts/analyze_reference.py <local.mp4> --out DIR` → cuts/min, median shot,
   first cut, LUFS. Run on 2–3 product videos you like (the user supplies the files; never download or reuse
@@ -161,6 +185,9 @@ go in `references/pronunciacion.yaml` (audio only).
   toggles the persisted fold. Always `exact=True`; wait for the button before clicking.
 
 ## 6. Deliver
-- `W/release_<version>.mp4`, `.srt`, `guion.md`, `notas_release.md` (template in `references/guion.md`).
+- `W/release_<version>_9x16.mp4`, `.srt` (plus `release_<version>.mp4` if 16:9 was asked), `guion.md`, `notas_release.md` (template in `references/guion.md`).
 - `notas_release.md` carries post copy per network (IG/TikTok caption + hashtags, X, LinkedIn), in Spanish, ≤40 words each, link `mybrainstock.com`.
+- Concept scenes (a picture, not the product): `kind: explainer2d` (2D animated explainer, 9:16 only, recipe in `references/explainer2d.md`). Numbers still come from claims. A 3D `kind: anim3d` exists but is optional and dormant, not the default.
+- Before approving a script: check the last 10 rows of `~/Movies/mybrainstock-videos/calendario.md` (copy `assets/templates/calendario.md` there if absent) so topic and hook do not repeat; hook formulas in `references/ganchos.md`. Add the new row when delivering.
+- `notas_release.md` also carries the publishing plan from `references/publicacion.md` (trial reel + two hooks, check stats at +48 h). Hooks A/B are approved by the user like any narration.
 - Offer `$PY $R clean --work $W` (frames ≈1 GB). Report: paths, QA numbers, what was synthetic or a card. Do not publish anything; the user posts.

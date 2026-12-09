@@ -20,6 +20,8 @@ words_per_second: 2.4              # narration budget (≈140 words per 60 s)
 
 voice:
   provider: edge                   # edge (free, Microsoft neural) | elevenlabs (paid, needs ELEVENLABS_API_KEY)
+  # tighten_gap: 0.35              # s; off when unset. tts.py shortens any silence longer than this to it (TTS full stops sound
+  #                                # like dead air) and moves the word timings with it; never speeds the voice.
   edge:
     voice: es-ES-XimenaNeural      # female default; es-ES-ElviraNeural (female), es-ES-AlvaroNeural (male)
     rate: '+4%'
@@ -57,7 +59,7 @@ brand:
 
 music:
   enabled: true
-  file: assets/music/explainer_soft.m4a
+  file: assets/music/explainer_pulse.m4a
   volume_db: -21                   # bed level before ducking
   duck_ratio: 6
 
@@ -77,8 +79,13 @@ subtitles:
   max_lines: 2
   karaoke: true                    # spoken word in brand.accent
   vertical:                        # 9:16 overrides: captions sit in a band under the stage
-    size: 56
-    max_chars: 26                  # 800 px between the side margins (right icon column)
+    font: Instrument Sans          # heavy weight via bold, same look as the canal's captions
+    bold: true
+    box: false                     # no backing box: white text, black outline
+    outline: 7
+    highlight: '#FFC93C'           # spoken word in gold (karaoke)
+    size: 72
+    max_chars: 21                  # 800 px between the side margins (right icon column)
     max_lines: 2
 
 # Where to record. The app is account-only (no guest mode since #300), so every take runs

@@ -1,0 +1,154 @@
+{
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "captions": false,
+ "words": [
+  {
+   "text": "Tu",
+   "t0": 0.2,
+   "t1": 0.4
+  },
+  {
+   "text": "rentabilidad",
+   "t0": 0.4,
+   "t1": 1.0
+  },
+  {
+   "text": "no",
+   "t0": 1.0,
+   "t1": 1.2
+  },
+  {
+   "text": "depende",
+   "t0": 1.2,
+   "t1": 1.7
+  },
+  {
+   "text": "de",
+   "t0": 1.7,
+   "t1": 1.8
+  },
+  {
+   "text": "cuándo",
+   "t0": 1.8,
+   "t1": 2.2
+  },
+  {
+   "text": "metes",
+   "t0": 2.2,
+   "t1": 2.6
+  },
+  {
+   "text": "dinero",
+   "t0": 2.6,
+   "t1": 3.2
+  }
+ ],
+ "scenes": [
+  {
+   "set": "mbs",
+   "cam": {
+    "p": [
+     0,
+     3.2,
+     15
+    ],
+    "t": [
+     0,
+     1.9,
+     0
+    ]
+   },
+   "start": 0,
+   "end": 4,
+   "speaker": "guia",
+   "actors": [
+    {
+     "id": "guia",
+     "type": "person",
+     "pos": [
+      -1.7,
+      0,
+      0.5
+     ],
+     "face": 0.5,
+     "shirt": "#7F3FE8",
+     "pants": "#3B3942",
+     "hair": "#18161C",
+     "anim": "point"
+    },
+    {
+     "id": "b1",
+     "type": "prop",
+     "shape": "box",
+     "size": [
+      0.9,
+      1.2,
+      0.9
+     ],
+     "pos": [
+      0.2,
+      0,
+      0
+     ],
+     "color": "#4C8DFF",
+     "anim": "grow",
+     "delay": 0.3
+    },
+    {
+     "id": "b2",
+     "type": "prop",
+     "shape": "box",
+     "size": [
+      0.9,
+      1.9,
+      0.9
+     ],
+     "pos": [
+      1.3499999999999999,
+      0,
+      0
+     ],
+     "color": "#A98EF7",
+     "anim": "grow",
+     "delay": 0.7
+    },
+    {
+     "id": "b3",
+     "type": "prop",
+     "shape": "box",
+     "size": [
+      0.9,
+      2.7,
+      0.9
+     ],
+     "pos": [
+      2.5,
+      0,
+      0
+     ],
+     "color": "#2AC77E",
+     "anim": "grow",
+     "delay": 1.1
+    },
+    {
+     "id": "coin",
+     "type": "prop",
+     "shape": "sphere",
+     "size": [
+      0.6,
+      0.6
+     ],
+     "pos": [
+      1.4,
+      3.3,
+      0.5
+     ],
+     "color": "#DED7FD",
+     "anim": "bounce"
+    }
+   ]
+  }
+ ]
+}
