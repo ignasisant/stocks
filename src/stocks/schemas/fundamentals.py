@@ -289,6 +289,20 @@ class Valuation(BaseModel):
     dates: list[str] = Field(default_factory=list)
     pe: list[float | None] = Field(default_factory=list)
     windows: list[ValuationWindow] = Field(default_factory=list)
+    recurring_current: float | None = Field(
+        default=None,
+        description=(
+            "Today's P/E on recurring EPS (GAAP without one-off gains, tax-effected "
+            "at 21 %), approximate. Null when no line can be drawn honestly."
+        ),
+    )
+    recurring_pe: list[float | None] = Field(
+        default_factory=list,
+        description=(
+            "The recurring-EPS P/E on the same `dates` as `pe`, blank where it has "
+            "no figure. Empty when there is no line."
+        ),
+    )
 
 
 class Dcf(BaseModel):
