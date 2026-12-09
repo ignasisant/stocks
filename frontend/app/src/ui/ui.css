@@ -1291,3 +1291,68 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* A signal tile in the ticker's reading: the KPI tile as a link to its
+   section. Glyph and label, the answer large, one short line of context. The tone, the answer large, one short line of context. The tone
+   inks the glyph and a top edge; "flat" stays muted. */
+.ag-kpi-link {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  height: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 8px 10px 9px;
+  border-radius: var(--ag-radius-sm);
+  background: var(--ag-surface-sunken);
+  box-shadow: inset 0 2px 0 currentColor;
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--ag-dur-hover) var(--ag-ease-out);
+}
+.ag-kpi-link.ag-tone-flat {
+  color: var(--ag-text-muted);
+}
+@media (hover: hover) {
+  .ag-kpi-link:hover {
+    background: var(--ag-surface-hover);
+  }
+}
+.ag-kpi-link:focus-visible {
+  outline: 2px solid var(--ag-brand-accent);
+  outline-offset: 1px;
+}
+
+.ag-kpi-link-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ag-kpi-glyph {
+  flex: none;
+}
+.ag-kpi-link-label {
+  font-size: var(--ag-fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  color: var(--ag-text-secondary);
+}
+
+.ag-kpi-link-value {
+  margin-top: 2px;
+  font-size: var(--ag-fs-md);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ag-text-primary);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-kpi-link-sub {
+  font-size: var(--ag-fs-xs);
+  line-height: 1.35;
+  color: var(--ag-text-secondary);
+  font-variant-numeric: tabular-nums;
+}

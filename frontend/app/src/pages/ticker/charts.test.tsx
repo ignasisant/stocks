@@ -67,6 +67,8 @@ const valuation: Valuation = {
   current: 20,
   current_verdict: null,
   current_tone: null,
+  recurring_current: null,
+  recurring_pe: [],
   dates: Array.from(
     { length: 40 },
     (_, i) => `2026-${String((i % 9) + 1).padStart(2, "0")}-01`,
@@ -157,6 +159,32 @@ describe("P/E chart verdict", () => {
     expect(annual).toContain("ticker.pe_caption_annual");
     expect(annual).not.toContain("ticker.pe_insufficient");
     expect(annual).toContain("<svg");
+  });
+});
+
+describe("P/E chart recurring line", () => {
+  it("draws a dashed second line and its legend when the series has values", () => {
+    dom();
+    const withLine: Valuation = {
+      ...valuation,
+      recurring_current: 18,
+      recurring_pe: valuation.pe.map((value) => (value === null ? null : value - 2)),
+    };
+    const html = renderToStaticMarkup(
+      <ValuationChart data={withLine} fundamentalPe={20} />,
+    );
+    expect(html).toContain('stroke-dasharray="5 4"');
+    expect(html).toContain("tk-swatch-dash");
+    expect(html).toContain("ticker.pe_recurring");
+  });
+
+  it("draws nothing extra when no recurring line can be drawn", () => {
+    dom();
+    const html = renderToStaticMarkup(
+      <ValuationChart data={valuation} fundamentalPe={20} />,
+    );
+    expect(html).not.toContain('stroke-dasharray="5 4"');
+    expect(html).not.toContain("tk-swatch-dash");
   });
 });
 
