@@ -226,3 +226,27 @@ def test_every_refusal_has_copy_in_every_locale():
         catalog = json.loads((CATALOG / lang / "chat.json")
                              .read_text(encoding="utf-8"))
         assert keys <= set(catalog), f"{lang} is missing {keys - set(catalog)}"
+
+
+# ------------------------------------------------------------- what prod sees
+
+
+def test_a_clip_refused_before_the_backend_still_leaves_a_trace(keyed, monkeypatch):
+    # prod 2026-12-08: four POST /chat/voice answered 422 in 7-17 ms from an
+    # iOS home-screen app, then a bug report. Nothing reached groq, so neither
+    # stt.ok nor stt.failed was logged and the refusal key was nowhere.
+    from stocks import obs
+
+    said: list = []
+    monkeypatch.setattr(obs, "warn", lambda name, **f: said.append((name, f)))
+    _fake_openai(monkeypatch)
+    for clip, kind in ((b"", "audio/mp4"), (_wav(0.1), "audio/wav"),
+                       (_wav(stt.MAX_SECONDS + 1), "audio/wav")):
+        with pytest.raises(stt.TranscriptionFailed):
+            stt.transcribe(clip, content_type=kind)
+    assert [(n, f["key"], f["content_type"]) for n, f in said] == [
+        ("stt.refused", "chat.voice_empty", "audio/mp4"),
+        ("stt.refused", "chat.voice_empty", "audio/wav"),
+        ("stt.refused", "chat.voice_too_long", "audio/wav"),
+    ]
+    assert said[0][1]["bytes"] == 0
