@@ -35,6 +35,7 @@ pushes, so the bucket is always current for the next boot.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import threading
 import time
@@ -215,9 +216,30 @@ def restore(path: Path) -> bool:
     except client.exceptions.NoSuchKey:
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
-    atomic.write_bytes(path, obj["Body"].read())
+    body = obj["Body"].read()
+    atomic.write_bytes(path, body)
     _stamp(path, obj)
+    _log_restore(key, body)
     return True
+
+
+def _log_restore(key: str, body: bytes) -> None:
+    """Log which version of a file this process just pulled, and for whom.
+
+    A user's files sit under data/users/<slug>/: the slug spells the email
+    out, so it goes in the `account` field (pseudonymised by the formatter)
+    and the file is named without it. The sha is the bytes' own, so two
+    restores of the same book read as the same version.
+    """
+    parts = key.split("/")
+    fields = {}
+    if len(parts) > 3 and parts[:2] == ["data", "users"]:
+        fields["account"] = parts[2]
+        parts = parts[3:]
+    fields["file"] = "/".join(parts)
+    fields["bytes"] = len(body)
+    fields["sha"] = hashlib.sha256(body).hexdigest()[:12]
+    obs.event("storage.restore", **fields)
 
 
 def _stamp(path: Path, obj: dict) -> None:

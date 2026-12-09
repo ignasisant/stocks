@@ -551,3 +551,39 @@ def test_published_refuses_when_storage_is_off(disabled, tmp_path):
     f.write_text("{}")
     with pytest.raises(RuntimeError, match="not configured"):
         storage.published(f)
+
+
+def test_restore_logs_the_version_it_pulled_without_the_slug(
+    bucket, tmp_path, monkeypatch
+):
+    """A restore says which file and which version came down, so a book that
+    changed under a user is visible in the logs. The slug spells the email out:
+    it travels as `account`, which the formatter pseudonymises, never as a path."""
+    import hashlib
+
+    from stocks import obs
+
+    key = "data/users/someone_example_com_1f2e3d4c/portfolio.db"
+    bucket.objects[key] = b"book-bytes"
+    events = []
+    monkeypatch.setattr(obs, "event", lambda name, **f: events.append((name, f)))
+    assert storage.restore(tmp_path / key)
+    [(name, fields)] = events
+    assert name == "storage.restore"
+    assert fields["account"] == "someone_example_com_1f2e3d4c"
+    assert fields["file"] == "portfolio.db"
+    assert fields["bytes"] == len(b"book-bytes")
+    assert fields["sha"] == hashlib.sha256(b"book-bytes").hexdigest()[:12]
+    assert "someone" not in fields["file"]
+
+
+def test_restore_of_a_repo_file_names_no_account(bucket, tmp_path, monkeypatch):
+    from stocks import obs
+
+    bucket.objects["watchlist.yaml"] = b"watchlist: []\n"
+    events = []
+    monkeypatch.setattr(obs, "event", lambda name, **f: events.append((name, f)))
+    storage.restore(tmp_path / "watchlist.yaml")
+    [(_, fields)] = events
+    assert "account" not in fields
+    assert fields["file"] == "watchlist.yaml"
