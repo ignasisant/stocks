@@ -7,7 +7,7 @@ before word for word."""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -87,10 +87,21 @@ def _talk(chat, monkeypatch, day: date, title: str, asked: str, said: str) -> st
     return cid
 
 
+class _WednesdayDatetime(datetime):
+    """The book's own clock: `load_book` drops threads idle for KEEP_DAYS
+    against the real now, so the fixture's November talks would vanish once
+    the real date is more than a month past them. Pinned like `clock.today`."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 11, 11, 12, 0, tzinfo=UTC)
+
+
 @pytest.fixture
 def chat(tmp_path, monkeypatch):
     """Two earlier talks — Monday's about PEG, Tuesday's about Inditex — and
     the one in progress on Wednesday."""
+    monkeypatch.setattr(conversations, "datetime", _WednesdayDatetime)
     path = tmp_path / "chat.json"
     _talk(path, monkeypatch, date(2026, 11, 9), "Ratio PEG",
           "¿Qué es el ratio PEG y cómo se calcula?",
