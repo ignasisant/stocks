@@ -12,6 +12,8 @@
   "validate.zero_price_buy": "bought at 0 — right for free shares (scrip, bonus issue) or a gift; otherwise the price is missing",
   "validate.duplicate": "this exact trade is already in your portfolio or earlier in the file — importing it again counts it twice",
   "validate.near_duplicate": "your portfolio or this file already has a {action} of {quantity} {ticker} on {date} at another price — probably the same trade read twice",
+  "validate.snapshot_duplicate": "your portfolio already holds {quantity} {ticker} on {date} — this holdings line is that same balance, so importing it counts the shares twice",
+  "validate.snapshot_overlap": "your portfolio holds {held} {ticker} on {date} but this holdings line says {quantity} — left out of the import, because the statement and your trades disagree; check which one is right",
   "validate.oversell": "sells {quantity} but only {held} were held on {date} — is an earlier buy or a split missing?",
   "validate.split_added": "added a {ratio}:1 split on {date} from Yahoo — your statement doesn't show it, and the later sells don't add up without it",
   "validate.ticker_doubt": "the price on {date} is far from where {ticker} closed that day — check it is the company you traded"

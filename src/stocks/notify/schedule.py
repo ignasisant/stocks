@@ -44,6 +44,10 @@ how an account that has not come back hears from its book, so it goes to
 every account with an address and an import. The test accounts (`synthetic`:
 the e2e suite's and the prod eval's) get nothing — nobody reads them.
 
+A lapsed account (`lapsed`: no sign-in for a week, or never) gets no card and no
+briefing, even one with a device: the push would announce a day nobody reads.
+The Friday email and the dormant nudge still go.
+
 **Paced**: the runs that write with a model (`_spends`) go one at a time,
 `MODEL_GAP_S` apart, accounts with a device first: the free chain's
 per-minute token limit is what ten cards started together hit, and what
@@ -261,6 +265,17 @@ def eligible(prefs: dict, devices: int, today: date) -> bool:
     return today - seen <= timedelta(days=ACTIVE_DAYS)
 
 
+def lapsed(prefs: dict, today: date) -> bool:
+    """Not signed in for `nudge.AWAY_DAYS` or more: no daily card or briefing
+    is written for it until it comes back (Home writes the card then). No
+    `last_seen` at all counts as lapsed too: an account that never came back
+    through the web is an old one, not one to write for."""
+    from stocks.notify.nudge import AWAY_DAYS, days_away
+
+    away = days_away(prefs, today)
+    return away is None or away >= AWAY_DAYS
+
+
 def synthetic(label: str, prefs: dict) -> bool:
     """A test account: no run, no email."""
     email = str(prefs.get("email") or "").strip().lower()
@@ -340,7 +355,8 @@ def plan(now: datetime) -> list[Account]:
         last: dict = stored if isinstance(stored, dict) else {}
         runs: list[tuple[str, date]] = []
         devices = webpush.devices(paths.push)
-        if eligible(prefs, devices, now.astimezone(tz).date()):
+        today = now.astimezone(tz).date()
+        if eligible(prefs, devices, today) and not lapsed(prefs, today):
             runs = [
                 (job, day)
                 for job in JOBS
