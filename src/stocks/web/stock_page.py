@@ -475,7 +475,7 @@ def _page(sym: str, lang: str, base_url: str, stamp: str) -> str:  # noqa: ARG00
         '<aside class="cta">'
         f"<h2>{esc(c['cta_title'].format(sym=sym))}</h2><p>{esc(c['cta_body'])}</p>"
         '<div class="row">'
-        f'<a class="cta-btn" href="{esc(guides._signin_href(lang, SRC))}">'
+        f'<a class="cta-btn" href="{esc(guides._signin_href(lang, SRC))}" rel="nofollow">'
         f'{guides._ICON_G}{esc(guides._UI[lang]["cta_signin"])}</a>'
         f'<a class="alt" href="{esc(gloss)}">{esc(c["cta_gloss"])}</a></div></aside>'
         f'<p class="sp-note">{esc(c["note"].format(day=day))}</p></div>'

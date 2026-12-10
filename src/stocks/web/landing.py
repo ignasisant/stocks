@@ -513,7 +513,7 @@ def _app_href(param: str) -> str:
 def _signin_link(cls: str, label: str, *, with_mark: bool = True) -> str:
     mark = _G_MARK if with_mark else ""
     href = esc(_app_href(PARAM_SIGNIN))
-    return f'<a class="{cls}" href="{href}">{mark}{esc(label)}</a>'
+    return f'<a class="{cls}" href="{href}" rel="nofollow">{mark}{esc(label)}</a>'
 
 
 def _video_asset(pattern: str) -> str | None:
