@@ -28,28 +28,64 @@ from __future__ import annotations
 
 import csv
 import io
+import unicodedata
 
 from stocks.portfolio.ledger import Transaction
 from stocks.portfolio.statement import ParseResult, parse_date
 from stocks.portfolio.statement import money as _money
 
-SECTION = "transaction history"
+SECTIONS = ("transaction history", "historial de transacciones")
 
+
+def _norm(text: str) -> str:
+    """Lower-case, accents off: "Comisión" and "comision" are one name."""
+    flat = unicodedata.normalize("NFKD", text.strip().lower())
+    return "".join(ch for ch in flat if not unicodedata.combining(ch))
+
+
+# Column names per logical field, in the languages IBKR writes the report in.
+# English is what real files carry today; the Spanish names are IBKR's own
+# translation of those headers, so an account set to Spanish still reads.
 _COLUMNS = {
-    "date": "date",
-    "description": "description",
-    "type": "transaction type",
-    "symbol": "symbol",
-    "quantity": "quantity",
-    "price": "price",
-    "currency": "price currency",
-    "gross": "gross amount",
-    "commission": "commission",
-    "net": "net amount",
+    "date": ("date", "fecha"),
+    "description": ("description", "descripcion"),
+    "type": ("transaction type", "tipo de transaccion"),
+    "symbol": ("symbol", "simbolo"),
+    "quantity": ("quantity", "cantidad"),
+    "price": ("price", "precio"),
+    "currency": ("price currency", "divisa del precio", "divisa de precio"),
+    "gross": ("gross amount", "importe bruto"),
+    "commission": ("commission", "comision", "comisiones"),
+    "net": ("net amount", "importe neto"),
 }
 _REQUIRED = ("date", "type", "symbol", "quantity", "price")
+# What tells this report from the activity statement's Trades table, which
+# shares most column names but has no transaction type and no gross amount.
+_SIGNATURE = (*_REQUIRED, "gross")
 
-_BASE_NAMES = ("divisa base", "base currency")
+_BASE_NAMES = ("divisa base", "base currency", "moneda base")
+
+# A transaction type, in any language, to the English name the code branches on.
+# A word not listed stays itself and lands in "not auto-imported": an unknown
+# type is shown to the user, never booked.
+_TYPES = {
+    "compra": "buy",
+    "venta": "sell",
+    "dividendo": "dividend",
+    "retencion de impuestos extranjeros": "foreign tax withholding",
+    "retencion de impuestos en el extranjero": "foreign tax withholding",
+    "otra comision": "other fee",
+    "otras comisiones": "other fee",
+    "deposito": "deposit",
+    "retirada": "withdrawal",
+    "retiro": "withdrawal",
+    "intereses de credito": "credit interest",
+    "interes de credito": "credit interest",
+    "ajuste": "adjustment",
+    "componente de operacion de divisas": "forex trade component",
+    "componente de operacion forex": "forex trade component",
+    "componente de operaciones de divisas": "forex trade component",
+}
 
 _NOT_POSITIONS = {
     "deposit": "deposit — cash into the account, not a position move",
@@ -68,13 +104,28 @@ def money(value: str) -> float:
         return _money(value)
 
 
+def _map(header: list[str]) -> dict[str, int]:
+    """Logical field to column index for one header row (empty fields left out)."""
+    names = [_norm(c) for c in header]
+    return {
+        key: names.index(alias)
+        for key, aliases in _COLUMNS.items()
+        for alias in aliases
+        if alias in names
+    }
+
+
 def is_history(text: str) -> bool:
-    """True when the file's own sections name a Transaction History."""
-    return any(
-        line.split(",", 2)[0].strip().lower() == SECTION
-        for line in text.splitlines()
-        if line.count(",") >= 2
-    )
+    """True when the file names a Transaction History, or carries a table with
+    that report's columns (so a translated section title cannot hide it)."""
+    for row in csv.reader(io.StringIO(text)):
+        if len(row) < 3:
+            continue
+        if _norm(row[0]) in SECTIONS:
+            return True
+        if row[1].strip() == "Header" and all(k in _map(row[2:]) for k in _SIGNATURE):
+            return True
+    return False
 
 
 def _repair(text: str) -> str:
@@ -89,17 +140,19 @@ def parse_csv(text: str) -> ParseResult:
     """Parse a Transaction History CSV (no writes). Refuses anything else."""
     result = ParseResult()
     cols: dict[str, int] = {}
+    section = ""
     base = ""
     for line, row in enumerate(csv.reader(io.StringIO(text)), start=1):
         if len(row) < 3:
             continue
-        name, kind, rest = row[0].strip().lower(), row[1], row[2:]
-        if name == "summary" and kind == "Data" and rest[0].strip().lower() in _BASE_NAMES:  # noqa: E501
+        name, kind, rest = _norm(row[0]), row[1].strip(), row[2:]
+        if name == "summary" and kind == "Data" and _norm(rest[0]) in _BASE_NAMES:
             base = rest[1].strip().upper() if len(rest) > 1 else ""
-        elif name == SECTION and kind == "Header":
-            names = [c.strip().lower() for c in rest]
-            cols = {k: names.index(v) for k, v in _COLUMNS.items() if v in names}
-        elif name == SECTION and kind == "Data" and cols:
+        elif kind == "Header" and (
+            name in SECTIONS or all(k in _map(rest) for k in _SIGNATURE)
+        ):
+            section, cols = name, _map(rest)
+        elif kind == "Data" and name == section and cols:
             _row(line, rest, cols, base, result)
     if not all(c in cols for c in _REQUIRED):
         return ParseResult(skipped=[{
@@ -121,7 +174,7 @@ def _row(
         i = cols.get(key)
         return row[i].strip() if i is not None and i < len(row) else ""
 
-    kind = cell("type").lower()
+    kind = _TYPES.get(_norm(cell("type")), _norm(cell("type")))
     if kind == "forex trade component":
         return
     ticker = cell("symbol").upper()
