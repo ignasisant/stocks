@@ -51,6 +51,7 @@ from stocks.api.routes import (
     chat_screenshot,
     chat_voice,
     client_error,
+    client_health,
     comparables,
     connections,
     crypto,
@@ -576,6 +577,7 @@ _private.include_router(onboarding.router)
 _private.include_router(push.router)
 _private.include_router(feedback.router)
 _private.include_router(client_error.router)
+_private.include_router(client_health.router)
 _private.include_router(vitals.router)
 _private.include_router(launch.router)
 _private.include_router(account.router)

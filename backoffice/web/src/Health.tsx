@@ -1,0 +1,293 @@
+import type { Health as HealthData } from "./api.ts";
+import { Bars } from "./Bars.tsx";
+import { num } from "./format.ts";
+
+const ms = (n: number | null | undefined) =>
+  n === null || n === undefined
+    ? "—"
+    : n >= 1000
+      ? `${(n / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 })} s`
+      : `${num(n)} ms`;
+
+const mb = (n: number | null | undefined) =>
+  n === null || n === undefined ? "—" : `${num(Math.round(n))} MB`;
+
+const plural = (n: number, one: string, many: string) =>
+  `${num(n)} ${n === 1 ? one : many}`;
+
+/** What the browser's own vitals call good, so a figure can be read at a glance. */
+const NAMES: Record<string, string> = {
+  LCP: "Primera imagen (LCP)",
+  INP: "Respuesta al toque (INP)",
+  CLS: "Saltos de página (CLS)",
+  TTFB: "Primer byte (TTFB)",
+};
+
+const OUTCOMES: Record<string, string> = {
+  slow: "lenta",
+  timeout: "sin respuesta",
+  network: "sin conexión",
+};
+
+/**
+ * How the app held up for the people using it: freezes, calls that hung,
+ * script errors, page timings, tab memory by age and the server's own memory.
+ * Aggregated, never per account — the question is "where is it unhealthy",
+ * and an account that met three freezes is one bad tab, not a trend, which is
+ * why accounts are counted beside the events.
+ */
+export function Health({
+  health,
+  days,
+}: {
+  health: HealthData | undefined;
+  days: number;
+}) {
+  if (health === undefined) return null;
+  if (health.status === "error")
+    return (
+      <section className="bo-card bo-health" aria-labelledby="bo-health-title">
+        <h2 id="bo-health-title">Salud de la app</h2>
+        <p className="bo-faint">
+          Sin lectura de los logs de salud ({health.error || "error"}): se reintenta en
+          la próxima actualización.
+        </p>
+      </section>
+    );
+  const atLeast = health.status === "truncated" ? "≥ " : "";
+  const daily = health.daily ?? [];
+  const dayNames = daily.map((d) => d.day);
+  const f = health.freezes;
+  const c = health.calls;
+  const e = health.errors;
+  const last = health.server?.last;
+  const seen = (health.vitals?.length ?? 0) + (f?.total ?? 0) + (c?.total ?? 0);
+  const topFreeze = Math.max(1, ...(f?.by_page ?? []).map((p) => p.n));
+  const topTab = Math.max(1, ...(health.tabs ?? []).map((t) => t.heap_p95 ?? 0));
+
+  return (
+    <section className="bo-health" aria-labelledby="bo-health-title">
+      <div className="bo-health-head">
+        <h2 id="bo-health-title">Salud de la app</h2>
+        <p className="bo-faint">
+          Lo que los navegadores y el servidor contaron en los últimos {days} días.
+          Cuentas = cuántas lo vieron: una sola con muchos casos es una pestaña mala, no
+          una tendencia.
+        </p>
+      </div>
+
+      <dl className="bo-kpis">
+        <Stat
+          label="Bloqueos de 1 s o más"
+          value={`${atLeast}${num(f?.total ?? 0)}`}
+          sub={
+            f?.total
+              ? `${plural(f.users, "cuenta", "cuentas")} · mediana ${ms(f.p50_ms)} · p95 ${ms(f.p95_ms)}`
+              : "ninguno"
+          }
+          bad={!!f?.total}
+        />
+        <Stat
+          label="Llamadas colgadas o caídas"
+          value={`${atLeast}${num(c?.total ?? 0)}`}
+          sub={
+            c?.total
+              ? `${plural(c.users, "cuenta", "cuentas")} · ${(
+                  ["slow", "timeout", "network"] as const
+                )
+                  .filter((k) => c.by_outcome[k])
+                  .map((k) => `${num(c.by_outcome[k])} ${OUTCOMES[k]}`)
+                  .join(" · ")}`
+              : "ninguna"
+          }
+          bad={!!c?.total}
+        />
+        <Stat
+          label="Errores de JavaScript"
+          value={`${atLeast}${num(e?.total ?? 0)}`}
+          sub={e?.total ? plural(e.users, "cuenta", "cuentas") : "ninguno"}
+          bad={!!e?.total}
+        />
+        <Stat
+          label="Memoria del servidor"
+          value={last ? mb(last.used_mb) : "—"}
+          sub={
+            last
+              ? last.limit_mb
+                ? `de ${mb(last.limit_mb)} · ${Math.round((last.used_mb / last.limit_mb) * 100)} %`
+                : "sin límite leído"
+              : "sin muestras"
+          }
+          bad={!!last?.limit_mb && last.used_mb / last.limit_mb > 0.8}
+        />
+        {(health.vitals ?? []).map((v) => (
+          <Stat
+            key={v.metric}
+            label={NAMES[v.metric] ?? v.metric}
+            value={v.metric === "CLS" ? String(v.p75 ?? "—") : ms(v.p75)}
+            sub={`p75 · ${v.good} % bueno · ${num(v.n)} cargas`}
+            bad={v.good < 75}
+          />
+        ))}
+      </dl>
+      {seen === 0 && (
+        <p className="bo-faint">
+          Aún no hay datos de salud: los navegadores empiezan a enviarlos con el
+          despliegue que los incluye.
+        </p>
+      )}
+
+      <div className="bo-charts">
+        <Bars
+          title="Bloqueos por día"
+          days={dayNames}
+          values={daily.map((d) => d.freezes)}
+          color="var(--ag-series-3)"
+          unit={(n) => plural(n, "bloqueo", "bloqueos")}
+          total={`${num(f?.total ?? 0)} en ${days} d`}
+        />
+        <Bars
+          title="Llamadas caídas por día"
+          days={dayNames}
+          values={daily.map((d) => d.failed)}
+          color="var(--ag-series-2)"
+          unit={(n) => plural(n, "llamada", "llamadas")}
+          total={`${num(c?.total ?? 0)} en ${days} d`}
+        />
+        <Bars
+          title="Pico de memoria del servidor"
+          days={dayNames}
+          values={daily.map((d) => Math.round(d.mem_peak_mb ?? 0))}
+          color="var(--ag-series-1)"
+          unit={(n) => (n ? mb(n) : "sin muestras")}
+          total={last ? `ahora ${mb(last.used_mb)}` : "sin muestras"}
+          format={mb}
+        />
+      </div>
+
+      <div className="bo-health-grid">
+        {!!f?.by_page.length && (
+          <section className="bo-card bo-health-card">
+            <h3>Dónde se bloquea</h3>
+            <ul className="bo-meter-list">
+              {f.by_page.map((p) => (
+                <li key={p.page}>
+                  <span>{p.page}</span>
+                  <span className="bo-meter" aria-hidden="true">
+                    <i style={{ width: `${Math.round((p.n / topFreeze) * 100)}%` }} />
+                  </span>
+                  <span className="bo-num">
+                    {num(p.n)} <span className="bo-faint">· p95 {ms(p.p95_ms)}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {!!f.blamed.length && (
+              <>
+                <p className="bo-faint">Lo que el navegador señala:</p>
+                <ul className="bo-health-list">
+                  {f.blamed.map((b) => (
+                    <li key={b.where}>
+                      <code>{b.where}</code>{" "}
+                      <span className="bo-faint">× {num(b.n)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {!!f.by_ua.length && (
+              <p className="bo-faint">
+                En: {f.by_ua.map((u) => `${u.ua} (${num(u.n)})`).join(" · ")}
+              </p>
+            )}
+          </section>
+        )}
+
+        {!!c?.top.length && (
+          <section className="bo-card bo-health-card">
+            <h3>Llamadas que fallan</h3>
+            <ul className="bo-health-list">
+              {c.top.map((r) => (
+                <li key={`${r.path}|${r.outcome}`}>
+                  <code>{r.path}</code>{" "}
+                  <span className="bo-faint">
+                    {OUTCOMES[r.outcome] ?? r.outcome} × {num(r.n)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {!!e?.top.length && (
+          <section className="bo-card bo-health-card">
+            <h3>Errores que se repiten</h3>
+            <ul className="bo-health-list">
+              {e.top.map((r) => (
+                <li key={`${r.exc}|${r.error}|${r.page}`}>
+                  <strong>{r.exc}</strong> {r.error || "sin mensaje"}{" "}
+                  <span className="bo-faint">
+                    · {r.page} × {num(r.n)}
+                    {r.stale ? " · pestaña con build antiguo" : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {!!health.tabs?.length && (
+          <section className="bo-card bo-health-card">
+            <h3>Memoria de la pestaña según su edad</h3>
+            <p className="bo-faint">
+              Si el montón crece con los minutos, algo se acumula. Solo navegadores que
+              lo miden (no Safari).
+            </p>
+            <ul className="bo-meter-list">
+              {health.tabs.map((t) => (
+                <li key={t.minutes}>
+                  <span>
+                    {t.minutes < 60 ? `${t.minutes} min` : `${t.minutes / 60} h`}
+                  </span>
+                  <span className="bo-meter" aria-hidden="true">
+                    <i
+                      style={{
+                        width: `${Math.round(((t.heap_p95 ?? 0) / topTab) * 100)}%`,
+                      }}
+                    />
+                  </span>
+                  <span className="bo-num">
+                    {mb(t.heap_p50)}{" "}
+                    <span className="bo-faint">
+                      · p95 {mb(t.heap_p95)} · {num(t.n)} pestañas
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  sub,
+  bad,
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  bad?: boolean;
+}) {
+  return (
+    <div className={`bo-card bo-kpi${bad ? " bo-kpi-bad" : ""}`}>
+      <dt className="bo-label">{label}</dt>
+      <dd className="bo-kpi-value">{value}</dd>
+      <dd className="bo-faint">{sub}</dd>
+    </div>
+  );
+}

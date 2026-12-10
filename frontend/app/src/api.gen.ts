@@ -1565,6 +1565,24 @@ export type ForwardHolding = {
   "last_ex": string | null;
 };
 
+export type Freeze = {
+  "kind": "freeze";
+  "where"?: string;
+  "ms": number;
+  "blocking_ms"?: number | null;
+  "since_load_ms"?: number | null;
+  "index"?: number | null;
+  "visible"?: boolean;
+  "scripts"?: string[];
+  "script_ms"?: number | null;
+  "render_ms"?: number | null;
+  "layout_ms"?: number | null;
+  "dom_nodes"?: number | null;
+  "heap_mb"?: number | null;
+  "cores"?: number | null;
+  "device_gb"?: number | null;
+};
+
 export type FunctionCall = {
   "name": string;
   "arguments": string;
@@ -1722,7 +1740,12 @@ export type Healed = {
   "summary": string;
 };
 
-export type Health = {
+export type HealthInput = {
+  "events": (Freeze | Session | Request_)[];
+  "bundle"?: string;
+};
+
+export type HealthOutput = {
   "status": string;
   "version": string;
   "booted": string;
@@ -3281,6 +3304,15 @@ export type RepurchaseWindow = {
   "window": string;
 };
 
+export type Request_ = {
+  "kind": "request";
+  "where"?: string;
+  "method"?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  "path": string;
+  "ms": number;
+  "outcome": "slow" | "timeout" | "network";
+};
+
 export type RescanStatus = {
   "sector": string;
   "state": string;
@@ -3648,6 +3680,23 @@ export type Seen = {
   "done"?: boolean | null;
   "walked"?: boolean | null;
   "finished"?: boolean | null;
+};
+
+export type Session = {
+  "kind": "session";
+  "where"?: string;
+  "milestone_min": number;
+  "visible_ms": number;
+  "url_changes"?: number | null;
+  "dom_nodes"?: number | null;
+  "heap_mb"?: number | null;
+  "heap_limit_mb"?: number | null;
+  "long_frames"?: number;
+  "freezes"?: number;
+  "blocking_ms"?: number;
+  "window_long_frames"?: number;
+  "window_freezes"?: number;
+  "window_blocking_ms"?: number;
 };
 
 export type SessionList = {
@@ -4632,7 +4681,7 @@ export interface Responses {
   "/feedback/replies": FeedbackReply[];
   "/feedback/statement/{digest}": Held;
   "/guide": GuideState;
-  "/health": Health;
+  "/health": HealthOutput;
   "/home/closes": Closes;
   "/home/market": MarketGlance;
   "/i18n/{lang}": Catalog;
@@ -4849,6 +4898,9 @@ export interface Writes {
   };
   "/client-error": {
     POST: { body: ClientError; answer: void };
+  };
+  "/client-health": {
+    POST: { body: HealthInput; answer: void };
   };
   "/connections/copied": {
     POST: { body: Copied; answer: void };

@@ -1,6 +1,7 @@
 import type { Snapshot } from "./api.ts";
 import { Activation } from "./Activation.tsx";
 import { Bars } from "./Bars.tsx";
+import { Health } from "./Health.tsx";
 import { Origins } from "./Origins.tsx";
 import { big, money, num } from "./format.ts";
 
@@ -186,6 +187,8 @@ export function Overview({ data, now }: { data: Snapshot; now: number }) {
       />
 
       <Origins origins={data.origins} visits={data.visits} days={data.days} />
+
+      <Health health={data.health} days={data.days} />
     </section>
   );
 }
