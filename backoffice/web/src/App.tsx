@@ -19,6 +19,8 @@ const STEPS: Record<string, string> = {
   accounts: "cuentas",
   logs: "logs",
   feedback: "feedback",
+  visits: "visitas",
+  health: "salud",
   fold: "cálculo",
 };
 

@@ -27,13 +27,14 @@ from __future__ import annotations
 #: breaks the same way; it writes one log line and nothing on disk. Both are
 #: unauthenticated writes, so each carries an IP rate limit of its own; see
 #: `routes/feedback.py` and `routes/client_error.py`. A page's timings
-#: (`routes/vitals.py`) are the same shape: one log line, metered by address,
+#: (`routes/vitals.py`) and what froze or hung (`routes/client_health.py`) are the same shape: one log line, metered by address,
 #: and so are a launch from the Home Screen and its window left short by a
 #: keyboard (`routes/launch.py`).
 OPEN_WRITES: frozenset[tuple[str, str]] = frozenset(
     {
         ("/v1/feedback", "POST"),
         ("/v1/client-error", "POST"),
+        ("/v1/client-health", "POST"),
         ("/v1/missing-strings", "POST"),
         ("/v1/vitals", "POST"),
         ("/v1/launch", "POST"),

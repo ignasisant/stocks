@@ -10,6 +10,7 @@ const NOW = Date.parse("2026-12-03T12:00:00Z");
 function user(over: Partial<User>): User {
   return {
     id: "x",
+    setup: null,
     email: "",
     label: "x",
     test: false,

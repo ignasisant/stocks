@@ -44,6 +44,18 @@ export type Rating = {
   provider: string;
 };
 
+export type Setup = {
+  /** Buy zones armed or hit in the journal. */
+  buy_zones: number;
+  /** Lines in the entry checklist. */
+  checklist: number;
+  /** Exit rules armed or hit in the journal. */
+  exit_rules: number;
+  plan: boolean;
+  /** The daily summary (on by default). */
+  briefing: boolean;
+};
+
 export type User = {
   id: string;
   email: string;
@@ -60,6 +72,8 @@ export type User = {
   last_login: string;
   devices: Device[];
   push: number;
+  /** What the reader set up; null when the account's folder was not read. */
+  setup: Setup | null;
   import: { at: string; broker: string; rows: number } | null;
   book: Book;
   /** No folder in the data read: the local copy is stale, or the account is gone. */
@@ -159,6 +173,81 @@ export type Cohort = {
 /** Signups in the window by their signup tag; "" is no tag. */
 export type Origin = { source: string; signups: number };
 
+/**
+ * The landing's page views in the window, people apart from automated fetches.
+ * Absent on a snapshot built before visits existed; `status: "error"` when the
+ * log read failed, and then nothing else is set.
+ */
+export type Visits = {
+  status: "ok" | "truncated" | "error";
+  error: string;
+  days?: number;
+  /** Views a browser made from outside the app. */
+  human?: number;
+  /** Views the app itself sent back to the landing (own referrer): not acquisition. */
+  from_app?: number;
+  /** Views web.attribution guessed were a script (not a proof, so not "crawlers"). */
+  automated?: number;
+  /** Outside human views whose referrer is a search engine's results page. */
+  search?: number;
+  daily?: { day: string; human: number; automated: number }[];
+  /** Human views per campaign token: the key the signups carry too. */
+  by_source?: { source: string; views: number }[];
+};
+
+/** How the app held up: what browsers and the server reported, aggregated. */
+export type Health = {
+  status: "ok" | "truncated" | "error";
+  error: string;
+  days?: number;
+  /** p50/p75/p95 in ms (a score for CLS); `good` is the % the browser rated good. */
+  vitals?: {
+    metric: string;
+    n: number;
+    p50: number | null;
+    p75: number | null;
+    p95: number | null;
+    good: number;
+  }[];
+  freezes?: {
+    total: number;
+    /** Accounts that met at least one. */
+    users: number;
+    p50_ms: number | null;
+    p95_ms: number | null;
+    by_page: { page: string; n: number; p95_ms: number | null }[];
+    by_ua: { ua: string; n: number }[];
+    blamed: { where: string; n: number }[];
+  };
+  calls?: {
+    total: number;
+    users: number;
+    by_outcome: { slow: number; timeout: number; network: number };
+    top: { path: string; outcome: string; n: number }[];
+  };
+  errors?: {
+    total: number;
+    users: number;
+    top: { exc: string; error: string; page: string; n: number; stale: boolean }[];
+  };
+  /** Heap and DOM of tabs by age: growth along the rows is a leak. */
+  tabs?: {
+    minutes: number;
+    n: number;
+    heap_p50: number | null;
+    heap_p95: number | null;
+    dom_p95: number | null;
+  }[];
+  server?: { last: { at: string; used_mb: number; limit_mb: number | null } | null };
+  daily?: {
+    day: string;
+    freezes: number;
+    failed: number;
+    errors: number;
+    mem_peak_mb: number | null;
+  }[];
+};
+
 export type Snapshot = {
   today: string;
   days: number;
@@ -174,6 +263,9 @@ export type Snapshot = {
   funnel: Funnel;
   cohorts: Cohort[];
   origins: Origin[];
+  visits?: Visits;
+  /** Absent on a snapshot built before health existed. */
+  health?: Health;
   /** "/home" → "Inicio": the app's menu names. */
   sections: Record<string, string>;
 };

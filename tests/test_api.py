@@ -939,6 +939,7 @@ WRITES = {
     # A browser error, logged. A guest may report one too, and a token has no
     # browser to report from.
     ("/v1/client-error", "post"),
+    ("/v1/client-health", "post"),
     ("/v1/missing-strings", "post"),
     # A page's timings (LCP, INP, CLS…): the same shape as a client error, one
     # log line and nothing on disk — metered per address for the same reason.

@@ -1,6 +1,7 @@
 import type { Snapshot } from "./api.ts";
 import { Activation } from "./Activation.tsx";
 import { Bars } from "./Bars.tsx";
+import { Health } from "./Health.tsx";
 import { Origins } from "./Origins.tsx";
 import { big, money, num } from "./format.ts";
 
@@ -34,6 +35,11 @@ export function Overview({ data, now }: { data: Snapshot; now: number }) {
   const reach = (n: number) =>
     !noLogs && !!data.logs.oldest && data.logs.oldest.slice(0, 10) <= back(n);
   const lastMonth = reach(2 * data.days - 1) ? p : undefined;
+  // Landing views: "—" when the read failed or predates visits, "≥" when cut.
+  const visitsOk = data.visits !== undefined && data.visits.status !== "error";
+  const landingViews = visitsOk ? data.visits?.human : undefined;
+  const landingAtLeast = data.visits?.status === "truncated" ? "≥ " : "";
+  const visitsSub = visitsOk ? data.visits : undefined;
   const oneDecimal = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
 
   return (
@@ -84,6 +90,17 @@ export function Overview({ data, now }: { data: Snapshot; now: number }) {
           value={num(t.new_30d)}
           sub={`${num(t.new_7d)} en los últimos 7 días`}
           delta={{ cur: t.new_30d, prev: p?.new_30d, of: `${data.days} d antes` }}
+        />
+        <Kpi
+          label={`Vistas de la landing · ${data.days} d`}
+          value={
+            landingViews === undefined ? "—" : `${landingAtLeast}${num(landingViews)}`
+          }
+          sub={
+            visitsSub === undefined
+              ? "sin lectura de los logs"
+              : `${num(visitsSub.search ?? 0)} desde buscadores · ${num(visitsSub.from_app ?? 0)} desde la app · ${num(visitsSub.automated ?? 0)} automáticas`
+          }
         />
         <Kpi
           label="Importaron cartera"
@@ -169,7 +186,9 @@ export function Overview({ data, now }: { data: Snapshot; now: number }) {
         now={now}
       />
 
-      <Origins origins={data.origins} days={data.days} />
+      <Origins origins={data.origins} visits={data.visits} days={data.days} />
+
+      <Health health={data.health} days={data.days} />
     </section>
   );
 }

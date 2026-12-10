@@ -787,6 +787,84 @@ def test_a_signup_in_the_window_is_not_estimated_by_earlier_use():
     assert data["origins"] == [{"source": "", "signups": 1}]
 
 
+def test_setup_counts_the_rules_and_plan_the_reader_saved(tree: Path):
+    folder = tree / "users" / "ana_x_com_1"
+    (folder / "prefs.json").write_text(
+        json.dumps(
+            {
+                "email": "ana@x.com",
+                "entry_criteria": {
+                    "rules": [{"rule": "revenue_growth_min", "level": 5}],
+                    "note": "",
+                },
+                "investor_plan": {"set": True},
+                "notify_briefing": False,
+            }
+        )
+    )
+    exit_rule = {
+        "id": "e1",
+        "type": "criterion",
+        "source": "chat",
+        "action": "sell",
+        "subject": "criterion:below:ACME",
+        "ticker": "ACME",
+        "snapshot": {"rule": "below", "level": 40},
+        "state": "open",
+    }
+    settled = {**exit_rule, "id": "e2", "state": "followed"}
+    buy_zone = {
+        "id": "b1",
+        "type": "criterion",
+        "source": "chat",
+        "action": "buy",
+        "subject": "criterion:buy_below:ACME",
+        "ticker": "ACME",
+        "snapshot": {"rule": "buy_below", "level": 30},
+        "state": "hit",
+    }
+    (folder / "decisions.json").write_text(
+        json.dumps({"version": 1, "entries": [exit_rule, settled, buy_zone]})
+    )
+    rows, _ = collect.accounts()
+    assert rows[0]["setup"] == {
+        "buy_zones": 1,
+        "checklist": 1,
+        "exit_rules": 1,
+        "plan": True,
+        "briefing": False,
+    }
+
+
+def test_setup_is_empty_for_an_account_with_nothing_set(tree: Path):
+    rows, _ = collect.accounts()
+    assert rows[0]["setup"] == {
+        "buy_zones": 0,
+        "checklist": 0,
+        "exit_rules": 0,
+        "plan": False,
+        "briefing": True,
+    }
+
+
+def test_the_owners_folder_is_the_owners_one_row(tree: Path, monkeypatch):
+    from stocks.accounts import slug
+
+    email = "owner@x.com"
+    folder = tree / "users" / slug(email)
+    folder.mkdir()
+    (folder / "prefs.json").write_text(
+        json.dumps({"email": email, "entry_criteria": {"rules": [], "note": ""}})
+    )
+    monkeypatch.setattr(collect, "configured_owner", lambda: email)
+    rows, owner_slug = collect.accounts()
+    assert owner_slug == slug(email)
+    assert [r["id"] for r in rows] == ["ana_x_com_1", "owner"]
+    owner = rows[1]
+    assert owner["email"] == email
+    assert owner["setup"]["buy_zones"] == 0
+
+
 def test_totals_compare_with_the_window_before():
     """Each KPI's previous-period figure counts the same way over the window before."""
     ago = lambda n: (TODAY - timedelta(days=n)).isoformat()  # noqa: E731

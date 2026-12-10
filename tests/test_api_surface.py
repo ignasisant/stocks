@@ -144,7 +144,7 @@ def test_the_guest_list_is_not_silently_growing():
     the report-only writes in `guest.OPEN_WRITES`; widening it is a decision
     made here and in `api/guest.py`, not a line that rode in on a feature."""
     assert guest.OPEN == {("/v1/me", "GET")} | guest.OPEN_WRITES
-    assert len(guest.OPEN) == 7
+    assert len(guest.OPEN) == 8
 
 
 def test_every_route_a_guest_may_read_is_a_read():

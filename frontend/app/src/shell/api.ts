@@ -17,6 +17,7 @@ import { begin } from "./activity";
 import { noteFreshness, noteRefreshing, noteUpdating } from "./freshness";
 import { keepable, landed, recall } from "./keep";
 import { reloadAll } from "./resume";
+import { noteRequest, settle } from "./requests";
 
 export const BASE = "/api/v1";
 
@@ -381,6 +382,9 @@ async function fetchJson<T>(url: string, abort: AbortController): Promise<T> {
 
 async function read<T>(url: string, abort: AbortController): Promise<T> {
   const timer = setTimeout(() => abort.abort(TIMED_OUT), TIMEOUT_MS);
+  const started = performance.now();
+  let failure: "timeout" | "network" | undefined;
+  let wanted = true;
   try {
     const response = await fetch(url, {
       credentials: "same-origin",
@@ -395,13 +399,23 @@ async function read<T>(url: string, abort: AbortController): Promise<T> {
     return (await response.json()) as T;
   } catch (error) {
     if (abort.signal.aborted) {
-      if (abort.signal.reason === UNWANTED) throw new Cancelled();
+      if (abort.signal.reason === UNWANTED) {
+        wanted = false;
+        throw new Cancelled();
+      }
+      failure = "timeout";
       // Transient, so a page says "retry in a moment" rather than "failed".
       throw new ApiError(504, "timed out", "timeout");
     }
+    // The connection never answered: not an `ApiError`, which the server
+    // already logged as the status it sent.
+    if (error instanceof TypeError) failure = "network";
     throw error;
   } finally {
     clearTimeout(timer);
+    const ms = performance.now() - started;
+    const outcome = wanted ? settle(ms, failure) : undefined;
+    if (outcome) noteRequest({ method: "GET", url, ms, outcome });
   }
 }
 
@@ -492,16 +506,36 @@ export async function send<T>(
   // meanwhile and memoized the old answer.
   const drop = () => (touches === undefined ? invalidate() : forgetUnder(touches));
   drop();
-  const response = await fetch(`${BASE}${path}`, {
-    method: verb,
-    credentials: "same-origin",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      ...headers,
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const started = performance.now();
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}${path}`, {
+      method: verb,
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (error) {
+    noteRequest({
+      method: verb,
+      url: `${BASE}${path}`,
+      ms: performance.now() - started,
+      outcome: "network",
+    });
+    throw error;
+  }
+  const outcome = settle(performance.now() - started);
+  if (outcome)
+    noteRequest({
+      method: verb,
+      url: `${BASE}${path}`,
+      ms: performance.now() - started,
+      outcome,
+    });
   if (!response.ok) await fail(response);
   drop();
   if (writesBook(path)) void reloadAll();

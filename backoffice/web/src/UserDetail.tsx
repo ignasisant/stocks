@@ -112,6 +112,19 @@ export function UserDetail({ user: u, data, now, onClose }: Props) {
                 ? "—"
                 : "No"}
           </Fact>
+          <Fact label="Zonas de compra">
+            {u.setup ? (u.setup.buy_zones ? num(u.setup.buy_zones) : "No") : "—"}
+          </Fact>
+          <Fact label="Checklist de entrada">
+            {u.setup ? (u.setup.checklist ? num(u.setup.checklist) : "No") : "—"}
+          </Fact>
+          <Fact label="Reglas de salida">
+            {u.setup ? (u.setup.exit_rules ? num(u.setup.exit_rules) : "No") : "—"}
+          </Fact>
+          <Fact label="Mi plan">{u.setup ? (u.setup.plan ? "Sí" : "No") : "—"}</Fact>
+          <Fact label="Resumen diario">
+            {u.setup ? (u.setup.briefing ? "Activado" : "Apagado") : "—"}
+          </Fact>
         </dl>
 
         {u.devices.length > 0 && (

@@ -21,6 +21,7 @@ import hashlib
 import hmac
 import itertools
 import json
+import math
 import re
 import shutil
 import sqlite3
@@ -35,8 +36,10 @@ from typing import Any
 import stocks
 from stocks import atomic, storage
 from stocks.accounts import UserPaths, configured_owner, owner_paths, paths_in, slug
+from stocks.chat import journal
 from stocks.config import DATA_DIR
 from stocks.logs_query import PROJECT, SERVICE, LogsError
+from stocks.portfolio import entry as entry_rules
 
 OUT_DIR = DATA_DIR / "backoffice"
 CACHE_DIR = OUT_DIR / "cache"
@@ -177,6 +180,7 @@ def _files(paths: UserPaths) -> dict[str, Path]:
         "devices.json": paths.devices,
         "last_import.json": paths.last_import,
         "portfolio.db": paths.db,
+        journal.FILE: paths.chat.with_name(journal.FILE),
     }
 
 
@@ -267,6 +271,10 @@ def _account(label: str, folder: Path) -> dict:
         row["seen"] = max(row["seen"], float(v.get("seen") or 0))
     live = sorted(by_device.values(), key=lambda r: -r["seen"])
     record = _json(folder / "last_import.json")
+    checklist = entry_rules.load(prefs)
+    decisions = journal.load(folder / journal.FILE)
+    buys = journal.criteria(decisions, side="buy")
+    exits = journal.criteria(decisions, side="exit")
     return {
         "id": label,
         "email": str(prefs.get("email") or ""),
@@ -284,17 +292,34 @@ def _account(label: str, folder: Path) -> dict:
         if record
         else None,
         "book": _book(folder / "portfolio.db"),
+        # What the reader set up: buy zones and the entry checklist, the exit
+        # rules, both still armed or hit; the saved plan; the daily summary.
+        "setup": {
+            "buy_zones": len(buys),
+            "checklist": len(checklist.rules) if checklist else 0,
+            "exit_rules": len(exits),
+            "plan": bool((prefs.get("investor_plan") or {}).get("set")),
+            "briefing": bool(prefs.get("notify_briefing", True)),
+        },
     }
 
 
 def accounts() -> tuple[list[dict], str | None]:
     """Every account's own files, read; and the owner's log id (its slug)."""
+    owner = configured_owner()
+    owner_label = slug(owner) if owner else None
+    labels = _labels()
+    # The owner's own folder is the owner's account: one row ("tú"), not two.
     rows = [
         _account(label, _fetch(label, paths_in(DATA_DIR / "users" / label)))
-        for label in _labels()
+        for label in labels
+        if label != owner_label
     ]
-    owner = configured_owner()
-    owner_paths_ = owner_paths()
+    owner_paths_ = (
+        paths_in(DATA_DIR / "users" / owner_label)
+        if owner_label in labels
+        else owner_paths()
+    )
     has_owner = (
         storage.read(owner_paths_.prefs) is not None
         if storage.enabled()
@@ -450,6 +475,7 @@ def _blank(uid: str) -> dict:
         "push": 0,
         "import": None,
         "book": {"transactions": 0, "positions": 0, "tickers": []},
+        "setup": None,  # no folder read: nothing known about what they set up
     }
 
 
@@ -965,6 +991,407 @@ def activation(
     return {"funnel": funnel, "cohorts": cohorts}
 
 
+# ----------------------------------------------------------------- visits
+
+# The landing's page views: one `landing.view` line per response
+# (web.server.landing_response). They carry no user, so the account read above
+# never sees them. Two thousand lines a month: read whole on every snapshot,
+# no cache of their own.
+VISIT_LIMIT = 200_000
+# Hosts of a search engine's results page: the organic share of the views.
+# accounts.google.com is the sign-in redirect, not a search, and is not here.
+SEARCH_HOSTS = frozenset(
+    {
+        "google.com",
+        "bing.com",
+        "duckduckgo.com",
+        "yahoo.com",
+        "baidu.com",
+        "yandex.ru",
+        "ecosia.org",
+        "search.brave.com",
+    }
+)
+
+
+_GOOGLE_TLD = re.compile(r"google\.([a-z]{2,3}\.)?[a-z]{2,3}")
+
+
+def _is_search(ref: str) -> bool:
+    """A referrer host (web.attribution.ref_host) that is a results page."""
+    return ref in SEARCH_HOSTS or _GOOGLE_TLD.fullmatch(ref) is not None
+
+
+# The app sending its own visitors back to the landing: the site itself, and
+# the Cloud Run address the app is served from (ref_host cuts it short, so the
+# prefix is what survives). These are not acquisition.
+APP_HOSTS = frozenset({"mybrainstock.com"})
+APP_HOST_PREFIXES = ("topstocks-",)
+
+
+def _is_app(ref: str) -> bool:
+    return ref in APP_HOSTS or ref.startswith(APP_HOST_PREFIXES)
+
+
+def visit_filter() -> str:
+    return " AND ".join(
+        [
+            'resource.type="cloud_run_revision"',
+            f'resource.labels.service_name="{SERVICE}"',
+            'jsonPayload.event="landing.view"',
+        ]
+    )
+
+
+def fetch_visits(days: int = DAYS, run: Runner = _gcloud) -> tuple[list[dict], bool]:
+    """The window's landing views, oldest first; and whether the read was cut."""
+    cmd = [
+        "gcloud",
+        "logging",
+        "read",
+        visit_filter(),
+        "--project",
+        PROJECT,
+        "--freshness",
+        f"{days}d",
+        "--limit",
+        str(VISIT_LIMIT),
+        "--order",
+        "desc",
+        "--format",
+        "json(timestamp,jsonPayload.bot,jsonPayload.src,jsonPayload.ref)",
+    ]
+    raw = json.loads(run(cmd) or "[]")
+    out = []
+    for e in raw:
+        body = e.get("jsonPayload") or {}
+        ts = str(e.get("timestamp") or "")
+        if ts:
+            out.append(
+                {
+                    "ts": ts,
+                    "bot": bool(body.get("bot")),
+                    "src": str(body.get("src") or ""),
+                    "ref": str(body.get("ref") or ""),
+                }
+            )
+    out.sort(key=lambda r: r["ts"])
+    return out, len(raw) >= VISIT_LIMIT
+
+
+def visits(
+    lines: Iterable[dict],
+    *,
+    today: date | None = None,
+    days: int = DAYS,
+) -> dict:
+    """Landing views for the page: people and automated fetches apart.
+
+    `human` is what a browser did from outside the app (`bot` is
+    web.attribution's guess, not a proof, so the page says "automáticas", never
+    "rastreadores"). `from_app` are the human views the app sent back to the
+    landing (own referrer): kept apart so `human` measures acquisition. `search`
+    is the external human views whose referrer is a results page: the organic
+    share. `by_source` is the external human views per campaign token, the same
+    key the signups use (`first_source`), so the two can sit side by side.
+    """
+    today = today or datetime.now(UTC).date()
+    window = [(today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
+    daily = {d: {"day": d, "human": 0, "automated": 0} for d in window}
+    sources: Counter = Counter()
+    human = automated = from_app = search = 0
+    for line in lines:
+        day = line["ts"][:10]
+        if day not in daily:
+            continue
+        if line["bot"]:
+            automated += 1
+            daily[day]["automated"] += 1
+            continue
+        if _is_app(line["ref"]):
+            from_app += 1
+            continue
+        human += 1
+        daily[day]["human"] += 1
+        sources[line["src"]] += 1
+        search += _is_search(line["ref"])
+    return {
+        "status": "ok",
+        "error": "",
+        "days": days,
+        "human": human,
+        "from_app": from_app,
+        "automated": automated,
+        "search": search,
+        "daily": list(daily.values()),
+        "by_source": [
+            {"source": s, "views": n}
+            for s, n in sorted(sources.items(), key=lambda kv: (-kv[1], kv[0]))
+        ],
+    }
+
+
+# ------------------------------------------------------------------- health
+
+# How the app held up: what the browsers reported (`client.*`, see
+# `stocks.api.routes.client_health`, `vitals`, `client_error`) and what the
+# server said of its own memory (`mem.sample`). Aggregated here, never per
+# account: the page answers "is it healthy, and where is it not", not "who".
+HEALTH_EVENTS = (
+    "client.freeze",
+    "client.request",
+    "client.session",
+    "client.error",
+    "client.vital",
+    "mem.sample",
+)
+HEALTH_FIELDS = (
+    "event",
+    "user",
+    "where",
+    "ua",
+    "metric",
+    "rating",
+    "duration_ms",
+    "score",
+    "scripts",
+    "heap_mb",
+    "dom_nodes",
+    "milestone_min",
+    "outcome",
+    "path",
+    "exc",
+    "error",
+    "kind",
+    "stale_bundle",
+    "rss_mb",
+    "cgroup_mb",
+    "limit_mb",
+)
+HEALTH_LIMIT = 200_000
+# A freeze, a slow call or a tab heap are only worth naming from here up.
+HEALTH_TOP = 5
+VITALS = ("LCP", "INP", "CLS", "TTFB")
+
+
+def health_filter() -> str:
+    names = " OR ".join(f'"{e}"' for e in HEALTH_EVENTS)
+    return " AND ".join(
+        [
+            'resource.type="cloud_run_revision"',
+            f'resource.labels.service_name="{SERVICE}"',
+            f"jsonPayload.event=({names})",
+        ]
+    )
+
+
+def fetch_health(days: int = DAYS, run: Runner = _gcloud) -> tuple[list[dict], bool]:
+    """The window's health lines, oldest first; and whether the read was cut."""
+    fields = ",".join(f"jsonPayload.{f}" for f in HEALTH_FIELDS)
+    cmd = [
+        "gcloud",
+        "logging",
+        "read",
+        health_filter(),
+        "--project",
+        PROJECT,
+        "--freshness",
+        f"{days}d",
+        "--limit",
+        str(HEALTH_LIMIT),
+        "--order",
+        "desc",
+        "--format",
+        f"json(timestamp,{fields})",
+    ]
+    raw = json.loads(run(cmd) or "[]")
+    out = []
+    for e in raw:
+        body = e.get("jsonPayload") or {}
+        ts = str(e.get("timestamp") or "")
+        if ts and body.get("event"):
+            out.append({"ts": ts, **{k: body[k] for k in HEALTH_FIELDS if k in body}})
+    out.sort(key=lambda r: r["ts"])
+    return out, len(raw) >= HEALTH_LIMIT
+
+
+def _pct(values: list[float], q: float) -> float | None:
+    """The q-th percentile by nearest rank; None for nothing."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, max(0, math.ceil(q * len(ordered)) - 1))]
+
+
+def _num(value: object) -> float | None:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _rounded(value: float | None, digits: int = 0) -> float | int | None:
+    if value is None:
+        return None
+    return round(value) if digits == 0 else round(value, digits)
+
+
+def health(
+    lines: Iterable[dict],
+    *,
+    today: date | None = None,
+    days: int = DAYS,
+) -> dict:
+    """The window's health for the page: browsers, tabs, calls and the server.
+
+    Vitals are per metric with the share rated "good" (web.dev's own cut, as
+    the browser rated it). Freezes and failed calls are counted per day and
+    named by page and by path; `users` is how many accounts met at least one,
+    so a single bad tab is not mistaken for a trend. `tabs` is the heap and the
+    DOM by tab age, the way a leak shows. `server` is the container's memory
+    against its limit, the daily peak and the latest sample.
+    """
+    today = today or datetime.now(UTC).date()
+    window = [(today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
+    daily = {
+        d: {"day": d, "freezes": 0, "failed": 0, "errors": 0, "mem_peak_mb": None}
+        for d in window
+    }
+    vitals: dict[str, list[dict]] = defaultdict(list)
+    freeze_ms: list[float] = []
+    freeze_pages: dict[str, list[float]] = defaultdict(list)
+    freeze_users: set[str] = set()
+    freeze_blame: Counter = Counter()
+    ua_freezes: Counter = Counter()
+    calls: Counter = Counter()
+    by_outcome: Counter = Counter()
+    call_users: set[str] = set()
+    errors: Counter = Counter()
+    error_stale: Counter = Counter()
+    error_users: set[str] = set()
+    tabs: dict[int, dict[str, list[float]]] = defaultdict(
+        lambda: {"heap": [], "dom": []}
+    )
+    server_last: dict | None = None
+    for line in lines:
+        day = line["ts"][:10]
+        if day not in daily:
+            continue
+        event = line.get("event")
+        user = str(line.get("user") or "")
+        # `client.error` names the screen with its query; the page is the part
+        # before it, so one screen is one row and no search term is shown.
+        page = str(line.get("where") or "home").split("?", 1)[0] or "home"
+        if event == "client.vital":
+            metric = line.get("metric")
+            value = _num(line.get("score") if metric == "CLS" else line.get("duration_ms"))
+            if metric in VITALS and value is not None:
+                vitals[metric].append({"v": value, "good": line.get("rating") == "good"})
+        elif event == "client.freeze":
+            ms = _num(line.get("duration_ms")) or 0
+            freeze_ms.append(ms)
+            freeze_pages[page].append(ms)
+            daily[day]["freezes"] += 1
+            ua_freezes[str(line.get("ua") or "other")] += 1
+            if user:
+                freeze_users.add(user)
+            scripts = line.get("scripts")
+            if isinstance(scripts, list) and scripts:
+                # The longest blamed script, without its timing: it names a place.
+                freeze_blame[re.sub(r"\s*\(\d+ms\)$", "", str(scripts[0]))] += 1
+        elif event == "client.request":
+            outcome = str(line.get("outcome") or "")
+            calls[(str(line.get("path") or "?"), outcome)] += 1
+            by_outcome[outcome] += 1
+            daily[day]["failed"] += 1
+            if user:
+                call_users.add(user)
+        elif event == "client.error":
+            key = (str(line.get("exc") or "Error"), str(line.get("error") or ""), page)
+            errors[key] += 1
+            error_stale[key] += bool(line.get("stale_bundle"))
+            daily[day]["errors"] += 1
+            if user:
+                error_users.add(user)
+        elif event == "client.session":
+            age, heap = _num(line.get("milestone_min")), _num(line.get("heap_mb"))
+            dom = _num(line.get("dom_nodes"))
+            if age is not None:
+                if heap is not None:
+                    tabs[int(age)]["heap"].append(heap)
+                if dom is not None:
+                    tabs[int(age)]["dom"].append(dom)
+        elif event == "mem.sample":
+            used = _num(line.get("cgroup_mb")) or _num(line.get("rss_mb"))
+            if used is not None:
+                peak = daily[day]["mem_peak_mb"]
+                daily[day]["mem_peak_mb"] = used if peak is None else max(peak, used)
+                server_last = {
+                    "at": line["ts"],
+                    "used_mb": round(used),
+                    "limit_mb": _rounded(_num(line.get("limit_mb"))),
+                }
+    return {
+        "status": "ok",
+        "error": "",
+        "days": days,
+        "vitals": [
+            {
+                "metric": m,
+                "n": len(vitals[m]),
+                "p50": _rounded(_pct([r["v"] for r in vitals[m]], 0.5), 3 if m == "CLS" else 0),
+                "p75": _rounded(_pct([r["v"] for r in vitals[m]], 0.75), 3 if m == "CLS" else 0),
+                "p95": _rounded(_pct([r["v"] for r in vitals[m]], 0.95), 3 if m == "CLS" else 0),
+                "good": round(100 * sum(r["good"] for r in vitals[m]) / len(vitals[m])),
+            }
+            for m in VITALS
+            if vitals[m]
+        ],
+        "freezes": {
+            "total": len(freeze_ms),
+            "users": len(freeze_users),
+            "p50_ms": _rounded(_pct(freeze_ms, 0.5)),
+            "p95_ms": _rounded(_pct(freeze_ms, 0.95)),
+            "by_page": [
+                {"page": pg, "n": len(v), "p95_ms": _rounded(_pct(v, 0.95))}
+                for pg, v in sorted(freeze_pages.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:HEALTH_TOP]
+            ],
+            "by_ua": [
+                {"ua": u, "n": n} for u, n in ua_freezes.most_common(HEALTH_TOP)
+            ],
+            "blamed": [
+                {"where": w, "n": n} for w, n in freeze_blame.most_common(HEALTH_TOP)
+            ],
+        },
+        "calls": {
+            "total": sum(by_outcome.values()),
+            "users": len(call_users),
+            "by_outcome": {k: by_outcome.get(k, 0) for k in ("slow", "timeout", "network")},
+            "top": [
+                {"path": p, "outcome": o, "n": n}
+                for (p, o), n in sorted(calls.items(), key=lambda kv: (-kv[1], kv[0]))[:HEALTH_TOP]
+            ],
+        },
+        "errors": {
+            "total": sum(errors.values()),
+            "users": len(error_users),
+            "top": [
+                {"exc": e, "error": m, "page": pg, "n": n, "stale": error_stale[(e, m, pg)] == n}
+                for (e, m, pg), n in sorted(errors.items(), key=lambda kv: (-kv[1], kv[0]))[:HEALTH_TOP]
+            ],
+        },
+        "tabs": [
+            {
+                "minutes": age,
+                "n": len(v["heap"]) or len(v["dom"]),
+                "heap_p50": _rounded(_pct(v["heap"], 0.5)),
+                "heap_p95": _rounded(_pct(v["heap"], 0.95)),
+                "dom_p95": _rounded(_pct(v["dom"], 0.95)),
+            }
+            for age, v in sorted(tabs.items())
+        ],
+        "server": {"last": server_last},
+        "daily": list(daily.values()),
+    }
+
+
 def snapshot(
     days: int = DAYS,
     run: Runner = _gcloud,
@@ -987,6 +1414,24 @@ def snapshot(
         raise
     except Exception as exc:  # noqa: BLE001 — a page without thumbs beats none
         items, fb_error = [], f"{type(exc).__name__}: {exc}"[:300]
+    progress("visits")
+    try:
+        seen, cut = fetch_visits(days, run)
+        vis = visits(seen, days=days)
+        vis["status"] = "truncated" if cut else "ok"
+    except ReadOnly:
+        raise
+    except Exception as exc:  # noqa: BLE001 — the page without visits beats none
+        vis = {"status": "error", "error": f"{type(exc).__name__}: {exc}"[:300]}
+    progress("health")
+    try:
+        seen_health, cut_health = fetch_health(days, run)
+        hl = health(seen_health, days=days)
+        hl["status"] = "truncated" if cut_health else "ok"
+    except ReadOnly:
+        raise
+    except Exception as exc:  # noqa: BLE001 — the page without health beats none
+        hl = {"status": "error", "error": f"{type(exc).__name__}: {exc}"[:300]}
     src = source()
     data = fold(rows, owner_slug, lines, items, days=days, source=src)
     data.update(
@@ -996,6 +1441,8 @@ def snapshot(
         unmasked=key is not None,
         logs=log_status,
         feedback_error=fb_error,
+        visits=vis,
+        health=hl,
     )
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     atomic.write_json(SNAPSHOT_FILE, data)

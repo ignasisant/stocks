@@ -789,6 +789,17 @@ td.bo-num {
   padding: 14px 16px;
 }
 
+/* "3 altas · 40 % · 120 vistas" is wider than the 48px count column the other
+   meter lists use: let this card size its count to the text, on one line. */
+.bo-origins .bo-meter-list li {
+  grid-template-columns: 120px 1fr auto;
+}
+
+.bo-origins .bo-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
 .bo-funnel h2,
 .bo-cohorts h2,
 .bo-origins h2 {
@@ -934,4 +945,66 @@ td.bo-num {
     grid-row: 2;
     grid-column: 1 / -1;
   }
+}
+
+/* Salud de la app: a section of its own under the usage, KPIs and charts like
+   the Overview's, then the lists that say where. */
+.bo-health {
+  display: grid;
+  gap: 12px;
+}
+
+.bo-health-head h2,
+.bo-health-card h3 {
+  margin: 0;
+}
+
+.bo-health-head p {
+  margin: 4px 0 0;
+}
+
+.bo-health-card h3 {
+  font-size: 14px;
+}
+
+.bo-health-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@container bo-main (width < 900px) {
+  .bo-health-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bo-health-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 14px 16px;
+}
+
+.bo-health-card .bo-meter-list li {
+  grid-template-columns: 90px 1fr auto;
+}
+
+.bo-health-card .bo-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.bo-health-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+/* A figure worth a look: the card keeps its shape, only the number changes. */
+.bo-kpi-bad .bo-kpi-value {
+  color: var(--ag-down);
 }

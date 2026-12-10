@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { Broken, Crash } from "./shell/Crash";
 import { listen, report } from "./shell/errors";
+import { watchHealth } from "./shell/health";
 import { watchInstall } from "./shell/install";
 import { watchViewport } from "./shell/viewport";
 import { watchVitals } from "./shell/vitals";
@@ -10,6 +11,7 @@ import "./styles.css";
 
 listen();
 watchVitals();
+watchHealth();
 watchInstall();
 watchViewport();
 
