@@ -22,7 +22,7 @@ from yfinance.exceptions import YFRateLimitError
 from stocks import atomic, obs
 from stocks.config import DATA_DIR, ticker_aliases
 from stocks.data import funds, profiles, twelvedata
-from stocks.data.crypto import COINGECKO_IDS, split_pair
+from stocks.data.crypto import COINGECKO_IDS, is_currency_pair, split_pair
 from stocks.data.fx import rates_range
 from stocks.data.http import get_json
 from stocks.data.symbols import (
@@ -352,9 +352,9 @@ def _verdict_key(ticker: str) -> str:
 
 def unlisted(tickers) -> set[str]:
     """Those of `tickers` Yahoo said, within the last week, it has no symbol
-    for, plus the retired lines it is never asked about (`retired`)."""
+    for, plus the lines it is never asked about (`retired`, a currency pair)."""
     keys = {t: resolve(t) for t in set(tickers)}
-    gone = {t for t, symbol in keys.items() if retired(symbol)}
+    gone = {t for t, symbol in keys.items() if retired(symbol) or is_currency_pair(t)}
     cutoff = time.time() - UNLISTED_TTL_S
     with _unlisted_lock:
         _load_unlisted()
@@ -1046,6 +1046,9 @@ def fetch_many(
     # A blank label (an empty cell some caller kept) is no symbol: Yahoo
     # answers it with "Empty ticker name" in the middle of the book's batch.
     tickers = [t for t in tickers if t and t.strip()]
+    # A conversion an IBKR import booked as a holding (EUR.USD) has no Yahoo
+    # line to ask; asking paged `yahoo.unlisted`, whose fix is an alias.
+    tickers = [t for t in tickers if not is_currency_pair(t)]
     if not tickers:
         return {}
     # Hand-mapped coins skip Yahoo entirely: for some its symbol is another

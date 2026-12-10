@@ -197,6 +197,24 @@ CYCLE_EVENTS: dict[str, tuple[tuple[str, str], ...]] = {
 }
 
 
+# ISO codes an exchange uses for money. A leg in one of these is cash, not a
+# position: it is what a trade was paid with, and depositing it books nothing.
+FIAT = frozenset({
+    "EUR", "USD", "GBP", "CHF", "JPY", "AUD", "CAD", "NZD", "SEK", "NOK",
+    "DKK", "PLN", "CZK", "HUF", "RON", "BGN", "TRY", "BRL", "MXN", "ARS",
+    "CLP", "COP", "PEN", "ZAR", "INR", "IDR", "KRW", "SGD", "HKD", "CNY",
+    "RUB", "UAH", "NGN", "AED", "SAR", "ILS", "THB", "PHP", "VND", "MYR",
+    "TWD", "KZT",
+})
+
+
+def is_currency_pair(ticker: str) -> bool:
+    """IBKR's spelling of a conversion, BASE.QUOTE (EUR.USD, USD.AED): two
+    money codes, which no market lists as a stock."""
+    base, dot, quote = (ticker or "").strip().upper().partition(".")
+    return bool(dot) and base in FIAT and quote in FIAT
+
+
 def split_pair(ticker: str) -> tuple[str, str] | None:
     """(coin, fiat) for a crypto pair symbol, None for anything else.
 

@@ -72,15 +72,7 @@ COLUMNS = (
 ROLES = ("buy", "sell", "trade", "convert", "reward", "receive", "send",
          "move", "fee", "ignore")
 
-# ISO codes an exchange uses for money. A leg in one of these is cash, not a
-# position: it is what a trade was paid with, and depositing it books nothing.
-FIAT = frozenset({
-    "EUR", "USD", "GBP", "CHF", "JPY", "AUD", "CAD", "NZD", "SEK", "NOK",
-    "DKK", "PLN", "CZK", "HUF", "RON", "BGN", "TRY", "BRL", "MXN", "ARS",
-    "CLP", "COP", "PEN", "ZAR", "INR", "IDR", "KRW", "SGD", "HKD", "CNY",
-    "RUB", "UAH", "NGN", "AED", "SAR", "ILS", "THB", "PHP", "VND", "MYR",
-    "TWD", "KZT",
-})
+FIAT = crypto.FIAT  # money codes; defined beside `crypto.is_currency_pair`
 
 # Stablecoins, by the fiat they track. Valued at parity when the market has no
 # close for them: a dollar stablecoin a cent off its peg is noise, a swap
