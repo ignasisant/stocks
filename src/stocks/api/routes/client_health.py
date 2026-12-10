@@ -153,7 +153,7 @@ def client_health(
     if not logged:
         return
     ua = _browser(request.headers.get("user-agent", ""))
-    common = {"ua": ua, "bundle": body.bundle or None}
+    common: dict[str, Any] = {"ua": ua, "bundle": body.bundle or None}
     for e in body.events:
         where = e.where or "home"
         if isinstance(e, Freeze):
