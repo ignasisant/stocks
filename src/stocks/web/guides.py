@@ -926,7 +926,8 @@ def _index_main(lang: str) -> str:
         '<div class="wrap final-in">'
         f"<h2>{esc(base['cta_title'])}</h2><p>{esc(base['cta_body'])}</p>"
         '<div class="row">'
-        f'<a class="cta-btn" href="{esc(_signin_href(lang, "guide-index"))}" rel="nofollow">'
+        f'<a class="cta-btn" rel="nofollow"'
+        f' href="{esc(_signin_href(lang, "guide-index"))}">'
         f'{_ICON_G}{esc(base["cta_signin"])}</a>'
         f'<a class="alt" href="{calc}">{esc(base["cta_calc"])}</a></div>'
         "</div></aside>"
