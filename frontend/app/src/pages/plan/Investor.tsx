@@ -139,6 +139,22 @@ function Form({
               }
             />
           </Row>
+          <Row label={t("profile.iv_knowledge")} help={t("profile.iv_knowledge_help")}>
+            <Options
+              label={t("profile.iv_knowledge")}
+              items={options.knowledge.map((o) => ({
+                id: o,
+                label: label("knowledge")(o),
+                line: t(`profile.iv_knowledge_${o}_line`),
+              }))}
+              value={profile.knowledge || null}
+              disabled={saving === "knowledge"}
+              onPick={(knowledge) =>
+                knowledge !== profile.knowledge &&
+                commit({ ...profile, knowledge }, "knowledge")
+              }
+            />
+          </Row>
         </Card>
 
         <Card title={t("profile.iv_what_title")} sub={t("profile.iv_what_sub")}>
@@ -218,6 +234,14 @@ function Form({
             <Summary
               label={t("profile.iv_horizon")}
               value={t(`profile.iv_horizon_${profile.horizon}`)}
+            />
+            <Summary
+              label={t("profile.iv_knowledge")}
+              value={
+                profile.knowledge
+                  ? t(`profile.iv_knowledge_${profile.knowledge}`)
+                  : t("profile.iv_sum_none")
+              }
             />
             <Summary
               label={t("profile.iv_focus")}

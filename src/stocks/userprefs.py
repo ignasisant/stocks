@@ -63,6 +63,10 @@ def save_prefs(prefs: dict, path: Path) -> None:
 # agree on which end is "more".
 PROFILE_RISK = ("conservative", "balanced", "aggressive", "very_aggressive")
 PROFILE_HORIZON = ("under_1y", "1_3y", "3_5y", "5y_plus")
+# How much finance and investing the reader already knows, low to high. Unlike
+# risk and horizon it has no default: an account that never answered is
+# unknown, not "intermediate", and the assistant is told nothing about it.
+PROFILE_KNOWLEDGE = ("beginner", "intermediate", "advanced", "professional")
 # The first four are the historical ones, kept first and in this order: a stored
 # list is normalised to offering order, so reordering them would read as an edit
 # to every account that already saved one. The rest are the finer interests the
@@ -168,6 +172,7 @@ FOCUS_EXAMPLES: dict[str, tuple[tuple[str, str, str], ...]] = {
 _PROFILE_DEFAULTS = {
     "risk": "balanced",
     "horizon": "5y_plus",
+    "knowledge": "",
     "focus": [],
     "constraints": [],
     "notes": "",

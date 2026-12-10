@@ -146,12 +146,14 @@ def test_the_profile_vocabulary_is_the_forms_own(client):
         PROFILE_CONSTRAINTS,
         PROFILE_FOCUS,
         PROFILE_HORIZON,
+        PROFILE_KNOWLEDGE,
         PROFILE_RISK,
     )
 
     payload = client.get("/v1/profile-options", headers=AUTH).json()
     assert payload["risk"] == list(PROFILE_RISK)
     assert payload["horizon"] == list(PROFILE_HORIZON)
+    assert payload["knowledge"] == list(PROFILE_KNOWLEDGE)
     assert payload["focus"] == list(PROFILE_FOCUS)
     assert payload["constraints"] == list(PROFILE_CONSTRAINTS)
 
@@ -164,6 +166,8 @@ def test_the_scales_are_offered_low_to_high(client):
     assert payload["risk"][-1] == "very_aggressive"
     assert payload["horizon"][0] == "under_1y"
     assert payload["horizon"][-1] == "5y_plus"
+    assert payload["knowledge"][0] == "beginner"
+    assert payload["knowledge"][-1] == "professional"
 
 
 def test_every_option_has_copy_in_both_catalogs(client):

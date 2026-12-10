@@ -73,6 +73,7 @@ type Id =
   | "review"
   | "risk"
   | "horizon"
+  | "knowledge"
   | "focus"
   | "constraints"
   | "notes"
@@ -252,6 +253,7 @@ const IDS: ReadonlySet<string> = new Set<Id>([
   "review",
   "risk",
   "horizon",
+  "knowledge",
   "focus",
   "constraints",
   "notes",
@@ -302,6 +304,7 @@ export function Welcome({
   const [off, setOff] = useState<number[]>([]);
   const [risk, setRisk] = useState(kept0?.risk ?? "");
   const [horizon, setHorizon] = useState(kept0?.horizon ?? "");
+  const [knowledge, setKnowledge] = useState(kept0?.knowledge ?? "");
   const [focus, setFocus] = useState<string[]>(kept0?.focus ?? []);
   const [constraints, setConstraints] = useState<string[]>(kept0?.constraints ?? []);
   const [notes, setNotes] = useState(kept0?.notes ?? "");
@@ -359,8 +362,18 @@ export function Welcome({
       }
       return;
     }
-    writeKept({ at, uses, which, risk, horizon, focus, constraints, notes });
-  }, [firstRun, at, uses, which, risk, horizon, focus, constraints, notes]);
+    writeKept({
+      at,
+      uses,
+      which,
+      risk,
+      horizon,
+      knowledge,
+      focus,
+      constraints,
+      notes,
+    });
+  }, [firstRun, at, uses, which, risk, horizon, knowledge, focus, constraints, notes]);
   const skipped = () => note(at, "skipped", since.current);
 
   /** The screens this reader will see, in order; "done" is not counted. */
@@ -380,6 +393,7 @@ export function Welcome({
       ...ai,
       "risk",
       "horizon",
+      "knowledge",
       "focus",
       "constraints",
       "notes",
@@ -440,7 +454,7 @@ export function Welcome({
   }
 
   const anyProfile = () =>
-    risk || horizon || focus.length || constraints.length || notes.trim();
+    risk || horizon || knowledge || focus.length || constraints.length || notes.trim();
 
   function finish() {
     if (notes.trim()) answered("text");
@@ -448,7 +462,7 @@ export function Welcome({
     if (!anyProfile()) return move("done");
     setBusy(true);
     setFailed(false);
-    saveProfile({ risk, horizon, focus, constraints, notes })
+    saveProfile({ risk, horizon, knowledge, focus, constraints, notes })
       .then(() => setAt("done"))
       .catch(() => setFailed(true))
       .finally(() => setBusy(false));
@@ -458,7 +472,9 @@ export function Welcome({
   function skipAll() {
     note("all", "skipped", since.current, at);
     if (!anyProfile()) return move("done");
-    saveProfile({ risk, horizon, focus, constraints, notes }).catch(() => undefined);
+    saveProfile({ risk, horizon, knowledge, focus, constraints, notes }).catch(
+      () => undefined,
+    );
     move("done");
   }
 
@@ -472,6 +488,7 @@ export function Welcome({
     review: t("tour.wz_review_h"),
     risk: t("tour.wz_risk_q"),
     horizon: t("tour.wz_horizon_q"),
+    knowledge: t("tour.wz_knowledge_q"),
     focus: t("tour.wz_focus_q"),
     constraints: t("tour.wz_constraints_q"),
     notes: t("tour.wz_notes_q"),
@@ -487,6 +504,7 @@ export function Welcome({
     review: t("tour.wz_review_sub"),
     risk: t("tour.wz_risk_sub"),
     horizon: t("tour.wz_horizon_sub"),
+    knowledge: t("tour.wz_knowledge_sub"),
     focus: t("tour.wz_focus_sub"),
     constraints: t("tour.wz_constraints_sub"),
     notes: t("tour.wz_notes_sub"),
@@ -776,10 +794,10 @@ export function Welcome({
         {cta(t("tour.wz_review_save", { n: kept.length }), keep, !kept.length)}
       </>
     );
-  } else if (at === "risk" || at === "horizon") {
-    const list = (at === "risk" ? options?.risk : options?.horizon) ?? [];
-    const value = at === "risk" ? risk : horizon;
-    const pick = at === "risk" ? setRisk : setHorizon;
+  } else if (at === "risk" || at === "horizon" || at === "knowledge") {
+    const list = options?.[at] ?? [];
+    const value = at === "risk" ? risk : at === "horizon" ? horizon : knowledge;
+    const pick = at === "risk" ? setRisk : at === "horizon" ? setHorizon : setKnowledge;
     body = (
       <div className="ag-wz-grid">
         {list.map((o) => (
@@ -792,7 +810,7 @@ export function Welcome({
               next();
             }}
             title={t(optionKey(at, o))}
-            line={at === "risk" ? t(`profile.iv_risk_${o}_line`) : undefined}
+            line={at === "horizon" ? undefined : t(`profile.iv_${at}_${o}_line`)}
           />
         ))}
       </div>

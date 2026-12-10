@@ -2216,9 +2216,10 @@ TOOLS: tuple[Spec, ...] = (
          view=True),
     Spec(investor_context, "Investor profile and memories",
          "Who the portfolio belongs to: their investor profile (risk, horizon, "
-         "focus, constraints, notes; `set` false means nobody filled it in) and "
-         "what they told the MyBrainStock assistant to remember — goals, "
-         "preferences, decisions, constraints, and `routine` items they asked "
+         "knowledge level, focus, constraints, notes; `set` false means nobody "
+         "filled it in) and what they told the MyBrainStock assistant to "
+         "remember — goals, preferences, decisions, constraints, and `routine` "
+         "items they asked "
          "to see daily. Context to frame advice by, never a source of figures. "
          "Read it before advising."),
     Spec(entry_criteria_status, "Buy rules status",

@@ -148,8 +148,8 @@ _WHAT = {
               "Tabs: read (today's verdicts), journal (the decision journal: "
               "every move the app proposed and what became of it)",
     "plan": "the reader's own plan. Tabs: profile (investor profile: risk, "
-            "horizon, focus, notes for the assistant), goals (target mix, "
-            "caps per name and sector, contribution, cash reserve), rules "
+            "horizon, knowledge level, focus, notes for the assistant), goals "
+            "(target mix, caps per name and sector, contribution, cash reserve), rules "
             "(the entry checklist for every buy, and each holding's exit "
             "rules and buy zone)",
     "import": "upload a broker statement",

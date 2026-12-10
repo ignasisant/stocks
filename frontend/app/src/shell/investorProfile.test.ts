@@ -16,6 +16,7 @@ import { optionKey, profileWrite, saveProfile, toggled } from "./investorProfile
 const stored = {
   risk: "medium",
   horizon: "long",
+  knowledge: "intermediate",
   focus: ["etf"],
   constraints: ["eur"],
   notes: "  Index funds first.\n",
@@ -29,10 +30,11 @@ beforeEach(() => {
 });
 
 describe("the profile write", () => {
-  it("sends the five answers only, the notes trimmed", () => {
+  it("sends the six answers only, the notes trimmed", () => {
     expect(profileWrite(stored)).toEqual({
       risk: "medium",
       horizon: "long",
+      knowledge: "intermediate",
       focus: ["etf"],
       constraints: ["eur"],
       notes: "Index funds first.",

@@ -351,6 +351,14 @@ class InvestorProfile(BaseModel):
 
     risk: str = Field(description="One of `/profile-options`' `risk`.")
     horizon: str = Field(description="One of its `horizon`.")
+    knowledge: str = Field(
+        default="",
+        description=(
+            "One of its `knowledge`, or empty when never answered: unlike risk "
+            "and horizon there is no guessed default, and the assistant is told "
+            "nothing about a level nobody stated."
+        ),
+    )
     focus: list[str] = Field(description="Any number of its `focus`, in offering order.")
     constraints: list[str] = Field(
         description="Any number of its `constraints`, in offering order."
@@ -399,6 +407,10 @@ class ProfileWrite(BaseModel):
 
     risk: str
     horizon: str
+    # Optional on the wire, and absent keeps what is stored: a bundle or
+    # client from before the field existed replaces the whole profile with the
+    # five it knows, and must not wipe the sixth.
+    knowledge: str | None = None
     focus: list[str] = []
     constraints: list[str] = []
     notes: str = ""
@@ -408,7 +420,9 @@ class ProfileWrite(BaseModel):
     def _known_risk(cls, value: str) -> str:
         risk, _, _, _ = _profile_options()
         code = value.strip().lower()
-        if code not in risk:
+        # Empty is "not chosen": the first-run wizard lets a reader skip this
+        # question and answer the next, and must still be able to save.
+        if code and code not in risk:
             raise ValueError(f"risk must be one of {', '.join(risk)}")
         return code
 
@@ -417,8 +431,18 @@ class ProfileWrite(BaseModel):
     def _known_horizon(cls, value: str) -> str:
         _, horizon, _, _ = _profile_options()
         code = value.strip().lower()
-        if code not in horizon:
+        if code and code not in horizon:
             raise ValueError(f"horizon must be one of {', '.join(horizon)}")
+        return code
+
+    @field_validator("knowledge")
+    @classmethod
+    def _known_knowledge(cls, value: str | None) -> str | None:
+        from stocks.userprefs import PROFILE_KNOWLEDGE
+
+        code = (value or "").strip().lower()
+        if code and code not in PROFILE_KNOWLEDGE:
+            raise ValueError(f"knowledge must be one of {', '.join(PROFILE_KNOWLEDGE)}")
         return code
 
     @field_validator("focus")
@@ -478,9 +502,20 @@ def save(account: Writer, body: ProfileWrite) -> InvestorProfile:
     """
     from stocks.userprefs import load_profile
 
+    answers = body.model_dump()
+    # Not chosen is not stored, so `load_profile` reads the app's own default
+    # rather than an empty string the persona has no wording for.
+    for scale in ("risk", "horizon"):
+        if not answers[scale]:
+            del answers[scale]
+    if "knowledge" not in body.model_fields_set:
+        kept = (accounts.load_prefs(account.prefs).get("investor_profile") or {}).get(
+            "knowledge", ""
+        )
+        answers["knowledge"] = kept
     stored = accounts.update_prefs(
         account.prefs,
-        {"investor_profile": {**body.model_dump(), "set": True}},
+        {"investor_profile": {**answers, "set": True}},
     )
     # With the persona too: a form that just changed what the assistant is told
     # should hand back what it now says, not make the client ask again.

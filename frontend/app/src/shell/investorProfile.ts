@@ -1,7 +1,7 @@
 /**
  * The investor profile's one client: its types, its limits and its one write.
  *
- * Three surfaces edit the same five fields — the first-run wizard
+ * Three surfaces edit the same six fields — the first-run wizard
  * (`Welcome`), the daily nudge (`ProfilePrompt`) and the Profile page
  * (`pages/plan/Investor`). Each keeps its own layout, because each has its own
  * job, but what they send is this module's: one body, built one way, so a
@@ -13,7 +13,7 @@ import { get, send } from "./api";
 
 export type { InvestorProfile, InvestorProfileOptions as ProfileOptions };
 
-/** The five answers `PUT /profile` replaces whole. */
+/** The six answers `PUT /profile` replaces whole. */
 export type ProfileAnswers = Required<ProfileWrite>;
 
 /** The longest note the server stores (`api/routes/prefs._MAX_NOTES`): the
@@ -34,12 +34,13 @@ export function toggled(list: readonly string[], option: string): string[] {
   return list.includes(option) ? list.filter((o) => o !== option) : [...list, option];
 }
 
-/** The write body: the five answers and nothing else (not `set`, not
+/** The write body: the six answers and nothing else (not `set`, not
  *  `persona`), the notes trimmed as the server will store them. */
 export function profileWrite(answers: ProfileAnswers): ProfileAnswers {
   return {
     risk: answers.risk,
     horizon: answers.horizon,
+    knowledge: answers.knowledge,
     focus: answers.focus,
     constraints: answers.constraints,
     notes: answers.notes.trim(),

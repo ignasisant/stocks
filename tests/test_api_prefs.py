@@ -410,11 +410,60 @@ def test_the_lists_come_back_in_the_order_the_form_offers_them(
     ]
 
 
+def test_a_skipped_scale_saves_and_reads_as_the_default(account, signed_in):
+    """The wizard lets a reader skip risk and answer the next question; that
+    save used to be refused, leaving them stuck on the last screen."""
+    body = signed_in.put(
+        "/v1/profile",
+        json={"risk": "", "horizon": "", "focus": ["tech"], "knowledge": "beginner"},
+    )
+    assert body.status_code == 200, body.text
+    saved = body.json()
+    assert saved["set"] is True and saved["focus"] == ["tech"]
+    assert saved["risk"] == "balanced" and saved["horizon"] == "5y_plus"
+    stored = json.loads(account.prefs.read_text())["investor_profile"]
+    assert "risk" not in stored and "horizon" not in stored
+
+
+def test_the_knowledge_level_is_stored_and_shapes_the_persona(account, signed_in):
+    body = signed_in.put(
+        "/v1/profile",
+        json={"risk": "balanced", "horizon": "5y_plus", "knowledge": "beginner"},
+    ).json()
+    assert body["knowledge"] == "beginner"
+    assert "new to investing" in body["persona"]
+    assert signed_in.get("/v1/profile").json()["knowledge"] == "beginner"
+
+
+def test_a_client_that_does_not_know_the_level_does_not_wipe_it(account, signed_in):
+    """A cached bundle from before the field replaces the profile with the five
+    answers it knows; the level the reader gave must survive that."""
+    signed_in.put(
+        "/v1/profile",
+        json={"risk": "balanced", "horizon": "5y_plus", "knowledge": "advanced"},
+    )
+    body = signed_in.put(
+        "/v1/profile", json={"risk": "aggressive", "horizon": "3_5y"}
+    ).json()
+    assert body["risk"] == "aggressive"
+    assert body["knowledge"] == "advanced"
+
+
+def test_an_unanswered_level_is_unknown_not_a_guess(account, signed_in):
+    assert signed_in.get("/v1/profile").json()["knowledge"] == ""
+    body = signed_in.put(
+        "/v1/profile", json={"risk": "balanced", "horizon": "5y_plus"}
+    ).json()
+    assert body["knowledge"] == ""
+    assert "investing" not in body["persona"].split("time horizon")[1][:40]
+
+
 @pytest.mark.parametrize(
     "body",
     [
         {"risk": "reckless", "horizon": "5y_plus"},
         {"risk": "balanced", "horizon": "40y"},
+        {"risk": "balanced", "horizon": "5y_plus", "knowledge": "guru"},
         {"risk": "balanced", "horizon": "5y_plus", "focus": ["gold"]},
         {"risk": "balanced", "horizon": "5y_plus", "constraints": ["no_mondays"]},
         {"horizon": "5y_plus"},  # the scale is not optional
