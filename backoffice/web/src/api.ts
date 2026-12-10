@@ -159,6 +159,28 @@ export type Cohort = {
 /** Signups in the window by their signup tag; "" is no tag. */
 export type Origin = { source: string; signups: number };
 
+/**
+ * The landing's page views in the window, people apart from automated fetches.
+ * Absent on a snapshot built before visits existed; `status: "error"` when the
+ * log read failed, and then nothing else is set.
+ */
+export type Visits = {
+  status: "ok" | "truncated" | "error";
+  error: string;
+  days?: number;
+  /** Views a browser made from outside the app. */
+  human?: number;
+  /** Views the app itself sent back to the landing (own referrer): not acquisition. */
+  from_app?: number;
+  /** Views web.attribution guessed were a script (not a proof, so not "crawlers"). */
+  automated?: number;
+  /** Outside human views whose referrer is a search engine's results page. */
+  search?: number;
+  daily?: { day: string; human: number; automated: number }[];
+  /** Human views per campaign token: the key the signups carry too. */
+  by_source?: { source: string; views: number }[];
+};
+
 export type Snapshot = {
   today: string;
   days: number;
@@ -174,6 +196,7 @@ export type Snapshot = {
   funnel: Funnel;
   cohorts: Cohort[];
   origins: Origin[];
+  visits?: Visits;
   /** "/home" → "Inicio": the app's menu names. */
   sections: Record<string, string>;
 };
