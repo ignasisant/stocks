@@ -483,3 +483,11 @@ def test_search_crawlers_may_fetch_what_an_indexed_stock_page_draws():
     assert f"Allow: {seo.OG_PREFIX}ticker/" in group
     assert f"Allow: {seo.LOGO_PREFIX}" in group
     assert "Disallow: /app/static/" in group
+
+
+def test_sign_in_links_on_public_pages_are_nofollow():
+    """`/?signin=1` redirects to `/auth/login`, disallowed in robots.txt: a
+    followed link makes Search Console list it as blocked."""
+    from stocks.web import landing
+
+    assert 'rel="nofollow"' in landing._signin_link("ag-l-cta", "x")
