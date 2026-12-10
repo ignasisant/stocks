@@ -164,7 +164,9 @@ def client_health(
                     where=where,
                     duration_ms=round(e.ms),
                     blocking_ms=None if e.blocking_ms is None else round(e.blocking_ms),
-                    since_load_ms=None if e.since_load_ms is None else round(e.since_load_ms),
+                    since_load_ms=None
+                    if e.since_load_ms is None
+                    else round(e.since_load_ms),
                     freeze_index=e.index,
                     visible=e.visible,
                     scripts=[scrub(s) for s in e.scripts] or None,

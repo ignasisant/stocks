@@ -30,7 +30,12 @@ def test_nothing_reported_is_a_healthy_zero_not_a_crash():
 def test_vitals_give_percentiles_and_the_share_rated_good():
     lines = [
         line("client.vital", metric="LCP", duration_ms=ms, rating=r)
-        for ms, r in [(1000, "good"), (2000, "good"), (3000, "needs-improvement"), (6000, "poor")]
+        for ms, r in [
+            (1000, "good"),
+            (2000, "good"),
+            (3000, "needs-improvement"),
+            (6000, "poor"),
+        ]
     ] + [line("client.vital", metric="CLS", score=0.0213, rating="good")]
     h = build(lines)
     lcp = next(v for v in h["vitals"] if v["metric"] == "LCP")
@@ -42,11 +47,30 @@ def test_vitals_give_percentiles_and_the_share_rated_good():
 
 def test_freezes_are_counted_per_day_page_and_account():
     lines = [
-        line("client.freeze", user="ana", where="portfolio", duration_ms=2000, ua="chrome/ios",
-             scripts=["click → sort @ app-1.js (1900ms)"]),
-        line("client.freeze", user="ana", where="portfolio", duration_ms=4000, ua="chrome/ios",
-             scripts=["click → sort @ app-1.js (3900ms)"]),
-        line("client.freeze", "2026-12-09", user="bo", where="home", duration_ms=1200, ua="safari/mac"),
+        line(
+            "client.freeze",
+            user="ana",
+            where="portfolio",
+            duration_ms=2000,
+            ua="chrome/ios",
+            scripts=["click → sort @ app-1.js (1900ms)"],
+        ),
+        line(
+            "client.freeze",
+            user="ana",
+            where="portfolio",
+            duration_ms=4000,
+            ua="chrome/ios",
+            scripts=["click → sort @ app-1.js (3900ms)"],
+        ),
+        line(
+            "client.freeze",
+            "2026-12-09",
+            user="bo",
+            where="home",
+            duration_ms=1200,
+            ua="safari/mac",
+        ),
         line("client.freeze", "2026-11-01", user="old", where="home", duration_ms=9000),
     ]
     f = build(lines)["freezes"]
@@ -63,10 +87,22 @@ def test_failed_calls_and_errors_are_ranked_and_a_stale_tab_is_flagged():
         line("client.request", user="a", path="/v1/portfolio", outcome="timeout"),
         line("client.request", user="b", path="/v1/portfolio", outcome="timeout"),
         line("client.request", user="b", path="/v1/ticker/:id", outcome="network"),
-        line("client.error", user="a", exc="TypeError", error="x is undefined", where="home",
-             stale_bundle=True),
-        line("client.error", user="b", exc="TypeError", error="x is undefined", where="home",
-             stale_bundle=False),
+        line(
+            "client.error",
+            user="a",
+            exc="TypeError",
+            error="x is undefined",
+            where="home",
+            stale_bundle=True,
+        ),
+        line(
+            "client.error",
+            user="b",
+            exc="TypeError",
+            error="x is undefined",
+            where="home",
+            stale_bundle=False,
+        ),
         line("client.error", user="b", exc="RangeError", error="too deep", where="tax"),
     ]
     h = build(lines)
@@ -106,11 +142,20 @@ def test_server_memory_keeps_the_daily_peak_and_the_latest_sample():
     lines = [
         line("mem.sample", "2026-12-09", rss_mb=500),
         line("mem.sample", cgroup_mb=900.4, limit_mb=2048),
-        {"ts": "2026-12-10T12:00:00Z", "event": "mem.sample", "cgroup_mb": 700, "limit_mb": 2048},
+        {
+            "ts": "2026-12-10T12:00:00Z",
+            "event": "mem.sample",
+            "cgroup_mb": 700,
+            "limit_mb": 2048,
+        },
     ]
     h = build(lines)
     assert [d["mem_peak_mb"] for d in h["daily"]] == [None, 500, 900.4]
-    assert h["server"]["last"] == {"at": "2026-12-10T12:00:00Z", "used_mb": 700, "limit_mb": 2048}
+    assert h["server"]["last"] == {
+        "at": "2026-12-10T12:00:00Z",
+        "used_mb": 700,
+        "limit_mb": 2048,
+    }
 
 
 def test_fetch_reads_only_the_health_events_and_reports_a_cut():
@@ -119,9 +164,17 @@ def test_fetch_reads_only_the_health_events_and_reports_a_cut():
     def run(cmd: list[str]) -> str:
         seen.append(cmd)
         return json.dumps(
-            [{"timestamp": "2026-12-10T10:00:00Z",
-              "jsonPayload": {"event": "client.freeze", "duration_ms": 1500, "user": "ana"}},
-             {"timestamp": "2026-12-10T09:00:00Z", "jsonPayload": {}}]
+            [
+                {
+                    "timestamp": "2026-12-10T10:00:00Z",
+                    "jsonPayload": {
+                        "event": "client.freeze",
+                        "duration_ms": 1500,
+                        "user": "ana",
+                    },
+                },
+                {"timestamp": "2026-12-10T09:00:00Z", "jsonPayload": {}},
+            ]
         )
 
     rows, cut = collect.fetch_health(7, run)

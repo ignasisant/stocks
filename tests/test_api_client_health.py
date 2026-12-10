@@ -97,9 +97,7 @@ def test_an_unknown_field_or_kind_is_refused(client):
 
 def test_a_batch_is_capped(client):
     one = {"kind": "freeze", "ms": 1200}
-    full = client.post(
-        "/v1/client-health", json={"events": [one] * route.MAX_BATCH}
-    )
+    full = client.post("/v1/client-health", json={"events": [one] * route.MAX_BATCH})
     over = client.post(
         "/v1/client-health", json={"events": [one] * (route.MAX_BATCH + 1)}
     )

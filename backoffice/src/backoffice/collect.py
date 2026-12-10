@@ -639,6 +639,7 @@ def fold(
         }
     )
     last_visit: dict[tuple[str, str], float] = {}
+
     # What each account did on each day of the window before this one too,
     # so the KPIs can say how the period compared with the one before it.
     def blank_hist() -> dict:
@@ -859,9 +860,7 @@ def fold(
     # Where the window's signups said they came from (`first_source`, written
     # once at signup by web.attribution). An account with no tag is not
     # "direct": a shared link or a typed address carries none either.
-    origins = Counter(
-        r["source"] for r in real if signup_day(r) >= month
-    )
+    origins = Counter(r["source"] for r in real if signup_day(r) >= month)
 
     def period(lo: date, hi: date) -> dict:
         """What the real accounts did between lo and hi, both days included."""
@@ -920,9 +919,9 @@ def fold(
                 "tokens": before["tokens"],
             },
             # Accounts whose imports landed in this window, to compare with prev.imported.
-            "imported_period": period(
-                today - timedelta(days=days - 1), today
-            )["imported"],
+            "imported_period": period(today - timedelta(days=days - 1), today)[
+                "imported"
+            ],
         },
         "daily": list(daily.values()),
         **activation([r for r in real if signup_day(r) >= first_day], signup_day, today),
@@ -1224,7 +1223,11 @@ def _pct(values: list[float], q: float) -> float | None:
 
 
 def _num(value: object) -> float | None:
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    return (
+        float(value)
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+        else None
+    )
 
 
 def _rounded(value: float | None, digits: int = 0) -> float | int | None:
@@ -1266,9 +1269,7 @@ def health(
     errors: Counter = Counter()
     error_stale: Counter = Counter()
     error_users: set[str] = set()
-    tabs: dict[int, dict[str, list[float]]] = defaultdict(
-        lambda: {"heap": [], "dom": []}
-    )
+    tabs: dict[int, dict[str, list[float]]] = defaultdict(lambda: {"heap": [], "dom": []})
     server_last: dict | None = None
     for line in lines:
         day = line["ts"][:10]
@@ -1281,7 +1282,9 @@ def health(
         page = str(line.get("where") or "home").split("?", 1)[0] or "home"
         if event == "client.vital":
             metric = line.get("metric")
-            value = _num(line.get("score") if metric == "CLS" else line.get("duration_ms"))
+            value = _num(
+                line.get("score") if metric == "CLS" else line.get("duration_ms")
+            )
             if metric in VITALS and value is not None:
                 vitals[metric].append({"v": value, "good": line.get("rating") == "good"})
         elif event == "client.freeze":
@@ -1336,9 +1339,15 @@ def health(
             {
                 "metric": m,
                 "n": len(vitals[m]),
-                "p50": _rounded(_pct([r["v"] for r in vitals[m]], 0.5), 3 if m == "CLS" else 0),
-                "p75": _rounded(_pct([r["v"] for r in vitals[m]], 0.75), 3 if m == "CLS" else 0),
-                "p95": _rounded(_pct([r["v"] for r in vitals[m]], 0.95), 3 if m == "CLS" else 0),
+                "p50": _rounded(
+                    _pct([r["v"] for r in vitals[m]], 0.5), 3 if m == "CLS" else 0
+                ),
+                "p75": _rounded(
+                    _pct([r["v"] for r in vitals[m]], 0.75), 3 if m == "CLS" else 0
+                ),
+                "p95": _rounded(
+                    _pct([r["v"] for r in vitals[m]], 0.95), 3 if m == "CLS" else 0
+                ),
                 "good": round(100 * sum(r["good"] for r in vitals[m]) / len(vitals[m])),
             }
             for m in VITALS
@@ -1351,11 +1360,11 @@ def health(
             "p95_ms": _rounded(_pct(freeze_ms, 0.95)),
             "by_page": [
                 {"page": pg, "n": len(v), "p95_ms": _rounded(_pct(v, 0.95))}
-                for pg, v in sorted(freeze_pages.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:HEALTH_TOP]
+                for pg, v in sorted(
+                    freeze_pages.items(), key=lambda kv: (-len(kv[1]), kv[0])
+                )[:HEALTH_TOP]
             ],
-            "by_ua": [
-                {"ua": u, "n": n} for u, n in ua_freezes.most_common(HEALTH_TOP)
-            ],
+            "by_ua": [{"ua": u, "n": n} for u, n in ua_freezes.most_common(HEALTH_TOP)],
             "blamed": [
                 {"where": w, "n": n} for w, n in freeze_blame.most_common(HEALTH_TOP)
             ],
@@ -1363,18 +1372,30 @@ def health(
         "calls": {
             "total": sum(by_outcome.values()),
             "users": len(call_users),
-            "by_outcome": {k: by_outcome.get(k, 0) for k in ("slow", "timeout", "network")},
+            "by_outcome": {
+                k: by_outcome.get(k, 0) for k in ("slow", "timeout", "network")
+            },
             "top": [
                 {"path": p, "outcome": o, "n": n}
-                for (p, o), n in sorted(calls.items(), key=lambda kv: (-kv[1], kv[0]))[:HEALTH_TOP]
+                for (p, o), n in sorted(calls.items(), key=lambda kv: (-kv[1], kv[0]))[
+                    :HEALTH_TOP
+                ]
             ],
         },
         "errors": {
             "total": sum(errors.values()),
             "users": len(error_users),
             "top": [
-                {"exc": e, "error": m, "page": pg, "n": n, "stale": error_stale[(e, m, pg)] == n}
-                for (e, m, pg), n in sorted(errors.items(), key=lambda kv: (-kv[1], kv[0]))[:HEALTH_TOP]
+                {
+                    "exc": e,
+                    "error": m,
+                    "page": pg,
+                    "n": n,
+                    "stale": error_stale[(e, m, pg)] == n,
+                }
+                for (e, m, pg), n in sorted(
+                    errors.items(), key=lambda kv: (-kv[1], kv[0])
+                )[:HEALTH_TOP]
             ],
         },
         "tabs": [
