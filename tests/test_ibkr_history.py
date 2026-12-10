@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from stocks.portfolio import autodetect, ibkr
 
 HISTORY = (
@@ -223,3 +225,178 @@ def test_a_sale_beyond_what_the_book_holds_stays_rejected():
     v = validate.validate(sale, prior)
     assert v.fresh == []
     assert len(v.rejected) == 1
+
+
+# --- an account whose report IBKR writes in Spanish -------------------------
+# The names are IBKR's translation of the English headers; no real Spanish
+# file has been seen, so these pin the aliases, not a captured sample.
+
+ES = (
+    "Statement,Header,Nombre del campo,Valor del campo\n"
+    "Summary,Data,Divisa base,EUR\n"
+    "Historial de transacciones,Header,Fecha,Cuenta,Descripción,"
+    "Tipo de transacción,Símbolo,Cantidad,Precio,Divisa del precio,"
+    "Importe bruto,Comisión,Importe neto\n"
+    "Historial de transacciones,Data,2026-12-09,U***1,NVIDIA CORP,Compra,"
+    "NVDA,7,129.99,USD,-835.31574,-0.918019278,-836.2337593\n"
+    "Historial de transacciones,Data,2026-12-08,U***1,X EUR,Venta,XEON,-6,"
+    "151.025,EUR,906.15,-3,903.15\n"
+    "Historial de transacciones,Data,2026-12-09,U***1,Forex,"
+    "Componente de operación de divisas,EUR.USD,-836.28,1.08788,USD,-1.1,-,-1.1\n"
+    "Historial de transacciones,Data,2026-11-20,U***1,Transferencia,Depósito,"
+    "-,-,-,-,1000.44,-,1000.44\n"
+    "Historial de transacciones,Data,2026-10-13,U***1,custodia,Otra comisión,"
+    "PDD,-,-,-,-,-,-0.27\n"
+    "Historial de transacciones,Data,2026-10-14,U***1,algo nuevo,Tipo nuevo,"
+    "PDD,-,-,-,-,-,-5.00\n"
+)
+
+
+def test_a_spanish_report_reads_like_the_english_one():
+    r = ibkr.parse_csv(ES)
+    by = {(t.date, t.ticker, t.action): t for t in r.transactions}
+    assert by[("2026-12-09", "NVDA", "buy")].quantity == 7
+    assert by[("2026-12-08", "XEON", "sell")].quantity == 6
+    assert by[("2026-10-13", "PDD", "fee")].price == 0.27
+    assert len(r.transactions) == 3
+
+
+def test_spanish_conversions_are_dropped_and_cash_is_listed():
+    r = ibkr.parse_csv(ES)
+    assert not [t for t in r.transactions if "." in t.ticker]
+    assert [s["type"] for s in r.skipped if s["type"] == "deposit"]
+    # dropped as noise, not listed as a row the user has to look at
+    assert not [s for s in r.skipped if "divisas" in s["type"]]
+
+
+def test_a_transaction_type_nobody_listed_is_shown_never_booked():
+    """Unknown words must not turn into fees: that is how the incident began."""
+    r = ibkr.parse_csv(ES)
+    assert not [t for t in r.transactions if t.ticker == "PDD" and t.price == 5]
+    assert [s for s in r.skipped if "tipo nuevo" in s["type"]]
+
+
+def test_a_spanish_report_is_claimed_without_the_model():
+    assert autodetect.detect("historial.csv", ES.encode()).platform == "ibkr"
+
+
+def test_a_table_with_the_columns_is_found_under_any_section_title():
+    text = ES.replace("Historial de transacciones", "Movimientos")
+    assert ibkr.parse_csv(text).transactions[0].ticker == "NVDA"
+
+
+def test_the_activity_statement_trades_table_is_not_taken_for_a_history():
+    from stocks.portfolio import ibkr_history
+
+    trades = (
+        "Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,"
+        "Date/Time,Quantity,T. Price,Proceeds,Comm/Fee\n"
+        "Trades,Data,Order,Stocks,USD,NVDA,2026-12-09,7,129.99,-910,-1\n"
+    )
+    assert not ibkr_history.is_history(trades)
+
+
+# --- shapes a file can arrive in --------------------------------------------
+
+
+def test_a_gross_of_zero_keeps_the_commission_as_printed():
+    r = ibkr.parse_csv(_history(
+        "2026-12-09,U***1,NVIDIA,Buy,NVDA,7,129.99,USD,0,-1.5,-1.5"
+    ))
+    assert r.transactions[0].fee == 1.5
+
+
+def test_a_negative_dividend_is_a_reversal_listed_not_booked():
+    r = ibkr.parse_csv(_history(
+        "2026-10-01,U***1,NVDA reversal,Dividend,NVDA,-,-,-,-,-,-2.00,-,-2.00"
+    ))
+    assert r.transactions == []
+    assert len(r.skipped) == 1
+
+
+def test_a_withholding_with_no_dividend_stays_listed_and_books_nothing():
+    r = ibkr.parse_csv(_history(
+        "2026-10-01,U***1,NVDA tax,Foreign Tax Withholding,NVDA,-,-,-,-,-,-0.30,-,-0.30"
+    ))
+    assert r.transactions == []
+    assert [s["type"] for s in r.skipped] == ["withholding tax"]
+
+
+def test_two_dividends_the_same_day_each_take_their_own_withholding():
+    r = ibkr.parse_csv(_history(
+        "2026-10-01,U***1,A div,Dividend,AAA,-,-,-,-,-,10.00,-,10.00",
+        "2026-10-01,U***1,B div,Dividend,BBB,-,-,-,-,-,20.00,-,20.00",
+        "2026-10-01,U***1,A tax,Foreign Tax Withholding,AAA,-,-,-,-,-,-1.50,-,-1.50",
+        "2026-10-01,U***1,B tax,Foreign Tax Withholding,BBB,-,-,-,-,-,-3.00,-,-3.00",
+    ))
+    fees = {t.ticker: t.fee for t in r.transactions}
+    assert fees == {"AAA": 1.5, "BBB": 3.0}
+
+
+def test_a_byte_order_mark_and_windows_line_endings_still_parse():
+    text = "﻿" + HISTORY.replace("\n", "\r\n")
+    assert len(ibkr.parse_csv(text).transactions) == 4
+
+
+def test_an_empty_file_and_a_header_only_file_import_nothing():
+    for text in ("", HEAD.format(base="EUR", base_key="Divisa base")):
+        r = ibkr.parse_csv(text)
+        assert r.transactions == []
+
+
+# --- the duplicate checks at their edges ------------------------------------
+
+
+def test_a_bare_symbol_takes_the_listing_only_when_it_is_unambiguous():
+    from stocks.portfolio import validate
+
+    sale = ibkr.parse_csv(_history(
+        "2026-12-08,U***1,X EUR,Sell,XEON,-6,151.025,EUR,906.15,-3,903.15"
+    ))
+    one = _prior(("2026-01-02", "XEON.DE", "buy", 70, 150.0, "EUR", 0.0, ""))
+    two = one + _prior(("2026-01-02", "XEON.MI", "buy", 5, 150.0, "EUR", 0.0, ""))
+    assert validate.validate(sale, one).fresh[0].ticker == "XEON.DE"
+    assert [c.tx.ticker for c in validate.validate(sale, two).checked] == ["XEON"]
+
+
+def test_a_symbol_already_held_bare_is_left_alone():
+    from stocks.portfolio import validate
+
+    buy = ibkr.parse_csv(_history(
+        "2026-12-09,U***1,NVIDIA,Buy,NVDA,7,129.99,USD,-835.3,-1,-836.3"
+    ))
+    prior = _prior(
+        ("2026-01-02", "NVDA", "buy", 10, 100.0, "USD", 0.0, ""),
+        ("2026-01-03", "NVDA.MI", "buy", 1, 100.0, "EUR", 0.0, ""),
+    )
+    assert validate.validate(buy, prior).fresh[0].ticker == "NVDA"
+
+
+def test_a_transfer_in_of_another_size_or_day_does_not_hide_a_buy():
+    from stocks.portfolio import validate
+
+    buy = ibkr.parse_csv(_history(
+        "2026-12-09,U***1,NVIDIA,Buy,NVDA,7,129.99,USD,-835.3,-1,-836.3"
+    ))
+    for row in (
+        ("2026-12-09", "NVDA", "transfer_in", 6, 129.99, "USD", 0.0, "x"),
+        ("2026-12-08", "NVDA", "transfer_in", 7, 129.99, "USD", 0.0, "x"),
+        ("2026-12-09", "AMD", "transfer_in", 7, 129.99, "USD", 0.0, "x"),
+    ):
+        v = validate.validate(buy, _prior(row))
+        assert [t.action for t in v.fresh] == ["buy"], row
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="validate treats a repeat inside one batch as a re-read page (built "
+    "for LLM-mapped PDFs); a structured IBKR report can list two identical fills",
+)
+def test_two_real_fills_of_the_same_size_in_one_file_are_both_kept():
+    from stocks.portfolio import validate
+
+    two = ibkr.parse_csv(_history(
+        "2026-12-09,U***1,NVIDIA,Buy,NVDA,5,129.99,USD,-650,-1,-651",
+        "2026-12-09,U***1,NVIDIA,Buy,NVDA,5,129.99,USD,-650,-1,-651",
+    ))
+    assert len(validate.validate(two, []).fresh) == 2
