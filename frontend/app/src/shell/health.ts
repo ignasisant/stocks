@@ -24,10 +24,10 @@ import { BASE } from "./api";
 import { bundle } from "./errors";
 import { onRequestNote, type Note } from "./requests";
 
-export const FREEZE_MS = 1000;
-export const MAX_FREEZES = 10;
-export const MAX_REQUESTS = 8;
-export const MILESTONES_MIN = [5, 15, 30, 60, 120, 240, 480];
+const FREEZE_MS = 1000;
+const MAX_FREEZES = 10;
+const MAX_REQUESTS = 8;
+const MILESTONES_MIN = [5, 15, 30, 60, 120, 240, 480];
 /** Freezes arrive in bursts; wait a moment so one post carries the burst. */
 export const BATCH_MS = 4000;
 const LONG_FRAME_MS = 200;

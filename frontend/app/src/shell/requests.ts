@@ -10,7 +10,7 @@ export type Outcome = "slow" | "timeout" | "network";
 export type Note = { method: string; url: string; ms: number; outcome: Outcome };
 
 /** A call that answered, but later than a reader waits without wondering. */
-export const SLOW_MS = 8_000;
+const SLOW_MS = 8_000;
 
 let listener: ((note: Note) => void) | undefined;
 
