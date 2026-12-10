@@ -271,7 +271,15 @@ def _delimiter(text: str) -> str:
 
 
 def parse_csv(text: str) -> ParseResult:
-    """Parse IBKR activity-statement CSV text into a ParseResult (no writes)."""
+    """Parse IBKR activity-statement CSV text into a ParseResult (no writes).
+
+    A Transaction History report (one flat cash-event section) goes to
+    `ibkr_history`: the skeleton is the same, the sections are not.
+    """
+    from stocks.portfolio import ibkr_history
+
+    if ibkr_history.is_history(text):
+        return ibkr_history.parse_csv(text)
     result = ParseResult()
     sections: dict[str, _Section] = {}  # raw section name -> resolved header
     recognised = False
