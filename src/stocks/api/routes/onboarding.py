@@ -240,7 +240,7 @@ def seen(body: Seen, account: Writer, caller: Who) -> Onboarding:
 
 WizardStep = Literal[
     "lang", "residence", "ai", "which", "connect", "memo", "review", "risk",
-    "horizon", "focus", "constraints", "notes", "done", "all",
+    "horizon", "knowledge", "focus", "constraints", "notes", "done", "all",
 ]
 
 

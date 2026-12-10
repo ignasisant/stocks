@@ -2035,6 +2035,7 @@ export type InvestorPlan = {
 export type InvestorProfile = {
   "risk": string;
   "horizon": string;
+  "knowledge": string;
   "focus": string[];
   "constraints": string[];
   "notes": string;
@@ -2045,6 +2046,7 @@ export type InvestorProfile = {
 export type InvestorProfileOptions = {
   "risk": string[];
   "horizon": string[];
+  "knowledge": string[];
   "focus": string[];
   "constraints": string[];
 };
@@ -2943,6 +2945,7 @@ export type Profile = {
 export type ProfileWrite = {
   "risk": string;
   "horizon": string;
+  "knowledge"?: string | null;
   "focus"?: string[];
   "constraints"?: string[];
   "notes"?: string;
@@ -4652,7 +4655,7 @@ export type Wipe = {
 };
 
 export type WizardEvent = {
-  "step": "lang" | "residence" | "ai" | "which" | "connect" | "memo" | "review" | "risk" | "horizon" | "focus" | "constraints" | "notes" | "done" | "all";
+  "step": "lang" | "residence" | "ai" | "which" | "connect" | "memo" | "review" | "risk" | "horizon" | "knowledge" | "focus" | "constraints" | "notes" | "done" | "all";
   "action": "shown" | "answered" | "skipped" | "finished";
   "value"?: string | null;
   "ms"?: number | null;

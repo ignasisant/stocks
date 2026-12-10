@@ -245,6 +245,9 @@ class InvestorProfileOptions(BaseModel):
 
     risk: list[str] = Field(description="Risk appetite, low to high. Single choice.")
     horizon: list[str] = Field(description="Time horizon, short to long. Single choice.")
+    knowledge: list[str] = Field(
+        description="Finance and investing knowledge, low to high. Single choice."
+    )
     focus: list[str] = Field(description="Areas followed. Any number, or none.")
     constraints: list[str] = Field(
         description="Rules the assistant must respect. Any number, or none."
@@ -269,12 +272,14 @@ def profile_options() -> InvestorProfileOptions:
         PROFILE_CONSTRAINTS,
         PROFILE_FOCUS,
         PROFILE_HORIZON,
+        PROFILE_KNOWLEDGE,
         PROFILE_RISK,
     )
 
     return InvestorProfileOptions(
         risk=list(PROFILE_RISK),
         horizon=list(PROFILE_HORIZON),
+        knowledge=list(PROFILE_KNOWLEDGE),
         focus=list(PROFILE_FOCUS),
         constraints=list(PROFILE_CONSTRAINTS),
     )

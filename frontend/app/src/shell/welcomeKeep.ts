@@ -17,6 +17,7 @@ export type Kept = {
   which: string;
   risk: string;
   horizon: string;
+  knowledge: string;
   focus: string[];
   constraints: string[];
   notes: string;
@@ -51,6 +52,7 @@ export function readKept(store: Store | null = session()): Kept | null {
       which: text(v.which),
       risk: text(v.risk),
       horizon: text(v.horizon),
+      knowledge: text(v.knowledge),
       focus: list(v.focus),
       constraints: list(v.constraints),
       notes: text(v.notes),

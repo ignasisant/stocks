@@ -27,6 +27,27 @@ _HORIZON_EN = {
     "1_3y": "1–3 year",
     "under_1y": "under-1-year",
 }
+# What the level changes in how the assistant talks, not just a label: a
+# model told only "beginner" still answers like an analyst.
+_KNOWLEDGE_EN = {
+    "beginner": (
+        "They are new to investing: use plain language, explain any jargon or "
+        "ratio the first time it appears, say what a product is before "
+        "recommending it, and flag anything complex or risky for a beginner."
+    ),
+    "intermediate": (
+        "They know the basics (funds, ETFs, P/E, diversification): skip the "
+        "definitions of those, but explain advanced concepts briefly."
+    ),
+    "advanced": (
+        "They are an experienced investor who reads company results and "
+        "valuations: skip the basics and go straight to the analysis."
+    ),
+    "professional": (
+        "They work in finance or trade seriously: be technical and concise, "
+        "no basics, and give the numbers and the reasoning."
+    ),
+}
 _FOCUS_EN = {
     "tech": "technology and growth stocks",
     "em": "emerging markets",
@@ -95,6 +116,9 @@ def _who(prof: dict) -> str:
         f"The signed-in user describes themselves as {risk} investor with a "
         f"{horizon} time horizon. "
     )
+    know = _KNOWLEDGE_EN.get(prof.get("knowledge") or "")
+    if know:
+        out += know + " "
     focus = [_FOCUS_EN[f] for f in prof.get("focus", []) if f in _FOCUS_EN]
     if focus:
         out += "They focus on " + _join_en(focus) + ". "

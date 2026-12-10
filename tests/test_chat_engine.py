@@ -114,6 +114,16 @@ def test_persona_from_profile():
     assert "prefers ETFs" in out
 
 
+def test_persona_says_what_to_do_with_the_knowledge_level():
+    base = {"set": True, "risk": "balanced", "horizon": "5y_plus"}
+    assert "plain language" in engine.persona({**base, "knowledge": "beginner"})
+    assert "skip the basics" in engine.persona({**base, "knowledge": "advanced"})
+    # Never answered, or a value this build does not know: nothing is claimed.
+    for knowledge in ("", None, "guru"):
+        out = engine.persona({**base, "knowledge": knowledge})
+        assert "plain language" not in out and "basics" not in out
+
+
 def test_spanish_residency_does_not_deny_a_repurchase_rule():
     # "no US wash-sale rule" came back as "Spain has no wash-sale rule", when
     # the two-month rule is one. What the rules are is tax_rules' block.

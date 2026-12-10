@@ -263,6 +263,18 @@ function Dialog({
             onPick={(horizon) => setProfile({ ...profile, horizon })}
           />
         </Field>
+        <Field label={t("profile.iv_knowledge")} help={t("profile.iv_knowledge_help")}>
+          <Options
+            label={t("profile.iv_knowledge")}
+            items={options.knowledge.map((o) => ({
+              id: o,
+              label: t(optionKey("knowledge", o)),
+              line: t(`profile.iv_knowledge_${o}_line`),
+            }))}
+            value={profile.knowledge || null}
+            onPick={(knowledge) => setProfile({ ...profile, knowledge })}
+          />
+        </Field>
         <Chips
           label={t("profile.iv_focus")}
           help={t("profile.iv_focus_help")}

@@ -17,6 +17,7 @@ const place = {
   which: "",
   risk: "balanced",
   horizon: "",
+  knowledge: "advanced",
   focus: ["tech", "etf"],
   constraints: [],
   notes: "Anclarme al precio de compra.",
@@ -69,6 +70,7 @@ describe("the first-run wizard's kept place", () => {
       which: "",
       risk: "",
       horizon: "",
+      knowledge: "",
       focus: ["tech"],
       constraints: [],
     });

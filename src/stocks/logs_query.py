@@ -870,11 +870,11 @@ WIZARD_EXTRA = 'jsonPayload.event="wizard.step"'
 #: The screens in the order a newcomer meets them. `connect`, `memo` and
 #: `review` are only seen by readers who use an AI.
 WIZARD_STEPS = ("lang", "residence", "ai", "which", "connect", "memo", "review",
-                "risk", "horizon", "focus", "constraints", "notes")
+                "risk", "horizon", "knowledge", "focus", "constraints", "notes")
 
 #: The steps whose answer says who the audience is.
 _WIZARD_AUDIENCE = ("lang", "residence", "ai", "which", "risk", "horizon",
-                    "focus", "constraints")
+                    "knowledge", "focus", "constraints")
 
 _WIZARD_LISTS = ("focus", "constraints")
 
