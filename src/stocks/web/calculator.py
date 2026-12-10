@@ -496,8 +496,8 @@ def _main(lang: str, crumbs: str) -> str:
         f'<span class="calc-eye">{esc(c["cta_note"])}</span>'
         f"<h2>{esc(base['cta_title'])}</h2><p>{esc(base['cta_body'])}</p>"
         '<div class="row">'
-        f'<a class="cta-btn" rel="nofollow"'
-        f' href="{esc(guides._signin_href(lang, "tool-fifo"))}">'
+        f'<a class="cta-btn" href="{esc(guides._signin_href(lang, "tool-fifo"))}"'
+        ' rel="nofollow">'
         f'{guides._ICON_G}{esc(base["cta_signin"])}</a></div></aside></div>'
         '<section class="wrap l-more" aria-labelledby="more-h">'
         f'<div class="group-h"><h2 id="more-h">{esc(c["related"])}</h2></div>'
