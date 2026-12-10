@@ -789,6 +789,17 @@ td.bo-num {
   padding: 14px 16px;
 }
 
+/* "3 altas · 40 % · 120 vistas" is wider than the 48px count column the other
+   meter lists use: let this card size its count to the text, on one line. */
+.bo-origins .bo-meter-list li {
+  grid-template-columns: 120px 1fr auto;
+}
+
+.bo-origins .bo-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
 .bo-funnel h2,
 .bo-cohorts h2,
 .bo-origins h2 {

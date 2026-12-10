@@ -965,6 +965,144 @@ def activation(
     return {"funnel": funnel, "cohorts": cohorts}
 
 
+# The landing's page views: one `landing.view` line per response
+# (web.server.landing_response). They carry no user, so the account read above
+# never sees them. Two thousand lines a month: read whole on every snapshot,
+# no cache of their own.
+VISIT_LIMIT = 200_000
+# Hosts of a search engine's results page: the organic share of the views.
+# accounts.google.com is the sign-in redirect, not a search, and is not here.
+SEARCH_HOSTS = frozenset(
+    {
+        "google.com",
+        "bing.com",
+        "duckduckgo.com",
+        "yahoo.com",
+        "baidu.com",
+        "yandex.ru",
+        "ecosia.org",
+        "search.brave.com",
+    }
+)
+
+
+_GOOGLE_TLD = re.compile(r"google\.([a-z]{2,3}\.)?[a-z]{2,3}")
+
+
+def _is_search(ref: str) -> bool:
+    """A referrer host (web.attribution.ref_host) that is a results page."""
+    return ref in SEARCH_HOSTS or _GOOGLE_TLD.fullmatch(ref) is not None
+
+
+# The app sending its own visitors back to the landing: the site itself, and
+# the Cloud Run address the app is served from (ref_host cuts it short, so the
+# prefix is what survives). These are not acquisition.
+APP_HOSTS = frozenset({"mybrainstock.com"})
+APP_HOST_PREFIXES = ("topstocks-",)
+
+
+def _is_app(ref: str) -> bool:
+    return ref in APP_HOSTS or ref.startswith(APP_HOST_PREFIXES)
+
+
+def visit_filter() -> str:
+    return " AND ".join(
+        [
+            'resource.type="cloud_run_revision"',
+            f'resource.labels.service_name="{SERVICE}"',
+            'jsonPayload.event="landing.view"',
+        ]
+    )
+
+
+def fetch_visits(days: int = DAYS, run: Runner = _gcloud) -> tuple[list[dict], bool]:
+    """The window's landing views, oldest first; and whether the read was cut."""
+    cmd = [
+        "gcloud",
+        "logging",
+        "read",
+        visit_filter(),
+        "--project",
+        PROJECT,
+        "--freshness",
+        f"{days}d",
+        "--limit",
+        str(VISIT_LIMIT),
+        "--order",
+        "desc",
+        "--format",
+        "json(timestamp,jsonPayload.bot,jsonPayload.src,jsonPayload.ref)",
+    ]
+    raw = json.loads(run(cmd) or "[]")
+    out = []
+    for e in raw:
+        body = e.get("jsonPayload") or {}
+        ts = str(e.get("timestamp") or "")
+        if ts:
+            out.append(
+                {
+                    "ts": ts,
+                    "bot": bool(body.get("bot")),
+                    "src": str(body.get("src") or ""),
+                    "ref": str(body.get("ref") or ""),
+                }
+            )
+    out.sort(key=lambda r: r["ts"])
+    return out, len(raw) >= VISIT_LIMIT
+
+
+def visits(
+    lines: Iterable[dict],
+    *,
+    today: date | None = None,
+    days: int = DAYS,
+) -> dict:
+    """Landing views for the page: people and automated fetches apart.
+
+    `human` is what a browser did from outside the app (`bot` is
+    web.attribution's guess, not a proof, so the page says "automáticas", never
+    "rastreadores"). `from_app` are the human views the app sent back to the
+    landing (own referrer): kept apart so `human` measures acquisition. `search`
+    is the external human views whose referrer is a results page: the organic
+    share. `by_source` is the external human views per campaign token, the same
+    key the signups use (`first_source`), so the two can sit side by side.
+    """
+    today = today or datetime.now(UTC).date()
+    window = [(today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
+    daily = {d: {"day": d, "human": 0, "automated": 0} for d in window}
+    sources: Counter = Counter()
+    human = automated = from_app = search = 0
+    for line in lines:
+        day = line["ts"][:10]
+        if day not in daily:
+            continue
+        if line["bot"]:
+            automated += 1
+            daily[day]["automated"] += 1
+            continue
+        if _is_app(line["ref"]):
+            from_app += 1
+            continue
+        human += 1
+        daily[day]["human"] += 1
+        sources[line["src"]] += 1
+        search += _is_search(line["ref"])
+    return {
+        "status": "ok",
+        "error": "",
+        "days": days,
+        "human": human,
+        "from_app": from_app,
+        "automated": automated,
+        "search": search,
+        "daily": list(daily.values()),
+        "by_source": [
+            {"source": s, "views": n}
+            for s, n in sorted(sources.items(), key=lambda kv: (-kv[1], kv[0]))
+        ],
+    }
+
+
 def snapshot(
     days: int = DAYS,
     run: Runner = _gcloud,
@@ -987,6 +1125,15 @@ def snapshot(
         raise
     except Exception as exc:  # noqa: BLE001 — a page without thumbs beats none
         items, fb_error = [], f"{type(exc).__name__}: {exc}"[:300]
+    progress("visits")
+    try:
+        seen, cut = fetch_visits(days, run)
+        vis = visits(seen, days=days)
+        vis["status"] = "truncated" if cut else "ok"
+    except ReadOnly:
+        raise
+    except Exception as exc:  # noqa: BLE001 — the page without visits beats none
+        vis = {"status": "error", "error": f"{type(exc).__name__}: {exc}"[:300]}
     src = source()
     data = fold(rows, owner_slug, lines, items, days=days, source=src)
     data.update(
@@ -996,6 +1143,7 @@ def snapshot(
         unmasked=key is not None,
         logs=log_status,
         feedback_error=fb_error,
+        visits=vis,
     )
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     atomic.write_json(SNAPSHOT_FILE, data)
