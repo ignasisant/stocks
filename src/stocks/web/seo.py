@@ -137,6 +137,8 @@ _OG_LOCALE = {"en": "en_US", "es": "es_ES", "it": "it_IT"}
 # the sign-in routes (`web/oidc.py`) and the API. Transport and machinery,
 # never content — disallowed in robots.txt, and accepted by the not-found gate
 # in `server` so a real internal request is never turned away.
+LOGO_PREFIX = "/app/static/logos/"
+
 APP_PREFIXES = (
     "/legacy/",
     "/app/static/",
@@ -616,9 +618,12 @@ def robots_txt(base_url: str) -> str:
               [*allow, TICKER_PATH, f"/?{SHARE_PARAM}=", OG_PREFIX]]
     lines += [f"Disallow: {p}" for p in disallow if p != TICKER_PATH]
     lines += ["", "User-agent: *"]
-    # A guide's picture is part of a page in the index (its Article image),
-    # so it is crawlable where the other previews are not.
-    lines += [f"Allow: {p}" for p in [*allow, f"{OG_PREFIX}guide/"]]
+    # A guide's or a stock page's picture is part of a page in the index (its
+    # Article / og:image), and a stock page draws the mirrored logos: crawlable
+    # where the other previews and the rest of `/app/static/` are not. The
+    # longer Allow wins over the shorter Disallow.
+    lines += [f"Allow: {p}" for p in [
+        *allow, f"{OG_PREFIX}guide/", f"{OG_PREFIX}ticker/", LOGO_PREFIX]]
     # The preview images quote pages that are out of the index themselves.
     lines += [f"Disallow: {p}" for p in [*disallow, OG_PREFIX]]
     lines += ["", f"Sitemap: {_abs(base_url, '/sitemap.xml')}", ""]

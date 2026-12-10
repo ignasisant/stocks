@@ -30,7 +30,7 @@ import json
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
@@ -294,11 +294,14 @@ def validate(
     known = known_tickers() if known is None else known
     today = today or date.today()
 
-    txs = list(result.transactions) + resolve_splits(result, prior)
+    txs = _adopt_listings(list(result.transactions), prior) + resolve_splits(
+        result, prior
+    )
     seen = {_dupe_key(t) for t in prior}
     similar = {_loose_key(t) for t in prior if _quantified(t)}
     rebooked = Counter(_buy_key(t) for t in prior if revolut_crypto.statement_buy(t))
     legs = {(t.date, t.ticker) for t in prior if _degiro_leg(t)}
+    arrivals = {_arrival_key(t) for t in prior if t.action == transfers.TRANSFER_IN}
     checked = [Checked(tx=t) for t in txs]
 
     for c in checked:
@@ -314,6 +317,7 @@ def validate(
         _check_duplicate(c, seen, similar)
         _check_rebooked(c, rebooked)
         _check_booked_as_transfer(c, legs)
+        _check_arrived_as_transfer(c, arrivals)
         _check_snapshot(c, prior)
     _rescue_fills(checked, prior)
     _check_oversells(checked, prior, splits)
@@ -536,7 +540,7 @@ def _check_duplicate(c: Checked, seen: set, similar: set) -> None:
     different price, which is what the loose key is for.
     """
     key = _dupe_key(c.tx)
-    if key in seen:
+    if key in seen or _gross_dividend_seen(c.tx, seen):
         c.issues.append(Issue("warning", DUPLICATE, "validate.duplicate"))
     elif _quantified(c.tx) and _loose_key(c.tx) in similar:
         c.issues.append(
@@ -590,6 +594,51 @@ def _check_booked_as_transfer(c: Checked, legs: set[tuple[str, str]]) -> None:
     if c.duplicate or c.tx.action not in ("split", "merger_out", "merger_in"):
         return
     if c.tx.note.startswith("degiro") and (c.tx.date, c.tx.ticker) in legs:
+        c.issues.append(Issue("warning", DUPLICATE, "validate.duplicate"))
+
+
+def _adopt_listings(
+    txs: list[Transaction], prior: list[Transaction]
+) -> list[Transaction]:
+    """Give a bare IBKR symbol the listing the book already holds it under.
+
+    A Transaction History prints "IUSN" with no exchange, where the activity
+    statement's instrument table (or the reader) booked it as "IUSN.DE". Left
+    bare it prices as another security or as nothing, and never matches the
+    rows already there. Only a single, unambiguous listing in the book is
+    adopted; a name the book holds under two venues stays as written.
+    """
+    held = {t.ticker for t in prior}
+    venues: dict[str, set[str]] = defaultdict(set)
+    for ticker in held:
+        base, dot, suffix = ticker.rpartition(".")
+        if dot and base and 1 <= len(suffix) <= 3 and suffix.isalpha():
+            venues[base].add(ticker)
+    out = []
+    for t in txs:
+        listed = venues.get(t.ticker, set())
+        if t.note.startswith("ibkr") and t.ticker not in held and len(listed) == 1:
+            t = replace(t, ticker=next(iter(listed)))
+        out.append(t)
+    return out
+
+
+def _arrival_key(t: Transaction) -> tuple:
+    return (t.date, t.ticker, round(t.quantity, 6))
+
+
+def _check_arrived_as_transfer(c: Checked, arrivals: set[tuple]) -> None:
+    """A buy the ledger already holds as the in leg of a transfer.
+
+    The destination broker's statement prints a transferred-in position as a
+    plain buy; once the book pairs it with the departure it is a
+    `transfer_in` (by the importer's pairing or by the reader's edit). The
+    same statement imported again must not bring the buy back: that is the
+    position twice, at a cost the reader never paid.
+    """
+    if c.duplicate or c.tx.action != "buy":
+        return
+    if _arrival_key(c.tx) in arrivals:
         c.issues.append(Issue("warning", DUPLICATE, "validate.duplicate"))
 
 
@@ -840,6 +889,18 @@ def _dupe_key(t: Transaction) -> tuple:
     # withholding is put back (`portfolio.heal`).
     price = t.price - t.fee if t.action == "dividend" else t.price
     return (t.date, t.ticker, t.action, round(t.quantity, 6), round(price, 4))
+
+
+def _gross_dividend_seen(t: Transaction, seen: set) -> bool:
+    """A dividend whose gross is already booked with no withholding on it.
+
+    The key above nets the fee off, so the same payment read once without its
+    tax (a free-form reader) and once with it (a parser that pairs the tax
+    line) would differ by exactly the tax and book twice.
+    """
+    if t.action != "dividend" or not t.fee:
+        return False
+    return (t.date, t.ticker, t.action, round(t.quantity, 6), round(t.price, 4)) in seen
 
 
 def _loose_key(t: Transaction) -> tuple:

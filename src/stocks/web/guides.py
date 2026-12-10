@@ -852,7 +852,7 @@ def _index_bar(
         f'<a href="{esc(calculator_href(lang))}"{calc_on}>{esc(calc_label)}</a></nav>'
         '<span class="sp"></span>'
         f'<div class="lang" role="group" aria-label="{esc(ui["language"])}">{langs}</div>'
-        f'<a class="ghost" href="{esc(_signin_href(lang, src))}">'
+        f'<a class="ghost" href="{esc(_signin_href(lang, src))}" rel="nofollow">'
         f'{esc(translate("common.sign_in_google", lang))}</a>'
         "</div></header>"
     )
@@ -926,7 +926,8 @@ def _index_main(lang: str) -> str:
         '<div class="wrap final-in">'
         f"<h2>{esc(base['cta_title'])}</h2><p>{esc(base['cta_body'])}</p>"
         '<div class="row">'
-        f'<a class="cta-btn" href="{esc(_signin_href(lang, "guide-index"))}">'
+        f'<a class="cta-btn" href="{esc(_signin_href(lang, "guide-index"))}"'
+        ' rel="nofollow">'
         f'{_ICON_G}{esc(base["cta_signin"])}</a>'
         f'<a class="alt" href="{calc}">{esc(base["cta_calc"])}</a></div>'
         "</div></aside>"
@@ -1140,7 +1141,7 @@ def _lesson_cta(lesson: learn.Lesson, lang: str, src: str) -> str:
         '<aside class="cta">'
         f"<h2>{esc(title)}</h2><p>{esc(body)}</p>"
         '<div class="row">'
-        f'<a class="cta-btn" href="{esc(_signin_href(lang, src))}">'
+        f'<a class="cta-btn" href="{esc(_signin_href(lang, src))}" rel="nofollow">'
         f'{_ICON_G}{esc(base["cta_signin"])}</a>'
         f'<a class="alt" href="{esc(alt_href)}">{esc(alt)}</a></div></aside>'
     )
