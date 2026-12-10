@@ -476,3 +476,10 @@ def test_a_shared_list_card_names_the_list_and_its_symbols():
     untitled, tags = seo.share_head({**share, "title": "", "by": ""}, BASE, "en")
     assert untitled == "NVDA, ASML · MyBrainStock"
     assert "Una lista en MyBrainStock: NVDA, ASML" in html.unescape(tags)
+
+
+def test_search_crawlers_may_fetch_what_an_indexed_stock_page_draws():
+    group = _robots_group("*")
+    assert f"Allow: {seo.OG_PREFIX}ticker/" in group
+    assert f"Allow: {seo.LOGO_PREFIX}" in group
+    assert "Disallow: /app/static/" in group
