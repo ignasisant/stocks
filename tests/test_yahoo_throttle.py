@@ -497,6 +497,29 @@ def test_a_retired_line_stays_out_of_the_bulk_download(monkeypatch):
     assert fetch.unlisted(["AAPL", "WOLF.OLD"]) == {"WOLF.OLD"}
 
 
+def test_a_currency_pair_stays_out_of_the_bulk_download(monkeypatch):
+    # IBKR writes a conversion as BASE.QUOTE; one booked as a holding paged
+    # `yahoo.unlisted` (prod 2026-12-10, EUR.USD and USD.AED).
+    monkeypatch.setattr(fetch, "ticker_aliases", dict)
+    asked = []
+    warned = []
+    idx = pd.date_range("2026-01-05", periods=2, name="Date")
+
+    def download(symbols, **kwargs):
+        asked.extend(symbols)
+        return pd.concat({s: pd.DataFrame({"Close": [1.0, 2.0]}, index=idx)
+                          for s in symbols}, axis=1)
+
+    monkeypatch.setattr(fetch.yf, "download", download)
+    monkeypatch.setattr(fetch.obs, "warn", lambda *a, **k: warned.append(a))
+    pairs = ["EUR.USD", "USD.AED"]
+    assert list(fetch.fetch_many(["AAPL", *pairs])) == ["AAPL"]
+    assert asked == ["AAPL"]
+    assert fetch.fetch_many(pairs) == {}
+    assert fetch.unlisted(["AAPL", *pairs]) == set(pairs)
+    assert warned == []
+
+
 def test_only_the_exact_suffix_is_retired():
     assert fetch.retired("WOLF.OLD") and fetch.retired("zzzz.old")
     assert not any(map(fetch.retired, ["WOLF.NEW", "FOO-OLD", "XX.OLD2", "OLD"]))

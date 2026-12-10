@@ -35,7 +35,7 @@ from datetime import date
 from pathlib import Path
 
 from stocks.config import DATA_DIR, WATCHLIST_FILE, load_watchlist, ticker_aliases
-from stocks.data.crypto import crypto_name, is_crypto
+from stocks.data.crypto import crypto_name, is_crypto, is_currency_pair
 from stocks.data.symbols import resolved_codes
 from stocks.portfolio import (
     consistency,
@@ -45,7 +45,6 @@ from stocks.portfolio import (
     revolut_crypto,
     transfers,
 )
-from stocks.portfolio.crypto_map import FIAT
 from stocks.portfolio.ibkr import SNAPSHOT_NOTE
 from stocks.portfolio.ledger import DB_PATH, Transaction
 from stocks.portfolio.statement import ParseResult
@@ -496,7 +495,7 @@ def _check_ticker(c: Checked, known: set[str], lookup: Lookup | None) -> None:
         return
     if t in known:
         return
-    if _currency_pair(t):
+    if is_currency_pair(t):
         # IBKR writes a conversion as BASE.QUOTE (EUR.USD). Asking Yahoo for it
         # raises yahoo.unlisted, and a bought pair would be a holding that
         # never prices; its fee row may still be real, so only trades are out.
@@ -525,11 +524,6 @@ def _check_ticker(c: Checked, known: set[str], lookup: Lookup | None) -> None:
             {"ticker": t, "sources": sources},
         )
     )
-
-
-def _currency_pair(ticker: str) -> bool:
-    base, dot, quote = ticker.partition(".")
-    return bool(dot) and base in FIAT and quote in FIAT
 
 
 def _check_duplicate(c: Checked, seen: set, similar: set) -> None:
