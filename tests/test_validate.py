@@ -129,6 +129,50 @@ def test_duplicate_against_ledger_warns():
     assert len(v.duplicates) == 1
 
 
+def test_buy_already_booked_as_a_transfer_in_is_a_duplicate():
+    """The destination broker prints a transferred-in position as a buy; once
+    the book holds it as the in leg, the same statement must not add it again
+    — even at the broker's own price, which is never the departure's."""
+    arrival = _buy(qty=15, price=178.59)
+    arrival.action = "transfer_in"
+    v = validate(_result([_buy(qty=15, price=178.59)]), [arrival],
+                 known=KNOWN, today=TODAY)
+    assert v.fresh == []
+    assert len(v.duplicates) == 1
+
+
+def test_buy_beside_a_transfer_in_of_another_size_is_new():
+    arrival = _buy(qty=15)
+    arrival.action = "transfer_in"
+    v = validate(_result([_buy(qty=4)]), [arrival], known=KNOWN, today=TODAY)
+    assert len(v.fresh) == 1
+
+
+def test_dividend_with_its_tax_paired_is_the_gross_already_booked():
+    paid = Transaction(date="2025-06-01", ticker="AAPL", action="dividend",
+                       price=2.0, currency="EUR", note="ibkr")
+    again = Transaction(date="2025-06-01", ticker="AAPL", action="dividend",
+                        price=2.0, fee=0.3, currency="EUR", note="ibkr")
+    v = validate(_result([again]), [paid], known=KNOWN, today=TODAY)
+    assert v.fresh == []
+
+
+def test_bare_ibkr_symbol_takes_the_listing_the_book_holds():
+    held = _buy(ticker="AAPL.DE")
+    row = _buy(ticker="AAPL", qty=3, day="2025-07-01")
+    row.note = "ibkr"
+    v = validate(_result([row]), [held], known=KNOWN | {"AAPL.DE"}, today=TODAY)
+    assert [t.ticker for t in v.fresh] == ["AAPL.DE"]
+
+
+def test_two_listings_in_the_book_leave_a_bare_symbol_alone():
+    held = [_buy(ticker="AAPL.DE"), _buy(ticker="AAPL.L")]
+    row = _buy(ticker="AAPL", qty=3, day="2025-07-01")
+    row.note = "ibkr"
+    v = validate(_result([row]), held, known=KNOWN | {"AAPL.DE"}, today=TODAY)
+    assert [t.ticker for t in v.fresh] == ["AAPL"]
+
+
 def test_same_trade_at_a_different_price_is_a_near_duplicate():
     """A re-read of one statement prices the same trade off whichever column
     the mapping picked that time; the exact key misses it."""
