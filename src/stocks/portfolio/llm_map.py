@@ -1525,6 +1525,9 @@ Rules:
   digit strings and identify the row, not the instrument.
 - "quantity" and "price" are per share, unsigned; the action carries the
   direction. For a dividend, "price" is the total amount received.
+- When a buy or a sell prints only its total and no per-share price, put that
+  total in "amount" and leave "price" out: it is the amount of this one
+  trade, never a balance, a position value or a running total beside it.
 - "capital" is a return of capital: a payment out of capital rather than
   profit (devolución de prima de emisión), never an ordinary dividend; its
   "price" is the total amount received, as for a dividend.
@@ -1571,6 +1574,22 @@ def _pdf_batches(data: bytes) -> list[str]:
     return batches
 
 
+def _printed_number(text: str) -> str:
+    """A figure as a page prints it ("541,35 €", "1.234,56", "1,234.56") in
+    the plain form float() reads. A lone comma is a decimal one unless it
+    groups thousands ("1,234")."""
+    t = re.sub(r"[^\d.,-]", "", text)
+    if "," in t and "." in t:
+        decimal = "," if t.rfind(",") > t.rfind(".") else "."
+        group = "." if decimal == "," else ","
+        return t.replace(group, "").replace(decimal, ".")
+    if "," in t:
+        if re.fullmatch(r"-?\d{1,3}(,\d{3})+", t):
+            return t.replace(",", "")
+        return t.replace(",", ".")
+    return t
+
+
 def _transaction_from(raw: dict) -> tuple[Transaction | None, str]:
     """One extracted record as a Transaction, or None plus why not.
 
@@ -1598,15 +1617,24 @@ def _transaction_from(raw: dict) -> tuple[Transaction | None, str]:
         return None, f"ticker is the currency {currency}"
 
     def number(key: str) -> float:
+        value = raw.get(key) or 0
+        if isinstance(value, str):
+            value = _printed_number(value)
         try:
-            return abs(float(raw.get(key) or 0))
+            return abs(float(value))
         except (TypeError, ValueError):
             return 0.0
 
+    quantity, price = number("quantity"), number("price")
+    if not price and quantity and action in ("buy", "sell"):
+        # An app that prints only the trade's total ("541,35 €") leaves no
+        # per-share price to copy; the division is done here, never by the
+        # model, and only for a trade.
+        price = number("amount") / quantity
     try:
         return Transaction(
             date=day, ticker=ticker, action=action,
-            quantity=number("quantity"), price=number("price"),
+            quantity=quantity, price=price,
             currency=currency,
             fee=number("fee"), note=platforms.clean_note(str(raw.get("note") or "")),
         ), ""
@@ -1677,15 +1705,20 @@ def extract_pdf(data: bytes, provider: Provider, api_key: str = "") -> Extractio
             "row": 0, "type": "file",
             "reason": "no text could be read from this PDF",
         }]))
+    return _read_batches(batches, provider, api_key, _PDF_SYSTEM, MAX_PDF_CALLS,
+                         "page block")
 
+
+def _read_batches(batches: list[str], provider: Provider, api_key: str,
+                  system: str, limit: int, unit: str) -> Extraction:
     result = ParseResult()
     kind = KIND_NONE
-    dropped = len(batches) - MAX_PDF_CALLS
-    attempted = min(len(batches), MAX_PDF_CALLS)
+    dropped = len(batches) - limit
+    attempted = min(len(batches), limit)
     unreachable = 0
-    for index, batch in enumerate(batches[:MAX_PDF_CALLS], start=1):
+    for index, batch in enumerate(batches[:limit], start=1):
         try:
-            reply = _ask(provider, api_key, "ExtractStatement", _PDF_SYSTEM, batch)
+            reply = _ask(provider, api_key, "ExtractStatement", system, batch)
         except ProviderUnavailable:
             unreachable += 1
             result.skipped.append({
@@ -1714,13 +1747,54 @@ def extract_pdf(data: bytes, provider: Provider, api_key: str = "") -> Extractio
     if dropped > 0:  # never a silent truncation
         result.skipped.append({
             "row": 0, "type": "file",
-            "reason": f"{dropped} more page block(s) not read — the document is "
-                      f"longer than the {MAX_PDF_CALLS}-block limit",
+            "reason": f"{dropped} more {unit}(s) not read — the document is "
+                      f"longer than the {limit}-block limit",
         })
     # Every block failing means the model was never reached, so nothing has
     # been learned about the document — that is not "an unreadable PDF".
     return Extraction(result, KIND_TRADES if result.transactions else kind,
                       unavailable=unreachable == attempted)
+
+
+# What a pasted fragment or an odd text file costs at most: the table routes
+# already failed, so this is a last read, not a statement import.
+MAX_TEXT_CALLS = 2
+
+_TEXT_SYSTEM = _PDF_SYSTEM.replace(
+    "You are shown some pages of it as text; each line is one row of the page and\n"
+    '" | " separates what sat in separate columns.',
+    "You are shown it as plain text: a file or a fragment copied out of a broker's\n"
+    "app or web page, often one single operation spread over several lines (a\n"
+    "date, a label such as \"Sell trade\", the instrument, the quantity, an\n"
+    "amount). Read the lines together as one record.",
+)
+
+
+def _text_batches(data: bytes) -> list[str]:
+    """The file's text in per-call batches, never splitting a line."""
+    batches: list[str] = []
+    current: list[str] = []
+    size = 0
+    for line in _decode(data).splitlines():
+        if not line.strip():
+            continue
+        if current and size + len(line) > PDF_CHARS_PER_CALL:
+            batches.append("\n".join(current))
+            current, size = [], 0
+        current.append(line.strip())
+        size += len(line)
+    if current:
+        batches.append("\n".join(current))
+    return batches
+
+
+def extract_text(data: bytes, provider: Provider, api_key: str = "") -> Extraction:
+    """Have the model read operations out of free text: no table, no columns."""
+    batches = _text_batches(data)
+    if not batches:
+        return Extraction(ParseResult())
+    return _read_batches(batches, provider, api_key, _TEXT_SYSTEM, MAX_TEXT_CALLS,
+                         "text block")
 
 
 # ------------------------------------------------------------ symbol resolution
@@ -1934,6 +2008,10 @@ def extract(filename: str, data: bytes, provider: Provider | None,
         why = unreadable(filename, data)
         if model_pdf is not None and not why:
             return model_pdf
+        if not why and not pdf and provider is not None:
+            written = _as_text(data, provider, api_key)
+            if written is not None:
+                return written
         return Extraction(ParseResult(skipped=[{
             "row": 0, "type": "file",
             "reason": _UNREADABLE_REASON.get(
@@ -1998,6 +2076,9 @@ def extract(filename: str, data: bytes, provider: Provider | None,
                 "row": 0, "type": "file",
                 "reason": f"the assistant is down: {down}",
             }]), unavailable=True)
+        written = _as_text(data, provider, api_key)
+        if written is not None:
+            return written
         if mapping is None:
             return Extraction(ParseResult(skipped=[{
                 "row": 0, "type": "file",
@@ -2010,6 +2091,23 @@ def extract(filename: str, data: bytes, provider: Provider | None,
         mapping=used,
         columns=columns(grid, used["header_row"]) if used else (),
     )
+
+
+def _as_text(data: bytes, provider: Provider, api_key: str) -> Extraction | None:
+    """The last read of a file no table route could use: its text, as written.
+
+    A paste out of a broker's app has no header and no columns, only lines.
+    None when the bytes are a binary container (nothing to read as text) or
+    the model found no operation in it, so the caller's own reason stands.
+    """
+    if data.startswith((b"PK\x03\x04", _OLE2, b"%PDF-")):
+        return None
+    found = extract_text(data, provider, api_key)
+    if not found.result.transactions:
+        return None
+    _resolve_symbols(found.result, provider, api_key)
+    obs.event("import.llm_map.text", rows=len(found.result.transactions))
+    return found
 
 
 def _crypto(grid: list[list[str]], provider: Provider | None, api_key: str,

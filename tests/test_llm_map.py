@@ -782,6 +782,56 @@ def test_a_pdf_with_no_text_is_reported(monkeypatch):
     assert "no text could be read" in found.result.skipped[0]["reason"]
 
 
+# ------------------------------------------------------------ free text
+
+
+# Prod 2026-12-10: a reader pasted one sale copied out of a broker's app.
+PASTED_SALE = (
+    "09 dic\n2026\nOperar\n"
+    "Sell trade KYG6683N1034 NU HLDGS CL.A DL-,000066, quantity:\n"
+    "45.53734\n541,35 € 8.629,76 €"
+)
+
+
+def test_a_pasted_operation_is_read_as_text():
+    """No header, one column: no table route can read it, the model reads the
+    lines. The printed total becomes a per-share price, in Python."""
+    provider = _StubProvider(_extraction("trades", [
+        {"date": "2026-12-09", "ticker": "KYG6683N1034", "action": "sell",
+         "quantity": 45.53734, "amount": "541,35", "currency": "EUR"},
+    ]))
+    found = llm_map.extract("pasted.csv", PASTED_SALE.encode(), provider, "k")
+
+    tx, = found.result.transactions
+    assert (tx.date, tx.action, tx.quantity, tx.currency) == (
+        "2026-12-09", "sell", 45.53734, "EUR")
+    assert tx.price == pytest.approx(541.35 / 45.53734)
+    assert found.kind == llm_map.KIND_TRADES
+    assert "Sell trade" in provider.calls[0][3][0]["content"]
+
+
+def test_a_total_never_becomes_the_price_of_anything_but_a_trade():
+    tx, why = llm_map._transaction_from(
+        {"date": "2026-01-02", "ticker": "AAPL", "action": "dividend",
+         "quantity": 0, "amount": 12})
+    assert tx is not None and tx.price == 0
+    tx, _ = llm_map._transaction_from(
+        {"date": "2026-01-02", "ticker": "AAPL", "action": "buy",
+         "quantity": 2, "price": 10, "amount": 999})
+    assert tx.price == 10  # a printed price is never overridden
+
+
+def test_text_the_model_finds_nothing_in_keeps_the_table_reason():
+    found = llm_map.extract("pasted.csv", PASTED_SALE.encode(),
+                            _StubProvider(_extraction("none")), "k")
+    assert not found.result.transactions
+    assert "could not be matched" in found.result.skipped[0]["reason"]
+
+
+def test_a_spreadsheet_container_is_never_read_as_text():
+    assert llm_map._as_text(b"PK\x03\x04junk", _StubProvider(""), "k") is None
+
+
 # --------------------------------------------------------------- end to end
 
 
@@ -1239,3 +1289,14 @@ def test_an_isin_the_mapping_left_out_still_names_the_currency():
     }, grid)
     found = llm_map.apply_mapping(grid, mapping)
     assert [(t.ticker, t.currency) for t in found.transactions] == [("LVMH", "EUR")]
+
+
+@pytest.mark.parametrize("printed, plain", [
+    ("541,35 €", 541.35), ("1.234,56", 1234.56), ("1,234.56", 1234.56),
+    ("1,234", 1234.0), ("0,25", 0.25), ("45.53734", 45.53734), ("$12", 12.0),
+])
+def test_a_figure_is_read_the_way_it_is_printed(printed, plain):
+    tx, _ = llm_map._transaction_from(
+        {"date": "2026-01-02", "ticker": "AAPL", "action": "buy",
+         "quantity": 1, "price": printed})
+    assert tx.price == pytest.approx(plain)

@@ -415,15 +415,31 @@ def _merged_groups(
     return list(joined.values())
 
 
+def _sold(rows: list[Transaction]) -> dict[tuple[str, str], float]:
+    """Shares sold per (label, currency): what an edit must not grow on a
+    security whose book is already broken."""
+    out: dict[tuple[str, str], float] = defaultdict(float)
+    for tx in transfers.relabel(rows):
+        if tx.action in ("sell", "transfer_out", "merger_out"):
+            out[(tx.ticker, tx.currency)] += tx.quantity
+    return out
+
+
 def _impact(
     before: list[Transaction], after: list[Transaction]
 ) -> tuple[list[Effect], list[str], int, int]:
     was, now = _replay(before), _replay(after)
     effects: list[Effect] = []
     problems: list[str] = []
+    sold_before, sold_after = _sold(before), _sold(after)
     for key in sorted(set(was) | set(now)):
         a, b = was.get(key, _State()), now.get(key, _State())
         if b.broken and not a.broken:
+            problems.append(b.broken)
+            continue
+        if b.broken and sold_after.get(key, 0.0) - sold_before.get(key, 0.0) > 1e-9:
+            # Already inconsistent before this edit, so "newly broken" cannot
+            # tell: a sale added on top of it is refused all the same.
             problems.append(b.broken)
             continue
         years = set(a.realized) | set(b.realized)
