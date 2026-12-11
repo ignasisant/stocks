@@ -50,6 +50,7 @@ class StatementRow {
   action string? @description("buy, sell, dividend, fee, split or capital")
   quantity (float | string)? @description("a plain number")
   price (float | string)? @description("a plain number")
+  amount (float | string)? @description("a plain number: the trade's printed total, only when no per-share price is printed")
   currency string? @description("3-letter code")
   fee (float | string)? @description("a plain number")
   note string? @description("short label, optional")

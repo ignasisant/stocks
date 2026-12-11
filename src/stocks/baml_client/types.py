@@ -273,6 +273,7 @@ class StatementRow(BaseModel):
     action: typing.Optional[str] = Field(default=None, description='buy, sell, dividend, fee, split or capital')
     quantity: typing.Optional[typing.Union[float, str]] = Field(default=None, description='a plain number')
     price: typing.Optional[typing.Union[float, str]] = Field(default=None, description='a plain number')
+    amount: typing.Optional[typing.Union[float, str]] = Field(default=None, description='a plain number: the trade\'s printed total, only when no per-share price is printed')
     currency: typing.Optional[str] = Field(default=None, description='3-letter code')
     fee: typing.Optional[typing.Union[float, str]] = Field(default=None, description='a plain number')
     note: typing.Optional[str] = Field(default=None, description='short label, optional')

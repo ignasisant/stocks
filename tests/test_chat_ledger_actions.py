@@ -849,3 +849,27 @@ def test_a_fund_price_with_no_close_that_day_is_held_to_its_latest_nav(
     assert (drafted.book is None) is refused
     if refused:
         assert "422.62" in drafted.text and drafted.fill["price"] == 5000
+
+
+def test_a_total_read_as_the_price_opens_the_form_with_the_price_each(account):
+    """Prod 2026-12-10: a sale pasted from a broker's app printed only the
+    total (541,35 €) and it was filed as the price of each of 45.5 shares.
+    The close says the total ÷ shares is the price, so the form carries that."""
+    act = Action("add_transaction", "GRF.MC", {
+        "trade": "sell", "quantity": 45.0, "price": 540.0, "date": "2026-10-09"})
+    drafted = book.draft(act, db=account.db, translate=lambda k, **kw: k,
+                         resolve=SYMBOLS.get,
+                         market=lambda ticker, day, currency: (12.0, 1.0))
+    assert drafted.book is None
+    assert drafted.text == "chat.book_price_total"
+    assert drafted.fill["price"] == 12.0 and drafted.fill["quantity"] == 45.0
+
+
+def test_a_wrong_price_that_is_no_total_keeps_the_price_off_answer(account):
+    act = Action("add_transaction", "GRF.MC", {
+        "trade": "sell", "quantity": 45.0, "price": 20000.0, "date": "2026-10-09"})
+    drafted = book.draft(act, db=account.db, translate=lambda k, **kw: k,
+                         resolve=SYMBOLS.get,
+                         market=lambda ticker, day, currency: (12.0, 1.0))
+    assert drafted.text == "chat.book_price_off"
+    assert drafted.fill["price"] == 20000.0

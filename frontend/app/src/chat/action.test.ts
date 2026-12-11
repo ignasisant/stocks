@@ -34,4 +34,13 @@ describe("a trade form", () => {
     expect(typedUnits("2", "1000", "422,62")).toBe(2);
     expect(typedUnits("", "1000", "")).toBeNaN();
   });
+
+  it("waits on a sale of more than the book holds", () => {
+    const lots: [number, number][] = [[30, 10], [20, 12]];
+    expect(tradeReady(whole, lots)).toBe(true); // 50 of 50
+    expect(tradeReady({ ...whole, quantity: "50.5" }, lots)).toBe(false);
+    expect(tradeReady(whole, [])).toBe(false); // nothing held
+    expect(tradeReady({ ...whole, trade: "buy" }, [])).toBe(true);
+    expect(tradeReady(whole)).toBe(true); // lots unknown: the server decides
+  });
 });

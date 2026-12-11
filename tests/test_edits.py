@@ -174,3 +174,20 @@ def test_a_wipe_takes_the_journal_with_it(db):
     edits.commit(ops, edits.plan(ops, db).token, source="chat", path=db)
     ledger.clear(db)
     assert edits.history(db) == []
+
+
+def test_a_sale_added_to_a_book_already_oversold_is_refused_too(tmp_path):
+    """A security whose book is broken before the edit is never "newly
+    broken", so the check let any further sale through. Deleting the bad row
+    is still allowed: it does not grow what was sold."""
+    path = tmp_path / "portfolio.db"
+    ledger.add_many([Transaction("2026-01-02", "NU", "buy", 10, 10.0, "EUR"),
+                     Transaction("2026-02-02", "NU", "sell", 15, 11.0, "EUR")], path)
+    more = {"op": "add", "row": {"date": "2026-03-02", "ticker": "NU",
+                                 "action": "sell", "quantity": 1, "price": 11.0,
+                                 "currency": "EUR"}}
+    planned = edits.plan([more], path)
+    assert not planned.ok and "exceeds held" in planned.problems[0]
+
+    bad = ids(path)[1]
+    assert edits.plan([{"op": "delete", "ids": [bad]}], path).ok

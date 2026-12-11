@@ -211,6 +211,15 @@ def _add(act: Action, rows: list[Transaction], ctx: _Ctx) -> Draft:
     off = None if missing else _price_off(act.ticker, a["price"], day, currency, ctx)
     if off:
         side = a["trade"]
+        each = _each_of_total(act.ticker, a["quantity"], a["price"], day, currency, ctx)
+        if each is not None:
+            # "Sell trade … 45.53734 … 541,35 €": the app printed the trade's
+            # total and it was read as a price. The form opens with the price
+            # each, to be checked, never booked from here.
+            off = ctx.tr("chat.book_price_total", total=_n(a["price"]),
+                         price=_n(each), quantity=_n(a["quantity"]),
+                         currency=currency)
+            a["price"] = each
         return Draft(off, fill={
             "trade": side if side in ("buy", "sell") else "",
             "quantity": a["quantity"], "price": a["price"], "date": day,
@@ -355,6 +364,28 @@ def _price_off(ticker: str, price: float, day: str, currency: str,
         return None
     return ctx.tr("chat.book_price_off", price=_n(price), ticker=ticker,
                   date=day, close=_n(close * factor), currency=currency)
+
+
+def _each_of_total(ticker: str, quantity: float, price: float, day: str,
+                   currency: str, ctx: _Ctx) -> float | None:
+    """`price` ÷ `quantity` when that is what `ticker` traded at on `day` and
+    `price` itself is not: a total that was read as a price. None otherwise."""
+    try:
+        if float(quantity) <= 0:
+            return None
+        each = round(float(price) / float(quantity), 6)
+    except (TypeError, ValueError):
+        return None
+    if each <= 0 or ctx.market is None:
+        return None
+    try:
+        # Only against that day's own close: the wide band a fund held to its
+        # latest NAV gets would let a coincidence pass for a correction.
+        if not ctx.market(ticker, day, currency):
+            return None
+    except Exception:
+        return None
+    return None if _price_off(ticker, each, day, currency, ctx) else each
 
 
 def price_fits(price: float, close: float, factor: float) -> bool:

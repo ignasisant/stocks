@@ -43,12 +43,22 @@ import type { Edits, ToolCall } from "./types";
  * Review waits for it — the server would refuse anything less
  * (`tools.trade_args`), and a round trip to say "fill it in" is one too many.
  */
-export function tradeReady(form: Record<string, string> | null): boolean {
+export function tradeReady(
+  form: Record<string, string> | null,
+  lots?: [number, number][],
+): boolean {
   if (!form) return false;
   const figure = (raw: string | undefined) => Number((raw ?? "").replace(",", "."));
+  const units = typedUnits(form.quantity, form.amount, form.price);
+  // A sale of more than the book holds would break it: the plan refuses it,
+  // so Review waits (the figures row already says how many are held).
+  if (lots && form.trade === "sell") {
+    const held = lots.reduce((sum, [quantity]) => sum + quantity, 0);
+    if (units - held > 1e-9) return false;
+  }
   return (
     (form.trade === "buy" || form.trade === "sell") &&
-    typedUnits(form.quantity, form.amount, form.price) > 0 &&
+    units > 0 &&
     figure(form.price) > 0 &&
     /^\d{4}-\d{2}-\d{2}$/.test(form.date ?? "")
   );
@@ -78,6 +88,7 @@ export function ActionCard({
 
   const book = call.args.book as { change?: number | null; fill?: unknown } | undefined;
   const filling = !!book?.fill;
+  const held = (book?.fill as { lots?: [number, number][] } | undefined)?.lots;
   if (call.state === "undone") return <Badge>{t("chat.action_undone")}</Badge>;
   if (call.state === "done") {
     if (!book?.change || !onUndo) return <Badge>{t("chat.action_done")}</Badge>;
@@ -128,7 +139,7 @@ export function ActionCard({
           disabled={saving}
           onData={(data) => {
             typed.current = (data.form as Record<string, string>) ?? null;
-            setReady(tradeReady(typed.current));
+            setReady(tradeReady(typed.current, held));
           }}
         />
       )}

@@ -2062,7 +2062,7 @@ class StatementRowAst:
     def __init__(self, tb: type_builder.TypeBuilder):
         _tb = tb._tb # type: ignore (we know how to use this private attribute)
         self._bldr = _tb.class_("StatementRow")
-        self._properties: typing.Set[str] = set([  "date",  "ticker",  "action",  "quantity",  "price",  "currency",  "fee",  "note",  ])
+        self._properties: typing.Set[str] = set([  "date",  "ticker",  "action",  "quantity",  "price",  "amount",  "currency",  "fee",  "note",  ])
         self._props = StatementRowProperties(self._bldr, self._properties)
 
     def type(self) -> baml_py.FieldType:
@@ -2109,6 +2109,10 @@ class StatementRowProperties:
     @property
     def price(self) -> type_builder.ClassPropertyViewer:
         return type_builder.ClassPropertyViewer(self.__bldr.property("price"))
+    
+    @property
+    def amount(self) -> type_builder.ClassPropertyViewer:
+        return type_builder.ClassPropertyViewer(self.__bldr.property("amount"))
     
     @property
     def currency(self) -> type_builder.ClassPropertyViewer:
