@@ -430,5 +430,21 @@
   "import.field_amount": "Amount",
   "import.field_currency": "Currency",
   "import.field_fee": "Fee",
-  "import.field_note": "Note"
+  "import.field_note": "Note",
+  "import.t212_button": "Connect Trading 212",
+  "import.t212_sub": "With a read-only API key, no file",
+  "import.t212_intro": "In Trading 212: Settings → API, create a key with only the history permissions. It cannot trade. We use it once and do not keep it.",
+  "import.t212_key": "API key",
+  "import.t212_secret": "API secret",
+  "import.t212_go": "Fetch my history",
+  "import.t212_cancel": "Cancel",
+  "import.t212_asking": "Asking Trading 212 for your history…",
+  "import.t212_waiting": "Trading 212 is preparing it. This can take a few minutes; keep this page open.",
+  "import.t212_done": "History received. Review it below before anything is saved.",
+  "import.t212_bad": "Trading 212 did not accept that key or secret. Check both, and that it is a live key.",
+  "import.t212_perm": "The key lacks the history permissions. Create one with History enabled.",
+  "import.t212_slow": "Trading 212 asks for a pause. Trying again in {seconds} s.",
+  "import.t212_failed": "Trading 212 could not build the history. Try again in a minute.",
+  "import.t212_unreachable": "Could not reach Trading 212. Try again in a minute.",
+  "import.t212_invalid": "Enter the key and the secret exactly as Trading 212 showed them."
 }
