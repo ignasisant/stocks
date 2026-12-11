@@ -2882,27 +2882,69 @@ button.ag-chat-op-mark::before {
   margin: 6px 0 0;
 }
 
-/* Inline-flex, because a glyph left inline sits on the text's baseline and
-   reads as a few pixels high beside the label. */
+/* The app's outlined button (`.ag-btn`) at the drawer's size: a 32px card-fill
+   box on the hover border, 8px corners, the label at 13px semibold. Hover
+   brings the accent into the edge, never the fill. Inline-flex, because a
+   glyph left inline sits on the text's baseline and reads as a few pixels
+   high beside the label. */
 .ag-chat-btn {
   display: inline-flex;
-  gap: 5px;
+  gap: 6px;
   align-items: center;
-  padding: 3px 10px;
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-pill);
-  background: none;
-  color: var(--ag-text-secondary);
+  justify-content: center;
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid var(--ag-border-focus);
+  border-radius: var(--ag-radius-sm);
+  background: var(--ag-surface-card);
+  color: var(--ag-text-primary);
   font: inherit;
-  font-size: var(--ag-fs-xs);
+  font-size: var(--ag-fs-md);
+  font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
   touch-action: manipulation;
+  transition:
+    border-color var(--ag-dur-hover) var(--ag-ease-out),
+    scale var(--ag-dur-press) var(--ag-ease-out);
 }
 
 @media (hover: hover) {
   .ag-chat-btn:hover:not(:disabled) {
-    border-color: var(--ag-border-focus);
-    color: var(--ag-text-primary);
+    border-color: var(--ag-brand-accent);
+  }
+}
+
+.ag-chat-btn:focus-visible {
+  outline: 2px solid var(--ag-brand-accent);
+  outline-offset: 2px;
+}
+
+/* The filled button (`.ag-btn-cta`) for the one action a row exists to get
+   done: it trails the row, beside the outlined way out. */
+.ag-chat-btn-cta {
+  border-color: transparent;
+  background: var(--ag-purple-700);
+  color: var(--ag-on-brand);
+  box-shadow: 0 0 18px var(--ag-cta-halo);
+}
+
+@media (hover: hover) {
+  .ag-chat-btn-cta:hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--ag-brand-cta);
+  }
+}
+
+.ag-chat-btn-cta:disabled {
+  box-shadow: none;
+}
+
+@media (pointer: coarse) {
+  .ag-chat-btn {
+    min-height: 44px;
+    padding-inline: 16px;
   }
 }
 

@@ -285,17 +285,23 @@
 .pr-btn {
   appearance: none;
   font: inherit;
-  font-size: var(--ag-fs-sm);
+  font-size: var(--ag-fs-md);
+  font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-xs);
-  background: var(--ag-surface-sunken);
+  border: 1px solid var(--ag-border-focus);
+  border-radius: var(--ag-radius-sm);
+  background: var(--ag-surface-card);
   color: var(--ag-text-primary);
-  padding: 6px 12px;
+  min-height: 36px;
+  padding: 0 14px;
 }
 
 @media (hover: hover) {
-  .pr-btn:hover:enabled,
+  .pr-btn:hover:enabled {
+    border-color: var(--ag-brand-accent);
+  }
+
   .pr-download:hover {
     border-color: var(--ag-border-focus);
   }
@@ -307,9 +313,7 @@
 }
 
 .pr-btn-p {
-  background: var(--ag-purple-900);
-  border-color: var(--ag-purple-800);
-  color: var(--ag-text-primary);
+  border-color: var(--ag-brand-accent);
 }
 
 /* In a column that stretches its children, a button that should not. */

@@ -840,7 +840,7 @@ export function Composer({
             </button>
             <button
               type="button"
-              className="ag-chat-btn"
+              className="ag-chat-btn ag-chat-btn-cta"
               disabled={busy || reading}
               onClick={() => {
                 setPdf(null);
@@ -1000,6 +1000,9 @@ export function Composer({
               if (withheldFile(event.clipboardData)) {
                 event.preventDefault();
                 setWithheld(true);
+                // The paste is the reader's own tap, so the picker may open
+                // from it; if the phone refuses, the note's button is left.
+                if (!busy && !reading) file.current?.click();
                 return;
               }
               const pasted = pastedStatement(event.clipboardData, state.upload_types);

@@ -122,19 +122,25 @@
 .pr-signout {
   margin-left: auto;
   align-self: center;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  box-sizing: border-box;
   white-space: nowrap;
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-secondary);
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-pill);
-  padding: 5px 12px;
+  font-size: var(--ag-fs-md);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ag-text-primary);
+  background: var(--ag-surface-card);
+  border: 1px solid var(--ag-border-focus);
+  border-radius: var(--ag-radius-sm);
+  padding: 0 14px;
   text-decoration: none;
 }
 
 @media (hover: hover) {
   .pr-signout:hover {
-    border-color: var(--ag-border-focus);
-    color: var(--ag-text-primary);
+    border-color: var(--ag-brand-accent);
   }
 }
 
