@@ -430,5 +430,21 @@
   "import.field_amount": "Importe",
   "import.field_currency": "Divisa",
   "import.field_fee": "Comisión",
-  "import.field_note": "Nota"
+  "import.field_note": "Nota",
+  "import.t212_button": "Conectar Trading 212",
+  "import.t212_sub": "Con una clave API de solo lectura, sin archivo",
+  "import.t212_intro": "En Trading 212: Ajustes → API, crea una clave solo con permisos de historial. No puede operar. La usamos una vez y no la guardamos.",
+  "import.t212_key": "Clave API",
+  "import.t212_secret": "Secreto API",
+  "import.t212_go": "Traer mi historial",
+  "import.t212_cancel": "Cancelar",
+  "import.t212_asking": "Pidiendo tu historial a Trading 212…",
+  "import.t212_waiting": "Trading 212 lo está preparando. Puede tardar unos minutos; deja esta página abierta.",
+  "import.t212_done": "Historial recibido. Revísalo abajo antes de guardar nada.",
+  "import.t212_bad": "Trading 212 no acepta esa clave o ese secreto. Revisa ambos y que sea una clave real, no de práctica.",
+  "import.t212_perm": "A la clave le faltan los permisos de historial. Crea una con Historial activado.",
+  "import.t212_slow": "Trading 212 pide una pausa. Reintento en {seconds} s.",
+  "import.t212_failed": "Trading 212 no pudo preparar el historial. Inténtalo en un minuto.",
+  "import.t212_unreachable": "No pude conectar con Trading 212. Inténtalo en un minuto.",
+  "import.t212_invalid": "Escribe la clave y el secreto tal como te los mostró Trading 212."
 }

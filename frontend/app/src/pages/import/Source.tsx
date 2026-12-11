@@ -41,6 +41,7 @@ export function Source({
   errors,
   wipe,
   assistant,
+  connect,
 }: {
   platforms: Platform[];
   /** Every extension a statement can arrive as. */
@@ -59,6 +60,8 @@ export function Source({
   wipe: ReactNode;
   /** The same statement, read in the assistant instead (`ToAssistant`). */
   assistant?: ReactNode;
+  /** A broker read through its API instead of a file (`Trading212`). */
+  connect?: ReactNode;
 }) {
   const t = useT();
   const [pasting, setPasting] = useState(false);
@@ -153,6 +156,7 @@ export function Source({
             title={t("import.paste_expander")}
             trail="down"
           />
+          {connect}
           {assistant}
           {/* Hidden rather than unmounted, so closing it keeps what was pasted.
               Below both tiles on a wide card, right under its own on a narrow

@@ -430,5 +430,21 @@
   "import.field_amount": "Importo",
   "import.field_currency": "Valuta",
   "import.field_fee": "Commissione",
-  "import.field_note": "Nota"
+  "import.field_note": "Nota",
+  "import.t212_button": "Collega Trading 212",
+  "import.t212_sub": "Con una chiave API di sola lettura, senza file",
+  "import.t212_intro": "In Trading 212: Impostazioni → API, crea una chiave con i soli permessi di cronologia. Non può operare. La usiamo una volta e non la conserviamo.",
+  "import.t212_key": "Chiave API",
+  "import.t212_secret": "Segreto API",
+  "import.t212_go": "Scarica la mia cronologia",
+  "import.t212_cancel": "Annulla",
+  "import.t212_asking": "Chiedo la cronologia a Trading 212…",
+  "import.t212_waiting": "Trading 212 la sta preparando. Può volerci qualche minuto; tieni aperta la pagina.",
+  "import.t212_done": "Cronologia ricevuta. Controllala qui sotto prima di salvare qualsiasi cosa.",
+  "import.t212_bad": "Trading 212 non accetta quella chiave o quel segreto. Controlla entrambi e che sia una chiave reale.",
+  "import.t212_perm": "Alla chiave mancano i permessi di cronologia. Creane una con Cronologia attiva.",
+  "import.t212_slow": "Trading 212 chiede una pausa. Riprovo tra {seconds} s.",
+  "import.t212_failed": "Trading 212 non ha potuto preparare la cronologia. Riprova tra un minuto.",
+  "import.t212_unreachable": "Non riesco a raggiungere Trading 212. Riprova tra un minuto.",
+  "import.t212_invalid": "Inserisci la chiave e il segreto esattamente come li mostra Trading 212."
 }

@@ -873,6 +873,12 @@ export type CoverageSummary = {
   "no_buy": number;
 };
 
+export type Credentials = {
+  "key": string;
+  "secret": string;
+  "demo"?: boolean;
+};
+
 export type CryptoCycle = {
   "ticker": string;
   "quote": string;
@@ -3297,6 +3303,24 @@ export type RepliesSeen = {
   "ids": string[];
 };
 
+export type ReportPoll = {
+  "key": string;
+  "secret": string;
+  "demo"?: boolean;
+  "report_id": number;
+};
+
+export type ReportStart = {
+  "report_id": number;
+};
+
+export type ReportState = {
+  "status": "pending" | "ready";
+  "filename": string | null;
+  "content": string | null;
+  "platform": string;
+};
+
 export type RepurchaseWindow = {
   "ticker": string;
   "sell_date": string;
@@ -4992,6 +5016,12 @@ export interface Writes {
   };
   "/import/ticker": {
     POST: { body: TickerAnswer; answer: TickerAnswered };
+  };
+  "/import/trading212/report": {
+    POST: { body: Credentials; answer: ReportStart };
+  };
+  "/import/trading212/report/status": {
+    POST: { body: ReportPoll; answer: ReportState };
   };
   "/import/venue": {
     POST: { body: VenuePick; answer: VenuePicked };

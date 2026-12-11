@@ -850,6 +850,11 @@ WRITES = {
     # checked, and "every non-GET except the ones that happen not to write" is
     # not.
     ("/v1/import/preview", "post"),
+    # Read Trading 212's history with a key the reader pastes: nothing of ours
+    # is written and the key is not kept, but the secret opens an account that
+    # is not ours, so it is a session's like the preview it feeds.
+    ("/v1/import/trading212/report", "post"),
+    ("/v1/import/trading212/report/status", "post"),
     # Writes no book, only an anonymised diagnostic under data/imports/ for a
     # file the browser could not read — still a session's, so nobody who could
     # not import can fill that directory.

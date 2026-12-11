@@ -674,7 +674,8 @@
 }
 
 /* The open paste box spans the card below both tiles. */
-.im-ways > .im-paste-body {
+.im-ways > .im-paste-body,
+.im-ways > .im-t212 {
   grid-column: 1 / -1;
   order: 3;
 }
@@ -784,6 +785,32 @@
 /* `display: flex` above would otherwise beat the attribute. */
 .im-paste-body[hidden] {
   display: none;
+}
+
+/* The connect form: the same column as the paste box, fields no wider than a
+   key is. */
+.im-t212 {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.im-t212[hidden] {
+  display: none;
+}
+
+.im-t212 .im-input {
+  width: 100%;
+  max-width: 28rem;
+  font-family: var(--ag-font-mono);
+  font-size: var(--ag-fs-sm);
+}
+
+.im-t212-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 .im-check {

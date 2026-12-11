@@ -833,3 +833,20 @@ export const applyFix = (key: string) => send("POST", "/import/fix", { key });
 
 export const undoChange = (changeId: number) =>
   send<unknown>("DELETE", `/portfolio/changes/${changeId}`);
+
+/**
+ * Trading 212, read through its API: ask for the history, then ask again until
+ * it is built. The key and secret ride in the body of each call and are kept
+ * nowhere on either side; what comes back is a CSV that goes through `stage`
+ * like a picked file.
+ */
+export const t212Request = (key: string, secret: string) =>
+  send("POST", "/import/trading212/report", { key, secret }, { touches: [] });
+
+export const t212Status = (key: string, secret: string, reportId: number) =>
+  send(
+    "POST",
+    "/import/trading212/report/status",
+    { key, secret, report_id: reportId },
+    { touches: [] },
+  );

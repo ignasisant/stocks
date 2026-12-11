@@ -70,6 +70,7 @@ import { pastedFile } from "./paste";
 import { heldSet, kindsOf, newPositions } from "./tally";
 import type { Kinds } from "./tally";
 import { ToAssistant } from "./ToAssistant";
+import { Trading212 } from "./Trading212";
 import { platformHint, useVocabulary } from "./text";
 import "./import.css";
 
@@ -211,6 +212,8 @@ function Importer({
   // Tries since the last commit that left nothing to commit (`stuck.ts`).
   const [misses, setMisses] = useState(0);
   const miss = () => setMisses((n) => n + 1);
+
+  const [connecting, setConnecting] = useState(false);
 
   const file = useRef<HTMLInputElement>(null);
   const pasted = useRef("");
@@ -445,6 +448,16 @@ function Importer({
           accepts={kinds}
           platforms={platforms}
           staged={staged}
+          connect={
+            <Trading212
+              onReady={(name, blob) => {
+                setWrongType(null);
+                void stage(name, blob);
+              }}
+              onToggle={() => setConnecting((open) => !open)}
+              open={connecting}
+            />
+          }
           assistant={<ToAssistant accepts={kinds} onHanded={clear} staged={staged} />}
           // Before the preview and not beside the commit: the wipe decides
           // what the validation is run against.

@@ -72,6 +72,7 @@ from stocks.api.routes.import_statement import (
     moves,
     splits,
     statements,
+    trading212,
     venue_lines,
 )
 from stocks.api.routes.import_statement.lookups import (
@@ -143,5 +144,6 @@ for _leaf in (
     moves,
     example,
     buy_dates,
+    trading212,
 ):
     router.include_router(_leaf.router)
