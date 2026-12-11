@@ -36,7 +36,10 @@ describe("a trade form", () => {
   });
 
   it("waits on a sale of more than the book holds", () => {
-    const lots: [number, number][] = [[30, 10], [20, 12]];
+    const lots: [number, number][] = [
+      [30, 10],
+      [20, 12],
+    ];
     expect(tradeReady(whole, lots)).toBe(true); // 50 of 50
     expect(tradeReady({ ...whole, quantity: "50.5" }, lots)).toBe(false);
     expect(tradeReady(whole, [])).toBe(false); // nothing held
