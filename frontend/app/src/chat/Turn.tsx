@@ -966,14 +966,24 @@ function Jump({ step, onLeave }: { step: GuideStep; onLeave: () => void }) {
  * lines depend on the drawer's width and the markdown inside, so the fold
  * only offers itself when the box actually clipped something.
  */
+const FOLD_LINES = 3;
+
 function Folded({ text }: { text: string }) {
   const t = useT();
   const id = useId();
   const [open, setOpen] = useState(false);
-  const [clipped, setClipped] = useState(false);
+  // null until measured: drawn folded, with no button yet.
+  const [clipped, setClipped] = useState<boolean | null>(null);
   const box = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
-    const check = () => setClipped(el.scrollHeight > el.clientHeight + 1);
+    const check = () => {
+      const style = getComputedStyle(el);
+      const line =
+        parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5 || 0;
+      // The fold hides everything past three lines; when that is a single
+      // line, the button would take the room it frees, so show it all.
+      setClipped(el.scrollHeight > line * FOLD_LINES + line + 1);
+    };
     check();
     if (typeof ResizeObserver === "undefined") return;
     const seen = new ResizeObserver(check);
@@ -985,12 +995,12 @@ function Folded({ text }: { text: string }) {
       <div
         id={id}
         ref={open ? undefined : box}
-        className={open ? undefined : "ag-chat-fold"}
-        data-clipped={!open && clipped ? "" : undefined}
+        className={open || clipped === false ? undefined : "ag-chat-fold"}
+        data-clipped={!open && clipped === true ? "" : undefined}
       >
         <Markdown text={text} />
       </div>
-      {(open || clipped) && (
+      {(open || clipped === true) && (
         <button
           type="button"
           className="ag-chat-more"
@@ -1262,6 +1272,7 @@ export function Turn({
   // could not be named.
   const rateable = !!askRating && !mine && !turn.pending && !!turn.id && !turn.guide;
   const copyable = !mine && !turn.pending && !turn.guide && !!turn.content;
+  const copyMine = mine && !turn.pending && !!turn.content && !editing;
   // A link names the answer by its id, so one stored before answers had ids
   // cannot go out; nor can a refusal, which never reaches here.
   const shareable = copyable && !!turn.id && !!onShare;
@@ -1423,6 +1434,7 @@ export function Turn({
         (turn.steps?.length ?? 0) > 0 ||
         rateable ||
         copyable ||
+        copyMine ||
         onRegenerate ||
         (mine && onEdit) ||
         report) && (
@@ -1446,17 +1458,20 @@ export function Turn({
               {t("chat.see_wide")}
             </button>
           )}
-          {mine && onEdit && !editing && (
+          {mine && (copyMine || (onEdit && !editing)) && (
             <span className="ag-chat-thumbs">
-              <button
-                type="button"
-                className="ag-chat-meta-btn ag-chat-thumb"
-                aria-label={t("chat.edit")}
-                title={t("chat.edit")}
-                onClick={() => setRewording(true)}
-              >
-                <Glyph name="edit" size={14} />
-              </button>
+              {copyMine && <CopyAnswer text={turn.content} />}
+              {onEdit && !editing && (
+                <button
+                  type="button"
+                  className="ag-chat-meta-btn ag-chat-thumb"
+                  aria-label={t("chat.edit")}
+                  title={t("chat.edit")}
+                  onClick={() => setRewording(true)}
+                >
+                  <Glyph name="edit" size={14} />
+                </button>
+              )}
             </span>
           )}
           {(copyable || rateable || onRegenerate) && (
