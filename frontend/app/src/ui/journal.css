@@ -724,30 +724,37 @@
   padding-top: 0.25rem;
 }
 
+/* The app's outlined button (`.ag-btn`) at the journal's size: 32px, 8px
+   corners, 13px semibold; the accent edge marks the one that moves forward. */
 .ag-jr-btn,
 .ag-jr-propose {
+  display: inline-flex;
   flex: none;
-  padding: 0.3rem 0.75rem;
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-pill);
-  background: transparent;
-  color: var(--ag-text-secondary);
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid var(--ag-border-focus);
+  border-radius: var(--ag-radius-sm);
+  background: var(--ag-surface-card);
+  color: var(--ag-text-primary);
   font: inherit;
-  font-size: var(--ag-fs-xs);
+  font-size: var(--ag-fs-md);
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
   cursor: pointer;
 }
 
 .ag-jr-btn-accent,
 .ag-jr-propose {
   border-color: var(--ag-brand-accent);
-  color: var(--ag-brand-accent);
 }
 
 .ag-jr-propose {
   justify-self: start;
-  background: var(--ag-accent-band);
-  font-size: var(--ag-fs-sm);
-  font-weight: 500;
 }
 
 /* A buy rule that asks for less than the checklist every buy is held to. */
@@ -917,15 +924,14 @@ li[data-state="fail"] .ag-jr-check-mark {
 }
 
 @media (hover: hover) {
-  .ag-jr-btn:not(.ag-jr-btn-accent):hover,
   .ag-jr-more:hover,
   .ag-jr-fold:hover {
     color: var(--ag-text-primary);
   }
 
-  .ag-jr-btn-accent:hover,
+  .ag-jr-btn:hover,
   .ag-jr-propose:hover {
-    background: color-mix(in srgb, var(--ag-brand-accent) 18%, transparent);
+    border-color: var(--ag-brand-accent);
   }
 
   .ag-jr-rule:hover {
@@ -952,6 +958,7 @@ li[data-state="fail"] .ag-jr-check-mark {
   .ag-jr-btn,
   .ag-jr-propose {
     min-height: 44px;
+    padding-inline: 16px;
   }
 
   .ag-jr-all {

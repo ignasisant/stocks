@@ -2694,13 +2694,15 @@
 
 .tk-dcf-reset {
   min-height: 32px;
-  padding: 4px 10px;
+  padding: 0 12px;
   font: inherit;
-  font-size: var(--ag-fs-sm);
-  color: var(--ag-text-secondary);
-  background: transparent;
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-pill);
+  font-size: var(--ag-fs-md);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ag-text-primary);
+  background: var(--ag-surface-card);
+  border: 1px solid var(--ag-border-focus);
+  border-radius: var(--ag-radius-sm);
   cursor: pointer;
 }
 

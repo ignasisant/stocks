@@ -74,29 +74,46 @@
 .sn-btn,
 .sn-cta {
   align-self: flex-start;
-  display: inline-block;
-  padding: 0.45rem 0.9rem;
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-xs, 4px);
-  background: var(--ag-surface-hover);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1px solid var(--ag-border-focus);
+  border-radius: var(--ag-radius-sm);
+  background: var(--ag-surface-card);
   color: var(--ag-text-primary);
   font: inherit;
-  font-size: var(--ag-fs-sm, 0.75rem);
+  font-size: var(--ag-fs-md);
+  font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
   text-decoration: none;
 }
 
+/* The filled button (`.ag-btn-cta`): the one action the card exists for. */
 .sn-cta {
+  border-color: transparent;
   background: var(--ag-purple-700);
-  border-color: var(--ag-purple-700);
   color: var(--ag-on-brand);
-  font-weight: 600;
+  box-shadow: 0 0 18px var(--ag-cta-halo);
 }
 
 @media (hover: hover) {
+  .sn-btn:not(:disabled):hover {
+    border-color: var(--ag-brand-accent);
+  }
+
   .sn-cta:not(:disabled):hover {
     background: var(--ag-brand-cta);
-    border-color: var(--ag-brand-cta);
+  }
+}
+
+@media (pointer: coarse) {
+  .sn-btn,
+  .sn-cta {
+    min-height: 44px;
   }
 }
 
