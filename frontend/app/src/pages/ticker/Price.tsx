@@ -82,10 +82,11 @@ const RANGES = [
 export type Range = (typeof RANGES)[number];
 
 /**
- * A phone's pick, few enough to fit one row at 360px beside the chart toggle.
+ * A phone's pick: seven pills, the most that fit one row at 360px beside the
+ * chart toggle (10px padding, see ticker.css; past that the row scrolls).
  * A range picked on a wider screen joins them, so the pressed pill is there.
  */
-const PHONE_RANGES: readonly Range[] = ["1d", "6m", "1y", "5y", "max"];
+const PHONE_RANGES: readonly Range[] = ["1d", "1w", "3m", "6m", "1y", "5y", "max"];
 
 export function isRange(value: string): value is Range {
   return (RANGES as readonly string[]).includes(value);
