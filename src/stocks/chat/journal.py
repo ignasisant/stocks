@@ -118,6 +118,10 @@ EXIT_RULES = PRICE_RULES + FUNDAMENTAL_RULES + EVENT_RULES + THESIS_RULES
 # What every buy or add is held to, whatever the name, is a checklist beside
 # the plan instead (`portfolio.entry`).
 BUY_PRICE_RULES = ("buy_below", "buy_drawdown_high")
+# A buy zone can be laddered: several levels of one price measure live at
+# once, one per tranche ("1 % at 250, 1 % at 228, 1 % at 200"), each met on
+# its own. Any other measure still has one live rule a ticker.
+MAX_TRANCHES = 5
 BUY_FUNDAMENTAL_RULES = ("buy_revenue_growth_above", "buy_gross_margin_above",
                          "buy_operating_margin_above")
 BUY_VALUE_RULES = ("buy_pe_fwd_below",)
@@ -986,9 +990,14 @@ def from_chat(offer: dict, line: str) -> Shown | None:
 # ---------------------------------------------------------------- criteria
 
 
-def criterion_subject(ticker: str, rule: str) -> str:
-    """One live rule per ticker and measure: a new one replaces it."""
-    return f"criterion:{ticker.strip().upper()}:{rule}"
+def criterion_subject(ticker: str, rule: str, level: float | None = None) -> str:
+    """One live rule per ticker and measure: a new one replaces it. A buy
+    price rule is a ladder, so its subject also carries the level: one live
+    rule per ticker, measure and level."""
+    subject = f"criterion:{ticker.strip().upper()}:{rule}"
+    if rule in BUY_PRICE_RULES and level is not None:
+        subject += f":{level:g}"
+    return subject
 
 
 def rule_side(rule: str) -> str:
@@ -1042,7 +1051,8 @@ def pillars_of(value: object) -> list[str]:
 
 
 def clean_rules(rules: Iterable[dict]) -> list[dict]:
-    """The rules worth keeping, the last one per measure winning: a price
+    """The rules worth keeping, the last one per measure winning (a buy price
+    rule keeps up to MAX_TRANCHES levels, the last one per level winning): a price
     rule with a level above zero (a percent one under 100), a fundamental
     rule with a percent level in range and its `quarters`, an event rule
     alone, a thesis rule with its pillars, a P/E line over zero. Exit and
@@ -1077,8 +1087,23 @@ def clean_rules(rules: Iterable[dict]) -> list[dict]:
             continue
         if rule in CRITERION_PERCENT and level >= 100:
             continue
-        out[rule] = {"rule": rule, "level": round(level, 4)}
-    return list(out.values())
+        key = f"{rule}:{round(level, 4):g}" if rule in BUY_PRICE_RULES else rule
+        out[key] = {"rule": rule, "level": round(level, 4)}
+    return _ladders(list(out.values()))
+
+
+def _ladders(rules: list[dict]) -> list[dict]:
+    """`rules` with each buy price measure cut to its first MAX_TRANCHES
+    levels, in the order given."""
+    seen: dict[str, int] = {}
+    out = []
+    for item in rules:
+        if item["rule"] in BUY_PRICE_RULES:
+            seen[item["rule"]] = seen.get(item["rule"], 0) + 1
+            if seen[item["rule"]] > MAX_TRANCHES:
+                continue
+        out.append(item)
+    return out
 
 
 def add_criteria(path: Path, ticker: str, rules: Iterable[dict], day: date,
@@ -1109,21 +1134,44 @@ def add_criteria_many(path: Path, holdings: Iterable[tuple[str, Iterable[dict], 
             if not ticker or not kept:
                 continue
             why = _text(thesis, MAX_THESIS)
+            # A measure written here replaces every live rule of it on this
+            # ticker (the whole ladder, for a buy price rule), so a new
+            # ladder never sits beside the old one.
+            measures = {item["rule"] for item in kept}
+            old = [i for i, e in enumerate(entries)
+                   if e.type == "criterion" and e.state in LIVE
+                   and e.ticker.upper() == ticker
+                   and str(e.snapshot.get("rule") or e.action) in measures]
             for item in kept:
-                subject = criterion_subject(ticker, item["rule"])
+                subject = criterion_subject(ticker, item["rule"], item.get("level"))
                 entry = Entry(
                     id=_new_id(), type="criterion", source="chat", action=item["rule"],
                     subject=subject, ticker=ticker,
                     snapshot=dict(item),
                     evidence=why, day=iso, last=iso, updated=now,
                 )
-                for i, e in enumerate(entries):
-                    if e.type == "criterion" and e.subject == subject and e.state in LIVE:
-                        entries[i] = replace(e, state="retired",
-                                             links=(*e.links, entry.id), updated=now)
-                        entry = replace(entry, links=(*entry.links, e.id))
+                for i in old:
+                    e = entries[i]
+                    if (e.snapshot.get("rule") or e.action) != item["rule"]:
+                        continue
+                    if (item["rule"] in BUY_PRICE_RULES
+                            and e.snapshot.get("level") != item.get("level")):
+                        continue
+                    entries[i] = replace(e, state="retired",
+                                         links=(*e.links, entry.id), updated=now)
+                    entry = replace(entry, links=(*entry.links, e.id))
                 entries.append(entry)
                 written.append(entry)
+            # What the new ladder left out is retired too, linked to its
+            # first tranche: the reader moved their line.
+            for i in old:
+                if entries[i].state in LIVE:
+                    first = next(w for w in written
+                                 if w.action == (entries[i].snapshot.get("rule")
+                                                 or entries[i].action))
+                    entries[i] = replace(entries[i], state="retired",
+                                         links=(*entries[i].links, first.id),
+                                         updated=now)
         if any(out):
             _save(path, entries)
     return out
@@ -1155,8 +1203,13 @@ def restore(path: Path, entry_id: str) -> Entry | None:
         if found is None:
             return None
         rule = entries[found]
+        live = {e.id for e in entries if e.state in LIVE}
         if any(e.type == "criterion" and e.subject == rule.subject
                and e.state in LIVE for e in entries):
+            return None
+        # A rule a later write replaced stays replaced: only one the reader
+        # took down by hand comes back.
+        if live & set(rule.links):
             return None
         state = "hit" if rule.snapshot.get("hit_day") else "open"
         entries[found] = replace(rule, state=state, updated=_now())

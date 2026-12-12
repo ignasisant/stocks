@@ -1279,6 +1279,73 @@ def test_many_holdings_write_once_and_an_unusable_one_writes_nothing(path, monke
 # ---------------------------------------------------------------- buy rules
 
 
+def test_a_buy_price_rule_can_be_a_ladder_of_tranches():
+    got = journal.clean_rules([
+        {"rule": "buy_below", "level": 250},
+        {"rule": "buy_below", "level": 228},
+        {"rule": "buy_below", "level": 250},  # the same level twice is one
+        {"rule": "buy_below", "level": 200},
+        {"rule": "buy_pe_fwd_below", "level": 25},
+        {"rule": "buy_pe_fwd_below", "level": 20},  # other measures keep one
+    ])
+    assert [(r["rule"], r["level"]) for r in got] == [
+        ("buy_below", 250.0), ("buy_below", 228.0), ("buy_below", 200.0),
+        ("buy_pe_fwd_below", 20.0)]
+    many = journal.clean_rules([{"rule": "buy_below", "level": 100 + i}
+                                for i in range(journal.MAX_TRANCHES + 3)])
+    assert len(many) == journal.MAX_TRANCHES
+
+
+def test_a_ladder_lives_together_and_a_new_one_replaces_it_whole(tmp_path):
+    path = tmp_path / "journal.json"
+    first = journal.add_criteria(path, "lpla", [
+        {"rule": "buy_below", "level": 250}, {"rule": "buy_below", "level": 228},
+        {"rule": "buy_below", "level": 200}], DAY, "ladder")
+    assert [e.subject for e in first] == [
+        "criterion:LPLA:buy_below:250", "criterion:LPLA:buy_below:228",
+        "criterion:LPLA:buy_below:200"]
+    assert len(journal.criteria(journal.load(path), "LPLA", "buy")) == 3
+
+    # Another measure on the same name leaves the ladder alone.
+    journal.add_criteria(path, "LPLA", [{"rule": "buy_pe_fwd_below", "level": 18}], DAY)
+    assert len(journal.criteria(journal.load(path), "LPLA", "buy")) == 4
+
+    # A shorter ladder retires the tranche it dropped and relinks the kept one.
+    second = journal.add_criteria(path, "LPLA", [
+        {"rule": "buy_below", "level": 250}, {"rule": "buy_below", "level": 220}], DAY)
+    live = journal.criteria(journal.load(path), "LPLA", "buy")
+    assert sorted(e.snapshot.get("level") for e in live
+                  if e.action == "buy_below") == [220.0, 250.0]
+    assert any(e.action == "buy_pe_fwd_below" for e in live)
+    gone = [e for e in journal.load(path) if e.state == "retired"]
+    assert {e.snapshot["level"] for e in gone} == {250.0, 228.0, 200.0}
+    assert all(e.links for e in gone)
+    assert len(second) == 2
+
+
+def test_a_legacy_single_buy_rule_is_replaced_by_a_ladder(tmp_path):
+    path = tmp_path / "journal.json"
+    [old] = journal.add_criteria(path, "GS", [{"rule": "buy_below", "level": 560}], DAY)
+    entries = journal.load(path)
+    entries[0] = replace(entries[0], subject="criterion:GS:buy_below")  # pre-ladder id
+    journal._save(path, entries)
+    journal.add_criteria(path, "GS", [{"rule": "buy_below", "level": 560},
+                                      {"rule": "buy_below", "level": 520}], DAY)
+    live = journal.criteria(journal.load(path), "GS")
+    assert sorted(e.snapshot["level"] for e in live) == [520.0, 560.0]
+    assert old.id not in {e.id for e in live}
+
+
+def test_restoring_a_tranche_the_reader_retired_but_not_a_replaced_one(tmp_path):
+    path = tmp_path / "journal.json"
+    a, b = journal.add_criteria(path, "GS", [{"rule": "buy_below", "level": 560},
+                                             {"rule": "buy_below", "level": 520}], DAY)
+    assert journal.retire(path, b.id)
+    assert journal.restore(path, b.id) is not None
+    journal.add_criteria(path, "GS", [{"rule": "buy_below", "level": 500}], DAY)
+    assert journal.restore(path, a.id) is None
+
+
 def test_buy_rules_are_cleaned_like_their_exit_twins():
     assert journal.clean_rules([
         {"rule": "buy_below", "level": "80"},

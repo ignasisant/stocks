@@ -1999,8 +1999,10 @@ class BuyRule(BaseModel):
                   "buy_gross_margin_above", "buy_operating_margin_above",
                   "buy_pe_fwd_below"] = Field(description=(
         "buy_below: a closing price; buy_drawdown_high: % fall from the "
-        "52-week high; buy_revenue_growth_above / buy_gross_margin_above / "
-        "buy_operating_margin_above: a % the quarter's figure reaches; "
+        "52-week high (both can repeat: one rule per tranche, up to 5 "
+        "levels, each met on its own); buy_revenue_growth_above / "
+        "buy_gross_margin_above / buy_operating_margin_above: a % the "
+        "quarter's figure reaches; "
         "buy_pe_fwd_below: a forward P/E, read daily."))
     level: float = Field(description="The price, percent or P/E.")
     quarters: int | None = Field(None, ge=1, le=4, description=(
@@ -2016,7 +2018,10 @@ async def set_entry_criteria(
 ) -> CallToolResult:
     """The person's buy zones for one name, held or not, into the decision
     journal the morning card checks them against. The name is followed too:
-    its closes are only fetched for the watchlist and the book."""
+    its closes are only fetched for the watchlist and the book. A staged
+    entry is several buy_below (or buy_drawdown_high) rules, one per
+    tranche; the call replaces every live rule of the measures it carries,
+    so send the whole ladder each time."""
     def work(paths: UserPaths) -> dict:
         from stocks.api.routes import watchlist_edit
         from stocks.chat import journal

@@ -57,6 +57,15 @@ def test_the_closest_price_rule_says_how_near():
     assert far["state"] == "far"
 
 
+def test_a_ladder_reads_at_its_nearest_tranche_and_is_met_by_any_one():
+    ladder = [rule("buy_below", 250), rule("buy_below", 228), rule("buy_below", 200)]
+    near = home.buy_zone(ladder, [260.0])
+    assert near["state"] == "near" and near["level"] == 250
+    assert near["gap"] == pytest.approx(4.0, abs=0.01)
+    met = home.buy_zone(ladder, [226.0])
+    assert met["state"] == "met" and (met["met"], met["rules"]) == (2, 3)
+
+
 def test_a_drawdown_rule_reads_in_points_from_the_high():
     closes = [100.0, 90.0, 83.0]  # 17 % off the high, rule at 20
     zone = home.buy_zone([rule("buy_drawdown_high", 20)], closes)
