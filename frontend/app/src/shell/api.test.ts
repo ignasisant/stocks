@@ -21,6 +21,7 @@ import {
   writesBook,
 } from "./api";
 import { onReloadAll } from "./resume";
+import { onRequestNote, type Note } from "./requests";
 import { isRefreshing, resetFreshness, staleSince } from "./freshness";
 
 function ok(body: unknown): Response {
@@ -204,6 +205,48 @@ describe("timeout", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ reason: "timeout" });
     expect(isTransient(error)).toBe(true);
+  });
+
+  it("does not report as hung a call the page left view during", async () => {
+    // Prod 2026-12-11: an iPhone locked with Home loading; on unlock eight
+    // calls reported `timeout` at ~3,036,900 ms each, all answered again at once.
+    vi.useFakeTimers();
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    const show = (state: "visible" | "hidden") => {
+      page.visibilityState = state;
+      page.dispatchEvent(new Event("visibilitychange"));
+    };
+    vi.stubGlobal("document", page);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise<Response>((_, reject) =>
+            init.signal?.addEventListener("abort", () =>
+              reject(new DOMException("aborted", "AbortError")),
+            ),
+          ),
+      ),
+    );
+    const notes: Note[] = [];
+    onRequestNote((note) => notes.push(note));
+    try {
+      const away = get("/home/closes").catch((error: unknown) => error);
+      show("hidden");
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS + 10);
+      show("visible");
+      expect(await away).toMatchObject({ reason: "timeout" });
+      expect(notes).toEqual([]);
+
+      // The same hang with the page in view is still worth a report.
+      const seen = get("/portfolio/summary").catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS + 10);
+      expect(await seen).toMatchObject({ reason: "timeout" });
+      expect(notes.map((n) => n.outcome)).toEqual(["timeout"]);
+    } finally {
+      onRequestNote(undefined);
+      invalidate();
+    }
   });
 });
 
