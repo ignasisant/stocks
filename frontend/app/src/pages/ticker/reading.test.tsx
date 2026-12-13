@@ -10,7 +10,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { ReadingSection } from "./Reading";
+import { ReadingSection, readingFigures } from "./Reading";
 import type { Analysts, Insiders, Moat } from "./types";
 
 type Props = Parameters<typeof ReadingSection>[0];
@@ -78,9 +78,17 @@ describe("ReadingSection", () => {
   it("links each line to the section that holds it", () => {
     const html = render();
     expect(html).toContain('href="#tk-s-business"');
-    expect(html).toContain('href="#tk-s-valuation"');
     expect(html).toContain('href="#tk-s-opinions"');
-    expect(html).toContain('href="#tk-s-price"');
+  });
+
+  it("draws no tile that has nothing to say", () => {
+    // Nothing settled for the multiple, the trend or the report: three empty
+    // tiles ("—") would be the first thing a phone shows. A tile still
+    // loading is not empty, and stays.
+    const html = render();
+    expect(html).not.toContain('href="#tk-s-valuation"');
+    expect(html).not.toContain('href="#tk-s-price"');
+    expect(html).toContain("ticker.read_pending");
   });
 
   it("takes the moat's band and tone", () => {
@@ -156,5 +164,29 @@ describe("ReadingSection", () => {
   it("draws nothing pending once every card has answered, even with nothing", () => {
     const html = render({ metrics: null, analysts: null, insiders: null, moat: null });
     expect(html).not.toContain("ticker.read_pending");
+  });
+});
+
+describe("readingFigures", () => {
+  const t = Object.assign((key: string) => key, { has: () => true });
+  const none = {
+    trend: null,
+    valuation: null,
+    events: [],
+    quote: null,
+    moat: undefined,
+    analysts: undefined,
+    insiders: undefined,
+  };
+
+  it("names what the answers already held say, per card", () => {
+    const figures = readingFigures(t, { ...none, moat, analysts, insiders });
+    expect(figures.moat).toBe("Ticker.moat_rating_wide");
+    expect(figures.analysts).toContain("ticker.read_target");
+    expect(figures.insiders).toBeTruthy();
+  });
+
+  it("has no entry for a card whose answer has not arrived", () => {
+    expect(readingFigures(t, { ...none, moat: undefined })).toEqual({});
   });
 });

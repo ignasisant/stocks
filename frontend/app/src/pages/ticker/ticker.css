@@ -208,7 +208,9 @@
   background: transparent;
 }
 .tk-tabs[data-stuck] {
-  background: var(--ag-surface-page-veil);
+  /* Nearly opaque: the glass still blurs, but a card's title sliding under it
+     is no longer legible through it, as text over text. */
+  background: color-mix(in srgb, var(--ag-surface-page) 94%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
   backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: 0 1px 0 var(--ag-border);
@@ -217,6 +219,13 @@
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .tk-tabs[data-stuck] {
     background: var(--ag-surface-page);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .tk-tabs[data-stuck] {
+    background: var(--ag-surface-page);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 @media (max-width: 640px) {
@@ -3186,4 +3195,98 @@
 .tk-feed-meta {
   color: var(--ag-text-muted);
   font-size: 12px;
+}
+
+/* ------------------------------------------------------- holder's strip
+   A phone's first screen for a name the reader holds (`Price.tsx`
+   `HoldingStrip`): the price, one card with what the holding is worth, has
+   made and weighs, and an exit rule that has been hit as a band the width of
+   the page, not a chip lost under the chart. */
+.tk-hold {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tk-hold-price {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tk-hold-level {
+  font-weight: 700;
+  font-size: var(--ag-fs-2xl);
+  letter-spacing: var(--ag-track-2xl);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-hold-card {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-lg);
+  background: var(--ag-surface-raised);
+}
+
+.tk-hold-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tk-hold-label {
+  color: var(--ag-text-muted);
+  font-size: var(--ag-fs-xs);
+}
+
+.tk-hold-fig {
+  font-size: var(--ag-fs-md);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.tk-hold-note {
+  color: var(--ag-text-muted);
+  font-size: var(--ag-fs-xs);
+}
+
+.tk-hold-alert {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--ag-warn-edge);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-warn-fill-soft);
+  color: var(--ag-text-primary);
+  text-align: start;
+}
+
+.tk-hold-alert-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--ag-fs-xs);
+  color: var(--ag-text-muted);
+}
+
+.tk-hold-alert-text b {
+  font-size: var(--ag-fs-sm);
+  color: var(--ag-text-primary);
+}
+
+@container ag-main (min-width: 40.0625rem) {
+  .tk-hold {
+    display: none;
+  }
 }

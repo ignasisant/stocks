@@ -100,7 +100,7 @@ import {
 } from "./data";
 import { CompareSection } from "./Compare";
 import { PeerPicker } from "./Peers";
-import { PriceSection, isRange, type Range } from "./Price";
+import { HoldingStrip, PriceSection, isRange, type Range } from "./Price";
 import { SplitRepair } from "./Splits";
 import { AssetStatsSection, KpiSourcesSection } from "./Reference";
 import { CycleSection, HoldingSection, PositioningSection } from "./Crypto";
@@ -114,12 +114,12 @@ import {
   MoatSection,
 } from "./Sections";
 import { FundFitSection } from "./FundFit";
-import { ReadingSection } from "./Reading";
+import { ReadingSection, readingFigures } from "./Reading";
 import { SectionTabs, sectionId, type SectionKey } from "./SectionTabs";
 import { TransactionsSection } from "./Transactions";
 import { DASH, percent } from "../../shell/format";
 import { num } from "../../shell/numbers";
-import { Card, Empty, useMobile } from "./ui";
+import { Card, Empty, FoldFigures, useMobile } from "./ui";
 import type { Custodian, Profile, TickerPosition, WatchlistEntry } from "./types";
 import "./ticker.css";
 import { Badge } from "../../ui/Badge";
@@ -667,560 +667,591 @@ export default function Page() {
     </>
   );
 
+  // The figure each folded card wears under its title on a phone, out of the
+  // answers the reading already holds: a card nobody opened asks for nothing.
+  const figures = readingFigures(t, {
+    trend: trend.state === "loaded" ? trend.data : null,
+    valuation: valuation.state === "loaded" ? valuation.data : null,
+    events: events.state === "loaded" ? (events.data?.earnings ?? []) : [],
+    quote: live,
+    moat: loaded(moat),
+    analysts: loaded(analysts),
+    insiders: loaded(insiders),
+  });
+
   return (
-    <div className="tk-page">
-      <header className="tk-header" ref={head}>
-        <div className="tk-id">
-          {drawn?.logo ? <img className="tk-logo" src={drawn.logo} alt="" /> : null}
-          <div className="tk-names">
-            <div className="tk-title">
-              {/* The RESOLVED symbol. A ledger keeps whatever the broker wrote,
+    <FoldFigures.Provider value={figures}>
+      <div className="tk-page">
+        <header className="tk-header" ref={head}>
+          <div className="tk-id">
+            {drawn?.logo ? <img className="tk-logo" src={drawn.logo} alt="" /> : null}
+            <div className="tk-names">
+              <div className="tk-title">
+                {/* The RESOLVED symbol. A ledger keeps whatever the broker wrote,
                   because that string is the audit trail — and "US81762P1021"
                   tells nobody it is ServiceNow. The URL and every link keep the
                   original. */}
-              <h1>{drawn?.symbol || ticker || "—"}</h1>
-              {drawn?.name &&
-              drawn.name.toUpperCase() !== (drawn.symbol || "").toUpperCase() ? (
-                <span className="tk-name">{drawn.name}</span>
-              ) : null}
-            </div>
-            {/* What this is, before whether the reader owns it: the search box
+                <h1>{drawn?.symbol || ticker || "—"}</h1>
+                {drawn?.name &&
+                drawn.name.toUpperCase() !== (drawn.symbol || "").toUpperCase() ? (
+                  <span className="tk-name">{drawn.name}</span>
+                ) : null}
+              </div>
+              {/* What this is, before whether the reader owns it: the search box
                 finds shares, funds, coins and indices alike, and each is read
                 by different figures. Then the reader's own: held, where, and
                 the groups they filed it under. */}
-            {named || held?.held || held?.custody?.length || entry?.tags.length ? (
-              <div className="tk-meta">
-                {named ? <Badge>{t(named.label)}</Badge> : null}
-                {held?.held ? <Badge>{t("ticker.in_portfolio")}</Badge> : null}
-                <Custody marks={held?.custody ?? []} />
-                {entry?.tags.map((tag) => (
-                  <span className="tk-group" key={tag}>
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            ) : null}
+              {named || held?.held || held?.custody?.length || entry?.tags.length ? (
+                <div className="tk-meta">
+                  {named ? <Badge>{t(named.label)}</Badge> : null}
+                  {held?.held ? <Badge>{t("ticker.in_portfolio")}</Badge> : null}
+                  <Custody marks={held?.custody ?? []} />
+                  {entry?.tags.map((tag) => (
+                    <span className="tk-group" key={tag}>
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           </div>
-        </div>
-        {/* One primary action, and the rest as icons beside it: the star is a
+          {/* One primary action, and the rest as icons beside it: the star is a
             state one press flips, so it stays in sight; alerts, tags, the
             journal and sharing are "More". */}
-        {ticker && !absent ? (
-          <div className="tk-acts">
-            {/* The question is the kind's: a coin has no
+          {ticker && !absent ? (
+            <div className="tk-acts">
+              {/* The question is the kind's: a coin has no
                 fundamentals, a fund no business of its own, and an index
                 nothing to buy — so no button. A symbol still loading reads as
                 a share: the prompt is a question, not a claim. */}
-            {shape.ai ? (
-              <AiAsk
-                ticker={ticker}
-                name={drawn?.name || ticker}
-                prompt={shape.ai}
-                angles={shape.kind === "stock"}
-              />
-            ) : null}
-            <div className="tk-tools">
-              <Actions
-                ticker={ticker}
-                name={drawn?.name ?? ""}
-                held={!!held?.held}
-                inBook={!!held && (held.held || held.trades.length > 0)}
-                onBookChanged={position.state === "loaded" ? position.reload : noop}
-                trade={trade}
-                entry={entry}
-                onEntry={onEntry}
-                onMine={setMine}
-                quote={ruleQuote}
-              />
+              {shape.ai ? (
+                <AiAsk
+                  ticker={ticker}
+                  name={drawn?.name || ticker}
+                  prompt={shape.ai}
+                  angles={shape.kind === "stock"}
+                />
+              ) : null}
+              <div className="tk-tools">
+                <Actions
+                  ticker={ticker}
+                  name={drawn?.name ?? ""}
+                  held={!!held?.held}
+                  inBook={!!held && (held.held || held.trades.length > 0)}
+                  onBookChanged={position.state === "loaded" ? position.reload : noop}
+                  trade={trade}
+                  entry={entry}
+                  onEntry={onEntry}
+                  onMine={setMine}
+                  quote={ruleQuote}
+                />
+              </div>
             </div>
-          </div>
-        ) : null}
-        {/* No search box here: the shell's top-bar search is the one way to
+          ) : null}
+          {/* No search box here: the shell's top-bar search is the one way to
             change company — two boxes that both navigate is one too many, and
             only the shell's keeps the recents. */}
-      </header>
+        </header>
 
-      {/* Nothing picked yet — an invitation rather than a column of empty
+        {/* Nothing picked yet — an invitation rather than a column of empty
           cards. */}
-      {!ticker ? (
-        watchlist.state === "loading" ? (
-          <Skeleton rows={6} />
+        {!ticker ? (
+          watchlist.state === "loading" ? (
+            <Skeleton rows={6} />
+          ) : (
+            <Empty>{t("ticker.pick_prompt")}</Empty>
+          )
+        ) : absent ? (
+          <Empty>{t("ticker.not_found", { ticker })}</Empty>
         ) : (
-          <Empty>{t("ticker.pick_prompt")}</Empty>
-        )
-      ) : absent ? (
-        <Empty>{t("ticker.not_found", { ticker })}</Empty>
-      ) : (
-        <>
-          {/* The page's index, under the header and pinned once that scrolls
-              away. Only for a page long enough to need one. */}
-          <SectionTabs sections={sections} head={head} mini={mini} />
-
-          {/* Before the figures it corrects: a missing split makes every one
-              of them wrong, so the line that says so is read first. */}
-          {shape.holdable ? (
-            <SplitRepair
-              ticker={ticker}
-              position={held}
-              onChanged={position.state === "loaded" ? position.reload : noop}
-            />
-          ) : null}
-
-          {/* A company's answers to the six questions, before any of the cards
-              that hold them. */}
-          {company ? (
-            <Section at="summary" label={t("ticker.tab_summary")}>
-              <Watch id="reading" onSeen={onSeen}>
-                {() => (
-                  <ReadingSection
-                    trend={trend.state === "loaded" ? trend.data : null}
-                    valuation={valuation.state === "loaded" ? valuation.data : null}
-                    events={
-                      events.state === "loaded" ? (events.data?.earnings ?? []) : []
-                    }
-                    quote={live}
-                    metrics={loaded(metrics)}
-                    analysts={loaded(analysts)}
-                    insiders={loaded(insiders)}
-                    moat={loaded(moat)}
-                  />
-                )}
-              </Watch>
-            </Section>
-          ) : null}
-
-          {/* The bars go down as a query: the price card keeps its range and
-              chart controls through a failed fetch and shows the error in the
-              chart's slot. */}
-          <Section at="price" label={t("ticker.tab_price")}>
-            <PriceSection
-              query={bars}
-              quote={live}
-              events={events.state === "loaded" ? (events.data?.earnings ?? []) : []}
-              position={held}
-              range={shown}
-              offered={offered}
-              onRange={onRange}
-              candles={candles ?? !mobile}
-              onCandles={onCandles}
-              shape={shape}
-              fund={fund.state === "loaded" ? fund.data : null}
-              stats={stats.state === "loaded" ? stats.data : null}
-              cycle={events.state === "loaded" ? (events.data?.cycle ?? []) : []}
-              valuation={valuation.state === "loaded" ? valuation.data : null}
-              trend={trend.state === "loaded" ? trend.data : null}
-              ticker={ticker}
-              mine={mine}
-            />
-            <Slot
-              key={`levels:${ticker}`}
-              id="levels"
-              title={t("ticker.levels_title")}
-              ready={settled(levels)}
-              onSeen={onSeen}
-            >
-              {levels.state === "loaded" && levels.data ? (
-                <LevelsSection data={levels.data} currency={live?.currency ?? null} />
-              ) : null}
-            </Slot>
-            {held ? (
-              <Slot
-                key={`downside:${ticker}`}
-                id="downside"
-                title={t("ticker.downside_title")}
-                ready={settled(downside)}
-                onSeen={onSeen}
-              >
-                {downside.state === "loaded" && downside.data ? (
-                  <DownsideSection data={downside.data} />
-                ) : null}
-              </Slot>
+          <>
+            {/* A phone's holder: the holding and any exit rule it has hit, before
+              the index and the reading — the question they opened the page
+              with. */}
+            {mobile && shape.holdable ? (
+              <HoldingStrip
+                position={held}
+                quote={live}
+                units={shape.units}
+                mine={mine}
+                ticker={ticker}
+              />
             ) : null}
-          </Section>
 
-          {/* A fund: its profile and how it sits with the reader's book. */}
-          {shape.sections.fund && fund.state === "loaded" && fund.data?.is_fund ? (
-            <Section at="fund" label={t("ticker.tab_fund")}>
-              <FundSection fund={fund.data} holdings={shape.sections.fundHoldings} />
-              {fit.state === "loaded" && fit.data ? (
-                <FundFitSection fund={fund.data} fit={fit.data} />
-              ) : null}
-            </Section>
-          ) : null}
+            {/* The page's index, under the header and pinned once that scrolls
+              away. Only for a page long enough to need one. */}
+            <SectionTabs sections={sections} head={head} mini={mini} />
 
-          {/* A coin pair: your coin first — the line no market source has —
-              then where it sits in its cycle, then how the leveraged crowd
-              holds it. No statements, no Form 4, no comps. */}
-          {crypto ? (
-            <Section at="market" label={t("ticker.tab_market")}>
-              {coinHolding.state === "loaded" && coinHolding.data ? (
-                <HoldingSection holding={coinHolding.data} coin={coin} />
-              ) : null}
-              {shape.sections.cycle ? (
-                <Slot
-                  key={`cycle:${ticker}`}
-                  id="cycle"
-                  title={t("ticker.cycle_title")}
-                  ready={settled(cycle)}
-                  onSeen={onSeen}
-                >
-                  {cycle.state === "loaded" && cycle.data ? (
-                    <CycleSection cycle={cycle.data} coin={coin} />
-                  ) : null}
-                </Slot>
-              ) : null}
-              {shape.sections.positioning ? (
-                <Slot
-                  key={`positioning:${ticker}`}
-                  id="positioning"
-                  title={t("ticker.positioning_title")}
-                  ready={settled(positioning)}
-                  onSeen={onSeen}
-                >
-                  {positioning.state === "loaded" && positioning.data ? (
-                    <PositioningSection data={positioning.data} coin={coin} />
-                  ) : null}
-                </Slot>
-              ) : null}
-              {stats.state === "loaded" && stats.data ? (
-                <AssetStatsSection stats={stats.data} />
-              ) : null}
-            </Section>
-          ) : null}
+            {/* Before the figures it corrects: a missing split makes every one
+              of them wrong, so the line that says so is read first. */}
+            {shape.holdable ? (
+              <SplitRepair
+                ticker={ticker}
+                position={held}
+                onChanged={position.state === "loaded" ? position.reload : noop}
+              />
+            ) : null}
 
-          {company ? (
-            <>
-              {/* What it is worth: the multiple against its own history, then
-                  the cash it should make. */}
-              <Section at="valuation" label={t("ticker.tab_valuation")}>
-                {/* The three ways to value it on one axis, then its multiples
-                    against the rivals': the cards below hold the detail. */}
-                <Watch id="worth" onSeen={onSeen}>
+            {/* A company's answers to the six questions, before any of the cards
+              that hold them. */}
+            {company ? (
+              <Section at="summary" label={t("ticker.tab_summary")}>
+                <Watch id="reading" onSeen={onSeen}>
                   {() => (
-                    <>
-                      <WorthSection
-                        dcf={dcf.state === "loaded" ? dcf.data : null}
-                        analysts={analysts.state === "loaded" ? analysts.data : null}
-                        comps={comps.state === "loaded" ? comps.data : null}
-                      />
-                      <PeerBars comps={comps.state === "loaded" ? comps.data : null} />
-                    </>
+                    <ReadingSection
+                      trend={trend.state === "loaded" ? trend.data : null}
+                      valuation={valuation.state === "loaded" ? valuation.data : null}
+                      events={
+                        events.state === "loaded" ? (events.data?.earnings ?? []) : []
+                      }
+                      quote={live}
+                      metrics={loaded(metrics)}
+                      analysts={loaded(analysts)}
+                      insiders={loaded(insiders)}
+                      moat={loaded(moat)}
+                    />
                   )}
                 </Watch>
-                {/* Its figures are the price card's too, so they are already
+              </Section>
+            ) : null}
+
+            {/* The bars go down as a query: the price card keeps its range and
+              chart controls through a failed fetch and shows the error in the
+              chart's slot. */}
+            <Section at="price" label={t("ticker.tab_price")}>
+              <PriceSection
+                query={bars}
+                quote={live}
+                events={events.state === "loaded" ? (events.data?.earnings ?? []) : []}
+                position={held}
+                range={shown}
+                offered={offered}
+                onRange={onRange}
+                candles={candles ?? !mobile}
+                onCandles={onCandles}
+                shape={shape}
+                fund={fund.state === "loaded" ? fund.data : null}
+                stats={stats.state === "loaded" ? stats.data : null}
+                cycle={events.state === "loaded" ? (events.data?.cycle ?? []) : []}
+                valuation={valuation.state === "loaded" ? valuation.data : null}
+                trend={trend.state === "loaded" ? trend.data : null}
+                ticker={ticker}
+                mine={mine}
+              />
+              <Slot
+                key={`levels:${ticker}`}
+                id="levels"
+                title={t("ticker.levels_title")}
+                ready={settled(levels)}
+                onSeen={onSeen}
+              >
+                {levels.state === "loaded" && levels.data ? (
+                  <LevelsSection data={levels.data} currency={live?.currency ?? null} />
+                ) : null}
+              </Slot>
+              {held ? (
+                <Slot
+                  key={`downside:${ticker}`}
+                  id="downside"
+                  title={t("ticker.downside_title")}
+                  ready={settled(downside)}
+                  onSeen={onSeen}
+                >
+                  {downside.state === "loaded" && downside.data ? (
+                    <DownsideSection data={downside.data} />
+                  ) : null}
+                </Slot>
+              ) : null}
+            </Section>
+
+            {/* A fund: its profile and how it sits with the reader's book. */}
+            {shape.sections.fund && fund.state === "loaded" && fund.data?.is_fund ? (
+              <Section at="fund" label={t("ticker.tab_fund")}>
+                <FundSection fund={fund.data} holdings={shape.sections.fundHoldings} />
+                {fit.state === "loaded" && fit.data ? (
+                  <FundFitSection fund={fund.data} fit={fit.data} />
+                ) : null}
+              </Section>
+            ) : null}
+
+            {/* A coin pair: your coin first — the line no market source has —
+              then where it sits in its cycle, then how the leveraged crowd
+              holds it. No statements, no Form 4, no comps. */}
+            {crypto ? (
+              <Section at="market" label={t("ticker.tab_market")}>
+                {coinHolding.state === "loaded" && coinHolding.data ? (
+                  <HoldingSection holding={coinHolding.data} coin={coin} />
+                ) : null}
+                {shape.sections.cycle ? (
+                  <Slot
+                    key={`cycle:${ticker}`}
+                    id="cycle"
+                    title={t("ticker.cycle_title")}
+                    ready={settled(cycle)}
+                    onSeen={onSeen}
+                  >
+                    {cycle.state === "loaded" && cycle.data ? (
+                      <CycleSection cycle={cycle.data} coin={coin} />
+                    ) : null}
+                  </Slot>
+                ) : null}
+                {shape.sections.positioning ? (
+                  <Slot
+                    key={`positioning:${ticker}`}
+                    id="positioning"
+                    title={t("ticker.positioning_title")}
+                    ready={settled(positioning)}
+                    onSeen={onSeen}
+                  >
+                    {positioning.state === "loaded" && positioning.data ? (
+                      <PositioningSection data={positioning.data} coin={coin} />
+                    ) : null}
+                  </Slot>
+                ) : null}
+                {stats.state === "loaded" && stats.data ? (
+                  <AssetStatsSection stats={stats.data} />
+                ) : null}
+              </Section>
+            ) : null}
+
+            {company ? (
+              <>
+                {/* What it is worth: the multiple against its own history, then
+                  the cash it should make. */}
+                <Section at="valuation" label={t("ticker.tab_valuation")}>
+                  {/* The three ways to value it on one axis, then its multiples
+                    against the rivals': the cards below hold the detail. */}
+                  <Watch id="worth" onSeen={onSeen}>
+                    {() => (
+                      <>
+                        <WorthSection
+                          dcf={dcf.state === "loaded" ? dcf.data : null}
+                          analysts={analysts.state === "loaded" ? analysts.data : null}
+                          comps={comps.state === "loaded" ? comps.data : null}
+                        />
+                        <PeerBars
+                          comps={comps.state === "loaded" ? comps.data : null}
+                        />
+                      </>
+                    )}
+                  </Watch>
+                  {/* Its figures are the price card's too, so they are already
                     here; the slot waits for the grid's P/E it is checked
                     against. */}
-                <Slot
-                  key={`valuation:${ticker}`}
-                  id="valuation"
-                  title={t("ticker.valuation_history")}
-                  ready={wanted("valuation") && settled(metrics) && settled(valuation)}
-                  onSeen={onSeen}
-                >
-                  {valuation.state === "loaded" && valuation.data ? (
-                    <ValuationChart
-                      data={valuation.data}
-                      fundamentalPe={gridPe}
-                      trades={held?.trades ?? []}
-                    />
-                  ) : null}
-                </Slot>
+                  <Slot
+                    key={`valuation:${ticker}`}
+                    id="valuation"
+                    title={t("ticker.valuation_history")}
+                    ready={
+                      wanted("valuation") && settled(metrics) && settled(valuation)
+                    }
+                    onSeen={onSeen}
+                  >
+                    {valuation.state === "loaded" && valuation.data ? (
+                      <ValuationChart
+                        data={valuation.data}
+                        fundamentalPe={gridPe}
+                        trades={held?.trades ?? []}
+                      />
+                    ) : null}
+                  </Slot>
 
-                <Slot
-                  key={`dcf:${ticker}`}
-                  id="dcf"
-                  title={t("ticker.dcf")}
-                  ready={settled(dcf)}
-                  onSeen={onSeen}
-                >
-                  {dcf.state === "loaded" && dcf.data ? (
-                    <DcfSection dcf={dcf.data} />
-                  ) : null}
-                </Slot>
+                  <Slot
+                    key={`dcf:${ticker}`}
+                    id="dcf"
+                    title={t("ticker.dcf")}
+                    ready={settled(dcf)}
+                    onSeen={onSeen}
+                  >
+                    {dcf.state === "loaded" && dcf.data ? (
+                      <DcfSection dcf={dcf.data} />
+                    ) : null}
+                  </Slot>
 
-                <Slot
-                  key={`scenarios:${ticker}`}
-                  id="scenarios"
-                  title={t("ticker.scenarios_title")}
-                  ready={settled(dcf)}
-                  onSeen={onSeen}
-                >
-                  {dcf.state === "loaded" && dcf.data ? (
-                    <ScenariosSection dcf={dcf.data} />
-                  ) : null}
-                </Slot>
-              </Section>
+                  <Slot
+                    key={`scenarios:${ticker}`}
+                    id="scenarios"
+                    title={t("ticker.scenarios_title")}
+                    ready={settled(dcf)}
+                    onSeen={onSeen}
+                  >
+                    {dcf.state === "loaded" && dcf.data ? (
+                      <ScenariosSection dcf={dcf.data} />
+                    ) : null}
+                  </Slot>
+                </Section>
 
-              {/* The business: annual results, the KPI grid, how defensible. */}
-              <Section at="business" label={t("ticker.tab_business")}>
-                <Slot
-                  key={`about:${ticker}`}
-                  id="about"
-                  title={t("ticker.about_title")}
-                  ready={settled(about)}
-                  onSeen={onSeen}
-                >
-                  {about.state === "loaded" && about.data ? (
-                    <AboutSection data={about.data} />
-                  ) : null}
-                </Slot>
+                {/* The business: annual results, the KPI grid, how defensible. */}
+                <Section at="business" label={t("ticker.tab_business")}>
+                  <Slot
+                    key={`about:${ticker}`}
+                    id="about"
+                    title={t("ticker.about_title")}
+                    ready={settled(about)}
+                    onSeen={onSeen}
+                  >
+                    {about.state === "loaded" && about.data ? (
+                      <AboutSection data={about.data} />
+                    ) : null}
+                  </Slot>
 
-                <Slot
-                  key={`feed:${ticker}`}
-                  id="feed"
-                  title={t("ticker.feed_title")}
-                  ready={settled(feed)}
-                  onSeen={onSeen}
-                >
-                  {feed.state === "loaded" && feed.data ? (
-                    <NewsFeedSection data={feed.data} />
-                  ) : null}
-                </Slot>
+                  <Slot
+                    key={`feed:${ticker}`}
+                    id="feed"
+                    title={t("ticker.feed_title")}
+                    ready={settled(feed)}
+                    onSeen={onSeen}
+                  >
+                    {feed.state === "loaded" && feed.data ? (
+                      <NewsFeedSection data={feed.data} />
+                    ) : null}
+                  </Slot>
 
-                <Slot
-                  key={`results:${ticker}`}
-                  id="results"
-                  title={t("ticker.chart_annual_title")}
-                  ready={settled(financials)}
-                  onSeen={onSeen}
-                >
-                  {financials.state === "loaded" && financials.data ? (
-                    <FinancialsChart data={financials.data} />
-                  ) : null}
-                </Slot>
+                  <Slot
+                    key={`results:${ticker}`}
+                    id="results"
+                    title={t("ticker.chart_annual_title")}
+                    ready={settled(financials)}
+                    onSeen={onSeen}
+                  >
+                    {financials.state === "loaded" && financials.data ? (
+                      <FinancialsChart data={financials.data} />
+                    ) : null}
+                  </Slot>
 
-                <Slot
-                  key={`reaction:${ticker}`}
-                  id="reaction"
-                  title={t("ticker.reaction_title")}
-                  ready={settled(reaction)}
-                  onSeen={onSeen}
-                >
-                  {reaction.state === "loaded" && reaction.data ? (
-                    <ReactionSection data={reaction.data} />
-                  ) : null}
-                </Slot>
+                  <Slot
+                    key={`reaction:${ticker}`}
+                    id="reaction"
+                    title={t("ticker.reaction_title")}
+                    ready={settled(reaction)}
+                    onSeen={onSeen}
+                  >
+                    {reaction.state === "loaded" && reaction.data ? (
+                      <ReactionSection data={reaction.data} />
+                    ) : null}
+                  </Slot>
 
-                <Slot
-                  key={`margins:${ticker}`}
-                  id="margins"
-                  title={t("ticker.margins_title")}
-                  ready={settled(margins)}
-                  onSeen={onSeen}
-                >
-                  {margins.state === "loaded" && margins.data ? (
-                    <MarginsSection data={margins.data} />
-                  ) : null}
-                </Slot>
+                  <Slot
+                    key={`margins:${ticker}`}
+                    id="margins"
+                    title={t("ticker.margins_title")}
+                    ready={settled(margins)}
+                    onSeen={onSeen}
+                  >
+                    {margins.state === "loaded" && margins.data ? (
+                      <MarginsSection data={margins.data} />
+                    ) : null}
+                  </Slot>
 
-                <Slot
-                  key={`stockpay:${ticker}`}
-                  id="stockpay"
-                  title={t("ticker.stockpay_title")}
-                  ready={settled(stockPay)}
-                  onSeen={onSeen}
-                >
-                  {stockPay.state === "loaded" && stockPay.data ? (
-                    <StockPaySection data={stockPay.data} />
-                  ) : null}
-                </Slot>
+                  <Slot
+                    key={`stockpay:${ticker}`}
+                    id="stockpay"
+                    title={t("ticker.stockpay_title")}
+                    ready={settled(stockPay)}
+                    onSeen={onSeen}
+                  >
+                    {stockPay.state === "loaded" && stockPay.data ? (
+                      <StockPaySection data={stockPay.data} />
+                    ) : null}
+                  </Slot>
 
-                <Slot
-                  key={`health:${ticker}`}
-                  id="health"
-                  title={t("ticker.health_title")}
-                  ready={settled(health)}
-                  onSeen={onSeen}
-                >
-                  {health.state === "loaded" && health.data ? (
-                    <HealthSection data={health.data} />
-                  ) : null}
-                </Slot>
+                  <Slot
+                    key={`health:${ticker}`}
+                    id="health"
+                    title={t("ticker.health_title")}
+                    ready={settled(health)}
+                    onSeen={onSeen}
+                  >
+                    {health.state === "loaded" && health.data ? (
+                      <HealthSection data={health.data} />
+                    ) : null}
+                  </Slot>
 
-                <Slot
-                  key={`dividend:${ticker}`}
-                  id="dividend"
-                  title={t("ticker.dividend_title")}
-                  ready={settled(dividend)}
-                  onSeen={onSeen}
-                >
-                  {dividend.state === "loaded" && dividend.data ? (
-                    <DividendSection data={dividend.data} />
-                  ) : null}
-                </Slot>
+                  <Slot
+                    key={`dividend:${ticker}`}
+                    id="dividend"
+                    title={t("ticker.dividend_title")}
+                    ready={settled(dividend)}
+                    onSeen={onSeen}
+                  >
+                    {dividend.state === "loaded" && dividend.data ? (
+                      <DividendSection data={dividend.data} />
+                    ) : null}
+                  </Slot>
 
-                <Slot
-                  key={`fundamentals:${ticker}`}
-                  id="fundamentals"
-                  title={t("ticker.fundamentals")}
-                  ready={settled(metrics)}
-                  onSeen={onSeen}
-                >
-                  {metrics.state === "loaded" && metrics.data ? (
-                    <MetricsSection metrics={metrics.data} />
-                  ) : null}
-                </Slot>
+                  <Slot
+                    key={`fundamentals:${ticker}`}
+                    id="fundamentals"
+                    title={t("ticker.fundamentals")}
+                    ready={settled(metrics)}
+                    onSeen={onSeen}
+                  >
+                    {metrics.state === "loaded" && metrics.data ? (
+                      <MetricsSection metrics={metrics.data} />
+                    ) : null}
+                  </Slot>
 
-                <Slot
-                  key={`moat:${ticker}`}
-                  id="moat"
-                  title={t("ticker.moat")}
-                  ready={settled(moat)}
-                  onSeen={onSeen}
-                >
-                  {moat.state === "loaded" && moat.data ? (
-                    <MoatSection moat={moat.data} />
-                  ) : null}
-                </Slot>
-              </Section>
+                  <Slot
+                    key={`moat:${ticker}`}
+                    id="moat"
+                    title={t("ticker.moat")}
+                    ready={settled(moat)}
+                    onSeen={onSeen}
+                  >
+                    {moat.state === "loaded" && moat.data ? (
+                      <MoatSection moat={moat.data} />
+                    ) : null}
+                  </Slot>
+                </Section>
 
-              {/* Who else has a view: the street, the insiders, the shorts.
+                {/* Who else has a view: the street, the insiders, the shorts.
                   Side by side where the page is wide enough
                   (`.tk-opinions`). */}
-              <Section at="opinions" label={t("ticker.tab_opinions")}>
-                <div className="tk-opinions">
-                  <Slot
-                    key={`analysts:${ticker}`}
-                    id="analysts"
-                    title={t("ticker.analysts")}
-                    ready={settled(analysts)}
-                    onSeen={onSeen}
-                  >
-                    {analysts.state === "loaded" && analysts.data ? (
-                      <AnalystsSection
-                        data={analysts.data}
-                        options={options.state === "loaded" ? options.data : null}
-                      />
-                    ) : null}
-                  </Slot>
+                <Section at="opinions" label={t("ticker.tab_opinions")}>
+                  <div className="tk-opinions">
+                    <Slot
+                      key={`analysts:${ticker}`}
+                      id="analysts"
+                      title={t("ticker.analysts")}
+                      ready={settled(analysts)}
+                      onSeen={onSeen}
+                    >
+                      {analysts.state === "loaded" && analysts.data ? (
+                        <AnalystsSection
+                          data={analysts.data}
+                          options={options.state === "loaded" ? options.data : null}
+                        />
+                      ) : null}
+                    </Slot>
 
-                  <Slot
-                    key={`targets:${ticker}`}
-                    id="targets"
-                    title={t("ticker.targets_title")}
-                    ready={settled(targets)}
-                    onSeen={onSeen}
-                  >
-                    {targets.state === "loaded" && targets.data ? (
-                      <TargetHistorySection
-                        data={targets.data}
-                        currency={live?.currency ?? null}
-                      />
-                    ) : null}
-                  </Slot>
+                    <Slot
+                      key={`targets:${ticker}`}
+                      id="targets"
+                      title={t("ticker.targets_title")}
+                      ready={settled(targets)}
+                      onSeen={onSeen}
+                    >
+                      {targets.state === "loaded" && targets.data ? (
+                        <TargetHistorySection
+                          data={targets.data}
+                          currency={live?.currency ?? null}
+                        />
+                      ) : null}
+                    </Slot>
 
-                  <Slot
-                    key={`insiders:${ticker}`}
-                    id="insiders"
-                    title={t("ticker.insider_activity")}
-                    ready={settled(insiders)}
-                    onSeen={onSeen}
-                  >
-                    {insiders.state === "loaded" && insiders.data ? (
-                      <InsidersSection insiders={insiders.data} />
-                    ) : null}
-                  </Slot>
+                    <Slot
+                      key={`insiders:${ticker}`}
+                      id="insiders"
+                      title={t("ticker.insider_activity")}
+                      ready={settled(insiders)}
+                      onSeen={onSeen}
+                    >
+                      {insiders.state === "loaded" && insiders.data ? (
+                        <InsidersSection insiders={insiders.data} />
+                      ) : null}
+                    </Slot>
 
-                  <Slot
-                    key={`aftermath:${ticker}`}
-                    id="aftermath"
-                    title={t("ticker.aftermath_title")}
-                    ready={settled(aftermath)}
-                    onSeen={onSeen}
-                  >
-                    {aftermath.state === "loaded" && aftermath.data ? (
-                      <AftermathSection data={aftermath.data} />
-                    ) : null}
-                  </Slot>
+                    <Slot
+                      key={`aftermath:${ticker}`}
+                      id="aftermath"
+                      title={t("ticker.aftermath_title")}
+                      ready={settled(aftermath)}
+                      onSeen={onSeen}
+                    >
+                      {aftermath.state === "loaded" && aftermath.data ? (
+                        <AftermathSection data={aftermath.data} />
+                      ) : null}
+                    </Slot>
 
-                  <Slot
-                    key={`holders:${ticker}`}
-                    id="holders"
-                    title={t("ticker.holders_title")}
-                    ready={settled(holders)}
-                    onSeen={onSeen}
-                  >
-                    {holders.state === "loaded" && holders.data ? (
-                      <BigHoldersSection data={holders.data} />
-                    ) : null}
-                  </Slot>
+                    <Slot
+                      key={`holders:${ticker}`}
+                      id="holders"
+                      title={t("ticker.holders_title")}
+                      ready={settled(holders)}
+                      onSeen={onSeen}
+                    >
+                      {holders.state === "loaded" && holders.data ? (
+                        <BigHoldersSection data={holders.data} />
+                      ) : null}
+                    </Slot>
 
-                  <Slot
-                    key={`shorts:${ticker}`}
-                    id="shorts"
-                    title={t("ticker.shorts_title")}
-                    ready={settled(shorts)}
-                    onSeen={onSeen}
-                  >
-                    {shorts.state === "loaded" && shorts.data ? (
-                      <ShortsSection shorts={shorts.data} />
-                    ) : null}
-                  </Slot>
-                </div>
-              </Section>
-            </>
-          ) : null}
+                    <Slot
+                      key={`shorts:${ticker}`}
+                      id="shorts"
+                      title={t("ticker.shorts_title")}
+                      ready={settled(shorts)}
+                      onSeen={onSeen}
+                    >
+                      {shorts.state === "loaded" && shorts.data ? (
+                        <ShortsSection shorts={shorts.data} />
+                      ) : null}
+                    </Slot>
+                  </div>
+                </Section>
+              </>
+            ) : null}
 
-          {/* "Did it beat the index" closes the read, whatever the kind; a
+            {/* "Did it beat the index" closes the read, whatever the kind; a
               company's rivals table goes with it. Not before the profile
               answers: alone under the price card it would count as seen, and
               be asked for before the sections that then come in above it. */}
-          {company || (shape.compare && profile.state !== "loading") ? (
-            <Section at="compare" label={t("ticker.tab_compare")}>
-              {shape.compare ? (
-                <Slot
-                  key={`compare:${ticker}`}
-                  id="compare"
-                  title={t("ticker.compare")}
-                  note={t("ticker.compare_note", { base })}
-                  ready={wanted("compare")}
-                  onSeen={onSeen}
-                >
-                  <CompareSection ticker={ticker} base={base} />
-                </Slot>
-              ) : null}
-              {company ? (
-                <Watch
-                  key={`comparables:${ticker}`}
-                  id="comparables"
-                  onSeen={onSeen}
-                  folds
-                >
-                  {(onShown) => (
-                    <ComparablesSection
-                      comps={comps.state === "loaded" ? comps.data : null}
-                      onShown={onShown}
-                    >
-                      <PeerPicker
-                        ticker={ticker}
-                        watchlist={entries}
-                        peers={peers}
-                        onPeers={picksPeers}
-                      />
-                    </ComparablesSection>
-                  )}
-                </Watch>
-              ) : null}
-              {company ? <KpiSourcesSection /> : null}
-            </Section>
-          ) : null}
+            {company || (shape.compare && profile.state !== "loading") ? (
+              <Section at="compare" label={t("ticker.tab_compare")}>
+                {shape.compare ? (
+                  <Slot
+                    key={`compare:${ticker}`}
+                    id="compare"
+                    title={t("ticker.compare")}
+                    note={t("ticker.compare_note", { base })}
+                    ready={wanted("compare")}
+                    onSeen={onSeen}
+                  >
+                    <CompareSection ticker={ticker} base={base} />
+                  </Slot>
+                ) : null}
+                {company ? (
+                  <Watch
+                    key={`comparables:${ticker}`}
+                    id="comparables"
+                    onSeen={onSeen}
+                    folds
+                  >
+                    {(onShown) => (
+                      <ComparablesSection
+                        comps={comps.state === "loaded" ? comps.data : null}
+                        onShown={onShown}
+                      >
+                        <PeerPicker
+                          ticker={ticker}
+                          watchlist={entries}
+                          peers={peers}
+                          onPeers={picksPeers}
+                        />
+                      </ComparablesSection>
+                    )}
+                  </Watch>
+                ) : null}
+                {company ? <KpiSourcesSection /> : null}
+              </Section>
+            ) : null}
 
-          {/* The reader's own rows, last: a record to check against a
+            {/* The reader's own rows, last: a record to check against a
               statement now and then, not something read on every visit. */}
-          {ledgered && held && ticker ? (
-            <Section at="transactions" label={t("ticker.tab_transactions")}>
-              <TransactionsSection
-                ticker={ticker}
-                base={base}
-                position={held}
-                units={shape.units}
-                last={quoted}
-              />
-            </Section>
-          ) : null}
-        </>
-      )}
-    </div>
+            {ledgered && held && ticker ? (
+              <Section at="transactions" label={t("ticker.tab_transactions")}>
+                <TransactionsSection
+                  ticker={ticker}
+                  base={base}
+                  position={held}
+                  units={shape.units}
+                  last={quoted}
+                />
+              </Section>
+            ) : null}
+          </>
+        )}
+      </div>
+    </FoldFigures.Provider>
   );
 }
 

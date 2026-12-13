@@ -10,13 +10,21 @@
  * writes one.
  */
 
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { Fold } from "../../ui/Fold";
 import { Kpi, KpiGrid, bandTone, chipFor } from "../../ui/Kpi";
 import { Segmented as Seg } from "../../ui/Segmented";
 import { num } from "../../shell/numbers";
+import { useMobile } from "../../shell/useMobile";
 
 export { useMobile } from "../../shell/useMobile";
+
+/**
+ * The one figure a folded card wears beside its title on a phone, by the
+ * card's fold id: what is inside, readable without opening it. Provided by the
+ * page from answers it already holds, so a card never fetches for its figure.
+ */
+export const FoldFigures = createContext<Record<string, string>>({});
 
 export function Card({
   title,
@@ -36,9 +44,13 @@ export function Card({
   onShown?: () => void;
   children: ReactNode;
 }) {
+  const figures = useContext(FoldFigures);
+  const mobile = useMobile();
+  const figure = fold && mobile ? figures[fold] : undefined;
   const head = (title || note) && (
-    <div className="tk-card-head">
+    <div className={figure ? "tk-card-head" : "tk-card-head"}>
       {title && <h2 className="tk-h2">{title}</h2>}
+      {figure ? <span className="ag-fold-figure">{figure}</span> : null}
       {note && <p className="tk-note">{note}</p>}
     </div>
   );

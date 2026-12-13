@@ -9,7 +9,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { calendarDay } from "../../shell/dates";
 import { layout } from "./layout";
-import { PriceSection, intraday } from "./Price";
+import { HoldingStrip, PriceSection, intraday } from "./Price";
+import type { JournalEntry } from "../../ui/Journal";
 import type { AssetKind } from "../../shell/assets";
 import type {
   Bars,
@@ -496,12 +497,65 @@ describe("the phone hero", () => {
     expect(html).not.toContain("tk-hero-trend");
   });
 
-  it("keeps the meter row above a holder's tiles", () => {
+  it("leaves a holder's tiles to the strip above the tabs", () => {
     dom();
     column.phone = true;
     const html = render(position);
-    expect(html.indexOf("tk-hero-range")).toBeLessThan(html.indexOf("ag-kpis"));
+    // The hero keeps the price, the chart's reading and the year's meter; the
+    // holding's own figures are `HoldingStrip`'s, so none is printed twice.
+    expect(html).toContain("tk-hero-range");
+    expect(html).not.toContain("ag-kpis");
     expect(html).not.toContain("≈ €");
+  });
+});
+
+describe("the holder's strip", () => {
+  const strip = (props: Partial<Parameters<typeof HoldingStrip>[0]> = {}) =>
+    renderToStaticMarkup(
+      <HoldingStrip
+        position={position}
+        quote={quote}
+        units={false}
+        mine={null}
+        ticker="ORCL"
+        {...props}
+      />,
+    );
+  const hit = {
+    type: "criterion",
+    action: "thesis",
+    state: "hit",
+    ticker: "ORCL",
+    snapshot: { rule: "thesis" },
+  } as unknown as JournalEntry;
+  const mine = (entries: JournalEntry[]) => ({
+    rules: [],
+    entries,
+    openAlerts: () => {},
+    openJournal: () => {},
+  });
+
+  it("reads the price, the value, the gain and the weight in one card", () => {
+    const html = strip();
+    expect(html).toContain("tk-hold-level");
+    expect(html).toContain("Position value");
+    expect(html).toContain("Unsold gain");
+    expect(html).toContain("ticker.pct_portfolio");
+    // The day's move is named as pre-market, not passed off as the session's.
+    expect(html).toContain("ticker.session_pre");
+  });
+
+  it("draws nothing for a name the reader does not hold", () => {
+    expect(strip({ position: { ...position, held: false } })).toBe("");
+    expect(strip({ position: null })).toBe("");
+  });
+
+  it("lifts an exit rule that has been hit into a band of its own", () => {
+    expect(strip({ mine: mine([hit]) })).toContain("tk-hold-alert");
+    expect(strip({ mine: mine([{ ...hit, state: "open" }]) })).not.toContain(
+      "tk-hold-alert",
+    );
+    expect(strip()).not.toContain("tk-hold-alert");
   });
 });
 

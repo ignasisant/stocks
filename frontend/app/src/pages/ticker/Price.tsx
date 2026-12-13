@@ -36,10 +36,11 @@ import {
   type ChartWindow,
 } from "./PriceChart";
 import { Bold, Card, Empty, Metric, Metrics, Segmented, useMobile } from "./ui";
-import { EntryFit, Yours } from "./Yours";
+import { EntryFit, marks, Yours } from "./Yours";
 import {
   Chip,
   type ChipSpec,
+  Help,
   Kpi,
   KpiGrid,
   type Tone,
@@ -263,6 +264,9 @@ export function PriceSection({
     : [];
   // Why the price moved, when a report landed this week.
   const recent = recentResults(events, today);
+  // A phone's holder reads the holding above the page's tabs (`HoldingStrip`),
+  // so the hero under them carries the price and the chart's reading only.
+  const stripped = mobile && tiles.length > 0;
 
   // The range and chart type sit under the chart they drive, and stay there
   // while it loads, fails or has nothing to draw.
@@ -344,7 +348,7 @@ export function PriceSection({
             sessionNote={sessionNote}
             periodLine={periodLine}
             periodUp={periodPct !== null && periodPct >= 0}
-            tiles={tiles}
+            tiles={stripped ? [] : tiles}
             cells={cells}
             currency={unit}
             approxLine={approxLine}
@@ -433,7 +437,7 @@ export function PriceSection({
         {drawable && mobile ? (
           <Figures
             cells={cells}
-            held={tiles.length > 0}
+            held={tiles.length > 0 && !stripped}
             recent={recent}
             entry={ticker && mine ? <EntryFit ticker={ticker} /> : null}
             t={t}
@@ -1234,6 +1238,107 @@ function countNote(t: Translate, count: number, units: boolean): string {
 }
 
 /** One of the holding's tiles, ready for `Kpi` in either layout. */
+/**
+ * A phone holder's first screen: where the price stands, what the holding is
+ * worth, what it has made and today's move, and a standing exit rule that has
+ * been hit — before "the reading", which answers a different question (what
+ * the app thinks of the company) than the one a holder opens the page with
+ * (how is mine doing, and is there anything I told myself to do).
+ *
+ * The same three figures `positionTiles` builds for the desktop's price row,
+ * drawn as one row; the weight is a line under it. Nothing is drawn for a
+ * name not held.
+ */
+export function HoldingStrip({
+  position,
+  quote,
+  units,
+  mine,
+  ticker,
+}: {
+  position: TickerPosition | null;
+  quote: Quote | null;
+  units: boolean;
+  mine: Mine | null;
+  ticker: string;
+}) {
+  const t = useT();
+  if (!position?.held || !isNum(quote?.price)) return null;
+  const dayPct = quote.pct ?? null;
+  const dim = quote.market_open === false;
+  const [value, gain, weight] = positionTiles(
+    position,
+    quote.price,
+    dayPct,
+    dim,
+    quote,
+    units,
+    t,
+  );
+  if (!value || !gain || !weight) return null;
+  const extended = quote.session === "pre" || quote.session === "post";
+  const hit = mine
+    ? marks(mine.rules, mine.entries, quote.price, true, ticker).find(
+        (one) => one.kind === "exit" && one.key === "ticker.mine_exit_hit",
+      )
+    : undefined;
+  const cell = (tile: Tile, chip: ChipSpec | null | undefined) => (
+    <div className="tk-hold-cell">
+      <span className="tk-hold-label">
+        {tile.label}
+        <Help text={tile.help} />
+      </span>
+      <b className="tk-hold-fig">{tile.value}</b>
+      <Chip chip={chip} />
+    </div>
+  );
+  return (
+    <div className="tk-hold">
+      <div className="tk-hold-price">
+        <span className="tk-hold-level">
+          {money(quote.price, { digits: 2 }) ?? DASH}
+        </span>
+        {quote.currency ? (
+          <span className="tk-hero-session">{quote.currency}</span>
+        ) : null}
+        <Chip
+          chip={chipFor(
+            dayPct,
+            dayPct === null
+              ? null
+              : `${decimal(dayPct * 100, { digits: 2, signed: "always" }) ?? DASH}%`,
+            dim,
+          )}
+        />
+        {extended && quote.session ? (
+          <span className="tk-hero-session">
+            {t(`ticker.session_${quote.session}`)}
+          </span>
+        ) : null}
+      </div>
+      <div className="tk-hold-card" role="group" aria-label={t("ticker.your_position")}>
+        {cell(value, value.chip)}
+        {cell(gain, gain.chip)}
+        <div className="tk-hold-cell">
+          <span className="tk-hold-label">{weight.label}</span>
+          <b className="tk-hold-fig">{weight.value}</b>
+          {weight.note ? <span className="tk-hold-note">{weight.note}</span> : null}
+        </div>
+      </div>
+      {hit && mine ? (
+        <button type="button" className="tk-hold-alert" onClick={mine.openJournal}>
+          <Glyph name="warning" size={18} />
+          <span className="tk-hold-alert-text">
+            <b>{t("ticker.mine_exit_hit")}</b>
+            <span>{t("ticker.mine_exit_hit_sub")}</span>
+          </span>
+          <Glyph name="chevron_right" size={18} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 type Tile = {
   key: "value" | "gain" | "weight";
   label: string;

@@ -93,6 +93,61 @@ function Glyph({ name }: { name: Glyph }) {
   );
 }
 
+/**
+ * The one figure a folded card shows beside its title, for the cards whose
+ * answer the reading above already holds — so no request is made for a card
+ * the reader has not opened. Keyed by the card's fold id; a card with nothing
+ * settled yet, or nothing to say, has no entry.
+ */
+export function readingFigures(
+  t: ReturnType<typeof useT>,
+  data: {
+    trend: Trend | null;
+    valuation: Valuation | null;
+    events: EarningsEvent[];
+    quote: Quote | null;
+    moat: Maybe<Moat>;
+    analysts: Maybe<Analysts>;
+    insiders: Maybe<Insiders>;
+  },
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (data.moat?.rating_key) out.moat = capital(t(data.moat.rating_key));
+  const { analysts } = data;
+  if (analysts?.covered) {
+    const upside = isNum(analysts.targets?.upside_median)
+      ? percent(analysts.targets.upside_median, {
+          digits: 0,
+          signed: "always",
+          tight: true,
+        })
+      : null;
+    out.analysts = [
+      ratingLabel(t, analysts.rating),
+      upside ? t("ticker.read_target", { pct: upside }) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  if (data.insiders !== undefined) {
+    out.insiders = insiderText(t, data.insiders, "");
+  }
+  const pe = cell("pe", {
+    bars: null,
+    live: data.quote?.price ?? data.trend?.price ?? null,
+    fund: null,
+    stats: null,
+    quote: data.quote,
+    valuation: data.valuation,
+    trend: data.trend,
+    events: data.events,
+    today: isoToday(),
+    t,
+  });
+  if (pe.value !== DASH) out.valuation = `${pe.label} ${pe.value}`;
+  return out;
+}
+
 export function ReadingSection({
   trend,
   valuation,
@@ -218,11 +273,16 @@ export function ReadingSection({
     },
   ];
 
+  // A signal with nothing to say ("Business —", a settled answer with no moat
+  // rated) is not drawn: an empty tile in the page's first screen reads as a
+  // gap, and the rest of the row is the reading.
+  const drawn = signals.filter((one) => !(one.value === DASH && !one.sub));
+
   const judged = metrics?.judged;
   return (
     <Card title={t("ticker.reading")}>
       <ul className="tk-signals">
-        {signals.map((one) => (
+        {drawn.map((one) => (
           <li key={one.key}>
             <a
               className={`ag-kpi-link ag-tone-${one.tone}`}
