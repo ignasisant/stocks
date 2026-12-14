@@ -34,7 +34,9 @@ const LONG_FRAME_MS = 200;
 const MAX_SCRIPTS = 3;
 const MAX_BATCH = 10;
 
-type Entry = Record<string, unknown> & { kind: "freeze" | "session" | "request" };
+export type Entry = Record<string, unknown> & {
+  kind: "freeze" | "session" | "request" | "layout";
+};
 
 interface Script {
   duration: number;
@@ -60,7 +62,7 @@ let requests = 0;
 const requested = new Set<string>();
 
 /** The page, as the router names it: the first path segment, or `home`. */
-function where(): string {
+export function where(): string {
   const slug = window.location.pathname.replace(/^\/+/, "").split("/")[0] ?? "";
   return (slug || "home").slice(0, 40);
 }
@@ -95,7 +97,7 @@ export function flush(): void {
   }
 }
 
-function enqueue(entry: Entry, now = false): void {
+export function enqueue(entry: Entry, now = false): void {
   queue.push(entry);
   if (now || queue.length >= MAX_BATCH) flush();
   else timer ??= setTimeout(flush, BATCH_MS);
