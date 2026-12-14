@@ -1747,7 +1747,7 @@ export type Healed = {
 };
 
 export type HealthInput = {
-  "events": (Freeze | Session | Request_)[];
+  "events": (Freeze | Session | Request_ | Layout)[];
   "bundle"?: string;
 };
 
@@ -2166,6 +2166,22 @@ export type LastImport = {
 
 export type Launch = {
   "device"?: "ios" | "android" | "desktop" | "other";
+};
+
+export type Layout = {
+  "kind": "layout";
+  "what": "overflow" | "shift";
+  "where"?: string;
+  "vw": number;
+  "vh": number;
+  "selector"?: string | null;
+  "px"?: number | null;
+  "html_px"?: number | null;
+  "cls"?: number | null;
+  "largest"?: number | null;
+  "shifts"?: number | null;
+  "text_len"?: number | null;
+  "long_text"?: boolean | null;
 };
 
 export type Learned = {
