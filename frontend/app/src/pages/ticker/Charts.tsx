@@ -103,17 +103,21 @@ function Annual({ data }: { data: Financials }) {
     ...projection.map(() => null),
   ];
   const epsPoints = data.annual.filter((row) => row.eps !== null);
+  // The consensus path stands on its own when the source carries no reported
+  // EPS (Yahoo drops the row for some filers): the panel shows the forecast
+  // alone rather than none.
+  const hasEps = epsPoints.length > 0 || projection.some((row) => row.eps !== null);
   const eps = [
     ...data.annual.map((row) => row.eps),
-    ...projection.map((row) => (epsPoints.length ? row.eps : null)),
+    ...projection.map((row) => (hasEps ? row.eps : null)),
   ];
   const epsLow = [
     ...data.annual.map(() => null),
-    ...projection.map((row) => (epsPoints.length ? row.eps_low : null)),
+    ...projection.map((row) => (hasEps ? row.eps_low : null)),
   ];
   const epsHigh = [
     ...data.annual.map(() => null),
-    ...projection.map((row) => (epsPoints.length ? row.eps_high : null)),
+    ...projection.map((row) => (hasEps ? row.eps_high : null)),
   ];
 
   const bars = [
@@ -143,7 +147,7 @@ function Annual({ data }: { data: Financials }) {
     bars.map((one) => one.values),
     { zero: true, pad: 0.12 },
   );
-  const epsRange = epsPoints.length
+  const epsRange = hasEps
     ? bounds([eps, epsLow, epsHigh], { zero: true, pad: 0.12 })
     : null;
   if (!money_ && !epsRange) return null;
