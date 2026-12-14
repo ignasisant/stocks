@@ -890,3 +890,81 @@ def test_a_burst_wider_than_any_cap_is_uploaded_whole(
     gate.set()
     assert cache._mirror_flush()
     assert sorted(seen) == sorted(f"{i}.pkl" for i in range(120))
+
+
+# ------------------------------------------------------------- the slot gate
+
+
+def _gated(monkeypatch, slots: int, wait_s: float = 20.0):
+    monkeypatch.setattr(cache, "SLOTS", slots)
+    monkeypatch.setattr(cache, "_SLOTS", threading.BoundedSemaphore(max(slots, 1)))
+    monkeypatch.setattr(cache, "SLOT_WAIT_S", wait_s)
+
+
+def test_slots_cap_how_many_distinct_keys_compute_at_once(monkeypatch):
+    _gated(monkeypatch, 2)
+    live, peak, lock = [0], [0], threading.Lock()
+
+    @cache.ttl_cache(60)
+    def build(key: int) -> int:
+        with lock:
+            live[0] += 1
+            peak[0] = max(peak[0], live[0])
+        time.sleep(0.05)
+        with lock:
+            live[0] -= 1
+        return key
+
+    with ThreadPoolExecutor(8) as pool:
+        assert sorted(pool.map(build, range(8))) == list(range(8))
+    assert peak[0] == 2
+
+
+def test_a_loader_built_on_a_loader_does_not_wait_for_a_second_slot(monkeypatch):
+    _gated(monkeypatch, 1)
+
+    @cache.ttl_cache(60)
+    def inner(key: int) -> int:
+        return key + 1
+
+    @cache.ttl_cache(60)
+    def outer(key: int) -> int:
+        return inner(key) * 10
+
+    with ThreadPoolExecutor(1) as pool:
+        # One slot, held by `outer`: `inner` must ride it, not queue behind it.
+        assert pool.submit(outer, 1).result(timeout=5) == 20
+
+
+def test_a_compute_that_cannot_get_a_slot_goes_ahead_after_the_wait(monkeypatch):
+    _gated(monkeypatch, 1, wait_s=0.1)
+    release = threading.Event()
+
+    @cache.ttl_cache(60)
+    def hog(key: int) -> int:
+        release.wait(5)
+        return key
+
+    @cache.ttl_cache(60)
+    def quick(key: int) -> int:
+        return key
+
+    with ThreadPoolExecutor(1) as pool:
+        held = pool.submit(hog, 1)
+        time.sleep(0.05)
+        assert quick(2) == 2  # waited 0.1 s, then computed
+        release.set()
+        assert held.result(timeout=5) == 1
+    # The late one did not leave the semaphore over-released.
+    assert cache._SLOTS.acquire(timeout=0.5)
+    cache._SLOTS.release()
+
+
+def test_no_slots_means_no_gate(monkeypatch):
+    _gated(monkeypatch, 0)
+
+    @cache.ttl_cache(60)
+    def build(key: int) -> int:
+        return key
+
+    assert build(3) == 3

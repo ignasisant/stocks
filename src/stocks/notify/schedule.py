@@ -519,6 +519,7 @@ def run(account: Account, job: str, day: date) -> str:
     from stocks import accounts
 
     began = clock.monotonic()
+    rss_before, peak_before = memstat.rss_mb(), memstat.peak_mb()
     try:
         # Under the account's name: the job's own events and those of the
         # threads it starts (`obs.carried`) say whose run they are.
@@ -537,8 +538,18 @@ def run(account: Account, job: str, day: date) -> str:
     except Exception as exc:  # noqa: BLE001
         obs.warn("schedule.mark_failed", account=account.label, job=job,
                  error_type=type(exc).__name__)
+    # What the job cost the process: resident growth and how far it pushed the
+    # high-water mark. Runs of other accounts share the process, so a tick
+    # with several at once blurs the figures; a lone run reads cleanly.
+    rss_after = memstat.rss_mb()
+    grew = (
+        {"rss_mb": rss_after, "rss_delta_mb": round(rss_after - rss_before, 1)}
+        if rss_before is not None and rss_after is not None
+        else {}
+    )
     obs.event("schedule.run", account=account.label, job=job, day=day.isoformat(),
-              status=status, seconds=round(clock.monotonic() - began, 1))
+              status=status, seconds=round(clock.monotonic() - began, 1),
+              peak_delta_mb=round(memstat.peak_mb() - peak_before, 1), **grew)
     return status
 
 
