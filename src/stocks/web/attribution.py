@@ -52,6 +52,11 @@ CAMPAIGN_KEYS = ("utm_campaign", "campaign")
 #: one the sign-in round trip keeps.
 PARAM_SRC = "src"
 
+#: The token a TikTok referrer stands for when the link carried none (the
+#: landing script does the same in the browser), and the host it is read from.
+TIKTOK_SOURCE = "tiktok"
+TIKTOK_HOST = "tiktok.com"
+
 #: Long enough for "spainfire-weekly", short enough that a log field cannot be
 #: used as a smuggling channel.
 MAX_LEN = 32
