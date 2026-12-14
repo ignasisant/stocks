@@ -716,6 +716,7 @@
   "ticker.mine_exit": "Uscita ≤ {level}",
   "ticker.mine_exit_on": "Uscita ≤ {level} su {listing}",
   "ticker.mine_exit_hit": "Regola d'uscita scattata",
+  "ticker.mine_exit_hit_sub": "Tocca per vedere quale e cosa manca",
   "ticker.mine_exits_one": "1 regola d'uscita",
   "ticker.mine_exits_n": "{n} regole d'uscita",
   "ticker.period_inception": "Dal tuo inizio",

@@ -1050,7 +1050,25 @@
 
 /* Folded, only the heading shows: its caption, badge and source wait with
    the body. */
-.ag-fold:not([open]) > .ag-fold-head > :not(h1, h2, h3, h4) > :not(h1, h2, h3, h4) {
+.ag-fold:not([open])
+  > .ag-fold-head
+  > :not(h1, h2, h3, h4)
+  > :not(h1, h2, h3, h4, .ag-fold-figure) {
+  display: none;
+}
+
+/* What is inside, one line under the heading while folded: the figure a
+   reader would have opened the card to read. Open, the body says it. */
+.ag-fold-figure {
+  color: var(--ag-text-muted);
+  font-size: var(--ag-fs-sm);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ag-fold[open] .ag-fold-figure {
   display: none;
 }
 
