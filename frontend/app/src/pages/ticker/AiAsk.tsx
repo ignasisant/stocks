@@ -31,9 +31,9 @@ import { Glyph } from "../../ui/Glyph";
 import { askAssistant, tickerTopic, type Brief } from "../../shell/assistant";
 import { useT } from "../../shell/i18n";
 
-type Angle = Exclude<Brief, "full"> | "entry";
+type Angle = Exclude<Brief, "full"> | "levels" | "entry";
 
-const MORE: readonly Angle[] = ["bear", "earnings", "fit", "entry"];
+const MORE: readonly Angle[] = ["bear", "earnings", "fit", "levels", "entry"];
 
 /** The page's side gutter the menu keeps clear of (DS phone gutter). */
 const GUTTER = 16;
@@ -58,15 +58,17 @@ export function AiAsk({
   const menu = useRef<HTMLDivElement>(null);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const ask = (angle: Brief | "entry") => {
+  const ask = (angle: Angle | "full") => {
     setOpen(false);
     if (angle === "entry") {
       askAssistant(t("ticker.ai_prompt_entry"), { topic: tickerTopic(ticker) });
       return;
     }
     const key = angle === "full" ? prompt : `ticker.ai_prompt_${angle}`;
+    // Levels are the reader's own rules for this share (`set_criteria`), not
+    // an analysis: no brief, the assistant proposes them to save.
     askAssistant(t(key, { ticker, name }), {
-      brief: angle,
+      brief: angle === "levels" ? undefined : angle,
       topic: tickerTopic(ticker),
     });
   };
