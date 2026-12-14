@@ -487,7 +487,14 @@ def annual_financials(raw: RawFundamentals) -> pd.DataFrame:
     eps_label = next(
         (lbl for lbl in ("Diluted EPS", "Basic EPS") if lbl in income.index), None
     )
-    wanted = [("Total Revenue", "Revenue"), ("Net Income", "Net Income")]
+    # Yahoo sometimes serves a statement without "Total Revenue" (NVDA, 2026-12)
+    # and keeps only "Operating Revenue": the same line for a company with no
+    # separate non-operating revenue, so it stands in rather than a blank chart.
+    revenue_label = next(
+        (lbl for lbl in ("Total Revenue", "Operating Revenue") if lbl in income.index),
+        "Total Revenue",
+    )
+    wanted = [(revenue_label, "Revenue"), ("Net Income", "Net Income")]
     if eps_label:
         wanted.append((eps_label, "EPS"))
     present = [(src, dst) for src, dst in wanted if src in income.index]
