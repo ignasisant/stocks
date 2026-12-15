@@ -408,6 +408,17 @@ def test_the_funnel_ranks_the_sources_by_what_they_produced():
     assert summary["sources"][0]["signups"] == 1
 
 
+def test_the_funnel_names_product_hunt_from_tag_or_referrer():
+    summary = logs_query.funnel([
+        _entry("2026-12-14", "landing.view", src="producthunt"),
+        _entry("2026-12-14", "landing.view", ref="www.producthunt.com"),
+        _entry("2026-12-14", "landing.view", ref="notproducthunt.com"),
+        _entry("2026-12-14", "landing.view", src="rankia", ref="producthunt.com"),
+    ])
+    rows = {r["src"]: r["views"] for r in summary["sources"]}
+    assert rows == {"producthunt": 2, "-": 1, "rankia": 1}
+
+
 def test_the_readout_states_the_rates_it_can_and_hides_the_ones_it_cannot():
     text = logs_query.render_funnel(logs_query.funnel([
         _entry("2026-09-20", "landing.view", src="rankia"),

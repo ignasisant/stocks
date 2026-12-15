@@ -52,6 +52,22 @@ CAMPAIGN_KEYS = ("utm_campaign", "campaign")
 #: one the sign-in round trip keeps.
 PARAM_SRC = "src"
 
+#: Referrer hosts the funnel report names when a landing view carried no tag.
+#: Product Hunt links should carry `?utm_source=producthunt`; this covers the
+#: visits that arrive with only the referrer. Report-side only: the browser
+#: script does not forward it, so a signup from an untagged visit still lands
+#: under "-".
+REFERRER_SOURCES = {"producthunt.com": "producthunt"}
+
+
+def referrer_source(host: str | None) -> str:
+    """The source token a referrer host stands for, or "" (subdomains count)."""
+    host = (host or "").strip().lower()
+    for known, token in REFERRER_SOURCES.items():
+        if host == known or host.endswith("." + known):
+            return token
+    return ""
+
 #: The token a TikTok referrer stands for when the link carried none (the
 #: landing script does the same in the browser), and the host it is read from.
 TIKTOK_SOURCE = "tiktok"
