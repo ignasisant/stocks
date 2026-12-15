@@ -5,6 +5,7 @@ import { Broken, Crash } from "./shell/Crash";
 import { listen, report } from "./shell/errors";
 import { watchHealth } from "./shell/health";
 import { watchInstall } from "./shell/install";
+import { watchOverflow } from "./shell/overflow";
 import { watchViewport } from "./shell/viewport";
 import { watchVitals } from "./shell/vitals";
 import "./styles.css";
@@ -12,6 +13,7 @@ import "./styles.css";
 listen();
 watchVitals();
 watchHealth();
+watchOverflow();
 watchInstall();
 watchViewport();
 

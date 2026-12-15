@@ -110,3 +110,58 @@ def test_a_flood_is_dropped_quietly(client, caplog):
     for _ in range(route.MAX_PER_HOUR + 5):
         assert client.post("/v1/client-health", json=one).status_code == 204
     assert len(_by_event(caplog)["client.freeze"]) == route.MAX_PER_HOUR
+
+
+def test_layout_is_logged_by_selector_and_never_by_text(client, caplog):
+    caplog.set_level(logging.INFO)
+    response = client.post(
+        "/v1/client-health",
+        json={
+            "events": [
+                {
+                    "kind": "layout",
+                    "what": "overflow",
+                    "where": "profile",
+                    "vw": 375,
+                    "vh": 700,
+                    "selector": "div.row > span.email",
+                    "px": 104.6,
+                    "html_px": 125,
+                    "text_len": 38,
+                    "long_text": True,
+                },
+                {
+                    "kind": "layout",
+                    "what": "shift",
+                    "where": "ticker",
+                    "vw": 390,
+                    "vh": 800,
+                    "cls": 0.124,
+                    "largest": 0.08,
+                    "shifts": 3,
+                    "selector": "section.hero",
+                },
+            ]
+        },
+        headers={"user-agent": "Mozilla/5.0 (iPhone) CriOS/120 Safari/604.1"},
+    )
+    assert response.status_code == 204
+    overflow, shift = _by_event(caplog)["client.layout"]
+    assert (overflow.what, overflow.viewport, overflow.overflow_px) == (
+        "overflow",
+        "375x700",
+        105,
+    )
+    assert overflow.selector == "div.row > span.email"
+    assert overflow.long_text is True
+    assert overflow.ua == "chrome/ios"
+    assert (shift.what, shift.cls, shift.largest_shift) == ("shift", 0.124, 0.08)
+    assert not hasattr(shift, "overflow_px")
+
+
+def test_layout_refuses_text_and_unknown_kinds(client):
+    base = {"kind": "layout", "what": "overflow", "vw": 375, "vh": 700}
+    with_text = {"events": [{**base, "text": "ana@example.com"}]}
+    assert client.post("/v1/client-health", json=with_text).status_code == 422
+    other = {"events": [{**base, "what": "scroll"}]}
+    assert client.post("/v1/client-health", json=other).status_code == 422

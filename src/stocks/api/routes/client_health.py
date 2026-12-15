@@ -20,6 +20,11 @@ read off the same log as everything else:
   with `milestone_min`.
 - `client.request` a call that took too long, timed out or never connected.
   The server logs the 5xx it sent; this is what it cannot see.
+- `client.layout`  a page that overflows the phone (`what=overflow`, with the
+  element and how far it sticks out) or the biggest layout shift of a visit
+  (`what=shift`, with the visit's CLS). Only measured: it says where, so the
+  fixes can be aimed. `stocks logs stats --event client.layout --by where`;
+  p75 of `cls` per `where` is the shift read.
 
 Fire and forget and open to guests, like `/vitals`: a 204 whatever happens,
 tokens refused, metered per client address. Nothing that identifies the
@@ -104,7 +109,31 @@ class Request_(BaseModel):
     outcome: Literal["slow", "timeout", "network"]
 
 
-Entry = Annotated[Freeze | Session | Request_, Field(discriminator="kind")]
+class Layout(BaseModel):
+    """A page that overflows the phone, or shifts under the reader's thumb.
+
+    The element is a short selector and the length of its text, never the text:
+    what does not fit is a reader's name, email or address.
+    """
+
+    model_config = {"extra": "forbid"}
+
+    kind: Literal["layout"]
+    what: Literal["overflow", "shift"]
+    where: str = Field(default="", max_length=40, pattern=_WHERE)
+    vw: int = Field(ge=0, le=20_000)
+    vh: int = Field(ge=0, le=20_000)
+    selector: str | None = Field(default=None, max_length=120)
+    px: float | None = Field(default=None, ge=0, le=100_000)
+    html_px: float | None = Field(default=None, ge=0, le=100_000)
+    cls: float | None = Field(default=None, ge=0, le=1_000)
+    largest: float | None = Field(default=None, ge=0, le=1_000)
+    shifts: int | None = Field(default=None, ge=0, le=100_000)
+    text_len: int | None = Field(default=None, ge=0, le=10_000_000)
+    long_text: bool | None = None
+
+
+Entry = Annotated[Freeze | Session | Request_ | Layout, Field(discriminator="kind")]
 
 
 class Health(BaseModel):
@@ -149,7 +178,7 @@ def client_health(
     logged: Annotated[bool, Depends(admitted)],
     request: Request,
 ) -> None:
-    """Log each entry as `client.freeze`, `client.session` or `client.request`."""
+    """Log each entry as a `client.*` event: freeze, session, request or layout."""
     if not logged:
         return
     ua = _browser(request.headers.get("user-agent", ""))
@@ -197,6 +226,25 @@ def client_health(
                     window_long_frames=e.window_long_frames,
                     window_freezes=e.window_freezes,
                     window_blocking_ms=round(e.window_blocking_ms),
+                ),
+            )
+        elif isinstance(e, Layout):
+            obs.event(
+                "client.layout",
+                **common,
+                **_kept(
+                    where=where,
+                    what=e.what,
+                    viewport=f"{e.vw}x{e.vh}",
+                    viewport_w=e.vw,
+                    selector=None if e.selector is None else scrub(e.selector),
+                    overflow_px=None if e.px is None else round(e.px),
+                    html_overflow_px=None if e.html_px is None else round(e.html_px),
+                    cls=e.cls,
+                    largest_shift=e.largest,
+                    shifts=e.shifts,
+                    text_len=e.text_len,
+                    long_text=e.long_text,
                 ),
             )
         else:
