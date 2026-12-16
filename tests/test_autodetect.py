@@ -117,6 +117,36 @@ def test_a_workbook_named_csv_is_read_as_the_workbook_it_is():
             "2024-01-02", "AAPL", "buy", 180.5), prefer
 
 
+REVOLUT_SHEET = (
+    "Date;Ticker;Type;Quantity;Price per share;Total Amount;Currency;FX Rate\n"
+    "2025-03-04T09:30:00.123456Z;;CASH TOP-UP;;;USD 100;USD;1.0800\n"
+    "2025-03-04T09:30:01Z;KO;BUY - MARKET;1.5;USD 60;USD 90;USD;1.0800\n"
+    "2025-04-01T10:00:00Z;KO;DIVIDEND;;;USD 0.73;USD;1.0900\n"
+)
+
+
+def test_a_revolut_workbook_is_read_by_the_revolut_parser():
+    """Revolut's statement as .xlsx (2026-12-14) went to column mapping, which
+    skipped the top-ups as unknown actions and asked for the broker; the
+    stock parser reads it exactly, every line accounted for, no model call."""
+    provider = _StubProvider()
+    for prefer in (None, "revolut"):
+        found = autodetect.read("trading-account-statement.xlsx",
+                                _workbook(REVOLUT_SHEET), provider, "k",
+                                prefer=prefer)
+        assert found.platform == "revolut", prefer
+        assert [(t.ticker, t.action) for t in found.result.transactions] == [
+            ("KO", "buy"), ("KO", "dividend")], prefer
+        assert [s["type"] for s in found.result.skipped] == ["CASH TOP-UP"]
+    assert provider.calls == []
+
+
+def test_a_foreign_workbook_is_not_claimed_by_revolut():
+    provider = _StubProvider()
+    found = autodetect.detect("extracto.xlsx", _workbook(UNKNOWN_CSV), provider)
+    assert found.platform == autodetect.LLM_KEY
+
+
 def test_a_csv_keeps_its_name():
     assert autodetect._true_name("t212.csv", T212_CSV.encode()) == "t212.csv"
     assert autodetect._true_name("a.pdf", b"%PDF-1.7") == "a.pdf"

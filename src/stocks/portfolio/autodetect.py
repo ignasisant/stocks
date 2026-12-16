@@ -76,7 +76,7 @@ _LOOSE = ("generic", "revolut", "revolut_crypto")
 
 # Header that must be present before a permissive parser is even tried — the
 # one column that tells these three formats apart, since their alias resolvers
-# won't. Checked on CSV headers only; the strict parsers need no fingerprint,
+# won't. Checked on CSV and workbook headers only; the strict parsers need no fingerprint,
 # and a file whose header can't be read is passed through rather than blocked.
 _FINGERPRINT = {
     "generic": {"date", "ticker", "action"},
@@ -142,8 +142,9 @@ def _true_name(filename: str, data: bytes) -> str:
 
 
 def _headers(filename: str, data: bytes) -> set[str]:
-    """The CSV's header names, lowercased — empty for anything else."""
-    if not filename.lower().endswith(".csv"):
+    """The CSV's or workbook's header names, lowercased — empty for anything
+    else."""
+    if not filename.lower().endswith((".csv", ".xlsx", ".xlsm")):
         return set()
     grid = llm_map.read_grid(filename, data)
     return {c.strip().lower() for c in (grid[0] if grid else [])}
@@ -365,15 +366,24 @@ def _model_read_within(wait: float, *args: Any) -> tuple[llm_map.Extraction | No
     return box.get("found"), False
 
 
-def _every_line(filename: str, data: bytes, result: ParseResult) -> bool:
+# Parsers that read a workbook through `llm_map.read_grid`, so its line count
+# is theirs too. ClickTrade opens the first sheet itself, which need not be
+# the sheet `read_grid` picks.
+_GRID_READERS = frozenset({"revolut"})
+
+
+def _every_line(filename: str, data: bytes, found: Detected) -> bool:
     """Whether the parser gave an account of every line of the file: a row,
     or a skip with its reason. Then it missed nothing, and a model that found
     more rows made them up — a Revolut crypto export is 34 trades and 437
     staking rewards the parser leaves out on purpose, which a model books
     as 742 buys and dividends. Only for a CSV, the one format whose lines
-    are the rows."""
-    if _extension(filename) != "csv":
+    are the rows, and a workbook read as one (`_GRID_READERS`)."""
+    ext = _extension(filename)
+    if ext != "csv" and not (ext in ("xlsx", "xlsm")
+                             and found.platform in _GRID_READERS):
         return False
+    result = found.result
     lines = len(llm_map.read_grid(filename, data)) - 1  # less the header
     told = sum(1 for s in result.skipped if isinstance(s.get("row"), int)
                and s["row"] > 0)
@@ -406,7 +416,7 @@ def read(filename: str, data: bytes, provider: Provider | None = None,
         return _mapped(llm_map.extract(filename, data, provider, api_key,
                                        mapping=mapping))
     parsed, quiet, declined = _parsers(filename, data, prefer)
-    complete = parsed is not None and _every_line(filename, data, parsed.result)
+    complete = parsed is not None and _every_line(filename, data, parsed)
     model_read = "done"
     if complete:
         model, model_read = None, "skipped"
