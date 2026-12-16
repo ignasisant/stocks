@@ -319,6 +319,18 @@ def test_annual_financials_shape_and_order():
     assert fin.loc[2025, "EPS"] == 6.6
 
 
+def test_annual_financials_operating_revenue_stands_in():
+    """Yahoo served NVDA's statement with no Total Revenue row (2026-12)."""
+    cols = pd.to_datetime(["2025-12-31", "2024-12-31"])
+    income = pd.DataFrame(
+        {"Operating Revenue": [200e9, 130e9], "Net Income": [120e9, 73e9]},
+        index=cols,
+    ).T
+    fin = annual_financials(RawFundamentals("TEST", income=income))
+    assert list(fin.columns) == ["Revenue", "Net Income"]
+    assert fin.loc[2025, "Revenue"] == 200e9
+
+
 def test_annual_financials_empty():
     assert annual_financials(RawFundamentals("EMPTY")).empty
 

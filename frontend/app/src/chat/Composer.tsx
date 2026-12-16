@@ -97,6 +97,7 @@
  * answer — reaching for the icon again to put it away was one press too many.
  */
 
+import { takeFieldWanted } from "./fieldFocus";
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { useLang, useT } from "../shell/i18n";
 import { capMessage, skillName } from "./format";
@@ -477,7 +478,12 @@ export function Composer({
   useEffect(() => {
     const el = field.current;
     const host = el?.closest(".ag-chat-panel");
-    if (!el || !host || document.activeElement !== host) return;
+    if (!el || !host) return;
+    if (takeFieldWanted()) {
+      el.focus({ preventScroll: true });
+      return;
+    }
+    if (document.activeElement !== host) return;
     if (window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) {
       el.focus({ preventScroll: true });
     }

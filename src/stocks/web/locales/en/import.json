@@ -337,7 +337,7 @@
   "import.ticker_undo": "Undo",
   "import.wrong_title": "Is a ticker wrong?",
   "import.wrong_note": "the AI named each company; change any it got wrong",
-  "import.hint_revolut": "Export from Revolut: Stocks, then statement. CSV is read exactly; PDF is extracted from the transactions table and checked the same way.",
+  "import.hint_revolut": "Export from Revolut: Stocks, then statement. CSV and Excel are read exactly; PDF is extracted from the transactions table and checked the same way.",
   "import.hint_revolut_crypto": "Export from Revolut: Crypto, then statement (CSV). Coins import as Yahoo pairs in the statement currency (BTC becomes BTC-EUR); staking and learn rewards import as a buy at that day's price; transfers and coin-to-coin exchanges are listed as skipped.",
   "import.hint_trading212": "Export from Trading 212: History, then Export (CSV). The file imports only if it has the exact Trading 212 columns; trades are recorded in the instrument currency, and dividends carry withholding as the fee when reported in that currency.",
   "import.hint_degiro": "Export from DEGIRO: Activity, Transactions, Export (CSV). Imports only with the exact DEGIRO columns (English or Spanish). Rows come in with the ISIN as ticker and the app resolves it to the symbol it prices. Dividends are in the Account statement, not this file; add them separately.",

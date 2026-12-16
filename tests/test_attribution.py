@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
+import subprocess
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
@@ -140,6 +142,49 @@ def test_the_landing_script_forwards_exactly_what_the_server_reads():
         assert f'q.get("{key}")' in js
     assert f'"&{attribution.PARAM_SRC}="' in js
     assert f"slice(0, {attribution.MAX_LEN})" in js
+
+
+def test_the_landing_script_names_tiktok_from_its_referrer_when_untagged():
+    """No `?utm_source`, but TikTok's in-app browser sent its host: still `tiktok`."""
+    js = landing.source_script()
+    assert f'host === "{attribution.TIKTOK_HOST}"' in js
+    assert f'host.endsWith(".{attribution.TIKTOK_HOST}")' in js
+    assert f'src = "{attribution.TIKTOK_SOURCE}"' in js
+    # the tag, when there is one, wins: the referrer only fills an empty token
+    assert js.index("if (!src && document.referrer)") > js.index('q.get("ref")')
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+@pytest.mark.parametrize(
+    ("search", "referrer", "expected"),
+    [
+        ("", "https://www.tiktok.com/", "tiktok"),
+        ("", "https://vm.tiktok.com/abc", "tiktok"),
+        ("", "https://nottiktok.com/", None),
+        ("", "https://google.com/", None),
+        ("?utm_source=tiktok-dia3", "https://www.tiktok.com/", "tiktok-dia3"),
+        ("?utm_source=rankia", "https://www.tiktok.com/", "rankia"),
+        ("", "", None),
+    ],
+)
+def test_the_landing_script_runs_that_rule(search, referrer, expected):
+    """Run the real script: the CTA link gets `&src=` only when it should."""
+    body = landing.source_script().replace("<script>", "").replace("</script>", "")
+    harness = f"""
+    const a = {{
+      h: "/?x=1",
+      getAttribute() {{ return this.h; }},
+      setAttribute(_, v) {{ this.h = v; }},
+    }};
+    globalThis.location = {{ search: {search!r} }};
+    globalThis.document = {{ referrer: {referrer!r}, querySelectorAll: () => [a] }};
+    {body}
+    console.log(a.h);
+    """
+    out = subprocess.run(
+        ["node", "-e", harness], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    assert out == ("/?x=1" if expected is None else f"/?x=1&src={expected}")
 
 
 def test_the_landing_script_forwards_a_share_id_the_server_accepts():
@@ -361,6 +406,17 @@ def test_the_funnel_ranks_the_sources_by_what_they_produced():
     ])
     assert [r["src"] for r in summary["sources"]] == ["rankia", "hn", "-"]
     assert summary["sources"][0]["signups"] == 1
+
+
+def test_the_funnel_names_product_hunt_from_tag_or_referrer():
+    summary = logs_query.funnel([
+        _entry("2026-12-14", "landing.view", src="producthunt"),
+        _entry("2026-12-14", "landing.view", ref="www.producthunt.com"),
+        _entry("2026-12-14", "landing.view", ref="notproducthunt.com"),
+        _entry("2026-12-14", "landing.view", src="rankia", ref="producthunt.com"),
+    ])
+    rows = {r["src"]: r["views"] for r in summary["sources"]}
+    assert rows == {"producthunt": 2, "-": 1, "rankia": 1}
 
 
 def test_the_readout_states_the_rates_it_can_and_hides_the_ones_it_cannot():

@@ -34,7 +34,7 @@ import httpx
 
 from stocks import obs
 from stocks.config import DATA_DIR
-from stocks.web.attribution import is_bot
+from stocks.web.attribution import is_bot, referrer_source
 
 PROJECT = os.getenv("STOCKS_GCP_PROJECT", "topstocks-507209")
 SERVICE = os.getenv("STOCKS_GCP_SERVICE", "topstocks")
@@ -594,7 +594,9 @@ def funnel(entries: Iterable[dict]) -> dict:
 
     A source is the campaign token the link carried; requests that arrived with
     none are grouped under "-", which is the honest answer for a bookmark, a
-    typed address, or a post that dropped the parameter.
+    typed address, or a post that dropped the parameter. A landing view with no
+    tag but a known referrer host (`attribution.REFERRER_SOURCES`, Product
+    Hunt) takes that source instead.
 
     Signups are also counted by `wall` — the in-app prompt that was pressed
     (the locked assistant, a page's banner, the rail; `oidc._wall`) — which
@@ -646,7 +648,9 @@ def funnel(entries: Iterable[dict]) -> dict:
                 if user in activated:
                     continue
                 activated.add(user)
-        src = str(body.get("src") or "-")
+        src = str(body.get("src") or "") or (
+            referrer_source(str(body.get("ref") or "")) if step == "views" else ""
+        ) or "-"
         for bucket, key in ((days, day), (sources, src)):
             row = bucket.setdefault(
                 key, dict.fromkeys(("views", "ctas", "signups", "imports"), 0)

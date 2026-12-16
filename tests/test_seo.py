@@ -491,3 +491,8 @@ def test_sign_in_links_on_public_pages_are_nofollow():
     from stocks.web import landing
 
     assert 'rel="nofollow"' in landing._signin_link("ag-l-cta", "x")
+
+
+def test_robots_blocks_signin_redirect_links():
+    text = seo.robots_txt("https://example.com")
+    assert text.count("Disallow: /?signin=") == 2  # preview bots + `*`
