@@ -1005,6 +1005,13 @@ FLAIR_CSS = """
   background: var(--ag-surface-card);
 }
 .ag-l-player p { padding: 24px; color: var(--ag-text-secondary); }
+/* The upright cut is for phones held upright; every other screen plays the wide one. */
+.ag-l-player .ag-l-vtall { display: none; }
+@media (max-width: 640px) and (orientation: portrait) {
+  .ag-l-player { max-width: 26rem; margin-inline: auto; }
+  .ag-l-player .ag-l-vtall { display: block; aspect-ratio: 9 / 16; }
+  .ag-l-player .ag-l-vwide { display: none; }
+}
 .ag-l-dl {
   align-self: flex-start; font-size: var(--ag-fs-md); font-weight: 600;
   border-bottom: 1px solid currentColor;
