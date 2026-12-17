@@ -114,6 +114,33 @@ def test_persist_missing_file_deletes_remote(bucket, tmp_path):
     assert key not in bucket.objects
 
 
+def test_persist_file_trimmed_mid_upload_is_a_delete_not_an_error(bucket, tmp_path, monkeypatch):
+    """prod 2026-12-16 12:15: the memo trimmer removed a queued `bars` pickle
+    between its read and its stat; persist raised FileNotFoundError and
+    `storage.bucket_failing` paged the owner. A file gone mid-mirror is gone."""
+    from pathlib import Path
+
+    f = tmp_path / "data" / "memo" / "bars" / "f7268accd8cc054384304de6.pkl"
+    f.parent.mkdir(parents=True)
+    f.write_bytes(b"x")
+    key = "data/memo/bars/f7268accd8cc054384304de6.pkl"
+    bucket.objects[key] = b"old"
+    errors = []
+    monkeypatch.setattr(storage.obs, "error", lambda *a, **k: errors.append(a))
+    real = Path.read_bytes
+
+    def read_then_trimmed(self):
+        body = real(self)
+        if self == f:
+            self.unlink()
+        return body
+
+    monkeypatch.setattr(Path, "read_bytes", read_then_trimmed)
+    storage.persist(f)
+    assert key not in bucket.objects
+    assert errors == []
+
+
 def test_persist_outside_repo_root_skips(bucket, tmp_path_factory):
     other = tmp_path_factory.mktemp("elsewhere") / "f.txt"
     other.write_text("x")

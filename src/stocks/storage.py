@@ -155,13 +155,20 @@ def persist(path: Path) -> None:
     if key is None:
         return
     cfg = _config() or {}
+    # A queued mirror can lose its file to the memo trimmer while it reads it
+    # (bytes read, then the stat finds nothing): a file gone mid-mirror is a
+    # delete, not a bucket failure.
     try:
-        if path.exists():
+        try:
+            body, mtime = path.read_bytes(), path.stat().st_mtime
+        except FileNotFoundError:
+            body = mtime = None
+        if body is not None:
             _client().put_object(
                 Bucket=cfg["bucket"],
                 Key=key,
-                Body=path.read_bytes(),
-                Metadata={_MTIME: repr(path.stat().st_mtime)},
+                Body=body,
+                Metadata={_MTIME: repr(mtime)},
             )
         else:
             _client().delete_object(Bucket=cfg["bucket"], Key=key)
