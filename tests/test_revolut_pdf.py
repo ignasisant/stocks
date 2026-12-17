@@ -154,3 +154,14 @@ def test_a_code_printed_with_two_isins_is_neithers():
         "ABC Other Co ES0171996087 2 €1 €2 1%",
     ])
     assert res.isins == {}
+
+
+def test_the_holdings_table_quantity_is_read_for_the_check():
+    from stocks.portfolio import revolut_pdf
+
+    lines = [
+        "LYP5 Amundi S&P 500 II ETF (Acc) LU1135865084 1586.95270276 €4.76 "
+        "€7,550.32 29.58%",
+    ]
+    assert revolut_pdf._holdings(lines) == {"LYP5": 1586.95270276}
+    assert revolut_pdf._holdings(lines + lines) == {}  # printed twice: no reference

@@ -48,6 +48,9 @@ class ParseResult:
     # table). Not the rows' own: the ISIN names the security a broker code
     # stands for, which is how its home listing is found (symbols.symbol_for_code).
     isins: dict[str, str] = field(default_factory=dict)
+    # code -> shares the statement itself says are held at its end (a holdings
+    # table). What the trades must add up to: validate() warns when they do not.
+    holdings: dict[str, float] = field(default_factory=dict)
 
     @property
     def summary(self) -> str:

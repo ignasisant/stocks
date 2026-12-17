@@ -151,6 +151,7 @@ class _Lookup:
         self.samples = samples or {}
         self.disowned: set[str] = set()
         self.answers: dict[str, bool | None] = {}
+        self._searched: dict[str, str | None] = {}
 
     def __call__(self, ticker: str) -> bool | None:
         if ticker in self.answers:
@@ -217,7 +218,43 @@ class _Lookup:
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
 
+    def place(self) -> None:
+        """Ask for the venue line of every bare code nothing maps yet, at once.
+
+        `__call__` asks one code at a time under one shared deadline, so a
+        statement of two dozen fund codes (a Revolut robo book) spent it on the
+        first few and left the rest "could not check", unpriced. Same
+        conditions as `fetch._place_codes`: a code with a venue to search (not
+        a dollar one, not an ISIN, not already a line) that nothing maps. All
+        in parallel within one lookup's budget; a search still running then
+        finishes into the map, which the price pass reads (`fetch.resolve`).
+        """
+        unplaced = [
+            ticker
+            for ticker, currency in self.currencies.items()
+            if "." not in ticker
+            and not symbols.is_isin(ticker)
+            and currency.upper() not in ("", "USD")
+            and fetch.resolve(ticker) == ticker
+        ]
+        left = self.deadline - time.monotonic()
+        if not unplaced or left <= 0 or fetch.throttle_remaining() > 0:
+            return
+        pool = ThreadPoolExecutor(max_workers=min(len(unplaced), _PLACE_WORKERS))
+        try:
+            asked = [pool.submit(self._search, ticker) for ticker in unplaced]
+            wait(asked, timeout=min(LOOKUP_BUDGET_S * 2, left))
+        finally:
+            pool.shutdown(wait=False, cancel_futures=False)
+
     def _search(self, ticker: str) -> str | None:
+        # `place` and `__call__` ask the same code: one search per code per
+        # statement, whichever gets there first.
+        if ticker not in self._searched:
+            self._searched[ticker] = self._ask_search(ticker)
+        return self._searched[ticker]
+
+    def _ask_search(self, ticker: str) -> str | None:
         currency = self.currencies.get(ticker, "")
         samples = self.samples.get(ticker)
 
@@ -257,6 +294,7 @@ class _Lookup:
 
 
 _HOME_WORKERS = 4
+_PLACE_WORKERS = 8
 
 
 def _close(symbol: str, day: str) -> float | None:
