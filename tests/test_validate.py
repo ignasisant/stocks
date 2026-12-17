@@ -630,3 +630,11 @@ def test_a_holding_booked_under_its_isin_still_counts_against_the_statement():
     issue = v.duplicates[0].issues[0]
     assert issue.key == "validate.snapshot_overlap"
     assert issue.params["held"] == "33"
+
+
+def test_a_split_ratio_past_the_table_is_still_derived_when_it_is_whole():
+    from stocks.portfolio.validate import _snap_ratio
+
+    assert _snap_ratio(1234.0001) == 1234.0
+    assert _snap_ratio(1234.5) is None  # not a whole multiple: stays for the reader
+    assert _snap_ratio(1 / 1234.0) == pytest.approx(1 / 1234.0)

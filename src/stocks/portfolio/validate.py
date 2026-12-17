@@ -432,6 +432,11 @@ def _snap_ratio(raw: float) -> float | None:
     for target in _SPLIT_RATIOS:
         if abs(raw - target) / target < 0.005:
             return target
+    # Past the table, any whole ratio the share counts land on: a split is an
+    # integer multiple, and fractional-share rounding is far under half a percent.
+    whole = round(raw)
+    if raw > _SPLIT_RATIOS[-1] and abs(raw - whole) / whole < 0.0001:
+        return float(whole)
     return None
 
 
