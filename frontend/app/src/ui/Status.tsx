@@ -37,7 +37,13 @@ function useElapsed(on: boolean): number {
   return seconds;
 }
 
-export function Status({ label, patient = false }: { label: string; patient?: boolean }) {
+export function Status({
+  label,
+  patient = false,
+}: {
+  label: string;
+  patient?: boolean;
+}) {
   const t = useT();
   const seconds = useElapsed(patient);
   return (
