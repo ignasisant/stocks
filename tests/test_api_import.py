@@ -2103,3 +2103,22 @@ def test_a_failed_preview_keeps_the_file_for_the_account(
     assert (diagnostics.DIAGNOSTICS_DIR / "raw").is_dir()
     signed_in.post("/v1/import/preview", json=body())
     assert failed_files.kept() == [file_id]
+
+
+def test_every_unplaced_euro_code_is_searched_not_only_the_first_few(monkeypatch):
+    """A robo book prints two dozen fund codes: all are placed, none left unpriced."""
+    from stocks.api.routes.import_statement.lookups import _Lookup
+
+    codes = [f"F{n:03d}" for n in range(20)]
+    asked: list[str] = []
+    monkeypatch.setattr(fetch, "resolve", lambda t: t)
+    monkeypatch.setattr(fetch, "throttle_remaining", lambda: 0)
+
+    def search(code, currency, **_):
+        asked.append(code)
+        return f"{code}.DE"
+
+    monkeypatch.setattr(symbols, "symbol_for_code", search)
+    lookup = _Lookup({**{c: "EUR" for c in codes}, "AAPL": "USD", "SIE.DE": "EUR"})
+    lookup.place()
+    assert sorted(asked) == codes
