@@ -1032,6 +1032,12 @@ def _is_app(ref: str) -> bool:
     return ref in APP_HOSTS or ref.startswith(APP_HOST_PREFIXES)
 
 
+def _is_tiktok(src: str, ref: str) -> bool:
+    """A view TikTok brought: its campaign token (`tiktok`, `tiktok-dia3`) or a
+    referrer on its own hosts (tiktok.com, vm.tiktok.com)."""
+    return src.startswith("tiktok") or ref == "tiktok.com" or ref.endswith(".tiktok.com")
+
+
 def visit_filter() -> str:
     return " AND ".join(
         [
@@ -1093,11 +1099,15 @@ def visits(
     is the external human views whose referrer is a results page: the organic
     share. `by_source` is the external human views per campaign token, the same
     key the signups use (`first_source`), so the two can sit side by side.
+    `tiktok` is the external human views from TikTok, by tag or by referrer
+    host; `tiktok_tagged` is the part that carried the tag (the rest came with
+    no link tag, only a TikTok referrer).
     """
     today = today or datetime.now(UTC).date()
     window = [(today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
-    daily = {d: {"day": d, "human": 0, "automated": 0} for d in window}
+    daily = {d: {"day": d, "human": 0, "automated": 0, "tiktok": 0} for d in window}
     sources: Counter = Counter()
+    tiktok = tiktok_tagged = 0
     human = automated = from_app = search = 0
     for line in lines:
         day = line["ts"][:10]
@@ -1114,6 +1124,10 @@ def visits(
         daily[day]["human"] += 1
         sources[line["src"]] += 1
         search += _is_search(line["ref"])
+        if _is_tiktok(line["src"], line["ref"]):
+            tiktok += 1
+            tiktok_tagged += line["src"].startswith("tiktok")
+            daily[day]["tiktok"] += 1
     return {
         "status": "ok",
         "error": "",
@@ -1122,6 +1136,8 @@ def visits(
         "from_app": from_app,
         "automated": automated,
         "search": search,
+        "tiktok": tiktok,
+        "tiktok_tagged": tiktok_tagged,
         "daily": list(daily.values()),
         "by_source": [
             {"source": s, "views": n}

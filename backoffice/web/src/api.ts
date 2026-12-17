@@ -190,7 +190,11 @@ export type Visits = {
   automated?: number;
   /** Outside human views whose referrer is a search engine's results page. */
   search?: number;
-  daily?: { day: string; human: number; automated: number }[];
+  /** Human views from TikTok, by tag or by referrer host. Absent on older snapshots. */
+  tiktok?: number;
+  /** The part of `tiktok` that carried the tag (the rest has only the referrer). */
+  tiktok_tagged?: number;
+  daily?: { day: string; human: number; automated: number; tiktok?: number }[];
   /** Human views per campaign token: the key the signups carry too. */
   by_source?: { source: string; views: number }[];
 };
