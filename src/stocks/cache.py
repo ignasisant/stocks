@@ -194,6 +194,44 @@ def mark_refreshing() -> None:
         holder["refreshing"] = 1.0
 
 
+# At most this many memo computations at once in the process, in total, for
+# the whole of the page's burst. Single-flight stops one key being built twice;
+# it does not stop a cold Home asking a dozen different keys together, each
+# a book's worth of frames, which is the +60..150 MB step `mem.step` logs on a
+# 1 GiB instance (prod 2026-12-10..13). Off (0) unless `STOCKS_MEMO_SLOTS` says
+# otherwise: a local burst of the demo book (13 calls) peaks at +21 MB with or
+# without it, so only prod's real books can show whether the queue buys memory
+# for more than it costs in cold-Home latency.
+SLOTS = int(os.environ.get("STOCKS_MEMO_SLOTS", "0"))
+# A computation that cannot get a slot in this long goes ahead anyway: a
+# compute that waits on a worker thread which is itself queued for a slot
+# must slow down, never deadlock.
+SLOT_WAIT_S = 20.0
+_SLOTS = threading.BoundedSemaphore(max(SLOTS, 1))
+_HOLDING: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "memo_slot", default=False
+)
+
+
+class _Slot:
+    """The right to compute one memo entry now. A compute that runs inside
+    another's (a loader built on a loader) rides the slot already held."""
+
+    def __enter__(self) -> None:
+        self.got = False
+        self.token = None
+        if SLOTS <= 0 or _HOLDING.get():
+            return
+        self.got = _SLOTS.acquire(timeout=SLOT_WAIT_S)
+        self.token = _HOLDING.set(True)
+
+    def __exit__(self, *exc: object) -> None:
+        if self.token is not None:
+            _HOLDING.reset(self.token)
+        if self.got:
+            _SLOTS.release()
+
+
 def carried[T](fn: Callable[..., T]) -> Callable[..., T]:
     """`fn` run under a copy of the calling request's context, on whichever
     thread: a memo that serves a salvaged figure marks the response through
@@ -386,7 +424,8 @@ def _land(
     # including the ones a background refresh never sees.
     token = STALE.set({})
     try:
-        entry = compute()
+        with _Slot():
+            entry = compute()
     except BaseException as exc:
         flight.error = exc
         with lock:

@@ -125,3 +125,14 @@ def test_the_prompt_tells_the_model_not_to_redo_the_card():
     line = eb.known({}).line()
     assert "The app drew an entry checklist" in line
     assert "do not propose levels" in line
+
+
+def test_the_levels_prompt_is_not_the_global_checklist():
+    import json
+    from pathlib import Path
+
+    root = Path(eb.__file__).parents[1] / "web" / "locales"
+    for lang in ("es", "en", "it"):
+        texts = json.loads((root / lang / "ticker.json").read_text())
+        prompt = texts["ticker.ai_prompt_levels"]
+        assert not eb.wants(prompt), lang
