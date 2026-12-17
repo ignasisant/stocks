@@ -371,15 +371,18 @@ def _shares_filled(
         if not shares.empty
         else set()
     )
-    per_share = {(r.end, r.kind): (r.eps, r.filed) for r in eps.itertuples()}
+    per_share = {
+        (r["end"], r["kind"]): (float(r["eps"]), r["filed"])
+        for r in eps.to_dict("records")
+    }
     rows = []
-    for r in net_income.itertuples():
-        key = (r.end, r.kind)
+    for r in net_income.to_dict("records"):
+        key = (r["end"], r["kind"])
         got = per_share.get(key)
-        if key in have or got is None or not got[0] > 0 or not r.val > 0:
+        if key in have or got is None or not got[0] > 0 or not r["val"] > 0:
             continue
-        filed = max(r.filed, got[1])
-        rows.append((DILUTED_SHARES_TAG, r.end, filed, r.val / got[0], r.kind))
+        filed = max(r["filed"], got[1])
+        rows.append((DILUTED_SHARES_TAG, r["end"], filed, r["val"] / got[0], r["kind"]))
     if not rows:
         return shares
     derived = pd.DataFrame(rows, columns=["tag", "end", "filed", "val", "kind"])
