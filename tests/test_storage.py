@@ -114,7 +114,8 @@ def test_persist_missing_file_deletes_remote(bucket, tmp_path):
     assert key not in bucket.objects
 
 
-def test_persist_file_trimmed_mid_upload_is_a_delete_not_an_error(bucket, tmp_path, monkeypatch):
+def test_persist_file_trimmed_mid_upload_is_a_delete_not_an_error(
+        bucket, tmp_path, monkeypatch):
     """prod 2026-12-16 12:15: the memo trimmer removed a queued `bars` pickle
     between its read and its stat; persist raised FileNotFoundError and
     `storage.bucket_failing` paged the owner. A file gone mid-mirror is gone."""
