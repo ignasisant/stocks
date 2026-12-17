@@ -606,8 +606,11 @@ def robots_txt(base_url: str) -> str:
     ]
     # A bio link only redirects: exact match, so no page that merely starts
     # with the same letters is swept in.
+    # `/?signin=…` is the sign-in link every public page carries: it answers
+    # with a redirect, which Search Console reports as a page that cannot be
+    # indexed. Never content, so crawlers are told not to fetch it.
     disallow = (
-        *app_page_paths(), *APP_PATHS, *APP_PREFIXES,
+        *app_page_paths(), *APP_PATHS, *APP_PREFIXES, "/?signin=",
         *(f"{p}$" for p in shortlinks.PATHS),
     )
     # A group never inherits from `*`, so the preview bots repeat it with

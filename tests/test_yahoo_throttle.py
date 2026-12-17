@@ -564,6 +564,23 @@ def test_a_blank_split_answer_is_asked_again_and_counted(blank_yahoo):
     assert fetch.unanswered() == before + 2
 
 
+def test_a_crypto_pair_is_not_asked_for_its_splits(blank_yahoo, monkeypatch):
+    """prod 2026-12-16: a crypto import asked Yahoo for the splits of
+    CAT-EUR, CHILLGUY-EUR, METIS-EUR and MOODENG-EUR, pairs it does not carry;
+    each blank logged `yahoo.splits_blank` and counted as unanswered. A coin
+    never splits: nothing to ask."""
+    from stocks import obs
+
+    warned: list = []
+    monkeypatch.setattr(obs, "warn", lambda e, **kw: warned.append(e))
+    before = fetch.unanswered()
+    for pair in ("CAT-EUR", "CHILLGUY-EUR", "METIS-EUR", "MOODENG-EUR"):
+        assert fetch.splits(pair) == []
+    assert blank_yahoo == []
+    assert "yahoo.splits_blank" not in warned
+    assert fetch.unanswered() == before
+
+
 def test_a_disowned_name_is_not_asked_for_its_splits(blank_yahoo, monkeypatch):
     """ERR-04 (triage 2026-11-05): each blank counted, so the warm's sweep
     never stamped a book holding ORGN and asked for it on every tick."""

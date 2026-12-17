@@ -17,7 +17,7 @@ import { begin } from "./activity";
 import { noteFreshness, noteRefreshing, noteUpdating } from "./freshness";
 import { keepable, landed, recall } from "./keep";
 import { reloadAll } from "./resume";
-import { noteRequest, settle } from "./requests";
+import { leftView, noteRequest, settle, viewMark } from "./requests";
 
 export const BASE = "/api/v1";
 
@@ -383,6 +383,7 @@ async function fetchJson<T>(url: string, abort: AbortController): Promise<T> {
 async function read<T>(url: string, abort: AbortController): Promise<T> {
   const timer = setTimeout(() => abort.abort(TIMED_OUT), TIMEOUT_MS);
   const started = performance.now();
+  const view = viewMark();
   let failure: "timeout" | "network" | undefined;
   let wanted = true;
   try {
@@ -414,7 +415,7 @@ async function read<T>(url: string, abort: AbortController): Promise<T> {
   } finally {
     clearTimeout(timer);
     const ms = performance.now() - started;
-    const outcome = wanted ? settle(ms, failure) : undefined;
+    const outcome = wanted && !leftView(view) ? settle(ms, failure) : undefined;
     if (outcome) noteRequest({ method: "GET", url, ms, outcome });
   }
 }
@@ -507,6 +508,7 @@ export async function send<T>(
   const drop = () => (touches === undefined ? invalidate() : forgetUnder(touches));
   drop();
   const started = performance.now();
+  const view = viewMark();
   let response: Response;
   try {
     response = await fetch(`${BASE}${path}`, {
@@ -520,15 +522,16 @@ export async function send<T>(
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (error) {
-    noteRequest({
-      method: verb,
-      url: `${BASE}${path}`,
-      ms: performance.now() - started,
-      outcome: "network",
-    });
+    if (!leftView(view))
+      noteRequest({
+        method: verb,
+        url: `${BASE}${path}`,
+        ms: performance.now() - started,
+        outcome: "network",
+      });
     throw error;
   }
-  const outcome = settle(performance.now() - started);
+  const outcome = leftView(view) ? undefined : settle(performance.now() - started);
   if (outcome)
     noteRequest({
       method: verb,

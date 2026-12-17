@@ -9,6 +9,8 @@ appending a Platform here; validation, preview and commit are shared.
 
 from __future__ import annotations
 
+import csv
+import io
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -57,9 +59,27 @@ def _valuer():
     return crypto_map.Valuer()
 
 
+def _sheet_as_csv(filename: str, data: bytes) -> str:
+    """A workbook's table as CSV text, for a parser that reads the broker's CSV.
+
+    Revolut hands out the same statement as .xlsx, same columns and cells; a
+    real one went to column mapping, which skipped its top-ups as unknown
+    actions and asked which broker it was from (2026-12-14).
+    """
+    # Late: llm_map imports this module.
+    from stocks.portfolio import llm_map
+
+    out = io.StringIO()
+    csv.writer(out).writerows(llm_map.read_grid(filename, data))
+    return out.getvalue()
+
+
 def _parse_revolut(filename: str, data: bytes) -> ParseResult:
-    if filename.lower().endswith(".pdf"):
+    name = filename.lower()
+    if name.endswith(".pdf"):
         return revolut_pdf.parse_pdf(data)
+    if name.endswith((".xlsx", ".xlsm")):
+        return revolut.parse_csv(_sheet_as_csv(filename, data))
     return revolut.parse_csv(statement.decode(data))
 
 
@@ -77,10 +97,11 @@ PLATFORMS: tuple[Platform, ...] = (
     Platform(
         key="revolut",
         label="Revolut",
-        file_types=("csv", "pdf"),
+        file_types=("csv", "xlsx", "pdf"),
         hint=(
-            "Export from Revolut → Stocks → statement. CSV parses exactly; PDF "
-            "is extracted from the transactions table and validated the same way."
+            "Export from Revolut → Stocks → statement. CSV and Excel parse "
+            "exactly; PDF is extracted from the transactions table and "
+            "validated the same way."
         ),
         parse=_parse_revolut,
         domain="revolut.com",

@@ -115,6 +115,33 @@ const render = () => [
 ];
 
 describe("results, P/E and insider charts", () => {
+  it("draws the consensus EPS panel when no EPS was reported", () => {
+    dom();
+    const html = renderToStaticMarkup(
+      <FinancialsChart
+        data={{
+          ...financials,
+          annual: financials.annual.map((row) => ({ ...row, eps: null })),
+          projection: [
+            {
+              period: "2025E",
+              revenue: 150,
+              revenue_low: null,
+              revenue_high: null,
+              revenue_extrapolated: false,
+              eps: 2,
+              eps_low: 1.5,
+              eps_high: 2.5,
+              eps_extrapolated: false,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(html).toContain("ticker.eps_consensus");
+    expect(html).not.toContain("ticker.eps_reported");
+  });
+
   it("draw at the fallback width with the gutter labels", () => {
     dom();
     for (const html of render()) {
