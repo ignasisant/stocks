@@ -294,6 +294,8 @@ ONE_OFF_TAGS = [
     "GainLossOnDispositionOfAssets1",
     "DeconsolidationGainOrLossAmount",
     "GainsLossesOnExtinguishmentOfDebt",
+    "EquitySecuritiesFvNiGainLoss",
+    "DebtAndEquitySecuritiesGainLoss",
 ]
 
 
@@ -338,11 +340,53 @@ def recurring_inputs(ticker: str) -> dict[str, pd.DataFrame] | None:
     if facts is None:
         return None
     gaap = facts.get("facts", {}).get("us-gaap", {})
+    shares = _tagged_periods(gaap, [DILUTED_SHARES_TAG], "shares")
     return {
         "disc_ps": _tagged_periods(gaap, [DISCONTINUED_PS_TAG], "USD/shares"),
         "one_offs": _tagged_periods(gaap, ONE_OFF_TAGS, "USD"),
-        "shares": _tagged_periods(gaap, [DILUTED_SHARES_TAG], "shares"),
+        "shares": _shares_filled(
+            shares,
+            _tagged_periods(gaap, ["NetIncomeLoss"], "USD"),
+            diluted_eps_facts(ticker),
+        ),
     }
+
+
+def _shares_filled(
+    shares: pd.DataFrame, net_income: pd.DataFrame, eps: pd.DataFrame
+) -> pd.DataFrame:
+    """The reported diluted share counts, plus one worked out where a filer
+    reports none.
+
+    A filer with several share classes (Alphabet before 2022) tags its count
+    only per class, which the plain facts leave out. Net income over diluted
+    EPS is the same number: both are read from the earliest filing, so the
+    quotient is on the basis the EPS was published on. Only periods with no
+    reported count get one, and only where both figures are positive.
+    """
+    if net_income.empty or eps.empty:
+        return shares
+    have = (
+        set(zip(shares["end"], shares["kind"], strict=True))
+        if not shares.empty
+        else set()
+    )
+    per_share = {
+        (r["end"], r["kind"]): (float(r["eps"]), r["filed"])
+        for r in eps.to_dict("records")
+    }
+    rows = []
+    for r in net_income.to_dict("records"):
+        key = (r["end"], r["kind"])
+        got = per_share.get(key)
+        if key in have or got is None or not got[0] > 0 or not r["val"] > 0:
+            continue
+        filed = max(r["filed"], got[1])
+        rows.append((DILUTED_SHARES_TAG, r["end"], filed, r["val"] / got[0], r["kind"]))
+    if not rows:
+        return shares
+    derived = pd.DataFrame(rows, columns=["tag", "end", "filed", "val", "kind"])
+    return pd.concat([shares, derived], ignore_index=True).sort_values("end")
 
 
 # ------------------------------------------------------------ press releases

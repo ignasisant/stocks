@@ -5,7 +5,8 @@ same quarters with two things taken out, each per diluted share:
 
 - discontinued operations (already net of tax in the filing, read per share);
 - pre-tax one-off gains the filer tagged in XBRL (a sale of a business, a
-  disposal, a deconsolidation, a debt extinguishment), taxed at a flat
+  disposal, a deconsolidation, a debt extinguishment, a fair-value gain on
+  equity securities), taxed at a flat
   statutory rate and taken out.
 
 Only gains are taken out, as asked: a benefit that will not repeat flatters
@@ -44,6 +45,10 @@ FAMILIES: list[tuple[int, list[str]]] = [
     (-1, ["GainLossOnSaleOfBusiness", "DeconsolidationGainOrLossAmount",
           "GainLossOnDispositionOfAssets1"]),
     (-1, ["GainsLossesOnExtinguishmentOfDebt"]),
+    # Mark-to-market gains on equity stakes (Alphabet's private holdings, a
+    # holding company's portfolio): they run through net income, swing the
+    # quarter by tens of billions and do not repeat.
+    (-1, ["EquitySecuritiesFvNiGainLoss", "DebtAndEquitySecuritiesGainLoss"]),
 ]
 
 _EMPTY = pd.DataFrame(columns=["end", "filed", "eps"])
@@ -85,6 +90,24 @@ def _quarters_zero_filled(
     ).reset_index(drop=True)
 
 
+# How far a period's own share count may be borrowed from a neighbouring one.
+# A diluted count moves a percent or two a quarter, so it prices a one-off well
+# inside the chart's approximation; a period further out stays unknown.
+SHARES_REACH_DAYS = 200
+
+
+def _nearest_count(shares: pd.DataFrame | None, end: date) -> float | None:
+    """The diluted count of the closest period within `SHARES_REACH_DAYS`."""
+    if shares is None or shares.empty:
+        return None
+    gap = [abs((e - end).days) for e in shares["end"]]
+    best = min(range(len(gap)), key=gap.__getitem__)
+    if gap[best] > SHARES_REACH_DAYS:
+        return None
+    n = float(shares["val"].iloc[best])
+    return n if n > 0 else None
+
+
 def one_off_per_share(
     one_offs: pd.DataFrame | None, shares: pd.DataFrame | None
 ) -> pd.DataFrame:
@@ -92,9 +115,9 @@ def one_off_per_share(
 
     Columns end/filed/eps/kind. Negative, since it is the gains taken out:
     `recurring_quarters` adds it to GAAP EPS, which lowers the figure. A period
-    with a one-off but no diluted share count (old filings) gets NaN: its figure
-    is unknown, so every trailing window that holds it is left blank rather than
-    read as zero.
+    with a one-off and no diluted share count within reach (old filings) gets
+    NaN: its figure is unknown, so every trailing window that holds it is left
+    blank rather than read as zero.
     """
     cols = ["end", "filed", "eps", "kind"]
     if one_offs is None or one_offs.empty:
@@ -123,7 +146,7 @@ def one_off_per_share(
     for key, total in sorted(usd.items()):
         if total == 0:
             continue
-        n = count.get(key)
+        n = count.get(key) or _nearest_count(shares, key[0])
         eps = total * (1 - TAX_RATE) / n if n and n > 0 else float("nan")
         rows.append(
             {"end": key[0], "filed": filed[key], "eps": eps, "kind": key[1]}

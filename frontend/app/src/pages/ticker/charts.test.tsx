@@ -79,6 +79,7 @@ const valuation: Valuation = {
       window: "5y",
       days: 3650,
       mean: 18,
+      recurring_mean: null,
       median: 18,
       low: 15,
       high: 21,

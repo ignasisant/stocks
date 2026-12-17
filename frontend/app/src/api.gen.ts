@@ -4597,6 +4597,7 @@ export type ValuationWindow = {
   "window": string;
   "days": number;
   "mean": number | null;
+  "recurring_mean": number | null;
   "median": number | null;
   "low": number | null;
   "high": number | null;

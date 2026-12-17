@@ -242,6 +242,14 @@ class ValuationWindow(BaseModel):
         ),
     )
     mean: float | None = None
+    recurring_mean: float | None = Field(
+        default=None,
+        description=(
+            "The same window's mean on the recurring-EPS P/E line (no one-off "
+            "gains), so each of the page's two lines carries its own average. "
+            "Null when that line is not drawn."
+        ),
+    )
     median: float | None = None
     low: float | None = None
     high: float | None = None
