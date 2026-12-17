@@ -133,5 +133,6 @@ def test_the_levels_prompt_is_not_the_global_checklist():
 
     root = Path(eb.__file__).parents[1] / "web" / "locales"
     for lang in ("es", "en", "it"):
-        prompt = json.loads((root / lang / "ticker.json").read_text())["ticker.ai_prompt_levels"]
+        texts = json.loads((root / lang / "ticker.json").read_text())
+        prompt = texts["ticker.ai_prompt_levels"]
         assert not eb.wants(prompt), lang
