@@ -340,3 +340,30 @@ def test_a_us_holiday_is_not_a_session_the_cron_could_miss():
     # Black Friday is a half session, not a closure: it still counts.
     saturday = datetime(2026, 11, 28, 6, 30, tzinfo=UTC)
     assert today_market.expected_session(saturday) == "2026-11-27"
+
+
+def test_the_build_fetches_closes_a_stale_memo_would_still_serve(sources, monkeypatch):
+    """prod 2026-12-16 06:30: the cron built session 2026-12-14 though the
+    12-15 close had settled. `pulse_closes` (restored from the bucket, a day
+    old) was inside its stale window, so the build got the old series while a
+    background refresh the one-shot job never waited for fetched the new one.
+    A build is a refetch: it must not take a stale-served figure."""
+    from stocks import cache
+
+    old = _closes()
+    new = {t: pd.concat([s, pd.Series([s.iloc[-1]], index=[pd.Timestamp("2026-10-13")])])
+           for t, s in old.items()}
+    answers = iter([old, new, new])
+    clock = [1000.0]
+    monkeypatch.setattr(cache.time, "monotonic", lambda: clock[0])
+
+    @cache.ttl_cache(900.0, max_entries=2, stale_s=2 * 86400.0)
+    def pulse_closes():
+        return next(answers)
+
+    patch_loaders(monkeypatch, "pulse_closes", pulse_closes)
+    patch_engine(monkeypatch, "complete_attempts", lambda *a, **k: None)
+    assert pulse_closes()["SPY"].index[-1] == pd.Timestamp("2026-10-12")
+    clock[0] += 86400.0
+    today_market.run(DAY)
+    assert today_market.load(restore=False)["session"] == "2026-10-13"
