@@ -1857,6 +1857,7 @@ export type ImportHolding = {
   "row": number;
   "ticker": string;
   "isin": string;
+  "name": string;
   "quantity": number;
   "currency": string;
   "cost": number | null;
@@ -1906,8 +1907,8 @@ export type ImportPreview = {
   "holdings": ImportHolding[];
   "columns": ImportColumn[];
   "new_positions": string[];
-  "unlisted": string[];
   "base": string;
+  "unlisted": string[];
   "doubted": string[];
 };
 
@@ -1934,9 +1935,9 @@ export type ImportRow = {
   "issues": ImportIssue[];
   "duplicate": boolean;
   "gain": number | null;
-};
   "cash": number | null;
   "worth": number | null;
+};
 
 export type IndexResult = {
   "bench": string;
@@ -3559,10 +3560,10 @@ export type Row = {
   "fee": number;
   "note": string;
   "why": string;
-};
-
   "cash": number | null;
   "worth": number | null;
+};
+
 export type RowInput = {
   "date": string;
   "ticker": string;
@@ -3573,10 +3574,10 @@ export type RowInput = {
   "fee"?: number;
   "note"?: string;
   "why"?: string;
-};
-
   "cash"?: number | null;
   "worth"?: number | null;
+};
+
 export type RowChange = {
   "id": number;
   "kind": "added" | "updated" | "deleted";

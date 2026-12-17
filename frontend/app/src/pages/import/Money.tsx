@@ -14,8 +14,7 @@ import { useVocabulary } from "./text";
 export function Money({ figures, base }: { figures: Figures; base: string }) {
   const t = useT();
   const vocab = useVocabulary();
-  const sign = (value: number) =>
-    `${value > 0 ? "+" : ""}${vocab.money(value, base)}`;
+  const sign = (value: number) => `${value > 0 ? "+" : ""}${vocab.money(value, base)}`;
   const tone =
     figures.gain === null || figures.gain === 0
       ? undefined
