@@ -435,5 +435,128 @@ The reader asked to be told at a price. Once the material gives you the level, c
    ],
    "type": "object"
   }
+ },
+ {
+  "description": "Compose a small panel under your answer from layout and figures: a flat list of parts, each {id, component, ...}; the root is the part with id \"root\", and children name other parts by id. Components: Column and Row (children), Box (children, plus a surface, space, accent and columns 1-3), Text (text, variant \"h3\" or \"caption\", color), Divider, Metric (label, value, hint, tone up|down|flat), Ticker (symbol). Style is by token name only: surface band|card|hover|page|raised; accent brand|down|info|muted|primary|secondary|up|warn; color brand|down|info|muted|primary|secondary|up|warn; space lg|md|sm. Values are literal text, never bindings. Use it when a short panel reads better than prose; a plain answer needs none. The reader sees it under your answer; it changes nothing.",
+  "name": "draw_layout",
+  "schema": {
+   "properties": {
+    "components": {
+     "items": {
+      "properties": {
+       "accent": {
+        "enum": [
+         "brand",
+         "down",
+         "info",
+         "muted",
+         "primary",
+         "secondary",
+         "up",
+         "warn"
+        ],
+        "type": "string"
+       },
+       "children": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "color": {
+        "enum": [
+         "brand",
+         "down",
+         "info",
+         "muted",
+         "primary",
+         "secondary",
+         "up",
+         "warn"
+        ],
+        "type": "string"
+       },
+       "columns": {
+        "enum": [
+         1,
+         2,
+         3
+        ],
+        "type": "integer"
+       },
+       "component": {
+        "enum": [
+         "Box",
+         "Column",
+         "Divider",
+         "Metric",
+         "Row",
+         "Text",
+         "Ticker"
+        ],
+        "type": "string"
+       },
+       "hint": {
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       },
+       "space": {
+        "enum": [
+         "lg",
+         "md",
+         "sm"
+        ],
+        "type": "string"
+       },
+       "surface": {
+        "enum": [
+         "band",
+         "card",
+         "hover",
+         "page",
+         "raised"
+        ],
+        "type": "string"
+       },
+       "symbol": {
+        "type": "string"
+       },
+       "text": {
+        "type": "string"
+       },
+       "tone": {
+        "enum": [
+         "up",
+         "down",
+         "flat"
+        ],
+        "type": "string"
+       },
+       "value": {
+        "type": "string"
+       },
+       "variant": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "component"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "components"
+   ],
+   "type": "object"
+  }
  }
 ]

@@ -440,8 +440,35 @@ const CATALOG: Record<string, (draw: Draw) => ReactNode> = {
       ))}
     </div>
   ),
+  /* A composed box (`draw_layout`): its surface, spacing and accent are token
+     names the server checked, drawn as classes whose rules read `--ag-*`. */
+  Box: ({ part, child }) => (
+    <div
+      className={[
+        "ag-a2ui-box",
+        `ag-a2ui-surface-${str(part.surface) || "page"}`,
+        `ag-a2ui-space-${str(part.space) || "md"}`,
+        part.accent ? `ag-a2ui-accent-${str(part.accent)}` : "",
+        `ag-a2ui-cols-${Number(part.columns) || 1}`,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      {((part.children as string[]) ?? []).map((id) => (
+        <div key={id}>{child(id)}</div>
+      ))}
+    </div>
+  ),
   Text: ({ part, data }) => (
-    <p className={`ag-a2ui-text ag-a2ui-${str(part.variant) || "body"}`}>
+    <p
+      className={[
+        "ag-a2ui-text",
+        `ag-a2ui-${str(part.variant) || "body"}`,
+        part.color ? `ag-a2ui-color-${str(part.color)}` : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
       {str(resolve(part.text, data))}
     </p>
   ),

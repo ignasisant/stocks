@@ -7,11 +7,15 @@ cannot run anything in the reader's browser — the worst a malformed one can do
 is draw nothing — and the drawer grows a new card without growing a component
 for it.
 
-The surfaces here are built by the server from data it already holds — a
-proposal's fields, a mapping's columns — and never written by a model. The
-free chain's models cannot be trusted to author layout JSON, and they do not
-need to: a model at most chooses *which* surface and with what arguments, the
-way the classifier chooses a tool, and this module lays it out.
+Most surfaces here are built by the server from data it already holds — a
+proposal's fields, a mapping's columns — and never written by a model: a model
+at most chooses *which* surface and with what arguments, the way the classifier
+chooses a tool, and this module lays it out. The one exception is
+`draw_layout`: a model composes a small panel from the DRAWABLE components,
+styled only by the token names in VOCABULARY, and `drawn` checks every part
+(literal values, no bindings, no actions, capped in size) before the drawer
+sees it. A part the check refuses is never sent, so a bad panel draws nothing
+rather than something unchecked.
 
 The catalog is the app's own: the basic catalog's layout and input components the
 drawer needs (a `DateTimeInput` among them, drawn as a day), plus four of its
@@ -44,7 +48,9 @@ ACTIVITY_TYPE = "a2ui"
 CATALOG: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "Column": (frozenset({"children"}), frozenset({"align", "justify"})),
     "Row": (frozenset({"children"}), frozenset({"align", "justify"})),
-    "Text": (frozenset({"text"}), frozenset({"variant"})),
+    "Box": (frozenset({"children"}),
+            frozenset({"surface", "space", "accent", "columns"})),
+    "Text": (frozenset({"text"}), frozenset({"variant", "color"})),
     "Divider": (frozenset(), frozenset({"axis"})),
     "TextField": (frozenset({"label", "value"}), frozenset({"variant"})),
     "DateTimeInput": (frozenset({"value"}), frozenset({"label"})),
@@ -63,6 +69,38 @@ CATALOG: dict[str, tuple[frozenset[str], frozenset[str]]] = {
 }
 
 
+# The design tokens a composed surface may name, by the prop that takes them.
+# A name maps to a `--ag-*` token (`web/ds.py`); the drawer reads the token, so
+# a value the model invents is refused here, never painted. Every target must
+# exist in `ds.tokens()` (`tests/test_chat_a2ui.py` holds that).
+SURFACES = {"page": "surface-page", "raised": "surface-raised",
+            "card": "surface-card", "band": "surface-band",
+            "hover": "surface-hover"}
+TONES = {"up": "up", "down": "down", "info": "info", "warn": "warn",
+         "brand": "brand-accent", "primary": "text-primary",
+         "secondary": "text-secondary", "muted": "text-muted"}
+SPACES = {"sm": "space-sm", "md": "space-md", "lg": "space-lg"}
+VOCABULARY: dict[str, dict[str, str]] = {
+    "surface": SURFACES, "accent": TONES, "color": TONES, "space": SPACES,
+}
+COLUMNS = (1, 2, 3)
+
+# What a model may compose: layout and figures only. Nothing that binds to the
+# data model, presses back to the server, or draws a chart it was not sent.
+DRAWABLE = frozenset({"Column", "Row", "Box", "Text", "Divider", "Metric",
+                      "Ticker"})
+TEXT_VARIANTS = ("body", "h3", "caption")
+DRAW_SURFACE = "draw_layout"
+DRAW_MAX_PARTS = 40
+DRAW_MAX_TEXT = 240
+
+
+def tokens_named() -> dict[str, list[str]]:
+    """The names a composed surface may use, per prop, for the model's prompt."""
+    return {prop: sorted(names) for prop, names in VOCABULARY.items()} | {
+        "columns": [str(n) for n in COLUMNS]}
+
+
 def path(pointer: str) -> dict[str, str]:
     """A binding to the data model, `{"path": "/form/shares"}`."""
     return {"path": pointer}
@@ -77,6 +115,14 @@ def component(cid: str, kind: str, **props: Any) -> dict:
     if missing or unknown:
         raise ValueError(f"{kind} {cid}: missing {sorted(missing)}, "
                          f"unknown {sorted(unknown)}")
+    for prop, names in VOCABULARY.items():
+        value = props.get(prop)
+        if value is not None and not (isinstance(value, str) and value in names):
+            raise ValueError(f"{kind} {cid}: {prop} {value!r} is not one "
+                             f"of {sorted(names)}")
+    columns = props.get("columns")
+    if columns is not None and not (type(columns) is int and columns in COLUMNS):
+        raise ValueError(f"{kind} {cid}: columns {columns!r} is not 1-3")
     return {"id": cid, "component": kind,
             **{k: v for k, v in props.items() if v is not None}}
 
@@ -132,6 +178,44 @@ def check(messages: list[dict]) -> None:
         raise ValueError("no root component")
     if refs - ids:
         raise ValueError(f"children not in the surface: {sorted(refs - ids)}")
+
+
+def drawn(parts: Any) -> list[dict]:
+    """The surface a model composed, checked, or ValueError saying why not.
+
+    `parts` is the flat list the model sent: each item `{id, component, ...}`,
+    the root named "root". Literal values only: a `{path}` binding or an
+    `action` is refused, a kind outside DRAWABLE is refused, and the size is
+    capped, so the most a composed surface can do is show text and figures.
+    """
+    if not isinstance(parts, list) or not 1 <= len(parts) <= DRAW_MAX_PARTS:
+        raise ValueError(f"components: a list of 1 to {DRAW_MAX_PARTS} parts")
+    built: list[dict] = []
+    for raw in parts:
+        if not isinstance(raw, dict) or not isinstance(raw.get("id"), str):
+            raise ValueError("every part needs a string id")
+        kind = raw.get("component")
+        if not isinstance(kind, str) or kind not in DRAWABLE:
+            raise ValueError(f"{kind!r} cannot be composed; use one of "
+                             f"{sorted(DRAWABLE)}")
+        props = {k: v for k, v in raw.items() if k not in ("id", "component")}
+        if kind == "Text" and props.get("variant") not in (None, *TEXT_VARIANTS):
+            raise ValueError(f"{raw['id']}: variant must be one of "
+                             f"{sorted(TEXT_VARIANTS)}")
+        for key, value in props.items():
+            if key == "children":
+                if not (isinstance(value, list)
+                        and all(isinstance(c, str) for c in value)):
+                    raise ValueError(f"{raw['id']}: children are part ids")
+            elif isinstance(value, (dict, list)):
+                raise ValueError(f"{raw['id']}: {key} must be a plain value")
+            elif isinstance(value, str) and len(value) > DRAW_MAX_TEXT:
+                raise ValueError(f"{raw['id']}: {key} is longer than "
+                                 f"{DRAW_MAX_TEXT} characters")
+        built.append(component(raw["id"], kind, **props))
+    messages = surface(DRAW_SURFACE, built, {})
+    check(messages)
+    return messages
 
 
 def activity(surface_id: str, messages: list[dict]) -> dict:
