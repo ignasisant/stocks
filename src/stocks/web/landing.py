@@ -1390,17 +1390,23 @@ _BAR_JS = """
 # shape — both are asserted equal on both sides in `tests/test_attribution.py`,
 # so this cannot quietly drift into forwarding something the server then drops.
 # `to` is only screened here; `server._deep_link` is what decides on it.
+# A TikTok referrer with no tag on the link still names its source (`tiktok`),
+# as `attribution.TIKTOK_HOST` does for the backoffice's view count.
 _SRC_JS = """
 <script>
 (function () {
   try {
     const q = new URLSearchParams(location.search);
     const raw = q.get("utm_source") || q.get("src") || q.get("ref") || "";
-    const src = raw
+    let src = raw
       .toLowerCase()
       .replace(/[^a-z0-9._+-]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 32);
+    if (!src && document.referrer) {
+      const host = new URL(document.referrer).hostname;
+      if (host === "tiktok.com" || host.endsWith(".tiktok.com")) src = "tiktok";
+    }
     const share = q.get("share") || "";
     const to = q.get("to") || "";
     let extra = "";

@@ -68,6 +68,11 @@ def referrer_source(host: str | None) -> str:
             return token
     return ""
 
+#: The token a TikTok referrer stands for when the link carried none (the
+#: landing script does the same in the browser), and the host it is read from.
+TIKTOK_SOURCE = "tiktok"
+TIKTOK_HOST = "tiktok.com"
+
 #: Long enough for "spainfire-weekly", short enough that a log field cannot be
 #: used as a smuggling channel.
 MAX_LEN = 32
