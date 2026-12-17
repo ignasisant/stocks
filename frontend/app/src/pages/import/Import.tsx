@@ -56,8 +56,8 @@ import { Glyph } from "./Glyph";
 import { Holdings } from "./Holdings";
 import { LastBatch } from "./Last";
 import { Ledger } from "./Ledger";
-import { Money } from "./Money";
 import { Repairs } from "./RepairCard";
+import { Money } from "./Money";
 import { Rich } from "./Rich";
 import { Sample } from "./Sample";
 import { ReadAs } from "./ReadAs";
@@ -522,15 +522,15 @@ function Importer({
                     setResult(committed);
                     setBooked({
                       kinds: kindsOf(sent, committed.rejected),
+                      fresh: heldTickerSet
+                        ? newPositions(sent, heldTickerSet).length
+                        : null,
                       // What was written, not what was previewed: a row the
                       // commit refused is in neither side of any figure.
                       money: shown.base
                         ? moneyOf(writtenRows(sent, committed.rejected))
                         : null,
                       base: shown.base ?? null,
-                      fresh: heldTickerSet
-                        ? newPositions(sent, heldTickerSet).length
-                        : null,
                     });
                     setStaged(null);
                     setWipe(NO_WIPE);
@@ -763,11 +763,11 @@ function Committed({
           </button>
         </div>
       </div>
-      {booked?.money && booked.base && (
-        <Money base={booked.base} figures={booked.money} />
-      )}
       {kpis.some(([, n]) => n) && (
         <dl className="im-done-kpis">
+          {booked?.money && booked.base && (
+            <Money base={booked.base} figures={booked.money} />
+          )}
           {kpis
             .filter(([, n]) => n !== null && n > 0)
             .map(([key, n]) => (
