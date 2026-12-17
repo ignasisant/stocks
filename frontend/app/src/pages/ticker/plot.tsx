@@ -457,6 +457,8 @@ export type TipLine = {
   tone?: "up" | "down" | null;
   parts?: { text: string; bold?: boolean; tone?: "up" | "down" | "dim" }[];
   swatch?: string;
+  /** The swatch's stroke: solid, or dashed for a dashed series. */
+  mark?: "line" | "dashed";
 };
 
 /**
@@ -555,7 +557,7 @@ export function Legend({
                   ? `tk-swatch tk-swatch-mark tk-swatch-${item.mark}`
                   : "tk-swatch"
             }
-            style={{ background: item.color }}
+            style={{ background: item.color, color: item.color }}
           />
         );
         const key = item.key;

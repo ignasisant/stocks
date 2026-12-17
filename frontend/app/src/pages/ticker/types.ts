@@ -444,6 +444,8 @@ type ValuationWindow = {
   /** Its span in calendar days — what trims the series to what is shown. */
   days: number;
   mean: number | null;
+  /** The mean of the recurring-EPS line over the same window; null with no line. */
+  recurring_mean: number | null;
   median: number | null;
   low: number | null;
   high: number | null;

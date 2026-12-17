@@ -43,6 +43,11 @@ import { DASH, isNum, percent } from "../../shell/format";
 
 /** Where the layout reads as a phone: the page's own flag, or a card too
  *  narrow for a gutter of axis labels whichever the viewport says. */
+// The right margin that holds the averages' names, and the least their baselines
+// sit apart (a 11px label).
+const AVG_TAG_ROOM = 124;
+const AVG_TAG_GAP = 14;
+
 const NARROW = 480;
 
 /** The width these charts draw at before layout has measured them. */
@@ -759,39 +764,73 @@ export function ValuationChart({
   const values = kept.map((row) => row.value);
   const recurringValues = kept.map((row) => row.recurring);
   const hasRecurring = recurringValues.some((value) => isNum(value));
+  // Two lines, two identities: the first two series hues, so the GAAP line and
+  // the one without one-offs (and each one's average) never read as one.
+  const hues = seriesHues();
+  const gaapColor = hues[0] ?? colors.brandAccent;
+  const recurringColor = hues[1] ?? colors.warn;
+  const recurringMean = hasRecurring ? window.recurring_mean : null;
   const box = frame({
     width: measured,
     height: fitHeight(measured, 260, 230),
     left: narrow ? 8 : 52,
+    // Room at the right for the averages' names, which a phone drops: there the
+    // tooltip and the tiles say them.
+    right: narrow ? 16 : AVG_TAG_ROOM,
     bottom: 30,
   });
   const span = bounds([
     values,
     recurringValues,
     window.mean === null ? [] : [window.mean],
+    recurringMean === null ? [] : [recurringMean],
   ]);
   const y = span ? scale(span.lo, span.hi, box.height - box.bottom, box.top) : null;
   const band_ = plotWidth(box) / Math.max(1, kept.length);
   const tipTitle = hover === null ? "" : (kept[hover]?.day.slice(0, 10) ?? "");
+  // One row per line, keyed by its own swatch (solid for GAAP, dashed for the
+  // one without one-offs, as on the chart): a muted name, the bold figure, and
+  // that line's own average beside it. Text stays in the text inks; the swatch
+  // carries the identity.
+  const peRow = (
+    name: string,
+    value: number | null | undefined,
+    mean: number | null,
+    swatch: string,
+    mark: "line" | "dashed",
+  ): TipLine[] => {
+    if (!isNum(value)) return [];
+    const figure = num(value, 1);
+    const avg = mean === null ? "" : t("ticker.pe_avg_line", { avg: num(mean, 1) });
+    return [
+      {
+        text: `${name} ${figure}${avg ? `, ${avg}` : ""}`,
+        parts: [
+          { text: `${name} ` },
+          { text: figure, bold: true },
+          ...(avg ? [{ text: ` · ${avg}`, tone: "dim" as const }] : []),
+        ],
+        swatch,
+        mark,
+      },
+    ];
+  };
+  const gaapName = t("ticker.pe_tip_gaap");
+  const recurringName = t("ticker.pe_tip_recurring");
   const tipLines: TipLine[] =
     hover === null
       ? []
       : [
-          {
-            text: `P/E ${isNum(values[hover]) ? num(values[hover] as number, 1) : DASH}`,
-          },
-          ...(hasRecurring && isNum(recurringValues[hover])
-            ? [
-                {
-                  text: t("ticker.pe_recurring_tip", {
-                    pe: num(recurringValues[hover] as number, 1),
-                  }),
-                },
-              ]
+          ...peRow(gaapName, values[hover], window.mean, gaapColor, "line"),
+          ...(hasRecurring
+            ? peRow(
+                recurringName,
+                recurringValues[hover],
+                recurringMean,
+                recurringColor,
+                "dashed",
+              )
             : []),
-          ...(window.mean === null
-            ? []
-            : [{ text: t("ticker.pe_avg_line", { avg: num(window.mean, 1) }) }]),
           ...fills
             .filter((fill) => fill.index === hover)
             .map((fill) => ({
@@ -805,6 +844,38 @@ export function ValuationChart({
             })),
         ];
   const xOf = (index: number) => box.left + (index + 0.5) * band_;
+
+  // The averages are named on the chart, in the margin at the right end of
+  // their own line, in the text ink (the line's colour is the swatch, not the
+  // type). Two close averages are pushed apart so their names never overprint.
+  const avgLabels: { key: string; y: number; text: string }[] = (() => {
+    if (!y || narrow) return [];
+    const rows = [
+      window.mean === null
+        ? null
+        : { key: "gaap", at: y(window.mean), name: gaapName, mean: window.mean },
+      recurringMean === null
+        ? null
+        : {
+            key: "rec",
+            at: y(recurringMean),
+            name: recurringName,
+            mean: recurringMean,
+          },
+    ]
+      .filter((row) => row !== null)
+      .sort((a, b) => a.at - b.at);
+    let floor = -Infinity;
+    return rows.map((row) => {
+      const at = Math.max(row.at, floor + AVG_TAG_GAP);
+      floor = at;
+      return {
+        key: row.key,
+        y: at + 4,
+        text: `${row.name} ${t("ticker.pe_avg_line", { avg: num(row.mean, 1) })}`,
+      };
+    });
+  })();
 
   return (
     <Card fold="valuation" title={t("ticker.valuation_history")}>
@@ -841,6 +912,13 @@ export function ValuationChart({
           help={t("ticker.kpi_pe_avg_help")}
           value={window.mean === null ? DASH : num(window.mean, 1)}
         />
+        {recurringMean === null ? null : (
+          <Kpi
+            label={t("ticker.kpi_pe_avg_recurring", { rng: window.window })}
+            help={t("ticker.kpi_pe_avg_recurring_help")}
+            value={num(recurringMean, 1)}
+          />
+        )}
         <Kpi
           label={t("ticker.kpi_pe_premium")}
           help={t("ticker.kpi_pe_premium_help") + (band ? ` — ${t(band.tip)}` : "")}
@@ -904,6 +982,18 @@ export function ValuationChart({
                 count={narrow ? 3 : 4}
                 inside={narrow}
               />
+              {avgLabels.map((one) => (
+                <text
+                  key={one.key}
+                  className="tk-avg-tag"
+                  x={box.width - box.right + 6}
+                  y={one.y}
+                  textAnchor="start"
+                  fill={colors.textMuted}
+                >
+                  {one.text}
+                </text>
+              ))}
               {window.mean !== null ? (
                 <line
                   className="tk-event"
@@ -911,7 +1001,19 @@ export function ValuationChart({
                   x2={box.width - box.right}
                   y1={y(window.mean)}
                   y2={y(window.mean)}
-                  stroke={colors.textMuted}
+                  stroke={gaapColor}
+                  strokeOpacity={0.7}
+                />
+              ) : null}
+              {recurringMean !== null ? (
+                <line
+                  className="tk-event"
+                  x1={box.left}
+                  x2={box.width - box.right}
+                  y1={y(recurringMean)}
+                  y2={y(recurringMean)}
+                  stroke={recurringColor}
+                  strokeOpacity={0.7}
                 />
               ) : null}
               {runs(values).map((run) => (
@@ -921,7 +1023,7 @@ export function ValuationChart({
                   points={run
                     .map((i) => `${xOf(i)},${y(values[i] as number)}`)
                     .join(" ")}
-                  stroke={colors.brandAccent}
+                  stroke={gaapColor}
                   strokeWidth={LINE.primary}
                 />
               ))}
@@ -934,7 +1036,7 @@ export function ValuationChart({
                       points={run
                         .map((i) => `${xOf(i)},${y(recurringValues[i] as number)}`)
                         .join(" ")}
-                      stroke={colors.brandAccent}
+                      stroke={recurringColor}
                       strokeWidth={LINE.primary}
                       strokeDasharray="5 4"
                     />
@@ -997,10 +1099,10 @@ export function ValuationChart({
             {hasRecurring ? (
               <Legend
                 items={[
-                  { label: t("ticker.pe_gaap"), color: colors.brandAccent },
+                  { label: t("ticker.pe_gaap"), color: gaapColor },
                   {
                     label: t("ticker.pe_recurring"),
-                    color: colors.brandAccent,
+                    color: recurringColor,
                     dashed: true,
                   },
                 ]}

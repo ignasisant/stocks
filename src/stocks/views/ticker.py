@@ -409,11 +409,24 @@ def valuation(symbol: str) -> Valuation:
         else result.get("stats")
     )
 
+    # The recurring line's own averages, over the same windows and last close.
+    rec_series = (result.get("recurring") or {}).get("pe")
+    rec_stats = (
+        window_stats(rec_series, windows=DISPLAY_WINDOWS, end=as_of)
+        if rec_series is not None and not rec_series.empty
+        else None
+    )
+
     windows = [
         ValuationWindow(
             window=str(label),
             days=DISPLAY_WINDOWS.get(str(label), 0),
             mean=_num(row.get("mean")),
+            recurring_mean=(
+                _num(rec_stats.loc[label, "mean"])
+                if rec_stats is not None and label in rec_stats.index
+                else None
+            ),
             median=_num(row.get("median")),
             low=_num(row.get("low")),
             high=_num(row.get("high")),

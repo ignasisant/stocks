@@ -275,6 +275,11 @@ def _receipt_ratio(trailing_eps, filed_eps: float, rate: float) -> float | None:
     return quoted / base
 
 
+# How long a recurring TTM figure stays in force: a filing a quarter, with room
+# for a late one.
+RECURRING_MAX_AGE_DAYS = 140
+
+
 def _recurring_line(
     ticker: str,
     facts: pd.DataFrame,
@@ -309,7 +314,11 @@ def _recurring_line(
     if quarters.empty:
         return None
     known = reconstruct_ttm_eps(quarters)
-    pe = pe_series(price, known)
+    # A TTM window that has a quarter of unknown one-offs is dropped, and the
+    # gap must stay a gap: forward-filling the last window known would carry a
+    # stale EPS over years. A figure is in force until the next filing, so
+    # one older than that is no figure.
+    pe = pe_series(price, known, max_age_days=RECURRING_MAX_AGE_DAYS)
     if pe.empty:
         return None
     stats = window_stats(pe, current=current_pe, end=end)
