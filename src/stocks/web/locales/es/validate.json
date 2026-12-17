@@ -16,5 +16,7 @@
   "validate.snapshot_overlap": "tu cartera tiene {held} {ticker} el {date} pero esta línea de posiciones dice {quantity} — no se importa: el extracto y tus operaciones no cuadran; mira cuál es el correcto",
   "validate.oversell": "vende {quantity} pero el {date} solo había {held} — ¿falta una compra anterior o un split?",
   "validate.split_added": "añadido un split {ratio}:1 del {date} según Yahoo — tu extracto no lo muestra y sin él las ventas posteriores no cuadran",
+  "validate.split_unresolved": "{ticker} tuvo un split el {date} (+{added} acciones) que no se pudo aplicar — su posición será incorrecta hasta que añadas el split a mano",
+  "validate.holdings_mismatch": "tu extracto dice que tienes {stated} {ticker} pero sus operaciones suman {held} — probablemente falta un split o una operación; revísalo antes de importar",
   "validate.ticker_doubt": "el precio del {date} queda lejos del cierre de {ticker} ese día — comprueba que es la empresa que operaste"
 }

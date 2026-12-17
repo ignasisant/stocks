@@ -162,6 +162,15 @@ ISSUE_TEXT = {
         "added a {ratio}:1 split on {date} from Yahoo — your statement "
         "doesn't show it, and the later sells don't add up without it"
     ),
+    "validate.split_unresolved": (
+        "{ticker} had a split on {date} (+{added} shares) that could not be "
+        "applied — its position is wrong until you add the split by hand"
+    ),
+    "validate.holdings_mismatch": (
+        "your statement says you hold {stated} {ticker} but its trades add up "
+        "to {held} — a split or a trade is probably missing; check before "
+        "importing"
+    ),
     # Not validate()'s own: the import preview adds it to the rows of a name
     # the model gave and the prices do not back (import_statement.doubts).
     "validate.ticker_doubt": (
@@ -326,7 +335,58 @@ def validate(
         _check_snapshot(c, prior)
     _rescue_fills(checked, prior)
     _check_oversells(checked, prior, splits)
+    _check_positions(checked, result)
     return Validation(checked=checked)
+
+
+def _check_positions(checked: list[Checked], result: ParseResult) -> None:
+    """Say so when the statement's own numbers and its trades disagree.
+
+    A split row left skipped changes no row, so the preview counted zero
+    warnings while the book held a hundredth of a fund (LYP5, 100:1). Both
+    checks hang the warning on the name's last row, the one the reader sees.
+    Only names the batch itself trades are compared: a name relabeled to its
+    venue, or held at another broker, has no reference to be held against.
+    """
+    last: dict[str, Checked] = {}
+    for c in checked:
+        last[c.tx.ticker.upper()] = c
+    for s in result.skipped:
+        unresolved = "underivable" in s.get("reason", "")
+        if not (unresolved and _split_row(s.get("type", ""))):
+            continue
+        if c := last.get(str(s.get("ticker", "")).upper()):
+            c.issues.append(
+                Issue(
+                    "warning",
+                    "quantity",
+                    "validate.split_unresolved",
+                    {
+                        "ticker": c.tx.ticker,
+                        "date": _iso_date(s.get("date", "")),
+                        "added": f"{float(s.get('quantity') or 0):g}",
+                    },
+                )
+            )
+    txs = [c.tx for c in checked]
+    for code, stated in result.holdings.items():
+        c = last.get(code.upper())
+        if c is None:
+            continue
+        held = _held_at(txs, c.tx.ticker, "9999-12-31")
+        if abs(held - stated) > max(0.005 * stated, 1e-4):
+            c.issues.append(
+                Issue(
+                    "warning",
+                    "quantity",
+                    "validate.holdings_mismatch",
+                    {
+                        "ticker": c.tx.ticker,
+                        "stated": f"{stated:g}",
+                        "held": f"{held:.6g}",
+                    },
+                )
+            )
 
 
 # ------------------------------------------------------------------ split rows

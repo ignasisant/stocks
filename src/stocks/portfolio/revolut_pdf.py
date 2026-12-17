@@ -91,7 +91,7 @@ _TICKER_RE = re.compile(r"^[A-Z0-9]{1,6}(?:[.\-][A-Z0-9]{1,4})?$")
 # hold an ISIN.
 _HOLDING_RE = re.compile(
     r"^(?P<code>[A-Z0-9]{1,6}(?:[.\-][A-Z0-9]{1,4})?)\s+\S.*?\s"
-    r"(?P<isin>[A-Z]{2}[A-Z0-9]{9}\d)\s+\d[\d.,]*\s"
+    r"(?P<isin>[A-Z]{2}[A-Z0-9]{9}\d)\s+(?P<qty>\d[\d.,]*)\s"
 )
 
 # The time (and zone) a date may carry: "13:09:01 GMT", "T14:30:00.000Z".
@@ -147,7 +147,30 @@ def parse_lines(lines: list[str]) -> ParseResult:
     rows = [_row_from_line(line, m) for line in lines if (m := _TYPE_RE.search(line))]
     result = revolut.parse_rows(rows)
     result.isins = _isins(lines)
+    result.holdings = _holdings(lines)
     return result
+
+
+def _holdings(lines: list[str]) -> dict[str, float]:
+    """code -> shares held at the statement's end, from the holdings table.
+
+    A code printed on two lines is skipped: which one is the balance is not
+    knowable, and a wrong reference would warn about a book that is right.
+    """
+    found: dict[str, float] = {}
+    clash: set[str] = set()
+    for line in lines:
+        if _TYPE_RE.search(line) or not (m := _HOLDING_RE.match(line.strip())):
+            continue
+        try:
+            qty = float(_normalize_number(m.group("qty")))
+        except ValueError:
+            continue
+        code = m.group("code")
+        if code in found:
+            clash.add(code)
+        found[code] = qty
+    return {code: qty for code, qty in found.items() if code not in clash}
 
 
 def _isins(lines: list[str]) -> dict[str, str]:
