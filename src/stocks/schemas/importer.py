@@ -78,6 +78,23 @@ class ImportRow(BaseModel):
             "currency or the book cannot cover the sale."
         ),
     )
+    cash: float | None = Field(
+        default=None,
+        description=(
+            "The money the row moves, in the reader's currency (`base` of the "
+            "preview) at its trade date's rate: a buy's shares plus fee, a "
+            "sale's proceeds less fee, a dividend's amount. Null for any other "
+            "action, and when the rate could not be had."
+        ),
+    )
+    worth: float | None = Field(
+        default=None,
+        description=(
+            "A buy or a sale: what its shares are worth at today's quote, in "
+            "the reader's currency at today's rate. Null for any other action, "
+            "and when there is no quote."
+        ),
+    )
 
 
 class ImportBroker(BaseModel):
@@ -93,6 +110,13 @@ class ImportHolding(BaseModel):
         description="The symbol, else the ISIN when no symbol was printed."
     )
     isin: str = ""
+    name: str = Field(
+        default="",
+        description=(
+            "The name the file printed, when the ticker was found from it "
+            "rather than printed: what the reader checks the match against."
+        ),
+    )
     quantity: float
     currency: str = Field(
         default="", description="As the file named it; empty when it did not."
@@ -221,6 +245,10 @@ class ImportPreview(BaseModel):
             "Tickers of the rows a commit would add that the book holds no "
             "line of yet — what \"2 new positions\" on the confirm button counts."
         ),
+    )
+    base: str = Field(
+        default="EUR",
+        description="The reader's currency, which `cash` and `worth` are in.",
     )
     unlisted: list[str] = Field(
         default_factory=list,

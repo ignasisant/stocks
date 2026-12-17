@@ -56,6 +56,7 @@ import { Holdings } from "./Holdings";
 import { LastBatch } from "./Last";
 import { Ledger } from "./Ledger";
 import { Repairs } from "./RepairCard";
+import { Money } from "./Money";
 import { Rich } from "./Rich";
 import { Sample } from "./Sample";
 import { ReadAs } from "./ReadAs";
@@ -67,8 +68,8 @@ import { NO_WIPE, Wipe } from "./Wipe";
 import type { WipeChoice } from "./Wipe";
 import { forget, keep, land, mark, preview as remembered, restored } from "./kept";
 import { pastedFile } from "./paste";
-import { heldSet, kindsOf, newPositions } from "./tally";
-import type { Kinds } from "./tally";
+import { heldSet, kindsOf, moneyOf, newPositions, writtenRows } from "./tally";
+import type { Kinds, Money as Figures } from "./tally";
 import { ToAssistant } from "./ToAssistant";
 import { Trading212 } from "./Trading212";
 import { platformHint, useVocabulary } from "./text";
@@ -521,6 +522,12 @@ function Importer({
                       kinds: kindsOf(sent, committed.rejected),
                       fresh: heldTickerSet
                         ? newPositions(sent, heldTickerSet).length
+                      // What was written, not what was previewed: a row the
+                      // commit refused is in neither side of any figure.
+                      money: shown.base
+                        ? moneyOf(writtenRows(sent, committed.rejected))
+                        : null,
+                      base: shown.base ?? null,
                         : null,
                     });
                     setStaged(null);
@@ -656,7 +663,13 @@ function Importer({
  * moved, so it can refuse rows the preview accepted. Those are reported here rather
  * than dropped quietly, and their count is said even when it is zero.
  */
-type Booked = { kinds: Kinds; fresh: number | null };
+type Booked = {
+  kinds: Kinds;
+  fresh: number | null;
+  /** In the reader's currency (`base`); null where no rate came. */
+  money: Figures | null;
+  base: string | null;
+};
 
 function Committed({
   booked,
@@ -684,7 +697,11 @@ function Committed({
   const undo = async () => {
     setUndoing(true);
     try {
-      await undoLast();
+      // The undo takes back the last import, whichever it is: say so only of
+      // this one. Another tab may have imported since, and that batch is not
+      // what this card promised to remove.
+      const latest = await lastImport();
+      if (latest.imported_at === result.imported_at) await undoLast();
     } catch {
       // Nothing was removed; the record re-read below says what is left.
     } finally {
@@ -746,6 +763,9 @@ function Committed({
       </div>
       {kpis.some(([, n]) => n) && (
         <dl className="im-done-kpis">
+      {booked?.money && booked.base && (
+        <Money base={booked.base} figures={booked.money} />
+      )}
           {kpis
             .filter(([, n]) => n !== null && n > 0)
             .map(([key, n]) => (

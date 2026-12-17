@@ -232,6 +232,7 @@ export type AttachmentPreview = {
   "unavailable": boolean;
   "broker": string;
   "needs_broker": boolean;
+  "base": string;
   "brokers": Broker[];
   "fresh": Row[];
   "duplicates": Row[];
@@ -1906,6 +1907,7 @@ export type ImportPreview = {
   "columns": ImportColumn[];
   "new_positions": string[];
   "unlisted": string[];
+  "base": string;
   "doubted": string[];
 };
 
@@ -1933,6 +1935,8 @@ export type ImportRow = {
   "duplicate": boolean;
   "gain": number | null;
 };
+  "cash": number | null;
+  "worth": number | null;
 
 export type IndexResult = {
   "bench": string;
@@ -3557,6 +3561,8 @@ export type Row = {
   "why": string;
 };
 
+  "cash": number | null;
+  "worth": number | null;
 export type RowInput = {
   "date": string;
   "ticker": string;
@@ -3569,6 +3575,8 @@ export type RowInput = {
   "why"?: string;
 };
 
+  "cash"?: number | null;
+  "worth"?: number | null;
 export type RowChange = {
   "id": number;
   "kind": "added" | "updated" | "deleted";

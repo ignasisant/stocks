@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import HTTPException, status
@@ -42,7 +43,11 @@ def _splits(ticker: str) -> list[tuple[str, float]]:
     return _within(lambda: fetch.splits(ticker), SPLITS_BUDGET_S, [], ticker=ticker)
 
 
-def _row(checked, gain: float | None = None) -> ImportRow:
+def _row(
+    checked,
+    gain: float | None = None,
+    money: tuple[float | None, float | None] = (None, None),
+) -> ImportRow:
     tx = checked.tx
     return ImportRow(
         date=tx.date,
@@ -65,6 +70,8 @@ def _row(checked, gain: float | None = None) -> ImportRow:
         ],
         duplicate=checked.duplicate,
         gain=gain,
+        cash=money[0],
+        worth=money[1],
     )
 
 
@@ -77,6 +84,55 @@ def _skipped(skip: dict) -> dict:
 
 
 QUOTES_BUDGET_S = 4.0  # today's prices for the buys' gain; the preview waits no longer
+MONEY_BUDGET_S = 6.0  # the rates behind each row's money; a slow source drops the figures
+
+
+def _rate(day: str, code: str, base: str) -> float:
+    """What one `code` is in `base` on `day`; the same currency needs no rate."""
+    return 1.0 if code.upper() == base.upper() else fx.rate_on(day, code, base)
+
+
+def _money(
+    rows: list, prices: dict[str, dict], base: str
+) -> list[tuple[float | None, float | None]]:
+    """Each row's (cash, worth) in `base`, None where it cannot be had.
+
+    Per row rather than a total, because the page sums what the reader is
+    about to write — duplicates ticked in, rows left out — and only the rows
+    can say what that is. A row with no rate is None and is left out of both
+    sides of every figure the page builds, so a gap shrinks the sum rather than
+    passing a currency off as another. `cash` is the book's own reading of a
+    row (`holdings._cash_in`); `worth` of a buy or a sale is its shares at the
+    quote `_gains` already fetched, at today's rate, minor units resolved
+    (`quote_unit`): buys less sales is what the batch adds to the book's value.
+    """
+    today = datetime.now(UTC).date().isoformat()
+    out: list[tuple[float | None, float | None]] = []
+    for checked in rows:
+        tx = checked.tx
+        amount = {
+            "buy": tx.quantity * tx.price + tx.fee,
+            "sell": tx.quantity * tx.price - tx.fee,
+            "dividend": tx.price,
+        }.get(tx.action)
+        cash = worth = None
+        if amount is not None:
+            try:
+                cash = _num(amount * _rate(tx.date, tx.currency, base))
+            except Exception:  # noqa: BLE001 — an unpriced row is n/a, not a 500
+                cash = None
+        if tx.action in ("buy", "sell"):
+            quote = prices.get(tx.ticker) or {}
+            code, unit = quote_unit(quote.get("currency"))
+            if quote.get("price") and code:
+                try:
+                    worth = _num(
+                        tx.quantity * quote["price"] * unit * _rate(today, code, base)
+                    )
+                except Exception:  # noqa: BLE001
+                    worth = None
+        out.append((cash, worth))
+    return out
 
 
 def _native(amount: float, currency: str, day: str) -> float:

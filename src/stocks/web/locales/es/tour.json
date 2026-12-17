@@ -25,7 +25,7 @@
   "tour.welcome_title": "Te damos la bienvenida a MyBrainStock",
   "tour.welcome_body": "MyBrainStock convierte los extractos de tu bróker en tus cifras reales: rentabilidad, riesgo e impuestos, en tu moneda. Este tutorial te enseña cada función y te lleva a ella.",
   "tour.import_title": "Importa tu extracto",
-  "tour.import_body": "Sube un extracto de Revolut, Trading 212, Trade Republic, DEGIRO, IBKR, Saxo o CSV, o enlaza Trading 212 por API (solo lectura). Ves cada fila antes de guardar. ¿Sin extracto? **Escribe tus operaciones** en el chat.",
+  "tour.import_body": "Sube un extracto de Revolut, Trading 212, Trade Republic, DEGIRO, IBKR, Saxo o CSV, o enlaza Trading 212 por API (solo lectura). Revisas antes y puedes deshacer. ¿Sin extracto? **Escribe tus operaciones** en el chat.",
   "tour.import_cta": "Abrir Importar",
   "tour.positions_title": "Cartera",
   "tour.positions_body": "Tus posiciones con precio en vivo, valor, peso y bróker. Las pestañas de arriba abren riesgo, proyección, impuestos, dividendos y comisiones. Se llena al importar.",

@@ -9,9 +9,12 @@
  * export or add it by hand. `skipped` is what the parser leaves out by design:
  * cash movements, fees, tax corrections.
  *
- * All three are shown in full. A client that reported only counts would have
- * hidden the part a reader has to act on, which is the whole reason a bad
- * export cannot corrupt a cost basis here quietly.
+ * What a reader has to act on is shown in full: rejected, warned, duplicates
+ * and the parser's skips. A client that reported only counts would have hidden
+ * it, which is the whole reason a bad export cannot corrupt a cost basis here
+ * quietly. The clean rows are the one list that needs no action, so it sits
+ * folded under the summary and the money it moves; the jump chip and the bar
+ * open it, and the model's reading keeps its ticker check outside the fold.
  *
  * Warned rows appear twice on purpose: once among the rows that will be
  * written, and again with their warning spelled out, because a warning nobody
@@ -40,8 +43,9 @@ import { Glyph } from "./Glyph";
 import type { GlyphName } from "./Glyph";
 import { fixesOf, keepFixes } from "./kept";
 import { SkippedGroups } from "./Skipped";
+import { Money } from "./Money";
 import { RowTable } from "./Tables";
-import { barSegments } from "./tally";
+import { barSegments, moneyOf } from "./tally";
 import { useVocabulary } from "./text";
 import { Doubted, Wrong } from "./Tickers";
 import { Unlisted } from "./Venues";
@@ -89,9 +93,13 @@ export function Tiers({
   // The skipped rows sit folded unless one needs a hand, so the chip that
   // jumps to them opens them too.
   const [skippedOpen, setSkippedOpen] = useState(manual > 0);
+  // The clean rows are folded: nothing in them asks for a decision.
+  const [rowsOpen, setRowsOpen] = useState(false);
   const warned = going.filter((row) =>
     row.issues.some((issue) => issue.severity === "warning"),
   );
+  // What the batch moves, over the rows the commit is about to write.
+  const money = preview.base ? moneyOf(going) : null;
   const rejected = preview.rejected.length;
   const skipped = preview.skipped.length;
   const unlisted = preview.unlisted ?? [];
@@ -148,6 +156,7 @@ export function Tiers({
 
   const go = (id: string) => {
     if (id === "im-skipped") setSkippedOpen(true);
+    if (id === "im-importable") setRowsOpen(true);
     jump(id);
   };
 
@@ -180,6 +189,7 @@ export function Tiers({
             {vocab.tn("import.sum_skipped", skipped)}
           </span>
         </h2>
+        {money && preview.base && <Money base={preview.base} figures={money} />}
         {notes.map((note) => (
           <p className="im-fine" key={note}>
             {note}
@@ -273,19 +283,28 @@ export function Tiers({
         )}
 
         {going.length > 0 ? (
-          <Tier
-            id="im-importable"
-            note={t("import.tier_importable_note")}
-            title={`${t("import.tier_importable")} · ${vocab.num(going.length, 0)}`}
-            tone="ok"
-          >
-            <RowTable rows={going} tall />
+          <>
+            <Tier
+              folded
+              id="im-importable"
+              note={
+                rowsOpen
+                  ? t("import.tier_importable_note")
+                  : vocab.tn("import.fold_rows", going.length)
+              }
+              onToggle={setRowsOpen}
+              open={rowsOpen}
+              title={`${t("import.tier_importable")} · ${vocab.num(going.length, 0)}`}
+              tone="ok"
+            >
+              <RowTable rows={going} tall />
+            </Tier>
             {/* The model named these companies, and only the reader can tell
-                a wrong name whose price happened to fit. */}
+                a wrong name whose price happened to fit: never behind a fold. */}
             {preview.platform === "llm" && (
               <Wrong asked={[...doubted, ...unlisted]} onAnswer={answer} rows={going} />
             )}
-          </Tier>
+          </>
         ) : (
           <p className="im-line-warn">
             {t(dupes.length > 0 ? "import.all_duplicates" : "import.no_importable")}
@@ -348,27 +367,51 @@ function Tier({
   tone,
   title,
   note,
+  folded,
+  open,
+  onToggle,
   children,
 }: {
   id: string;
   tone: Tone;
   title: string;
   note: string;
+  /** A list that asks for nothing: closed until the reader opens it. */
+  folded?: boolean;
+  open?: boolean;
+  onToggle?: (open: boolean) => void;
   children: ReactNode;
 }) {
+  const head = (
+    <>
+      <Glyph name={GLYPH[tone]} />
+      <h3 className="im-h3" id={`${id}-title`}>
+        {title}
+      </h3>
+      <span className="im-fine">{note}</span>
+      {folded && <Glyph name="down" />}
+    </>
+  );
+  if (folded)
+    return (
+      <details
+        aria-labelledby={`${id}-title`}
+        className={`im-tier im-tier-${tone} im-tier-fold`}
+        id={id}
+        onToggle={(event) => onToggle?.(event.currentTarget.open)}
+        open={open}
+      >
+        <summary className="im-tier-head">{head}</summary>
+        {children}
+      </details>
+    );
   return (
     <section
       aria-labelledby={`${id}-title`}
       className={`im-tier im-tier-${tone}`}
       id={id}
     >
-      <header className="im-tier-head">
-        <Glyph name={GLYPH[tone]} />
-        <h3 className="im-h3" id={`${id}-title`}>
-          {title}
-        </h3>
-        <span className="im-fine">{note}</span>
-      </header>
+      <header className="im-tier-head">{head}</header>
       {children}
     </section>
   );

@@ -785,6 +785,8 @@
   "chat.import_count_rejected": "Rejected",
   "chat.import_see_all": "See all {n} rows full width",
   "chat.import_warn_line": "{n} rows carry a warning: check them before importing.",
+  "chat.import_receipt": "Imported {n}. Your portfolio now holds {total}.",
+  "chat.import_receipt_undone": "Import undone. Your portfolio is back as it was.",
   "chat.import_warn_line_one": "1 row carries a warning: check it before importing.",
   "chat.import_safe": "Nothing is saved until you press Import.",
   "chat.import_report": "Something wrong? Report it",

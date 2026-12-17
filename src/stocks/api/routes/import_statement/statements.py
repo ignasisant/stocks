@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Header, HTTPException, status
 from pydantic import BaseModel, Field
 
-from stocks import loaders, obs
+from stocks import accounts, loaders, obs
 from stocks.api.deps import Account, ImportWrite, Writer
 from stocks.api.routes.import_statement import doubts
 from stocks.api.routes.import_statement.lookups import _within
@@ -26,8 +26,10 @@ from stocks.api.routes.import_statement.upload import (
     watch_preview,
 )
 from stocks.api.routes.import_statement.validation import (
+    MONEY_BUDGET_S,
     QUOTES_BUDGET_S,
     _gains,
+    _money,
     _real_rows,
     _retag,
     _row,
@@ -154,6 +156,13 @@ def preview(
         else {}
     )
     gains = _gains(rows, prior, prices)
+    base = accounts.reporting_currency(account)
+    money = _within(
+        lambda: _money(rows, prices, base),
+        MONEY_BUDGET_S,
+        [(None, None)] * len(rows),
+        rows=len(rows),
+    )
     needs_broker = bool(importable or found.holdings) and not detected
     # Only brokers the registry has no platform for: those the page already
     # lists, with their logos.
@@ -165,7 +174,9 @@ def preview(
         unavailable=found.unavailable,
         filename=body.filename,
         digest=digest,
-        importable=[_row(c, gain) for c, gain in zip(rows, gains, strict=True)],
+        importable=[
+            _row(c, gain, cash) for c, gain, cash in zip(rows, gains, money, strict=True)
+        ],
         rejected=[_row(c) for c in checked.rejected],
         duplicates=len(checked.duplicates),
         skipped=[_skipped(s) for s in found.result.skipped],
@@ -177,6 +188,7 @@ def preview(
         holdings=[ImportHolding(**held) for held in found.holdings],
         columns=_columns(found),
         new_positions=_new_positions(checked.fresh, prior),
+        base=base,
         unlisted=sorted(disowned & {c.tx.ticker for c in rows}),
         doubted=doubted,
     )

@@ -785,6 +785,8 @@
   "chat.import_count_rejected": "Rechazadas",
   "chat.import_see_all": "Ver las {n} filas en pantalla ancha",
   "chat.import_warn_line": "{n} filas tienen un aviso: revísalas antes de importar.",
+  "chat.import_receipt": "Importadas {n}. Tu cartera tiene ahora {total}.",
+  "chat.import_receipt_undone": "Importación deshecha. Tu cartera vuelve a estar como antes.",
   "chat.import_warn_line_one": "1 fila tiene un aviso: revísala antes de importar.",
   "chat.import_safe": "Nada se guarda hasta que pulses Importar.",
   "chat.import_report": "¿Algo mal? Informar de un error",

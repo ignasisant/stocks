@@ -314,6 +314,71 @@ def test_quotes_that_hang_cost_the_gain_not_the_preview(
     assert [row["gain"] for row in payload["importable"]] == [None, None]
 
 
+def test_each_row_carries_the_money_it_moves_in_the_readers_currency(
+    client, account, signed_in, monkeypatch
+):
+    """Cash is the book's own reading of a row (a buy's shares plus fee, a
+    sale's proceeds less fee, a dividend's amount) and a buy's worth is its
+    shares at today's quote: per row, so the page can sum what it writes."""
+    quoted(monkeypatch, {"AAPL": (120.0, "EUR")})
+    text = (
+        "date,ticker,action,quantity,price,currency,fee,note\n"
+        "2024-01-02,AAPL,buy,10,100.00,EUR,1.00,revolut Apple\n"
+        "2024-03-01,AAPL,sell,5,80.00,EUR,2.00,revolut Apple\n"
+        "2024-04-01,AAPL,dividend,0,4.00,EUR,0,revolut Apple\n"
+        "2024-04-02,AAPL,fee,0,0,EUR,1.00,revolut Apple\n"
+    )
+    payload = signed_in.post("/v1/import/preview", json=body(text)).json()
+    assert payload["base"] == "EUR"
+    by = {row["action"]: row for row in payload["importable"]}
+    assert by["buy"]["cash"] == pytest.approx(1001.0)
+    assert by["buy"]["worth"] == pytest.approx(1200.0)
+    assert by["sell"]["cash"] == pytest.approx(398.0)
+    assert by["sell"]["worth"] == pytest.approx(600.0)
+    assert by["dividend"]["cash"] == pytest.approx(4.0)
+    assert by.get("fee", {}).get("cash") is None
+
+
+def test_money_is_converted_at_the_trade_date_and_worth_at_todays_rate(
+    client, account, signed_in, monkeypatch
+):
+    from stocks.data import fx
+
+    quoted(monkeypatch, {"AAPL": (120.0, "USD")})
+    rates = {"2024-01-02": 0.5}
+    monkeypatch.setattr(
+        fx, "rate_on", lambda day, code, base: rates.get(str(day), 0.25)
+    )
+    text = (
+        "date,ticker,action,quantity,price,currency,fee,note\n"
+        "2024-01-02,AAPL,buy,10,100.00,USD,0,revolut Apple\n"
+    )
+    row = signed_in.post("/v1/import/preview", json=body(text)).json()["importable"][0]
+    assert row["cash"] == pytest.approx(10 * 100 * 0.5)
+    assert row["worth"] == pytest.approx(10 * 120 * 0.25)
+
+
+def test_rates_that_hang_cost_the_money_not_the_preview(
+    client, account, signed_in, monkeypatch
+):
+    import time as clock
+
+    from stocks.data import fx
+
+    patch_import(monkeypatch, "MONEY_BUDGET_S", 0.05)
+    monkeypatch.setattr(
+        fx, "rate_on", lambda day, code, base: clock.sleep(1) or 1.0
+    )
+    text = (
+        "date,ticker,action,quantity,price,currency,fee,note\n"
+        "2024-01-02,AAPL,buy,10,100.00,USD,0,revolut Apple\n"
+    )
+    response = signed_in.post("/v1/import/preview", json=body(text))
+    assert response.status_code == 200
+    row = response.json()["importable"][0]
+    assert row["cash"] is None and row["worth"] is None
+
+
 def test_a_platform_nobody_ships_is_a_404_not_a_silent_fallback(
     client, account, signed_in
 ):
@@ -2103,3 +2168,41 @@ def test_a_failed_preview_keeps_the_file_for_the_account(
     assert (diagnostics.DIAGNOSTICS_DIR / "raw").is_dir()
     signed_in.post("/v1/import/preview", json=body())
     assert failed_files.kept() == [file_id]
+
+
+def test_a_fund_dated_on_its_nav_line_is_written_under_it(client, account, signed_in):
+    """A bank's fund placed on its NAV line (named_funds) commits under that
+    Morningstar id as is: no venue relabel, no ISIN swap. A line still carrying
+    the printed name is no ticker and is refused beside it."""
+    fund = _dated("2025-03-03", ticker="0P0001CJXS.F", price=7.85, currency="EUR",
+                  quantity=12.5)
+    named = _dated("2025-03-03", ticker="CABK SMART RV EMER FI", price=7.85,
+                   currency="EUR")
+    payload = signed_in.post(
+        "/v1/import/commit",
+        json={"filename": "certificado.pdf", "broker": "caixabank",
+              "rows": [fund, named]},
+    ).json()
+
+    assert payload["imported"] == 1
+    assert [r["ticker"] for r in payload["rejected"]] == ["CABK SMART RV EMER FI"]
+    [tx] = all_transactions(account.db)
+    assert (tx.ticker, tx.quantity, tx.price, tx.currency) == (
+        "0P0001CJXS.F", 12.5, 7.85, "EUR")
+
+
+def test_the_buy_dates_lookup_takes_a_nav_line(client, account, signed_in, monkeypatch):
+    """The dating form asks for a fund's NAV line's sessions like any other."""
+    import pandas as pd
+
+    from stocks.api.routes.import_statement import buy_dates
+
+    asked = []
+    days = pd.to_datetime(["2025-03-03", "2025-03-04"])
+    bars = pd.DataFrame({"Open": [7.8, 7.9], "High": [7.9, 8.0], "Low": [7.8, 7.85],
+                         "Close": [7.85, 7.95]}, index=days)
+    monkeypatch.setattr(buy_dates, "_bars", lambda symbol: asked.append(symbol) or bars)
+    response = signed_in.get("/v1/import/buy-dates",
+                             params={"ticker": "0P0001CJXS.F", "price": 7.85})
+    assert response.status_code == 200, response.text
+    assert asked == ["0P0001CJXS.F"]

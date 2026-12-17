@@ -75,12 +75,12 @@ export type Kinds = { buys: number; sells: number; dividends: number; other: num
 const refusedKey = (row: Row) =>
   `${row.date}|${upper(row.ticker)}|${row.action}|${row.quantity}`;
 
-/** What a commit booked, by kind: the rows sent minus those it refused. */
-export function kindsOf(sent: Row[], refused: Row[]): Kinds {
+/** The rows a commit wrote: those sent minus those it refused. */
+export function writtenRows<T extends Row>(sent: T[], refused: Row[]): T[] {
   const out = new Map<string, number>();
   for (const row of refused)
     out.set(refusedKey(row), (out.get(refusedKey(row)) ?? 0) + 1);
-  const kinds: Kinds = { buys: 0, sells: 0, dividends: 0, other: 0 };
+  const wrote: T[] = [];
   for (const row of sent) {
     const key = refusedKey(row);
     const left = out.get(key) ?? 0;
@@ -88,6 +88,15 @@ export function kindsOf(sent: Row[], refused: Row[]): Kinds {
       out.set(key, left - 1);
       continue;
     }
+    wrote.push(row);
+  }
+  return wrote;
+}
+
+/** What a commit booked, by kind: the rows sent minus those it refused. */
+export function kindsOf(sent: Row[], refused: Row[]): Kinds {
+  const kinds: Kinds = { buys: 0, sells: 0, dividends: 0, other: 0 };
+  for (const row of writtenRows(sent, refused)) {
     if (row.action === "buy") kinds.buys += 1;
     else if (row.action === "sell") kinds.sells += 1;
     else if (row.action === "dividend") kinds.dividends += 1;
@@ -115,4 +124,78 @@ export function byImpact(moves: Move[]): Move[] {
   const size = (move: Move) =>
     move.phantom_gain === null ? -1 : Math.abs(move.phantom_gain);
   return [...moves].sort((a, b) => size(b) - size(a));
+}
+
+/** What a row needs to say for the money figures: its action and, in the
+ *  reader's currency, what it moves (`cash`) and what a buy is worth today. */
+export type Moved = {
+  action: string;
+  cash?: number | null;
+  worth?: number | null;
+};
+
+export type Money = {
+  /** Buys less sales, over the rows whose rate came. */
+  put: number;
+  /** What those buys less those sales are worth today: the value the batch
+   *  adds to the book. Null when no row has a quote, or it nets to nothing. */
+  value: number | null;
+  /** `value` less what was put into the same priced rows; null with no value. */
+  gain: number | null;
+  /** `gain` against that money; null when there is nothing to measure it on. */
+  pct: number | null;
+  /** Dividends in the rows. */
+  dividends: number;
+  /** Buys and sales left out of `value` and `gain` for want of a quote. */
+  unpriced: number;
+};
+
+/**
+ * The money a batch moves, summed over the rows the reader is about to write
+ * (or wrote), in the reader's currency. Null when no row came with a rate.
+ *
+ * `put` is what went into the market: buys less sales, the book's own
+ * "contributed". The value and the gain are asked only of the rows that have
+ * both a cash and a worth, so what was put in and what it is worth are always
+ * over the same rows (`kpi-partial-prices`): an unpriced row shows in `unpriced`
+ * and in neither side. A batch that sells more than it buys has no value and no
+ * percentage rather than a negative one.
+ */
+export function moneyOf(rows: Moved[]): Money | null {
+  let put = 0;
+  let seen = false;
+  let dividends = 0;
+  let pricedPut = 0;
+  let value = 0;
+  let unpriced = 0;
+  for (const row of rows) {
+    const cash = row.cash;
+    const sign = row.action === "buy" ? 1 : row.action === "sell" ? -1 : 0;
+    if (cash === null || cash === undefined) {
+      if (sign !== 0) unpriced += 1;
+      continue;
+    }
+    if (sign !== 0) {
+      seen = true;
+      put += sign * cash;
+      if (row.worth === null || row.worth === undefined) unpriced += 1;
+      else {
+        pricedPut += sign * cash;
+        value += sign * row.worth;
+      }
+    } else if (row.action === "dividend") {
+      seen = true;
+      dividends += cash;
+    }
+  }
+  if (!seen) return null;
+  const has = value > 0 && pricedPut > 0;
+  return {
+    put,
+    value: has ? value : null,
+    gain: has ? value - pricedPut : null,
+    pct: has ? value / pricedPut - 1 : null,
+    dividends,
+    unpriced,
+  };
 }

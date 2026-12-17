@@ -25,7 +25,7 @@
   "tour.welcome_title": "Welcome to MyBrainStock",
   "tour.welcome_body": "MyBrainStock turns your broker statements into your real numbers: returns, risk and tax, in your own currency. This tour shows each feature and takes you to it.",
   "tour.import_title": "Import your statement",
-  "tour.import_body": "Drop a statement from Revolut, Trading 212, Trade Republic, DEGIRO, IBKR, Saxo or any CSV, or link Trading 212 with a read-only API key. You see every row before it saves. No file? **Type your trades** in the chat.",
+  "tour.import_body": "Drop a statement from Revolut, Trading 212, Trade Republic, DEGIRO, IBKR, Saxo or any CSV, or link Trading 212 with a read-only API key. Review it first; undo anytime. No file? **Type your trades** in the chat.",
   "tour.import_cta": "Open Import",
   "tour.positions_title": "Portfolio",
   "tour.positions_body": "Your holdings with live prices, value, weight and broker. The tabs above open risk, projection, tax, dividends and fees. It fills in once you import.",

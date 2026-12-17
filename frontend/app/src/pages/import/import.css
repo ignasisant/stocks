@@ -1149,6 +1149,44 @@
   font-size: var(--ag-fs-sm);
 }
 
+/* The clean rows, folded: the summary is the whole row, 44px tall for a thumb,
+   and its chevron turns to say which way it opens. */
+.im-tier-fold {
+  overflow: hidden;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+}
+
+.im-tier-fold > summary {
+  min-height: 44px;
+  padding: 8px 14px;
+  background: var(--ag-rule-panel);
+  cursor: pointer;
+  list-style: none;
+}
+
+.im-tier-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.im-tier-fold > summary > .im-glyph:last-child {
+  margin-inline-start: auto;
+  color: var(--ag-text-secondary);
+  transition: transform var(--ag-dur-press) ease-in-out;
+}
+
+.im-tier-fold[open] > summary > .im-glyph:last-child {
+  transform: rotate(180deg);
+}
+
+.im-tier-fold[open] > summary {
+  border-bottom: 1px solid var(--ag-border);
+}
+
+.im-tier-fold > :not(summary) {
+  margin: 0 14px 14px;
+}
+
 /* The codes the search could not place: one row each, folded until the
    reader asks for its lines, which come back priced against the fills. */
 .im-venues {
@@ -2808,4 +2846,50 @@
 
 .im-where[open] > summary {
   color: var(--ag-text-primary);
+}
+
+/* What the batch moves: one row per figure so no amount is ever cut short, the
+   gain under today's value in the colour of its sign. */
+.im-money {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.im-money > div {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.im-money dt {
+  color: var(--ag-text-muted);
+  font-size: var(--ag-fs-sm);
+}
+
+.im-money dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2px 10px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.im-money small {
+  font-size: var(--ag-fs-sm);
+  font-weight: 500;
+}
+
+.im-money-up {
+  color: var(--ag-candle-up);
+}
+
+.im-money-down {
+  color: var(--ag-candle-down);
 }
