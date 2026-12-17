@@ -31,6 +31,7 @@ import { Drawer } from "../chat/Drawer";
 import { useT } from "./i18n";
 import { Feedback } from "./Feedback";
 import { openAssistant, useAssistantUnread, useAssistantWorking } from "./assistant";
+import { usePhone } from "./phone";
 import { Search } from "./Search";
 import { FeedbackReply } from "./FeedbackReply";
 import { InstallNudge } from "./InstallNudge";
@@ -125,6 +126,9 @@ function Nav() {
   const guide = useSyncExternalStore(onGuideStop, guideStop);
   const guideInSheet = guide !== null && guide !== ASSISTANT && !BOTTOM.includes(guide);
   const [folded, setFolded] = useState(storedFold);
+  // On a desktop the search field lives in the rail, under the brand; on a
+  // phone the rail is the bottom bar and the field stays above the page.
+  const phone = usePhone();
   // The phone bar's "More" sheet. Closed by any move, so it never outlives the
   // page it was opened over.
   const [more, setMore] = useState(false);
@@ -272,6 +276,7 @@ function Nav() {
           <Icon name="side_panel" />
         </button>
       </div>
+      {phone ? null : <Search />}
       {groups.map((group) => (
         <div className="ag-nav-group" key={group.section ?? "top"}>
           {group.section ? (
@@ -445,6 +450,7 @@ export function Layout({ children }: { children: ReactNode }) {
   // (`useRoute` moves in a transition); the column says so, and dims once the
   // wait is long enough to notice (`styles.css`).
   const { pending } = useRoute();
+  const phone = usePhone();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   // A Home Screen app lives in the background for hours: coming back to it
   // asks for today's figures, and so does its own pull (`shell/resume`).
@@ -471,7 +477,7 @@ export function Layout({ children }: { children: ReactNode }) {
             is the whole reason they live out here. */}
         <Back />
         <div className="ag-top">
-          <Search />
+          {phone ? <Search /> : null}
           <div className="ag-top-actions" ref={setSlot} />
         </div>
         <StaleNotice />

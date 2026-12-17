@@ -845,3 +845,58 @@
     min-height: 44px;
   }
 }
+
+/* ------------------------------------------------ three loose cards (desktop)
+   The rail, the page and the assistant are each a rounded card on a neutral
+   ground, 8px apart. The ground is the body, so the brand light
+   (`.ag-ambient`, behind everything) still shows in the gutters. The search
+   field lives in the rail here (`Layout.tsx`); on a phone it stays above the
+   page and none of this applies. */
+@media (min-width: 641px) {
+  :root {
+    --card-gap: 8px;
+    --card-ground: color-mix(in srgb, var(--ag-surface-page) 92%, black);
+  }
+  body:has(.ag-shell) {
+    background: var(--card-ground);
+  }
+  .ag-shell {
+    box-sizing: border-box;
+    gap: var(--card-gap);
+    padding: var(--card-gap);
+  }
+  .ag-shell > .ag-nav {
+    /* Above the page card: the search results open past the rail's edge. */
+    z-index: 2;
+    top: var(--card-gap);
+    height: calc(100dvh - 2 * var(--card-gap));
+    border: 1px solid var(--ag-border);
+    border-radius: var(--ag-radius-lg, 16px);
+  }
+  .ag-shell > .ag-main {
+    border: 1px solid var(--ag-border);
+    border-radius: var(--ag-radius-lg, 16px);
+    background: var(--ag-surface-page);
+  }
+  .ag-nav > .ag-search {
+    flex: none;
+    margin: 0 0 0.5rem;
+  }
+  .ag-nav .ag-search-field {
+    min-height: 36px;
+    max-width: none;
+  }
+  /* `fixed` with no offsets stays where it would have flowed — under the
+     field — but is not cut by the rail's own scroll. */
+  .ag-nav .ag-search-panel {
+    position: fixed;
+    top: auto;
+    left: auto;
+    width: min(380px, calc(100vw - 32px));
+    max-width: none;
+    margin-top: 4px;
+  }
+  :root[data-nav="folded"] .ag-nav > .ag-search {
+    display: none;
+  }
+}
