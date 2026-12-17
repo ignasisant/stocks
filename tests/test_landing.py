@@ -303,10 +303,13 @@ def cuts(tmp_path, monkeypatch):
     """An asset directory holding the walkthrough cuts for the given languages."""
     monkeypatch.setattr(landing, "_ASSET_DIR", tmp_path)
 
-    def _ship(*langs):
+    def _ship(*langs, tall=False):
         for lang in langs:
             (tmp_path / landing.VIDEO_FILE.format(lang=lang)).write_bytes(b"")
             (tmp_path / landing.VIDEO_POSTER.format(lang=lang)).write_bytes(b"")
+            if tall:
+                (tmp_path / landing.VIDEO_FILE_TALL.format(lang=lang)).write_bytes(b"")
+                (tmp_path / landing.VIDEO_POSTER_TALL.format(lang=lang)).write_bytes(b"")
 
     return _ship
 
@@ -339,6 +342,21 @@ def test_the_spanish_case_hands_the_fifo_lots_to_the_calculator(as_lang):
         with landing.render_language(lang, jur):
             html = landing.page_body()
         assert not any(href in html for href in hrefs)
+
+
+def test_phones_get_the_upright_cut_when_it_ships(body, cuts):
+    cuts("es", tall=True)
+    html = body("es")
+    assert f'src="{landing.ASSET_BASE}mybrainstock-intro-es-tall.mp4"' in html
+    assert f'poster="{landing.ASSET_BASE}mybrainstock-intro-es-tall.jpg"' in html
+    # the wide cut stays first: it is the one every other screen plays
+    assert html.index("ag-l-vwide") < html.index("ag-l-vtall")
+
+
+def test_without_an_upright_cut_only_the_wide_player_is_drawn(body, cuts):
+    cuts("es")
+    html = body("es")
+    assert "ag-l-vwide" in html and "ag-l-vtall" not in html
 
 
 def test_a_language_without_its_cut_plays_the_english_one(body, cuts):
