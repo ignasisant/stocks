@@ -149,6 +149,9 @@ export type Holding = {
   /** The symbol, else the ISIN when the file printed no symbol. */
   ticker: string;
   isin: string;
+  /** The name the file printed, when the ticker was found from it. Optional
+   *  for an older server. */
+  name?: string;
   quantity: number;
   /** As the file named it; empty when it did not. */
   currency: string;

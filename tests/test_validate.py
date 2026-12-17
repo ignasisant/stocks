@@ -488,6 +488,20 @@ def test_a_long_coin_pair_is_not_a_malformed_ticker():
     assert [tx.ticker for tx in checked.importable] == ["CHILLGUY-EUR"]
 
 
+def test_a_fund_nav_line_is_not_a_malformed_ticker():
+    """A fund's Morningstar id runs to ten characters before its feed; a name
+    with spaces is still no ticker."""
+    result = ParseResult(transactions=[
+        Transaction(date="2025-05-08", ticker="0P0001CJXS.F", action="buy",
+                    quantity=12.5, price=8.01, currency="EUR"),
+        Transaction(date="2025-05-08", ticker="CABK SMART RV EMER FI",
+                    action="buy", quantity=12.5, price=8.01, currency="EUR"),
+    ])
+    checked = validate(result, [], known=set())
+    assert [tx.ticker for tx in checked.importable] == ["0P0001CJXS.F"]
+    assert [c.tx.ticker for c in checked.rejected] == ["CABK SMART RV EMER FI"]
+
+
 def test_a_curated_coin_needs_no_watchlist_entry():
     result = ParseResult(transactions=[
         Transaction(date="2025-02-03", ticker="SOL-EUR", action="buy",

@@ -7,6 +7,8 @@ import {
   boughtAs,
   currencyProblem,
   dayProblem,
+  lineOf,
+  named,
   priceOf,
   priceProblem,
   today,
@@ -165,5 +167,48 @@ describe("boughtAs", () => {
     expect(boughtAs(AAPL, { ...ready, price: "abc" }, NOW)).toBeNull();
     expect(boughtAs(AAPL, { ...ready, price: "0" }, NOW)).toBeNull();
     expect(boughtAs(AAPL, { ...ready, currency: "EU" }, NOW)).toBeNull();
+  });
+});
+
+describe("a line the report only names", () => {
+  // A bank's funds certificate: a name and the fund's tax id, no code.
+  const FUND: Holding = {
+    row: 1,
+    ticker: "CABK SMART RV EMER FI",
+    isin: "",
+    quantity: 12.345678,
+    currency: "",
+    cost: null,
+  };
+  const ready = { price: "8,01", date: "2024-03-01", currency: "EUR" };
+
+  it("is told apart from a symbol or an ISIN", () => {
+    expect(named(FUND)).toBe(true);
+    expect(named(AAPL)).toBe(false);
+    expect(named({ ...AAPL, isin: "" })).toBe(false);
+  });
+
+  it("is never bought under its name: the ledger would refuse it", () => {
+    expect(boughtAs(FUND, ready, NOW)).toBeNull();
+  });
+
+  it("is bought and looked up under the code the reader typed", () => {
+    const coded = { ...ready, code: " es0123456789 " };
+    expect(boughtAs(FUND, coded, NOW)?.ticker).toBe("ES0123456789");
+    expect(lineOf(FUND, coded)).toMatchObject({
+      ticker: "ES0123456789",
+      isin: "ES0123456789",
+    });
+    expect(lineOf(FUND, { ...ready, code: "0p0001cjxo.f" })).toMatchObject({
+      ticker: "0P0001CJXO.F",
+      isin: "",
+    });
+    expect(boughtAs(FUND, { ...coded, symbol: "0P0001CJXO.F" }, NOW)?.ticker).toBe(
+      "0P0001CJXO.F",
+    );
+  });
+
+  it("leaves a line the report coded as it was", () => {
+    expect(lineOf(AAPL, ready)).toBe(AAPL);
   });
 });

@@ -49,14 +49,15 @@ import {
   undoLast,
 } from "./api";
 import type { Book, Platform, Preview, Result, Staged } from "./api";
+import { WalkButton } from "../../shell/PageTour";
 import { Eyebrow, jump } from "./Card";
 import { CommitPanel } from "./Commit";
 import { Glyph } from "./Glyph";
 import { Holdings } from "./Holdings";
 import { LastBatch } from "./Last";
 import { Ledger } from "./Ledger";
-import { Repairs } from "./RepairCard";
 import { Money } from "./Money";
+import { Repairs } from "./RepairCard";
 import { Rich } from "./Rich";
 import { Sample } from "./Sample";
 import { ReadAs } from "./ReadAs";
@@ -113,11 +114,12 @@ function Head({ at }: { at?: number }) {
   return (
     <header className="im-head">
       <h1 className="im-h1">{t("import.title")}</h1>
+      <WalkButton page="import" />
       <p className="im-lede">
         <Rich text={t("import.lede")} />
       </p>
       {at !== undefined && current !== null && (
-        <>
+        <div className="im-steps-wrap" data-walk="im-steps">
           <ol aria-label={t("import.steps_label")} className="im-steps">
             {STEPS.map((key, index) => {
               const n = index + 1;
@@ -145,7 +147,7 @@ function Head({ at }: { at?: number }) {
               label: t(STEPS[current - 1]!),
             })}
           </p>
-        </>
+        </div>
       )}
     </header>
   );
@@ -520,14 +522,14 @@ function Importer({
                     setResult(committed);
                     setBooked({
                       kinds: kindsOf(sent, committed.rejected),
-                      fresh: heldTickerSet
-                        ? newPositions(sent, heldTickerSet).length
                       // What was written, not what was previewed: a row the
                       // commit refused is in neither side of any figure.
                       money: shown.base
                         ? moneyOf(writtenRows(sent, committed.rejected))
                         : null,
                       base: shown.base ?? null,
+                      fresh: heldTickerSet
+                        ? newPositions(sent, heldTickerSet).length
                         : null,
                     });
                     setStaged(null);
@@ -761,11 +763,11 @@ function Committed({
           </button>
         </div>
       </div>
-      {kpis.some(([, n]) => n) && (
-        <dl className="im-done-kpis">
       {booked?.money && booked.base && (
         <Money base={booked.base} figures={booked.money} />
       )}
+      {kpis.some(([, n]) => n) && (
+        <dl className="im-done-kpis">
           {kpis
             .filter(([, n]) => n !== null && n > 0)
             .map(([key, n]) => (

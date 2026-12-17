@@ -27,6 +27,8 @@ import {
   boughtAs,
   currencyProblem,
   dayProblem,
+  lineOf,
+  named,
   priceOf,
   priceProblem,
   today,
@@ -113,6 +115,9 @@ function HoldingLine({
   const [asked, setAsked] = useState<Asked>({ state: "idle" });
   const price = priceOf(dating.price);
   const id = `im-hold-${holding.row}`;
+  // Named in words only, with no code typed yet: nothing to look up.
+  const unnamed = named(holding);
+  const uncoded = unnamed && !(dating.code ?? "").trim();
   const now = today();
   const wrong = {
     price: priceProblem(dating.price),
@@ -124,7 +129,7 @@ function HoldingLine({
     if (price === null) return;
     setAsked({ state: "loading" });
     try {
-      const answer = await buyDates(holding, price);
+      const answer = await buyDates(lineOf(holding, dating), price);
       setAsked({ state: "loaded", answer, price });
       // The bars' line is what prices the buy; their currency is the price's
       // when the report never said.
@@ -145,7 +150,18 @@ function HoldingLine({
   return (
     <li className="im-hold">
       <div className="im-hold-head">
-        <TickerCell className="im-tick" ticker={dating.symbol || holding.ticker} />
+        {unnamed ? (
+          // A name links to no ticker page; it reads as the report printed it.
+          <span className="im-tick">{holding.ticker}</span>
+        ) : (
+          <TickerCell className="im-tick" ticker={dating.symbol || holding.ticker} />
+        )}
+        {holding.name && (
+          // Found from the printed name: the reader checks one against the other.
+          <span className="im-fine">
+            {t("import.hold_printed", { name: holding.name })}
+          </span>
+        )}
         <span className="im-fine">
           {vocab.tn("import.hold_shares", holding.quantity, {
             qty: vocab.num(holding.quantity, holding.quantity % 1 ? 4 : 0),
@@ -154,6 +170,27 @@ function HoldingLine({
       </div>
 
       <div className="im-hold-fields">
+        {unnamed && (
+          <label className="im-hold-field im-hold-coded">
+            <span className="im-fine">{t("import.hold_code")}</span>
+            <input
+              aria-describedby={`${id}-code-note`}
+              autoCapitalize="characters"
+              autoComplete="off"
+              className="im-input im-hold-code"
+              onChange={(event) => {
+                onChange({ code: event.target.value, symbol: undefined });
+                setAsked({ state: "idle" });
+              }}
+              placeholder="ES0000000000"
+              spellCheck={false}
+              value={dating.code ?? ""}
+            />
+            <span className="im-fine" id={`${id}-code-note`}>
+              {t("import.hold_code_note")}
+            </span>
+          </label>
+        )}
         <label className="im-hold-field">
           <span className="im-fine">{t("import.hold_price")}</span>
           <span className="im-hold-money">
@@ -196,7 +233,10 @@ function HoldingLine({
         <button
           className="im-btn im-btn-outline"
           disabled={
-            price === null || wrong.currency !== null || asked.state === "loading"
+            price === null ||
+            uncoded ||
+            wrong.currency !== null ||
+            asked.state === "loading"
           }
           onClick={() => void ask()}
           type="button"

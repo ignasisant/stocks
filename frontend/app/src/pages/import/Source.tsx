@@ -79,6 +79,8 @@ export function Source({
         </Eyebrow>
         <label
           className={dragging ? "im-drop im-drop-on" : "im-drop"}
+          data-tour="import"
+          data-walk="im-drop"
           onDragEnter={(event) => {
             event.preventDefault();
             onDragging(true);
@@ -140,7 +142,12 @@ export function Source({
         <p className="im-eyebrow im-ways-label" id="im-ways-label">
           {t("import.ways")}
         </p>
-        <div aria-labelledby="im-ways-label" className="im-ways" role="group">
+        <div
+          aria-labelledby="im-ways-label"
+          className="im-ways"
+          data-walk="im-ways"
+          role="group"
+        >
           {/* The second door into the same pipeline, for a reader whose browser
               will not hand over a file at all: a managed device can switch
               file dialogs off outright, and that reaches the app as "no file". */}

@@ -18,8 +18,26 @@ export type Dating = {
   date: string;
   /** The line the buy-dates answer priced, which is what the buy is under. */
   symbol?: string;
+  /** The symbol or ISIN the reader typed for a line the report only names. */
+  code?: string;
   currency: string;
 };
+
+const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
+
+/** A line the report named in words alone ("CABK SMART RV EMER FI"), with no
+ *  symbol or ISIN: nothing prices it until the reader gives its code. */
+export function named(holding: Holding): boolean {
+  return !holding.isin && /\s/.test(holding.ticker.trim());
+}
+
+/** The line as the buy-dates lookup should price it: under the code the
+ *  reader typed, when the report gave none. */
+export function lineOf(holding: Holding, dating: Dating): Holding {
+  const code = (dating.code ?? "").trim().toUpperCase();
+  if (!code) return holding;
+  return { ...holding, ticker: code, isin: ISIN.test(code) ? code : "" };
+}
 
 /** The oldest day a buy may carry: the ledger's own floor
  *  (`validate._MIN_DATE`), which refuses anything earlier as a mangled year. */
@@ -102,7 +120,10 @@ export function boughtAs(
   if (!dating) return null;
   const price = priceOf(dating.price);
   const currency = dating.currency.trim().toUpperCase();
+  const ticker = dating.symbol || lineOf(holding, dating).ticker;
   if (
+    // A name is not a ticker: the ledger refuses it, so the line waits.
+    (named(holding) && ticker === holding.ticker) ||
     price === null ||
     dating.date === "" ||
     dayProblem(dating.date, now) !== null ||
@@ -111,7 +132,7 @@ export function boughtAs(
     return null;
   return {
     date: dating.date,
-    ticker: dating.symbol || holding.ticker,
+    ticker,
     action: "buy",
     quantity: holding.quantity,
     price,
