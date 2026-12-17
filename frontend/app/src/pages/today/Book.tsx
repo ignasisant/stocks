@@ -10,10 +10,11 @@
  * the S&P 500 needs no call.
  */
 
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { among, useKept } from "../../shell/viewMemory";
 import { type Line, LineChart } from "../../chat/chart";
-import { Cancelled, get, withMemo } from "../../shell/api";
+import { get } from "../../shell/api";
+import { useApi } from "../../shell/useApi";
 import { useLang, useT } from "../../shell/i18n";
 import { Kpi, KpiGrid, chipFor, toneOf } from "../../ui/Kpi";
 import { Segmented } from "../../ui/Segmented";
@@ -171,38 +172,37 @@ export function BookChart({ book }: { book: DailyBook }) {
     OPENS.index,
     among(INDEXES.map((one) => one.id)),
   );
-  // Nothing drawn until the whole book lands: the card's month on screen
-  // under "All" would be read as the book's whole life.
-  const [drawn, setDrawn] = useState<Drawn>({ state: "loading", lines: [] });
   // A card stored before the index was bought from the book's first day is
   // asked for again.
   const isCard =
     range === CARD.range &&
     index === CARD.index &&
     book.chart.some((line) => line.opens);
-
-  useEffect(() => {
-    if (isCard) {
-      setDrawn({ state: "ready", lines: book.chart });
-      return;
-    }
-    const scope = new AbortController();
-    setDrawn((was) => ({ ...was, state: "loading" }));
-    withMemo(
-      () => get<BookCompare>("/today/book", { range, index, lang }),
-      scope.signal,
-    ).then(
-      (answer) => {
-        if (scope.signal.aborted) return;
-        setDrawn({ state: "ready", lines: answer.chart, since: answer.since });
-      },
-      (error) => {
-        if (scope.signal.aborted || error instanceof Cancelled) return;
-        setDrawn((was) => ({ ...was, state: "failed" }));
-      },
-    );
-    return () => scope.abort();
-  }, [isCard, range, index, lang, book.chart]);
+  // The card's own pairing needs no call; any other is asked for, and `keep`
+  // leaves the last chart up (dimmed) until the new one lands.
+  const compare = useApi<{ chart: Line[]; since?: string | null }>(
+    () =>
+      isCard
+        ? Promise.resolve({ chart: book.chart })
+        : get<BookCompare>("/today/book", { range, index, lang }),
+    [isCard, range, index, lang, book.chart],
+    { keep: true },
+  );
+  // The last chart that landed stays under a failed ask, with the note.
+  const last = useRef<Line[]>([]);
+  if (compare.state === "loaded") last.current = compare.data.chart;
+  // Nothing drawn until the whole book lands: the card's month on screen
+  // under "All" would be read as the book's whole life.
+  const drawn: Drawn = {
+    state:
+      compare.state === "failed"
+        ? "failed"
+        : compare.state === "loaded" && !compare.refreshing
+          ? "ready"
+          : "loading",
+    lines: last.current,
+    since: compare.state === "loaded" ? compare.data.since : undefined,
+  };
 
   if (!book.chart.length) return null;
   const plotted = withPutIn(drawn.lines, t("today.put_line"));

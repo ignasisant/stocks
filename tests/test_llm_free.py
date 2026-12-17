@@ -293,6 +293,13 @@ def test_the_default_free_slugs_are_none_openrouter_dropped():
     assert not dead & set(vision._FREE_VISION["openrouter"])
 
 
+def test_groq_vision_slugs_are_none_it_shut_down():
+    from stocks.llm import vision
+    shut = {"qwen/qwen3.6-27b", "meta-llama/llama-4-scout-17b-16e-instruct"}
+    assert vision._FREE_VISION["groq"]
+    assert not shut & set(vision._FREE_VISION["groq"])
+
+
 def test_a_free_slug_is_only_replaced_by_another_free_one(monkeypatch):
     llm._free_gone.add(("openrouter", "z-ai/glm-9:free"))
     monkeypatch.setattr("openai.OpenAI", _fake_openai(

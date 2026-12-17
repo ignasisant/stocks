@@ -10,10 +10,11 @@
  * only repeat the tiles further down, so only the model's are listed here.
  */
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import { price } from "../../chat/chart";
 import type { Quotes } from "../../api.gen";
-import { Cancelled, get, withMemo } from "../../shell/api";
+import { get } from "../../shell/api";
+import { useApi } from "../../shell/useApi";
 import { percent } from "../../shell/format";
 import { useLang, useT } from "../../shell/i18n";
 import { Link } from "../../shell/router";
@@ -52,23 +53,18 @@ type Quote = Quotes["quotes"][number];
 
 /** The strip's quotes by symbol; empty until they land or when they fail. */
 function useQuotes(): Map<string, Quote> {
-  const [quotes, setQuotes] = useState<Map<string, Quote>>(new Map());
-  useEffect(() => {
-    const scope = new AbortController();
-    const tickers = QUOTES.map((quote) => quote.symbol).join(",");
-    withMemo(() => get<Quotes>("/market/quotes", { tickers }), scope.signal).then(
-      (answer) => {
-        if (scope.signal.aborted) return;
-        setQuotes(new Map(answer.quotes.map((quote) => [quote.ticker, quote])));
-      },
-      (error) => {
-        // A strip that did not load is not drawn; the page is still whole.
-        if (error instanceof Cancelled) return;
-      },
-    );
-    return () => scope.abort();
-  }, []);
-  return quotes;
+  const tickers = QUOTES.map((quote) => quote.symbol).join(",");
+  // A strip that did not load is not drawn; the page is still whole.
+  const query = useApi(() => get<Quotes>("/market/quotes", { tickers }), [tickers]);
+  return useMemo(
+    () =>
+      new Map(
+        query.state === "loaded"
+          ? query.data.quotes.map((quote) => [quote.ticker, quote])
+          : [],
+      ),
+    [query],
+  );
 }
 
 /** The regime's score on a half dial, 0 (fear) to 100 (appetite). */

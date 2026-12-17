@@ -125,6 +125,8 @@ function Grip() {
       aria-orientation="vertical"
       aria-label={t("chat.width_drag")}
       title={t("chat.width_drag")}
+      // A focusable separator is the ARIA window splitter: it is interactive.
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={0}
       onPointerDown={start}
       onKeyDown={nudge}

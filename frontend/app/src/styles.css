@@ -1339,12 +1339,27 @@ body {
     inset: auto 0 0 0;
     height: auto;
     overflow: visible;
-    flex-direction: row;
-    justify-content: space-around;
+    /* Six equal columns, as the prototype's bar: four pages, the assistant
+       and "More". The glass is a layer of its own (below), not a filter on
+       the bar, which would make the bar the containing block of the scrim
+       and of the sheet's fixed descendants. */
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     border-right: none;
     border-top: 1px solid var(--ag-border);
-    padding: 0.4rem 0.2rem calc(0.4rem + env(safe-area-inset-bottom));
+    background: none;
+    padding: 4px max(4px, env(safe-area-inset-right))
+      calc(4px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
     z-index: 20;
+  }
+  .ag-nav::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: color-mix(in srgb, var(--ag-surface-page) 96%, transparent);
+    backdrop-filter: blur(8px);
+    pointer-events: none;
   }
   /* Glyph over a short word: six bare icons are a guess on a first visit.
      The longest label ("Portafoglio") fits a sixth of a 360px row at the 11px
@@ -1354,14 +1369,25 @@ body {
   .ag-nav > .ag-nav-ask,
   .ag-nav > .ag-nav-more {
     flex-direction: column;
-    gap: 2px;
+    justify-content: center;
+    gap: 3px;
     min-width: 0;
-    padding: 0.3rem 0.15rem;
+    min-height: 50px;
+    padding: 0;
+  }
+  .ag-nav > .ag-nav-group > .ag-nav-item .ag-icon,
+  .ag-nav > .ag-nav-ask .ag-icon,
+  .ag-nav > .ag-nav-more .ag-icon {
+    width: 21px;
+    height: 21px;
   }
   :root .ag-nav .ag-nav-label {
     display: block;
     font-size: var(--ag-fs-xs);
     line-height: 1.2;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
   /* Four destinations and "More" (`BOTTOM` in pages.ts); the rest are in the
@@ -1378,9 +1404,13 @@ body {
     font: inherit;
     cursor: pointer;
   }
-  .ag-nav-more.ag-nav-on,
+  /* Said by colour alone, as the prototype's bar: ink on the label, accent
+     on the glyph (shell.css). */
   :root[data-chat] .ag-nav-ask {
-    background: var(--ag-surface-sunken);
+    color: var(--ag-purple-300);
+  }
+  :root[data-chat] .ag-nav-ask .ag-icon {
+    color: var(--ag-brand-accent);
   }
   .ag-nav-scrim {
     display: block;
