@@ -750,9 +750,8 @@ def test_an_account_that_knows_the_app_is_dealt_what_shipped(
 def test_an_account_that_was_never_stamped_owes_no_tips():
     assert onboarding.owed_tips({}) == []
     assert onboarding.owed_tips({onboarding.PREF_TIPS: "portfolio"}) == []
-    assert onboarding.owed_tips({onboarding.PREF_TIPS: ["profile", "x", "portfolio"]}) == [
-        "portfolio", "profile",
-    ]
+    tips = {onboarding.PREF_TIPS: ["profile", "x", "portfolio"]}
+    assert onboarding.owed_tips(tips) == ["portfolio", "profile"]
 
 
 def test_every_page_walk_names_a_page_the_shell_serves():

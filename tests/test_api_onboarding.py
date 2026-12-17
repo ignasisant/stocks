@@ -365,7 +365,9 @@ def test_the_wizard_refuses_anything_that_could_carry_free_text(
 # ----------------------------------------------------------- page spotlight walks
 
 
-def test_an_account_is_owed_every_page_walk_until_it_has_had_it(client, account, signed_in):
+def test_an_account_is_owed_every_page_walk_until_it_has_had_it(
+    client, account, signed_in
+):
     """Unlike a tip, a walk is owed to every account, stamped or not."""
     assert signed_in.get("/v1/prefs").json()["page_tours_seen"] == []
     body = signed_in.post("/v1/onboarding/page-tours/plan", json={}).json()
