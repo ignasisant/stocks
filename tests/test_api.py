@@ -919,6 +919,9 @@ WRITES = {
     # A page's first-visit tip marked read: gone on every device, so a token
     # that could set it would clear a newcomer's guide they never read.
     ("/v1/onboarding/tips/{screen}", "post"),
+    # A page's spotlight walk marked done: the same, for the page's one-time
+    # guide, and a token has no screen to have walked.
+    ("/v1/onboarding/page-tours/{screen}", "post"),
     # This device's Web Push subscription, its test, and the on-screen beat
     # that holds a push back. A token has no device, and one that could
     # subscribe would read every finished answer's question.

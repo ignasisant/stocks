@@ -143,6 +143,11 @@ RADIUS_SM = "8px"       # inputs, buttons, table cells
 RADIUS_MD = "12px"      # inset tiles, chat bubbles, Plotly hover box
 RADIUS_LG = "16px"      # section cards
 RADIUS_PILL = "9999px"  # delta pills
+# Spacing steps for surfaces the model composes (`chat/a2ui.py` VOCABULARY):
+# the gap and padding of a box, never a pixel count written by a model.
+SPACE_SM = "8px"
+SPACE_MD = "16px"
+SPACE_LG = "24px"
 # Plotly wants a number, not a CSS length: bar-cap radius in px, the "6 · nav"
 # step. Plotly clamps it to half the bar width (thin monthly bars stay
 # square-ish) and rounds only the ends of a stack, never the joins inside it.
@@ -432,6 +437,7 @@ def tokens() -> dict[str, str]:
         "radius-sm": RADIUS_SM,
         "radius-md": RADIUS_MD, "radius-lg": RADIUS_LG,
         "radius-pill": RADIUS_PILL,
+        "space-sm": SPACE_SM, "space-md": SPACE_MD, "space-lg": SPACE_LG,
         # type
         "font-body": FONT_BODY, "font-mono": FONT_MONO,
         "font-display": FONT_DISPLAY,
