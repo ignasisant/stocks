@@ -29,6 +29,7 @@ import { Skeleton } from "../shell/Layout";
 import { Moves } from "../pages/import/Moves";
 import "../pages/import/import.css";
 import { Attachment } from "./Attachment";
+import { ImportReceipt } from "./Receipt";
 import { usePhone } from "../shell/phone";
 import { Composer } from "./Composer";
 import { isPdf } from "./docs";
@@ -879,6 +880,9 @@ export default function Panel({
                     question nobody raised. */}
                 {chat.imported > 0 && !chat.preview && (
                   <Moves enabled nonce={chat.imported} onApplied={() => {}} />
+                )}
+                {chat.receipt && !chat.preview && (
+                  <ImportReceipt receipt={chat.receipt} />
                 )}
                 {chat.preview && (
                   <Attachment

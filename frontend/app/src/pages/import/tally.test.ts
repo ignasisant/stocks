@@ -6,6 +6,7 @@ import {
   culprits,
   heldSet,
   kindsOf,
+  moneyOf,
   newPositions,
 } from "./tally";
 
@@ -107,5 +108,50 @@ describe("byImpact", () => {
     expect(
       byImpact([move(5), move(null), move(-40), move(12)]).map((m) => m.phantom_gain),
     ).toEqual([-40, 12, 5, null]);
+  });
+});
+
+describe("moneyOf", () => {
+  it("puts buys less sales in and values the same priced rows", () => {
+    const money = moneyOf([
+      row("buy", "A", { cash: 1000, worth: 1100 }),
+      row("buy", "B", { cash: 500, worth: null }),
+      row("sell", "A", { cash: 200, worth: 150 }),
+      row("dividend", "A", { cash: 12 }),
+    ]);
+    expect(money).toMatchObject({
+      put: 1300,
+      value: 950,
+      gain: 150,
+      dividends: 12,
+      unpriced: 1,
+    });
+    expect(money?.pct).toBeCloseTo(150 / 800, 9);
+  });
+
+  it("shows no value or percentage when nothing was priced or it nets out", () => {
+    expect(moneyOf([row("buy", "A", { cash: 100 })])).toMatchObject({
+      put: 100,
+      value: null,
+      gain: null,
+      pct: null,
+      unpriced: 1,
+    });
+    expect(moneyOf([row("sell", "A", { cash: 200, worth: 150 })])).toMatchObject({
+      put: -200,
+      value: null,
+      pct: null,
+    });
+  });
+
+  it("is null when no row came with a rate, and skips rows without one", () => {
+    expect(moneyOf([row("buy", "A"), row("buy", "B", { cash: null })])).toBeNull();
+    const money = moneyOf([row("buy", "A", { cash: 10, worth: 8 }), row("buy", "B")]);
+    expect(money).toMatchObject({ put: 10, value: 8, gain: -2, unpriced: 1 });
+    expect(money?.pct).toBeCloseTo(-0.2, 9);
+  });
+
+  it("leaves fees, splits and transfers out of every figure", () => {
+    expect(moneyOf([row("fee", "A", { cash: 5 }), row("split", "A")])).toBeNull();
   });
 });

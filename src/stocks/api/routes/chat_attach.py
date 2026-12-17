@@ -99,6 +99,10 @@ class Row(BaseModel):
     fee: float = 0.0
     note: str = Field(default="", max_length=500)
     why: str = ""
+    # What the preview says the row moves and is worth, in the reader's
+    # currency (`AttachmentPreview.base`). Out only; ignored on the way back.
+    cash: float | None = None
+    worth: float | None = None
 
 
 class Skipped(BaseModel):
@@ -172,6 +176,10 @@ class AttachmentPreview(BaseModel):
     )
     broker: str
     needs_broker: bool
+    base: str = Field(
+        default="EUR",
+        description="The reader's currency, which `cash` and `worth` are in.",
+    )
     brokers: list[Broker]
     fresh: list[Row]
     duplicates: list[Row]
@@ -308,6 +316,43 @@ def _row(tx: Transaction, why: str = "") -> Row:
         note=tx.note,
         why=why,
     )
+
+
+def _with_money(txs: list[Transaction], base: str) -> list[Row]:
+    """The rows going in, each with the money it moves and is worth today.
+
+    The Import page's own figures (`validation._money`), under the same
+    budgets: a slow quote or rate source costs the figures, never the preview.
+    """
+    from types import SimpleNamespace
+
+    from stocks import loaders
+    from stocks.api.routes.import_statement.lookups import _within
+    from stocks.api.routes.import_statement.validation import (
+        MONEY_BUDGET_S,
+        QUOTES_BUDGET_S,
+        _money,
+    )
+
+    rows = [SimpleNamespace(tx=tx) for tx in txs]
+    traded = tuple(sorted({tx.ticker for tx in txs if tx.action in ("buy", "sell")}))
+    prices = (
+        _within(lambda: loaders.quotes(traded), QUOTES_BUDGET_S, {}, rows=len(rows))
+        if traded
+        else {}
+    )
+    money = _within(
+        lambda: _money(rows, prices, base),
+        MONEY_BUDGET_S,
+        [(None, None)] * len(rows),
+        rows=len(rows),
+    )
+    out = []
+    for tx, (cash, worth) in zip(txs, money, strict=True):
+        row = _row(tx)
+        row.cash, row.worth = cash, worth
+        out.append(row)
+    return out
 
 
 def _issues(checked: list, lang: str) -> list[Row]:
@@ -447,6 +492,7 @@ def attach(
     )
     page.watch_preview(fp, found, checked, len(checked.fresh), digest)
 
+    base = accounts.reporting_currency(paths)
     detected = platforms.detected_broker(checked.importable)
     summary = {
         "fresh": checked.fresh,
@@ -483,7 +529,8 @@ def attach(
                 platforms.book_brokers(page._real_rows(paths))
             )
         ],
-        fresh=[_row(tx) for tx in checked.fresh],
+        fresh=_with_money(checked.fresh, base),
+        base=base,
         duplicates=_issues(checked.duplicates, lang),
         # Warnings worth reading are the ones about rows being committed; the
         # duplicates carry their own tier and their own explanation.

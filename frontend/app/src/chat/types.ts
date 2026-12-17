@@ -520,6 +520,10 @@ export type ImportRow = {
   note: string;
   /** Why this row was flagged, rejected or held back. Empty on a clean one. */
   why: string;
+  /** What the row moves and (buy or sale) is worth today, in `Preview.base`;
+   *  null where no rate or quote came. Out only. */
+  cash?: number | null;
+  worth?: number | null;
 };
 
 /**
@@ -538,6 +542,8 @@ export type Preview = {
   unavailable: boolean;
   broker: string;
   needs_broker: boolean;
+  /** The reader's currency, which each row's `cash` and `worth` are in. */
+  base?: string;
   brokers: { key: string; label: string }[];
   fresh: ImportRow[];
   duplicates: ImportRow[];
@@ -562,6 +568,8 @@ export type Committed = {
   broker: string;
   imported_at: string;
   message: { role: string; content: string; action: string | null };
+  /** Rows that no longer validated at commit: sent back, not written. */
+  rejected?: ImportRow[];
 };
 
 /** The settings a client may change. Only the fields sent are applied. */

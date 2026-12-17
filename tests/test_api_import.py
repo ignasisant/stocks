@@ -314,6 +314,71 @@ def test_quotes_that_hang_cost_the_gain_not_the_preview(
     assert [row["gain"] for row in payload["importable"]] == [None, None]
 
 
+def test_each_row_carries_the_money_it_moves_in_the_readers_currency(
+    client, account, signed_in, monkeypatch
+):
+    """Cash is the book's own reading of a row (a buy's shares plus fee, a
+    sale's proceeds less fee, a dividend's amount) and a buy's worth is its
+    shares at today's quote: per row, so the page can sum what it writes."""
+    quoted(monkeypatch, {"AAPL": (120.0, "EUR")})
+    text = (
+        "date,ticker,action,quantity,price,currency,fee,note\n"
+        "2024-01-02,AAPL,buy,10,100.00,EUR,1.00,revolut Apple\n"
+        "2024-03-01,AAPL,sell,5,80.00,EUR,2.00,revolut Apple\n"
+        "2024-04-01,AAPL,dividend,0,4.00,EUR,0,revolut Apple\n"
+        "2024-04-02,AAPL,fee,0,0,EUR,1.00,revolut Apple\n"
+    )
+    payload = signed_in.post("/v1/import/preview", json=body(text)).json()
+    assert payload["base"] == "EUR"
+    by = {row["action"]: row for row in payload["importable"]}
+    assert by["buy"]["cash"] == pytest.approx(1001.0)
+    assert by["buy"]["worth"] == pytest.approx(1200.0)
+    assert by["sell"]["cash"] == pytest.approx(398.0)
+    assert by["sell"]["worth"] == pytest.approx(600.0)
+    assert by["dividend"]["cash"] == pytest.approx(4.0)
+    assert by.get("fee", {}).get("cash") is None
+
+
+def test_money_is_converted_at_the_trade_date_and_worth_at_todays_rate(
+    client, account, signed_in, monkeypatch
+):
+    from stocks.data import fx
+
+    quoted(monkeypatch, {"AAPL": (120.0, "USD")})
+    rates = {"2024-01-02": 0.5}
+    monkeypatch.setattr(
+        fx, "rate_on", lambda day, code, base: rates.get(str(day), 0.25)
+    )
+    text = (
+        "date,ticker,action,quantity,price,currency,fee,note\n"
+        "2024-01-02,AAPL,buy,10,100.00,USD,0,revolut Apple\n"
+    )
+    row = signed_in.post("/v1/import/preview", json=body(text)).json()["importable"][0]
+    assert row["cash"] == pytest.approx(10 * 100 * 0.5)
+    assert row["worth"] == pytest.approx(10 * 120 * 0.25)
+
+
+def test_rates_that_hang_cost_the_money_not_the_preview(
+    client, account, signed_in, monkeypatch
+):
+    import time as clock
+
+    from stocks.data import fx
+
+    patch_import(monkeypatch, "MONEY_BUDGET_S", 0.05)
+    monkeypatch.setattr(
+        fx, "rate_on", lambda day, code, base: clock.sleep(1) or 1.0
+    )
+    text = (
+        "date,ticker,action,quantity,price,currency,fee,note\n"
+        "2024-01-02,AAPL,buy,10,100.00,USD,0,revolut Apple\n"
+    )
+    response = signed_in.post("/v1/import/preview", json=body(text))
+    assert response.status_code == 200
+    row = response.json()["importable"][0]
+    assert row["cash"] is None and row["worth"] is None
+
+
 def test_a_platform_nobody_ships_is_a_404_not_a_silent_fallback(
     client, account, signed_in
 ):

@@ -54,6 +54,9 @@ import { lastSeen, markSeen, onTopic, stale } from "./fresh";
 import { useLanded } from "./landed";
 import { openOrBack, type Opened } from "./opening";
 import { nameOf, reportUnreadable } from "../pages/import/api";
+import type { Row as PageRow } from "../pages/import/api";
+import { kindsOf, moneyOf, writtenRows } from "../pages/import/tally";
+import type { Receipt } from "./Receipt";
 import type { A2uiAction } from "./a2ui";
 import type {
   Arguing,
@@ -228,6 +231,8 @@ export function useChat(live: boolean) {
   // Bumped by every batch this drawer writes. The broker-move repair below
   // the thread is a question about the ledger, and the ledger just changed.
   const [imported, setImported] = useState(0);
+  // The last assistant import's receipt, while it is still the one to undo.
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
   // Where the walkthrough is. The server owns it; this is the last answer.
   const [guide, setGuide] = useState<GuideState | null>(null);
 
@@ -1366,6 +1371,25 @@ export function useChat(live: boolean) {
           conversation: activeId ?? undefined,
           lang,
         });
+        const sent = [...fresh, ...duplicates];
+        const wrote = writtenRows(
+          sent as unknown as PageRow[],
+          (done.rejected ?? []) as unknown as PageRow[],
+        ) as unknown as ImportRow[];
+        const kinds = kindsOf(
+          sent as unknown as PageRow[],
+          (done.rejected ?? []) as unknown as PageRow[],
+        );
+        setReceipt({
+          imported: done.imported,
+          total: done.total,
+          importedAt: done.imported_at,
+          base: preview.base ?? null,
+          money: preview.base ? moneyOf(wrote) : null,
+          buys: kinds.buys,
+          sells: kinds.sells,
+          dividends: kinds.dividends,
+        });
         setPreview(null);
         staged.current = null;
         setImported((n) => n + 1);
@@ -1502,6 +1526,7 @@ export function useChat(live: boolean) {
     work,
     opening,
     imported,
+    receipt,
     ready,
     guide,
     guideStart,

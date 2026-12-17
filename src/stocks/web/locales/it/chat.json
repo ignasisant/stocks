@@ -785,6 +785,8 @@
   "chat.import_count_rejected": "Respinte",
   "chat.import_see_all": "Vedi tutte le {n} righe a tutta larghezza",
   "chat.import_warn_line": "{n} righe hanno un avviso: controllale prima di importare.",
+  "chat.import_receipt": "Importate {n}. Il tuo portafoglio ora ne contiene {total}.",
+  "chat.import_receipt_undone": "Importazione annullata. Il tuo portafoglio è come prima.",
   "chat.import_warn_line_one": "1 riga ha un avviso: controllala prima di importare.",
   "chat.import_safe": "Nulla viene salvato finché non premi Importa.",
   "chat.import_report": "Qualcosa non va? Segnalalo",

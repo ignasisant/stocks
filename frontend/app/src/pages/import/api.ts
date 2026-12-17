@@ -69,6 +69,13 @@ export type Row = {
    *  today's quote, a sell against the FIFO cost it realized. Null for any
    *  other action or when the server could not say; absent from an older one. */
   gain?: number | null;
+  /** What the row moves, in the preview's `base` at its trade date's rate: a
+   *  buy's shares plus fee, a sale's proceeds less fee, a dividend. Null where
+   *  no rate came; absent from an older server. */
+  cash?: number | null;
+  /** A buy's shares at today's quote, in `base` at today's rate. Null with no
+   *  quote; absent from an older server. */
+  worth?: number | null;
 };
 
 /**
@@ -122,6 +129,9 @@ export type Preview = {
   columns?: { field: string; column: string }[];
   /** Names bought here that the book does not hold yet. */
   new_positions?: string[];
+  /** The reader's currency, which each row's `cash` and `worth` are in.
+   *  Absent from an older server, which sends neither. */
+  base?: string;
   /**
    * Tickers the model named whose fills sit far from their closes: maybe
    * another company. Their rows carry `validate.ticker_doubt`, and the reader

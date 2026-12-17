@@ -42,6 +42,8 @@ import type { ImportRow, Preview } from "./types";
 import { calendarDay } from "../shell/dates";
 import { useDialog } from "../shell/useDialog";
 import { usePhone } from "../shell/phone";
+import { Money } from "../pages/import/Money";
+import { moneyOf } from "../pages/import/tally";
 import { borrowWidth } from "./width";
 
 /** Money and share counts, in the reader's own locale. */
@@ -603,6 +605,10 @@ export function Attachment({
     ...dupes.filter((_, i) => picked.has(i)),
   ];
   const count = chosen.length;
+  // The money of the rows that will be written, as the reader has ticked them.
+  const money = preview.base
+    ? moneyOf(chosen.filter((row) => !dupes.includes(row)))
+    : null;
   const flip = (set: Set<number>, i: number) => {
     const next = new Set(set);
     if (!next.delete(i)) next.add(i);
@@ -783,22 +789,33 @@ export function Attachment({
         rejected={preview.rejected.length}
       />
 
+      {money && preview.base && <Money base={preview.base} figures={money} />}
+
       {phone ? (
         // What the book already holds goes on top, what is new below it: the
         // chat opens at its foot, so the rows being imported are the ones in
         // view, warned ones carrying their mark in date order among them.
-        <ul className="ag-chat-ops">
-          {[...lines.duplicates, ...lines.fresh].map((line) => (
-            <Op
-              key={`${line.held}-${line.i}`}
-              line={line}
-              on={on(line)}
-              onToggle={() => toggle(line)}
-              choices={choices}
-              onCurrency={(currency) => recurrency(line, currency)}
-            />
-          ))}
-        </ul>
+        // Folded: the counts and the money above are the summary, and the
+        // list is for the reader who wants to check a row or fix a currency.
+        <details className="ag-chat-tier ag-chat-rows-fold">
+          <summary>
+            {t(rowCount === 1 ? "import.fold_rows_one" : "import.fold_rows", {
+              n: lines.duplicates.length + lines.fresh.length,
+            })}
+          </summary>
+          <ul className="ag-chat-ops">
+            {[...lines.duplicates, ...lines.fresh].map((line) => (
+              <Op
+                key={`${line.held}-${line.i}`}
+                line={line}
+                on={on(line)}
+                onToggle={() => toggle(line)}
+                choices={choices}
+                onCurrency={(currency) => recurrency(line, currency)}
+              />
+            ))}
+          </ul>
+        </details>
       ) : (
         fresh.length > 0 && (
           <table className="ag-chat-rows ag-chat-sample">

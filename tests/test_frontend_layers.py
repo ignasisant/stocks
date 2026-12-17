@@ -52,7 +52,9 @@ _DEBT: dict[tuple[str, str], str] = {
     ("shell/assistant.ts", "chat"): "seeds the chat's draft",
     ("shell/Feedback.tsx", "chat"): "dictates with the chat's recorder",
     # The chat reading a page's modules.
+    ("chat/Attachment.tsx", "pages/import"): "the importer's money figures, on the card",
     ("chat/Composer.tsx", "pages/import"): "accepts the importer's file types",
+    ("chat/Receipt.tsx", "pages/import"): "the importer's money figures and undo",
     ("chat/pasted.ts", "pages/import"): "a pasted statement is filed as the importer's",
     ("chat/useChat.ts", "pages/import"): "names a statement as the importer does",
     ("chat/Panel.tsx", "pages/import"): "shows the importer's moves table",
