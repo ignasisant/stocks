@@ -264,3 +264,35 @@ describe("typedPrice", () => {
     expect(typedPrice("10", "", "12,5")).toBe(12.5);
   });
 });
+
+describe("a composed panel", () => {
+  it("draws a box with its token classes and its children, and a coloured text", () => {
+    const out = draw(
+      surface([
+        {
+          id: "root",
+          component: "Box",
+          children: ["h", "m"],
+          surface: "card",
+          space: "md",
+          accent: "up",
+          columns: 2,
+        },
+        { id: "h", component: "Text", text: "Hoy", variant: "h3", color: "muted" },
+        { id: "m", component: "Metric", label: "Cartera", value: "+1,2 %", tone: "up" },
+      ]),
+    );
+    expect(out).toContain(
+      "ag-a2ui-box ag-a2ui-surface-card ag-a2ui-space-md ag-a2ui-accent-up ag-a2ui-cols-2",
+    );
+    expect(out).toContain("ag-a2ui-text ag-a2ui-h3 ag-a2ui-color-muted");
+    expect(out).toContain("Cartera");
+  });
+
+  it("falls back to plain classes when a token name is missing", () => {
+    const out = draw(surface([{ id: "root", component: "Box", children: [] }]));
+    expect(out).toContain(
+      "ag-a2ui-box ag-a2ui-surface-page ag-a2ui-space-md ag-a2ui-cols-1",
+    );
+  });
+});

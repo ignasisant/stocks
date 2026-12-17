@@ -119,6 +119,7 @@ from stocks.chat.engine.proposals import (
     ProposalError,
     _book_turn,
     _drafted_rules,
+    _drawn,
     _fill,
     _journal,
     _open_proposal,
@@ -270,6 +271,7 @@ __all__ = [
     "_answer_key",
     "_busy_siblings",
     "_charge",
+    "_drawn",
     "_fill",
     "_journal",
     "_merged_sources",
@@ -966,6 +968,9 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
             entry_builder.SURFACE_ID,
             entry_builder.surface(wrote, lambda k, **kw: _tr(k, lang, **kw)),
         ))
+    drawn = _drawn(evidence) if confirm_actions else None
+    if drawn is not None:
+        activities.append(a2ui.activity(a2ui.DRAW_SURFACE, drawn))
     offered = _proposed(evidence) if confirm_actions else None
     return Turn(
         history=history,

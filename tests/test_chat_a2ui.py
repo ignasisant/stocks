@@ -145,3 +145,68 @@ def test_a_trade_form_counts_a_fund_in_units_and_a_coin_in_an_amount(unit, label
            .get("components", [])}
     # A fund is as often bought by the sum: a field for it beside the units.
     assert ("f_amount" in ids) == (unit == "fund")
+
+
+def test_every_vocabulary_name_is_a_real_design_token():
+    from stocks.web import ds
+
+    known = set(ds.tokens())
+    for prop, names in a2ui.VOCABULARY.items():
+        for name, token in names.items():
+            assert token in known, f"{prop}.{name} names no token ({token})"
+
+
+GOOD_PANEL = [
+    {"id": "root", "component": "Box", "children": ["h", "m"],
+     "surface": "card", "space": "md", "accent": "up", "columns": 2},
+    {"id": "h", "component": "Text", "text": "Hoy", "variant": "h3",
+     "color": "muted"},
+    {"id": "m", "component": "Metric", "label": "Cartera", "value": "+1,2 %",
+     "tone": "up"},
+]
+
+
+def test_a_composed_panel_is_checked_and_becomes_a_surface():
+    messages = a2ui.drawn(GOOD_PANEL)
+    parts = messages[1]["updateComponents"]["components"]
+    assert [p["component"] for p in parts] == ["Box", "Text", "Metric"]
+    assert parts[0]["surface"] == "card"
+
+
+@pytest.mark.parametrize("bad", [
+    [{"id": "root", "component": "Chart", "series": []}],          # not drawable
+    [{"id": "root", "component": "Text", "text": {"path": "/x"}}],  # a binding
+    [{"id": "root", "component": "Text", "text": "a", "action": "go"}],
+    [{"id": "root", "component": "Text", "text": "a", "color": "#ff0000"}],
+    [{"id": "root", "component": "Box", "children": [], "space": "12px"}],
+    [{"id": "root", "component": "Box", "children": [], "surface": "neon"}],
+    [{"id": "root", "component": "Box", "children": [], "columns": 4}],
+    [{"id": "root", "component": "Box", "children": [], "columns": "2"}],
+    [{"id": "root", "component": "Box", "children": ["ghost"]}],   # dangling
+    [{"id": "t", "component": "Text", "text": "a"}],               # no root
+    [{"id": "root", "component": "Text", "text": "a", "variant": "script"}],
+    [{"id": "root", "component": "Text", "text": "x" * 241}],
+    [{"id": "root", "component": {"x": 1}}],
+    [{"component": "Text", "text": "a"}],                          # no id
+    [],
+    "root",
+    [{"id": f"t{i}", "component": "Text", "text": "a"} for i in range(41)],
+])
+def test_a_composed_panel_refuses_what_it_should_not_draw(bad):
+    with pytest.raises(ValueError):
+        a2ui.drawn(bad)
+
+
+def test_the_draw_tool_is_offered_to_the_drawer_only():
+    from stocks.chat import toolbox
+
+    spec = toolbox.TOOLS["draw_layout"][0]
+    assert "Box" in spec.description and "card" in spec.description
+    assert toolbox._draw({"components": GOOD_PANEL}, toolbox.Context()) \
+        == "Nothing can be drawn here."
+    drawn = toolbox._draw({"components": GOOD_PANEL},
+                          toolbox.Context(proposes=True))
+    assert drawn.startswith(toolbox.DRAWN)
+    refused = toolbox._draw({"components": [{"id": "root", "component": "Chart"}]},
+                            toolbox.Context(proposes=True))
+    assert refused.startswith("Not drawn:")
