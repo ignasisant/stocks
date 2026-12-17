@@ -163,7 +163,17 @@ export function Spotlight({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      // A field the reader is typing in keeps its own Escape (the search box
+      // closes its panel); the card is not put away with it.
+      const from = event.target as HTMLElement | null;
+      if (
+        from?.isContentEditable ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(from?.tagName ?? "")
+      ) {
+        return;
+      }
+      onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
