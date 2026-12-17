@@ -16,6 +16,7 @@
  * this account keeps the assistant open.
  */
 
+import { wantField } from "./fieldFocus";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { send } from "../shell/api";
 import { useOnScreenBeat } from "../shell/push";
@@ -549,7 +550,10 @@ export function Drawer() {
           aria-label={
             unread ? `${t("chat.title")} · ${t("chat.unread_any")}` : t("chat.title")
           }
-          onClick={() => show(true)}
+          onClick={() => {
+            wantField();
+            show(true);
+          }}
         >
           <Glyph name="spark" size={22} />
           {unread && (

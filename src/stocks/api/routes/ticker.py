@@ -938,6 +938,14 @@ def financials(symbol: Symbol) -> Financials:
     annual = annual_financials(raw)
     quarterly = quarterly_eps(raw)
 
+    # A statement the source served with a line missing is drawn as a chart
+    # with that line missing, and nobody sees it: say so in the log
+    # (`stocks logs stats --event financials.row_missing --by ticker`).
+    if not annual.empty:
+        for column in ("Revenue", "EPS"):
+            if column not in annual or annual[column].isna().all():
+                obs.warn("financials.row_missing", ticker=ticker, row=column)
+
     rows = (
         [
             AnnualRow(

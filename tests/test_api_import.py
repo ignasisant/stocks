@@ -2206,3 +2206,21 @@ def test_the_buy_dates_lookup_takes_a_nav_line(client, account, signed_in, monke
                              params={"ticker": "0P0001CJXS.F", "price": 7.85})
     assert response.status_code == 200, response.text
     assert asked == ["0P0001CJXS.F"]
+
+def test_every_unplaced_euro_code_is_searched_not_only_the_first_few(monkeypatch):
+    """A robo book prints two dozen fund codes: all are placed, none left unpriced."""
+    from stocks.api.routes.import_statement.lookups import _Lookup
+
+    codes = [f"F{n:03d}" for n in range(20)]
+    asked: list[str] = []
+    monkeypatch.setattr(fetch, "resolve", lambda t: t)
+    monkeypatch.setattr(fetch, "throttle_remaining", lambda: 0)
+
+    def search(code, currency, **_):
+        asked.append(code)
+        return f"{code}.DE"
+
+    monkeypatch.setattr(symbols, "symbol_for_code", search)
+    lookup = _Lookup({**{c: "EUR" for c in codes}, "AAPL": "USD", "SIE.DE": "EUR"})
+    lookup.place()
+    assert sorted(asked) == codes

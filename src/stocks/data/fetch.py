@@ -773,6 +773,11 @@ def splits(ticker: str) -> list[tuple[str, float]]:
     reverse one.
     """
     key = resolve(ticker)
+    if split_pair(key):
+        # A coin never splits, and Yahoo carries few of the -EUR pairs a
+        # crypto import books: each blank logged `yahoo.splits_blank` and
+        # counted as unanswered (prod 2026-12-16, CAT-EUR and three more).
+        return []
     with _splits_lock:
         hit = _splits_memo.get(key)
     if hit is not None:

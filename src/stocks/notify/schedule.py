@@ -549,7 +549,8 @@ def run(account: Account, job: str, day: date) -> str:
     )
     obs.event("schedule.run", account=account.label, job=job, day=day.isoformat(),
               status=status, seconds=round(clock.monotonic() - began, 1),
-              peak_delta_mb=round(memstat.peak_mb() - peak_before, 1), **grew)
+              peak_delta_mb=round(memstat.peak_mb() - peak_before, 1),
+              **grew)  # ty: ignore[invalid-argument-type]
     return status
 
 

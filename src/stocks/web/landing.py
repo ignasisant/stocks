@@ -69,11 +69,14 @@ ASSET_BASE = "/lp/"
 _ASSET_DIR = Path(__file__).parent / "assets"
 VIDEO_FILE = "mybrainstock-intro-{lang}.mp4"
 VIDEO_POSTER = "mybrainstock-intro-{lang}.jpg"
+# The upright cut phones play (9:16), same names with a `-tall` suffix.
+VIDEO_FILE_TALL = "mybrainstock-intro-{lang}-tall.mp4"
+VIDEO_POSTER_TALL = "mybrainstock-intro-{lang}-tall.jpg"
 # What the page's VideoObject states about the cuts (seo.json_ld): when they
 # were published and how long they run. Re-cutting the video means updating
 # both; test_seo reads the length back out of the files.
 VIDEO_UPLOADED = "2026-11-25T00:00:00+00:00"
-VIDEO_DURATION = "PT39S"
+VIDEO_DURATION = "PT37S"
 # The public Spanish-tax guides (`web/guides.py`), one index per language.
 PATH_GUIDES_EN = "/guides/"
 PATH_GUIDES_ES = "/es/guias/"
@@ -684,30 +687,42 @@ def _hero() -> str:
 
 
 def _video() -> str:
-    """The 40-second walkthrough in a native player.
+    """The walkthrough in a native player, one cut per shape of screen.
 
-    `preload="none"` keeps the first paint free of video bytes — the poster
-    stands in until the reader presses play. Nothing renders while the file
-    is missing (`_video_ready`).
+    A phone held upright plays the 9:16 cut and every other screen the 16:9
+    one: both players are in the page and the stylesheet shows one
+    (`.ag-l-vtall`), because the `media` attribute of a `<source>` is not
+    honoured by video elements. `preload="none"` keeps the first paint free of
+    video bytes: the poster stands in until the reader presses play. Nothing
+    renders while the wide file is missing (`_video_ready`); a missing tall
+    cut leaves phones on the wide one.
     """
     video = _video_asset(VIDEO_FILE)
     if video is None:
         return ""
-    src = esc(ASSET_BASE + video)
-    still = _video_asset(VIDEO_POSTER)
-    poster = f' poster="{esc(ASSET_BASE + still)}"' if still else ""
     title = tr("landing.video_title")
     download = esc(tr("landing.video_download"))
-    return f"""
-<section class="ag-l-wrap ag-l-sec ag-l-video" id="video">
-  {_head(tr("landing.video_eyebrow"), title, tr("landing.video_body"))}
-  <div class="ag-l-player" data-reveal>
-    <video controls playsinline preload="none"{poster}
+
+    def player(file: str, poster_name: str, cls: str) -> str:
+        src = esc(ASSET_BASE + file)
+        still = _video_asset(poster_name)
+        poster = f' poster="{esc(ASSET_BASE + still)}"' if still else ""
+        return f"""<video class="{cls}" controls playsinline preload="none"{poster}
            aria-label="{esc(title)}">
       <source src="{src}" type="video/mp4">
       <p>{esc(tr("landing.video_fallback"))}
         <a href="{src}" download>{download}</a></p>
-    </video>
+    </video>"""
+
+    tall = _video_asset(VIDEO_FILE_TALL)
+    players = player(video, VIDEO_POSTER, "ag-l-vwide")
+    if tall is not None:
+        players += "\n    " + player(tall, VIDEO_POSTER_TALL, "ag-l-vtall")
+    return f"""
+<section class="ag-l-wrap ag-l-sec ag-l-video" id="video">
+  {_head(tr("landing.video_eyebrow"), title, tr("landing.video_body"))}
+  <div class="ag-l-player" data-reveal>
+    {players}
   </div>
 </section>"""
 
@@ -1375,17 +1390,23 @@ _BAR_JS = """
 # shape — both are asserted equal on both sides in `tests/test_attribution.py`,
 # so this cannot quietly drift into forwarding something the server then drops.
 # `to` is only screened here; `server._deep_link` is what decides on it.
+# A TikTok referrer with no tag on the link still names its source (`tiktok`),
+# as `attribution.TIKTOK_HOST` does for the backoffice's view count.
 _SRC_JS = """
 <script>
 (function () {
   try {
     const q = new URLSearchParams(location.search);
     const raw = q.get("utm_source") || q.get("src") || q.get("ref") || "";
-    const src = raw
+    let src = raw
       .toLowerCase()
       .replace(/[^a-z0-9._+-]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 32);
+    if (!src && document.referrer) {
+      const host = new URL(document.referrer).hostname;
+      if (host === "tiktok.com" || host.endsWith(".tiktok.com")) src = "tiktok";
+    }
     const share = q.get("share") || "";
     const to = q.get("to") || "";
     let extra = "";

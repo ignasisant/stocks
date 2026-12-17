@@ -344,7 +344,7 @@
   "import.ticker_undo": "Annulla",
   "import.wrong_title": "Un ticker è sbagliato?",
   "import.wrong_note": "l'IA ha dato un nome a ogni società; cambia quelle sbagliate",
-  "import.hint_revolut": "Esporta da Revolut: Azioni, poi estratto conto. Il CSV si legge esattamente; il PDF viene estratto dalla tabella delle operazioni e controllato allo stesso modo.",
+  "import.hint_revolut": "Esporta da Revolut: Azioni, poi estratto conto. CSV ed Excel si leggono esattamente; il PDF viene estratto dalla tabella delle operazioni e controllato allo stesso modo.",
   "import.hint_revolut_crypto": "Esporta da Revolut: Crypto, poi estratto conto (CSV). Le monete entrano come coppie Yahoo nella valuta dell'estratto (BTC diventa BTC-EUR); staking e premi dei corsi entrano come acquisto al prezzo del giorno; trasferimenti e scambi tra monete sono elencati come saltati.",
   "import.hint_trading212": "Esporta da Trading 212: Cronologia, poi Esporta (CSV). Il file si importa solo se ha le colonne esatte di Trading 212; le operazioni sono registrate nella valuta dello strumento e i dividendi riportano la ritenuta come commissione se indicata in quella valuta.",
   "import.hint_degiro": "Esporta da DEGIRO: Attività, Transazioni, Esporta (CSV). Si importa solo con le colonne esatte di DEGIRO (inglese o spagnolo). Le righe entrano con l'ISIN come ticker e l'app lo risolve nel simbolo che quota. I dividendi sono nell'Estratto conto, non in questo file; aggiungili a parte.",
