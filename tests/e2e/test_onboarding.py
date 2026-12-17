@@ -45,7 +45,9 @@ def _book(root: Path) -> None:
     )
 
 
-def test_whats_new_opens_once_for_an_account_a_release_behind(page: Page, sign_in):
+def test_whats_new_opens_once_for_an_account_a_release_behind(
+    page: Page, offline, sign_in
+):
     # Two behind, not one: the newest release's only card (the Friday email)
     # waits for Resend keys this server does not have.
     behind = onboarding.RELEASES[-3].version
@@ -65,7 +67,7 @@ def test_whats_new_opens_once_for_an_account_a_release_behind(page: Page, sign_i
     expect(dialog).to_be_hidden()
 
 
-def test_an_account_with_no_book_is_not_shown_whats_new(page: Page, sign_in):
+def test_an_account_with_no_book_is_not_shown_whats_new(page: Page, offline, sign_in):
     """Nothing is new to somebody who has not seen what is old: the same stale
     stamp, and no book, opens nothing."""
     sign_in({onboarding.PREF_SEEN_VERSION: onboarding.RELEASES[-3].version})
@@ -74,7 +76,7 @@ def test_an_account_with_no_book_is_not_shown_whats_new(page: Page, sign_in):
     expect(page.get_by_role("dialog")).to_have_count(0)
 
 
-def test_a_caught_up_account_is_not_interrupted(page: Page, sign_in):
+def test_a_caught_up_account_is_not_interrupted(page: Page, offline, sign_in):
     sign_in()
     page.goto("/home")
     page.wait_for_load_state("networkidle")
@@ -138,7 +140,9 @@ def test_escape_in_the_search_box_leaves_the_guide_up(page: Page, sign_in):
     expect(page.get_by_role("region", name="Guided tour")).to_be_visible()
 
 
-def test_skipping_the_guide_ends_it_and_catches_the_account_up(page: Page, sign_in):
+def test_skipping_the_guide_ends_it_and_catches_the_account_up(
+    page: Page, offline, sign_in
+):
     """Every stop can be skipped, and skipping is an answer: the guide is not
     offered again and the releases it was spared are not dealt afterwards."""
     root = sign_in(

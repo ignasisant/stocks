@@ -19,6 +19,7 @@ from __future__ import annotations
 import itertools
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -152,6 +153,21 @@ def sign_in(
         return root
 
     return _sign_in
+
+
+@pytest.fixture
+def offline(page: Page) -> None:
+    """Answer every host but the test server with an empty 204.
+
+    The browser judges a request against the policy before it leaves, so a
+    refused one still reports; an allowed one (the fonts, a Google favicon
+    behind a missing broker logo) no longer waits on a network the runner may
+    not reach, which kept `networkidle` from ever coming.
+    """
+    page.route(
+        re.compile(r"^https?://(?!127\.0\.0\.1[:/])"),
+        lambda route: route.fulfill(status=204),
+    )
 
 
 @pytest.fixture(autouse=True)
