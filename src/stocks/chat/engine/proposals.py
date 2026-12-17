@@ -59,6 +59,23 @@ def _proposed(evidence: agent.Evidence) -> dict | None:
     return None
 
 
+def _drawn(evidence: agent.Evidence) -> list[dict] | None:
+    """The panel a `draw_layout` call in the research composed, or None.
+
+    Checked again here by the rule the tool used (`a2ui.drawn`), so what the
+    reader sees is the parts the tool accepted. The first one that passes."""
+    from stocks.chat import a2ui
+
+    for call in evidence.calls:
+        if (call.name == "draw_layout"
+                and str(call.result or "").startswith(toolbox.DRAWN)):
+            try:
+                return a2ui.drawn(dict(call.args or {}).get("components"))
+            except ValueError:
+                continue
+    return None
+
+
 def _rules_asked(message: str, watchlist: Path, focus: str) -> str:
     """The ticker a question asks exit or buy rules for, or "" when it asks none.
 

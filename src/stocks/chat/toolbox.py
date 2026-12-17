@@ -30,6 +30,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from stocks import obs
+from stocks.chat import a2ui
 from stocks.chat.journal import CRITERION_RULES, MAX_PILLARS
 from stocks.llm import ToolSpec
 
@@ -787,6 +788,29 @@ def _propose(args: dict, ctx: Context) -> str:
             + _proposed_before(ctx, act.ticker))
 
 
+def _token_names() -> str:
+    """The token names a composed panel may use, as the model reads them."""
+    named = a2ui.tokens_named()
+    return "; ".join(f"{prop} {'|'.join(names)}" for prop, names in named.items()
+                     if prop != "columns")
+
+
+DRAWN = "Drawn:"
+
+
+def _draw(args: dict, ctx: Context) -> str:
+    """Check a panel the model composed (`a2ui.drawn`). Nothing is stored: the
+    engine reads the call back (`engine._drawn`) and shows the same parts."""
+    if not ctx.proposes:
+        return "Nothing can be drawn here."
+    try:
+        a2ui.drawn(args.get("components"))
+    except ValueError as err:
+        return f"Not drawn: {err}. Fix the parts and call draw_layout again."
+    return (f"{DRAWN} the panel shows under your answer. Mention it in one "
+            "line; the reader sees it.")
+
+
 def _proposed_before(ctx: Context, ticker: str) -> str:
     """What the journal says was proposed about `ticker` lately, for the
     model to read before it presses the same move again. Empty when there
@@ -1200,6 +1224,47 @@ TOOLS: dict[str, tuple[ToolSpec, Handler]] = {
                                            "hold it, in their words."}},
              "required": ["action", "ticker"]},
         ), _propose),
+        (ToolSpec(
+            "draw_layout",
+            "Compose a small panel under your answer from layout and figures: "
+            "a flat list of parts, each {id, component, ...}; the root is the "
+            "part with id \"root\", and children name other parts by id. "
+            "Components: Column and Row (children), Box (children, plus a "
+            "surface, space, accent and columns 1-3), Text (text, variant "
+            "\"h3\" or \"caption\", color), Divider, Metric (label, value, hint, "
+            "tone up|down|flat), Ticker (symbol). Style is by token name only: "
+            f"{_token_names()}. Values are literal text, never bindings. Use it "
+            "when a short panel reads better than prose; a plain answer needs "
+            "none. The reader sees it under your answer; it changes nothing.",
+            {"type": "object",
+             "properties": {"components": {
+                 "type": "array",
+                 "items": {"type": "object", "properties": {
+                     "id": {"type": "string"},
+                     "component": {"type": "string",
+                                   "enum": sorted(a2ui.DRAWABLE)},
+                     "children": {"type": "array",
+                                  "items": {"type": "string"}},
+                     "text": {"type": "string"},
+                     "variant": {"type": "string"},
+                     "color": {"type": "string",
+                               "enum": sorted(a2ui.TONES)},
+                     "surface": {"type": "string",
+                                 "enum": sorted(a2ui.SURFACES)},
+                     "space": {"type": "string",
+                               "enum": sorted(a2ui.SPACES)},
+                     "accent": {"type": "string",
+                                "enum": sorted(a2ui.TONES)},
+                     "columns": {"type": "integer", "enum": list(a2ui.COLUMNS)},
+                     "label": {"type": "string"},
+                     "value": {"type": "string"},
+                     "hint": {"type": "string"},
+                     "tone": {"type": "string",
+                              "enum": ["up", "down", "flat"]},
+                     "symbol": {"type": "string"},
+                 }, "required": ["id", "component"]}}},
+             "required": ["components"]},
+        ), _draw),
     )
 }
 
@@ -1262,6 +1327,8 @@ def specs(ctx: Context | None = None, *, engines: bool = False) -> list[ToolSpec
             continue
         if spec.name == "propose_action" and not (
                 ctx and ctx.proposes and ctx.watchlist is not None):
+            continue
+        if spec.name == "draw_layout" and not (ctx and ctx.proposes):
             continue
         out.append(_with_reason(spec))
     return out

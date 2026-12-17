@@ -4129,6 +4129,111 @@ a.ag-chat-btn {
   padding: 3px 10px;
 }
 
+/* A panel the model composed (`draw_layout`, `a2ui.tsx` Box). Every value
+   here is a `--ag-*` token; the server only ever sends these class names,
+   from the vocabulary in `chat/a2ui.py`, so a model names a token and never
+   writes a colour or a pixel. */
+.ag-a2ui-box {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--ag-radius-md);
+}
+
+.ag-a2ui-space-sm {
+  gap: var(--ag-space-sm);
+  padding: var(--ag-space-sm);
+}
+
+.ag-a2ui-space-md {
+  gap: var(--ag-space-md);
+  padding: var(--ag-space-md);
+}
+
+.ag-a2ui-space-lg {
+  gap: var(--ag-space-lg);
+  padding: var(--ag-space-lg);
+}
+
+.ag-a2ui-surface-page {
+  background: var(--ag-surface-page);
+}
+.ag-a2ui-surface-raised {
+  background: var(--ag-surface-raised);
+}
+.ag-a2ui-surface-card {
+  background: var(--ag-surface-card);
+}
+.ag-a2ui-surface-band {
+  background: var(--ag-surface-band);
+}
+.ag-a2ui-surface-hover {
+  background: var(--ag-surface-hover);
+}
+
+.ag-a2ui-accent-up {
+  border-inline-start: 3px solid var(--ag-up);
+}
+.ag-a2ui-accent-down {
+  border-inline-start: 3px solid var(--ag-down);
+}
+.ag-a2ui-accent-info {
+  border-inline-start: 3px solid var(--ag-info);
+}
+.ag-a2ui-accent-warn {
+  border-inline-start: 3px solid var(--ag-warn);
+}
+.ag-a2ui-accent-brand {
+  border-inline-start: 3px solid var(--ag-brand-accent);
+}
+.ag-a2ui-accent-primary {
+  border-inline-start: 3px solid var(--ag-text-primary);
+}
+.ag-a2ui-accent-secondary {
+  border-inline-start: 3px solid var(--ag-text-secondary);
+}
+.ag-a2ui-accent-muted {
+  border-inline-start: 3px solid var(--ag-text-muted);
+}
+
+.ag-a2ui-cols-2,
+.ag-a2ui-cols-3 {
+  display: grid;
+  gap: var(--ag-space-md);
+}
+
+.ag-a2ui-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ag-a2ui-cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ag-a2ui-color-up {
+  color: var(--ag-up);
+}
+.ag-a2ui-color-down {
+  color: var(--ag-down);
+}
+.ag-a2ui-color-info {
+  color: var(--ag-info);
+}
+.ag-a2ui-color-warn {
+  color: var(--ag-warn);
+}
+.ag-a2ui-color-brand {
+  color: var(--ag-brand-accent);
+}
+.ag-a2ui-color-primary {
+  color: var(--ag-text-primary);
+}
+.ag-a2ui-color-secondary {
+  color: var(--ag-text-secondary);
+}
+.ag-a2ui-color-muted {
+  color: var(--ag-text-muted);
+}
+
 /* A surface under an answer (`Surfaces`): carded, like the import preview —
    it is something to work, not something the assistant said. */
 .ag-chat-surface {
