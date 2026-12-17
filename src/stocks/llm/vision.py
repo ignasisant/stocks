@@ -55,15 +55,14 @@ _BASES = {
 }
 
 # Free models that take an image, per backend, in the order to try them.
-# groq: the two its vision docs named on 2026-11-11 — unverified from here,
-# its API refuses this machine's address. openrouter: the `:free` slugs its
+# groq: the one model its vision docs list on 2026-12-17 (qwen3.6-27b and
+# llama-4-scout were shut down for free usage on 2026-09-14 and 2026-07-17;
+# both answered 404 in prod on 2026-12-16) — unverified from here, its API
+# refuses this machine's address. openrouter: the `:free` slugs its
 # catalogue listed with image input the same day, minus dots-3-note-preview,
 # which no provider serves since 2026-11-21.
 _FREE_VISION: dict[str, tuple[str, ...]] = {
-    "groq": (
-        "qwen/qwen3.6-27b",
-        "meta-llama/llama-4-scout-17b-16e-instruct",
-    ),
+    "groq": ("qwen/qwen3.8-27b",),
     "openrouter": (
         "nvidia/nemotron-3.5-super-vl:free",
         "google/gemma-4-31b-it:free",
