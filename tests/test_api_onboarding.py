@@ -245,8 +245,8 @@ def test_a_page_with_no_tip_is_not_found(client, account, signed_in):
 
 def test_reading_a_tip_strikes_only_that_page(client, account, signed_in):
     onboarding.first_book(account.prefs)
-    body = signed_in.post("/v1/onboarding/tips/today", json={}).json()
-    assert body["page_tips"] == [p for p in onboarding.TIPS if p != "today"]
+    body = signed_in.post("/v1/onboarding/tips/portfolio", json={}).json()
+    assert body["page_tips"] == [p for p in onboarding.TIPS if p != "portfolio"]
     prefs = signed_in.get("/v1/prefs").json()
     assert prefs["page_tips"] == body["page_tips"]
     assert prefs["tour_offer"] is True
@@ -261,10 +261,10 @@ def test_an_account_never_stamped_is_owed_nothing(client, account, signed_in):
 def test_a_token_cannot_mark_a_tip_read(client, account):
     onboarding.first_book(account.prefs)
     response = client.post(
-        "/v1/onboarding/tips/today", params={"account": EMAIL}, headers=AUTH, json={}
+        "/v1/onboarding/tips/portfolio", params={"account": EMAIL}, headers=AUTH, json={}
     )
     assert response.status_code == 403
-    assert "today" in json.loads(account.prefs.read_text())[onboarding.PREF_TIPS]
+    assert "portfolio" in json.loads(account.prefs.read_text())[onboarding.PREF_TIPS]
 
 
 def test_answering_the_guide_withdraws_the_home_offer(client, account, signed_in):
@@ -360,3 +360,37 @@ def test_the_wizard_refuses_anything_that_could_carry_free_text(
 
     monkeypatch.setattr(obs, "event", lambda *a, **k: pytest.fail("logged"))
     assert signed_in.post("/v1/onboarding/wizard", json=bad).status_code == 422
+
+
+# ----------------------------------------------------------- page spotlight walks
+
+
+def test_an_account_is_owed_every_page_walk_until_it_has_had_it(client, account, signed_in):
+    """Unlike a tip, a walk is owed to every account, stamped or not."""
+    assert signed_in.get("/v1/prefs").json()["page_tours_seen"] == []
+    body = signed_in.post("/v1/onboarding/page-tours/plan", json={}).json()
+    assert body["page_tours_seen"] == ["plan"]
+    assert signed_in.get("/v1/prefs").json()["page_tours_seen"] == ["plan"]
+
+
+def test_a_walk_marked_twice_is_recorded_once(client, account, signed_in):
+    signed_in.post("/v1/onboarding/page-tours/plan", json={})
+    body = signed_in.post("/v1/onboarding/page-tours/plan", json={}).json()
+    assert body["page_tours_seen"] == ["plan"]
+
+
+def test_a_page_with_no_walk_is_not_found(client, account, signed_in):
+    assert signed_in.post("/v1/onboarding/page-tours/nowhere", json={}).status_code == 404
+
+
+def test_a_token_cannot_mark_a_walk_done(client, account):
+    response = client.post(
+        "/v1/onboarding/page-tours/plan", params={"account": EMAIL}, headers=AUTH, json={}
+    )
+    assert response.status_code == 403
+
+
+def test_a_tab_walk_is_marked_by_its_own_key(client, account, signed_in):
+    body = signed_in.post("/v1/onboarding/page-tours/review:journal", json={}).json()
+    assert body["page_tours_seen"] == ["review:journal"]
+    assert signed_in.get("/v1/prefs").json()["page_tours_seen"] == ["review:journal"]

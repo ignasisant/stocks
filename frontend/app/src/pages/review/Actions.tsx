@@ -80,7 +80,11 @@ export function Plan({
   );
 
   const answer = (
-    <section className="ag-rev-card ag-rev-answer" aria-labelledby="ag-rev-plan-h">
+    <section
+      className="ag-rev-card ag-rev-answer"
+      aria-labelledby="ag-rev-plan-h"
+      data-walk="rev-plan"
+    >
       <div className="ag-rev-answer-main">
         <h2 className="ag-rev-eyebrow" id="ag-rev-plan-h">
           {t("review.plan_title")} · {jurisdictionLabel(data.jurisdiction, t)}

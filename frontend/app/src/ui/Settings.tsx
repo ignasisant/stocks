@@ -71,6 +71,7 @@ export function Prose({ text, className }: { text: string; className?: string })
  */
 export function Card({
   id,
+  walk,
   title,
   sub,
   note,
@@ -78,6 +79,8 @@ export function Card({
   children,
 }: {
   id?: string;
+  /** The `data-walk` anchor a page's spotlight walk rings (`shell/pageTours.ts`). */
+  walk?: string;
   title?: string;
   sub?: string;
   note?: string;
@@ -89,6 +92,7 @@ export function Card({
     <section
       className="pr-card"
       id={id}
+      data-walk={walk}
       tabIndex={id ? -1 : undefined}
       aria-label={id ? title : undefined}
     >

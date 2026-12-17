@@ -913,7 +913,7 @@ function Ask({ set }: { set: boolean }) {
   const t = useT();
   const label = t(set ? "profile.plan_ask_again" : "profile.plan_ask");
   return (
-    <div className="pl-ask">
+    <div className="pl-ask" data-walk="plan-ask">
       <p className="pl-ask-sub">
         {t(set ? "profile.plan_ask_again_sub" : "profile.plan_ask_sub")}
       </p>

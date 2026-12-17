@@ -39,6 +39,17 @@
   margin-bottom: 0.25rem;
 }
 
+.ag-rev-head {
+  position: relative;
+}
+
+.ag-rev-head .pr-walk {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  margin: 0;
+}
+
 /* Section titles read like the portfolio's (`.pf-card > h2`). */
 .ag-rev-h2 {
   font-size: var(--ag-fs-lg);

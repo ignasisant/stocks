@@ -52,6 +52,7 @@ import { useStuck } from "../../shell/useStuck";
 import { useCurrency } from "../../shell/session";
 import { Help } from "../../ui/Kpi";
 import { MixBar } from "../../ui/MixBar";
+import { WalkButton } from "../../shell/PageTour";
 import { Tabs } from "../../ui/Tabs";
 import { formatter } from "../../shell/numbers";
 import { Go } from "../home/Go";
@@ -111,6 +112,7 @@ export default function Page() {
     <>
       <div className="ag-rev-head">
         <h1 className="ag-rev-h1">{t("review.title")}</h1>
+        <WalkButton page="review" />
         <p className="ag-rev-caption ag-rev-intro">{t("review.intro")}</p>
       </div>
       <div ref={bar} className="pr-tabsbar" data-stuck={stuck ? "" : undefined}>
@@ -203,7 +205,7 @@ function Read() {
       ) : null}
       {/* The ticker box is the read's own tool, so it opens the tab rather
           than sitting in the heading both tabs share. */}
-      <div className="ag-rev-adder">
+      <div className="ag-rev-adder" data-walk="rev-weigh">
         <AddTickers added={added} onChange={setAdded} />
       </div>
       <Loaded query={review} skeleton={<Skeleton rows={8} />}>
@@ -590,6 +592,7 @@ function Ask({ data, filter, busy }: { data: Review; filter: Filter; busy: boole
     <button
       type="button"
       className="ag-btn ag-ai ag-rev-ask"
+      data-walk="rev-ask"
       title={t("review.ask_help")}
       aria-label={t("review.ask")}
       disabled={busy}

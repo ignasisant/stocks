@@ -26,6 +26,7 @@ import { useStuck } from "../../shell/useStuck";
 import { useAssistantChanges } from "../../shell/assistant";
 import { useApi } from "../../shell/useApi";
 import { Card } from "../../ui/Settings";
+import { WalkButton } from "../../shell/PageTour";
 import { Tabs } from "../../ui/Tabs";
 import { Investor } from "./Investor";
 import { Entry, EntryAsk, Plan as Goals, Section, useActive } from "./Goals";
@@ -50,10 +51,16 @@ export default function MyPlan() {
       <header className="pr-head">
         <h1 className="pr-title">{t("nav.plan")}</h1>
         <span className="pr-savehint">{t("profile.saves_instantly")}</span>
+        <WalkButton page="plan" />
       </header>
 
       {/* A tab switch is not a navigation the back button should walk through. */}
-      <div ref={bar} className="pr-tabsbar" data-stuck={stuck ? "" : undefined}>
+      <div
+        ref={bar}
+        className="pr-tabsbar"
+        data-walk="plan-tabs"
+        data-stuck={stuck ? "" : undefined}
+      >
         <Tabs
           className="pr-tabs"
           label={t("nav.plan")}
@@ -126,7 +133,7 @@ function Rules() {
       </div>
 
       <aside className="pr-rail pl-rail">
-        <Card>
+        <Card walk="rules-sum">
           <nav className="pr-sum" aria-label={t("profile.rules_idx_label")}>
             <span className="pr-sum-t">{t("profile.rules_idx_title")}</span>
             <ol className="pl-idx">

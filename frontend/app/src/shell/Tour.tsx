@@ -52,6 +52,7 @@ import { onIdle } from "./idle";
 import { canonical } from "./pages";
 import { pagePath, routeFor, useRoute } from "./router";
 import { useSession } from "./session";
+import { aimable, aimAt, Spotlight } from "./Spotlight";
 import { phoneNow } from "./useMobile";
 import { Welcome } from "./Welcome";
 import {
@@ -252,6 +253,52 @@ function section(step: Step): string {
   return step.path === null ? ASSISTANT : canonical(step.path);
 }
 
+/**
+ * The element on the page a guide stop is the place for: whatever carries
+ * `data-tour="<step id>"`. The page arrives after the stop does, so it is
+ * looked for until it shows (or a few seconds pass) rather than once; a stop
+ * whose page draws nothing of the kind keeps the plain card.
+ */
+function useAnchor(id: string | null): string | null {
+  const [found, setFound] = useState<string | null>(null);
+  useEffect(() => {
+    setFound(null);
+    if (id === null) return;
+    const selector = `[data-tour~="${id}"]`;
+    let tries = 0;
+    const look = () => {
+      const el = aimAt(selector);
+      if (el) {
+        // Found, but too big to point at: the plain card it is.
+        if (aimable(el)) setFound(selector);
+        return true;
+      }
+      return ++tries > 30;
+    };
+    if (look()) return;
+    const timer = window.setInterval(() => look() && window.clearInterval(timer), 150);
+    return () => window.clearInterval(timer);
+  }, [id]);
+  return found;
+}
+
+/**
+ * What a news card points at: its section's entry in the menu (the assistant's
+ * launcher for a card about the assistant; the phone bar's "More" for a
+ * section kept in its sheet), or null where there is nothing to point at.
+ */
+function aimFor(step: Step | undefined): string | null {
+  if (!step) return null;
+  if (step.path === null) return aimAt(".ag-nav-ask") ? ".ag-nav-ask" : null;
+  const slug = canonical(step.path);
+  if (!slug) return null;
+  const selector = `a.ag-nav-item[href$="/${slug}"]`;
+  if (aimAt(selector)) return selector;
+  // On the phone bar the section lives behind "More".
+  const more = '[aria-controls="ag-nav-sheet"]';
+  return aimAt(more) ? more : null;
+}
+
 export function Tour() {
   const t = useT();
   const { reload } = useSession();
@@ -269,6 +316,16 @@ export function Tour() {
   }, []);
 
   const asked = params.get("tour");
+  // The stop on screen, if the guide is walking one: its page may hold the
+  // very thing it talks about (see `useAnchor`).
+  const stopId =
+    state && place?.mode === "tour" && place.open
+      ? (() => {
+          const stops = walk(state.steps, "tour");
+          return stops[clamp(place.at, stops.length)]?.id ?? null;
+        })()
+      : null;
+  const anchor = useAnchor(stopId);
   // The automatic decisions — restore a parked strip, open for a newcomer,
   // announce a release — are taken once per document. Re-taking them when
   // `?tour=` leaves the URL would race the stamp that just retired the tour,
@@ -501,6 +558,42 @@ export function Tour() {
   if (place.mode === "news") {
     const stepOf = (card: Card) => state.steps.find((s) => s.id === card.step);
     const last = at === state.news.length - 1;
+    // Every card with somewhere to point, in the menu, makes the list a
+    // spotlight; one without (a phone's bar hides the extra sections) leaves
+    // the plain dialog, so no card loses its words.
+    const aims = state.news.map((card) => aimFor(stepOf(card)));
+    if (aims.every((aim) => aim !== null)) {
+      const card = state.news[at]!;
+      const progress = t("tour.news_step", { n: at + 1, total: state.news.length });
+      return (
+        <Spotlight
+          chip={t("tour.news_chip")}
+          heading={t(card.title_key)}
+          body={<Rich text={t(card.body_key)} />}
+          progress={progress}
+          announce={`${progress}: ${t(card.title_key)}`}
+          aim={aims[at]!}
+          onClose={() => act("dismiss", place)}
+          skip={
+            last
+              ? null
+              : { label: t("tour.news_skip"), onSkip: () => act("news_done", place) }
+          }
+          actions={
+            <>
+              {back}
+              <button
+                type="button"
+                className="ag-tour-cta"
+                onClick={() => (last ? act("news_done", place) : move(at + 1))}
+              >
+                {last ? t("tour.news_dismiss") : t("tour.next")}
+              </button>
+            </>
+          }
+        />
+      );
+    }
     return (
       <Modal
         title={t("tour.news_title")}
@@ -557,6 +650,35 @@ export function Tour() {
           {s.cta_key ? t(s.cta_key) : t("tour.goto")}
         </button>
       ) : null;
+    if (anchor) {
+      const progress = t("tour.progress", { n: at + 1, total: steps.length });
+      return (
+        <Spotlight
+          heading={t(s.title_key)}
+          body={<Rich text={t(s.body_key)} />}
+          progress={progress}
+          announce={`${progress}: ${t(s.title_key)}`}
+          aim={anchor}
+          closeOnScrim={false}
+          onClose={() => act("dismiss", place)}
+          skip={
+            last ? null : { label: t("tour.skip"), onSkip: () => act("finish", place) }
+          }
+          actions={
+            <>
+              {back}
+              <button
+                type="button"
+                className="ag-tour-cta"
+                onClick={() => (last ? act("complete", place) : move(at + 1))}
+              >
+                {last ? t("tour.finish") : t("tour.next")}
+              </button>
+            </>
+          }
+        />
+      );
+    }
     return (
       <Coach
         at={at}

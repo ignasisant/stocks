@@ -331,3 +331,25 @@ def tip_read(screen: str, account: Writer) -> TipsOwed:
     """"Got it": this page's tip is not shown again, on any device."""
     _tip_page(screen)
     return TipsOwed(page_tips=onboarding.tip_seen(account.prefs, screen))
+
+
+# ----------------------------------------------------------- page spotlight walks
+# One page's "here is how it is used", walked once per account with the page
+# dimmed and its parts ringed in turn (`onboarding.PAGE_TOURS`). The steps are
+# the page's own, in the frontend; whether the walk is still owed rides
+# `/prefs` (`page_tours_seen`), so only the closing write asks here.
+
+
+class ToursSeen(BaseModel):
+    page_tours_seen: list[str] = Field(description="Pages whose walk is done.")
+
+
+@router.post(
+    "/page-tours/{screen}", response_model=ToursSeen, summary="Mark a page's walk done"
+)
+def page_tour_seen(screen: str, account: Writer) -> ToursSeen:
+    """Walked to its end or closed: this page's walk is not offered again, on
+    any device. The reader can still open it by hand from the page's header."""
+    if screen not in onboarding.PAGE_TOURS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"no walk for page {screen!r}")
+    return ToursSeen(page_tours_seen=onboarding.tour_seen(account.prefs, screen))

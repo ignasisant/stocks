@@ -33,7 +33,12 @@ export function VerdictBar({
       on.has(verdict) ? picked.filter((one) => one !== verdict) : [...picked, verdict],
     );
   return (
-    <section className="ag-rev-vbar" aria-labelledby="ag-rev-vbar-h">
+    <section
+      className="ag-rev-vbar"
+      aria-labelledby="ag-rev-vbar-h"
+      data-tour="review"
+      data-walk="rev-verdict"
+    >
       <div className="ag-rev-vbar-head">
         <h2 className="ag-rev-eyebrow" id="ag-rev-vbar-h">
           {t("review.vbar_title")}
