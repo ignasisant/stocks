@@ -314,6 +314,24 @@ def test_underivable_split_stays_skipped():
     assert "underivable" in result.skipped[0]["reason"]
 
 
+def test_a_hundred_to_one_etf_split_is_derived():
+    """Revolut LYP5 (Amundi S&P 500 II): 15.1078 held, +1495.6718 added -> 100:1.
+    The ratio table stopped at 50, so the row stayed skipped and the fund was
+    valued on 91 shares instead of 1,587."""
+    txs = [_buy(ticker="LYP5", day="2026-10-02", qty=15.10779592, price=498.56)]
+    skipped = [
+        {
+            "row": 253, "type": "STOCK SPLIT", "reason": "stock split",
+            "date": "2026-10-28", "ticker": "LYP5",
+            "quantity": 1495.67179608, "amount": 0.0, "currency": "EUR",
+        }
+    ]
+    result = _result(txs, skipped)
+    splits = resolve_splits(result, [])
+    assert [t.quantity for t in splits] == [100.0]
+    assert result.skipped == []
+
+
 def _reverse_split_row(quantity, ticker="XYZ", day="2025-07-25"):
     return {
         "row": 7, "type": "STOCK SPLIT", "reason": "stock split",

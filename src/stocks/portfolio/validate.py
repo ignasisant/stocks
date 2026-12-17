@@ -66,8 +66,13 @@ _TICKER_RE = re.compile(
 # enough to catch corrupt dates (a mangled year like 0203 or 1023).
 _MIN_DATE = "1990-01-01"
 
-# Snap targets for derived split ratios: forward N:1 and the common 3:2.
-_SPLIT_RATIOS = [1.5] + [float(n) for n in range(2, 51)]
+# Snap targets for derived split ratios: forward N:1 and the common 3:2. The
+# tail is the ETF splits that reset a unit price (Amundi S&P 500 II's 100:1 took
+# 498 to 4.8): the table stopped at 50, so that row stayed skipped and the book
+# valued the fund on a hundredth of its shares.
+_SPLIT_RATIOS = [1.5] + [float(n) for n in range(2, 51)] + [
+    60.0, 75.0, 80.0, 100.0, 150.0, 200.0, 250.0, 300.0, 400.0, 500.0, 1000.0,
+]
 
 # Warning fields meaning "this row is already imported". Two strengths: an
 # exact match, and a trade whose date/ticker/action/quantity match but whose
