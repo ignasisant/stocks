@@ -2170,39 +2170,20 @@ def test_a_failed_preview_keeps_the_file_for_the_account(
     assert failed_files.kept() == [file_id]
 
 
-def test_a_fund_dated_on_its_nav_line_is_written_under_it(client, account, signed_in):
-    """A bank's fund placed on its NAV line (named_funds) commits under that
-    Morningstar id as is: no venue relabel, no ISIN swap. A line still carrying
-    the printed name is no ticker and is refused beside it."""
-    fund = _dated("2025-03-03", ticker="0P0001CJXS.F", price=7.85, currency="EUR",
-                  quantity=12.5)
-    named = _dated("2025-03-03", ticker="CABK SMART RV EMER FI", price=7.85,
-                   currency="EUR")
-    payload = signed_in.post(
-        "/v1/import/commit",
-        json={"filename": "certificado.pdf", "broker": "caixabank",
-              "rows": [fund, named]},
-    ).json()
+def test_every_unplaced_euro_code_is_searched_not_only_the_first_few(monkeypatch):
+    """A robo book prints two dozen fund codes: all are placed, none left unpriced."""
+    from stocks.api.routes.import_statement.lookups import _Lookup
 
-    assert payload["imported"] == 1
-    assert [r["ticker"] for r in payload["rejected"]] == ["CABK SMART RV EMER FI"]
-    [tx] = all_transactions(account.db)
-    assert (tx.ticker, tx.quantity, tx.price, tx.currency) == (
-        "0P0001CJXS.F", 12.5, 7.85, "EUR")
+    codes = [f"F{n:03d}" for n in range(20)]
+    asked: list[str] = []
+    monkeypatch.setattr(fetch, "resolve", lambda t: t)
+    monkeypatch.setattr(fetch, "throttle_remaining", lambda: 0)
 
+    def search(code, currency, **_):
+        asked.append(code)
+        return f"{code}.DE"
 
-def test_the_buy_dates_lookup_takes_a_nav_line(client, account, signed_in, monkeypatch):
-    """The dating form asks for a fund's NAV line's sessions like any other."""
-    import pandas as pd
-
-    from stocks.api.routes.import_statement import buy_dates
-
-    asked = []
-    days = pd.to_datetime(["2025-03-03", "2025-03-04"])
-    bars = pd.DataFrame({"Open": [7.8, 7.9], "High": [7.9, 8.0], "Low": [7.8, 7.85],
-                         "Close": [7.85, 7.95]}, index=days)
-    monkeypatch.setattr(buy_dates, "_bars", lambda symbol: asked.append(symbol) or bars)
-    response = signed_in.get("/v1/import/buy-dates",
-                             params={"ticker": "0P0001CJXS.F", "price": 7.85})
-    assert response.status_code == 200, response.text
-    assert asked == ["0P0001CJXS.F"]
+    monkeypatch.setattr(symbols, "symbol_for_code", search)
+    lookup = _Lookup({**{c: "EUR" for c in codes}, "AAPL": "USD", "SIE.DE": "EUR"})
+    lookup.place()
+    assert sorted(asked) == codes

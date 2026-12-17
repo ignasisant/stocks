@@ -29,12 +29,12 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "knip": "^6.51.1",
-    "oxlint": "^1.96.0",
-    "preact": "^11.2.0",
+    "knip": "^6.55.0",
+    "oxlint": "^1.97.0",
+    "preact": "^11.3.0",
     "prettier": "^3.10.2",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   }
 }

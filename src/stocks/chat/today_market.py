@@ -590,6 +590,25 @@ def card(stored: dict, lang: str) -> dict | None:
     }
 
 
+# The loaders behind `facts` that serve a stale answer at once while a
+# background refresh fetches the new one. Right for a page; wrong for a build,
+# which is a one-shot job that exits before the refresh lands (prod
+# 2026-12-16: the cron wrote the 12-14 session from a day-old memo).
+_STALE_SERVED = ("pulse_closes", "pulse_rates", "market_pulse", "pulse_rate_rows",
+                 "inflation")
+
+
+def _expire_inputs() -> None:
+    """Make the next read of each input fetch. A refused fetch still falls
+    back to the last copy on disk (`ttl_cache`'s `cache_clear`)."""
+    from stocks import loaders
+
+    for name in _STALE_SERVED:
+        clear = getattr(getattr(loaders, name, None), "cache_clear", None)
+        if clear is not None:
+            clear()
+
+
 def run(day: date | None = None, langs: tuple[str, ...] = ("es", "en"), *,
         dry_run: bool = False, refetch: bool = True) -> dict:
     """Build (or extend) the stored read; returns {part: status}.
@@ -603,6 +622,7 @@ def run(day: date | None = None, langs: tuple[str, ...] = ("es", "en"), *,
     old = load()
     status: dict[str, str] = {}
     if refetch or not old.get("facts"):
+        _expire_inputs()
         f = _merged(old.get("facts") or {}, facts(day))
         cards: dict = {}
         built_at = time.time()

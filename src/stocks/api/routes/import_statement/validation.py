@@ -381,6 +381,7 @@ def _validated(account, parsed: ParseResult, *, wipe: bool = False):
         set(parsed.isins.values()) | {t for t in currencies if symbols.is_isin(t)}
     )
     lookup.home()
+    lookup.place()
 
     def listed(ticker: str) -> bool | None:
         if symbols.is_isin(ticker) and symbols.symbol_for_isin(ticker):

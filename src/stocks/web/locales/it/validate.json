@@ -16,5 +16,7 @@
   "validate.snapshot_overlap": "il tuo portafoglio ha {held} {ticker} il {date} ma questa riga di posizioni ne dice {quantity} — non viene importata: estratto e operazioni non tornano; verifica quale è giusto",
   "validate.oversell": "vende {quantity} ma ne risultavano solo {held} il {date} — manca un acquisto precedente o uno split?",
   "validate.split_added": "aggiunto uno split {ratio}:1 del {date} da Yahoo — il tuo estratto non lo riporta e le vendite successive non tornano senza di esso",
+  "validate.split_unresolved": "{ticker} ha avuto uno split il {date} (+{added} azioni) che non è stato possibile applicare — la posizione è errata finché non aggiungi lo split a mano",
+  "validate.holdings_mismatch": "il tuo estratto dice che possiedi {stated} {ticker} ma le operazioni sommano {held} — probabilmente manca uno split o un'operazione; controlla prima di importare",
   "validate.ticker_doubt": "il prezzo del {date} è lontano dalla chiusura di {ticker} quel giorno — controlla che sia la società che hai negoziato"
 }

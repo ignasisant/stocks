@@ -1,0 +1,1 @@
+import{Ar as e,Kn as t,Tr as n}from"./app-Da8EIcij.js";var r=e();function i({className:e=`ag-btn`}){let i=n();return(0,r.jsx)(`button`,{className:e,onClick:()=>t(i(`import.type_prompt`)),type:`button`,children:i(`import.type_button`)})}export{i as t};

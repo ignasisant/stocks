@@ -314,6 +314,24 @@ def test_underivable_split_stays_skipped():
     assert "underivable" in result.skipped[0]["reason"]
 
 
+def test_a_hundred_to_one_etf_split_is_derived():
+    """Revolut LYP5 (Amundi S&P 500 II): 15.1078 held, +1495.6718 added -> 100:1.
+    The ratio table stopped at 50, so the row stayed skipped and the fund was
+    valued on 91 shares instead of 1,587."""
+    txs = [_buy(ticker="LYP5", day="2026-10-02", qty=15.10779592, price=498.56)]
+    skipped = [
+        {
+            "row": 253, "type": "STOCK SPLIT", "reason": "stock split",
+            "date": "2026-10-28", "ticker": "LYP5",
+            "quantity": 1495.67179608, "amount": 0.0, "currency": "EUR",
+        }
+    ]
+    result = _result(txs, skipped)
+    splits = resolve_splits(result, [])
+    assert [t.quantity for t in splits] == [100.0]
+    assert result.skipped == []
+
+
 def _reverse_split_row(quantity, ticker="XYZ", day="2025-07-25"):
     return {
         "row": 7, "type": "STOCK SPLIT", "reason": "stock split",
@@ -626,3 +644,42 @@ def test_a_holding_booked_under_its_isin_still_counts_against_the_statement():
     issue = v.duplicates[0].issues[0]
     assert issue.key == "validate.snapshot_overlap"
     assert issue.params["held"] == "33"
+
+
+def test_a_split_ratio_past_the_table_is_still_derived_when_it_is_whole():
+    from stocks.portfolio.validate import _snap_ratio
+
+    assert _snap_ratio(1234.0001) == 1234.0
+    assert _snap_ratio(1234.5) is None  # not a whole multiple: stays for the reader
+    assert _snap_ratio(1 / 1234.0) == pytest.approx(1 / 1234.0)
+
+
+def _lyp5_book(split_qty):
+    txs = [_buy(ticker="LYP5", day="2026-10-02", qty=15.0, price=498.56)]
+    skipped = [
+        {
+            "row": 9, "type": "STOCK SPLIT", "reason": "stock split",
+            "date": "2026-10-28", "ticker": "LYP5",
+            "quantity": split_qty, "amount": 0.0, "currency": "EUR",
+        }
+    ]
+    return _result(txs, skipped)
+
+
+def _keys(v):
+    return [i.key for c in v.checked for i in c.issues]
+
+
+def test_a_split_left_unapplied_is_a_warning_not_a_silent_skip():
+    result = _lyp5_book(1234.5)  # 83.3:1 — not a whole ratio, stays skipped
+    result.holdings = {"LYP5": 1249.5}
+    v = validate(result, [], known=KNOWN | {"LYP5"}, today=TODAY)
+    assert "validate.split_unresolved" in _keys(v)
+    assert "validate.holdings_mismatch" in _keys(v)
+
+
+def test_trades_that_match_the_statements_holdings_raise_nothing():
+    result = _lyp5_book(1485.0)  # 100:1 on 15 held
+    result.holdings = {"LYP5": 1500.0}
+    v = validate(result, [], known=KNOWN | {"LYP5"}, today=TODAY)
+    assert not {"validate.split_unresolved", "validate.holdings_mismatch"} & set(_keys(v))

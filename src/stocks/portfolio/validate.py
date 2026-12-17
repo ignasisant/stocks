@@ -66,8 +66,13 @@ _TICKER_RE = re.compile(
 # enough to catch corrupt dates (a mangled year like 0203 or 1023).
 _MIN_DATE = "1990-01-01"
 
-# Snap targets for derived split ratios: forward N:1 and the common 3:2.
-_SPLIT_RATIOS = [1.5] + [float(n) for n in range(2, 51)]
+# Snap targets for derived split ratios: forward N:1 and the common 3:2. The
+# tail is the ETF splits that reset a unit price (Amundi S&P 500 II's 100:1 took
+# 498 to 4.8): the table stopped at 50, so that row stayed skipped and the book
+# valued the fund on a hundredth of its shares.
+_SPLIT_RATIOS = [1.5] + [float(n) for n in range(2, 51)] + [
+    60.0, 75.0, 80.0, 100.0, 150.0, 200.0, 250.0, 300.0, 400.0, 500.0, 1000.0,
+]
 
 # Warning fields meaning "this row is already imported". Two strengths: an
 # exact match, and a trade whose date/ticker/action/quantity match but whose
@@ -156,6 +161,15 @@ ISSUE_TEXT = {
     "validate.split_added": (
         "added a {ratio}:1 split on {date} from Yahoo — your statement "
         "doesn't show it, and the later sells don't add up without it"
+    ),
+    "validate.split_unresolved": (
+        "{ticker} had a split on {date} (+{added} shares) that could not be "
+        "applied — its position is wrong until you add the split by hand"
+    ),
+    "validate.holdings_mismatch": (
+        "your statement says you hold {stated} {ticker} but its trades add up "
+        "to {held} — a split or a trade is probably missing; check before "
+        "importing"
     ),
     # Not validate()'s own: the import preview adds it to the rows of a name
     # the model gave and the prices do not back (import_statement.doubts).
@@ -321,7 +335,58 @@ def validate(
         _check_snapshot(c, prior)
     _rescue_fills(checked, prior)
     _check_oversells(checked, prior, splits)
+    _check_positions(checked, result)
     return Validation(checked=checked)
+
+
+def _check_positions(checked: list[Checked], result: ParseResult) -> None:
+    """Say so when the statement's own numbers and its trades disagree.
+
+    A split row left skipped changes no row, so the preview counted zero
+    warnings while the book held a hundredth of a fund (LYP5, 100:1). Both
+    checks hang the warning on the name's last row, the one the reader sees.
+    Only names the batch itself trades are compared: a name relabeled to its
+    venue, or held at another broker, has no reference to be held against.
+    """
+    last: dict[str, Checked] = {}
+    for c in checked:
+        last[c.tx.ticker.upper()] = c
+    for s in result.skipped:
+        unresolved = "underivable" in s.get("reason", "")
+        if not (unresolved and _split_row(s.get("type", ""))):
+            continue
+        if c := last.get(str(s.get("ticker", "")).upper()):
+            c.issues.append(
+                Issue(
+                    "warning",
+                    "quantity",
+                    "validate.split_unresolved",
+                    {
+                        "ticker": c.tx.ticker,
+                        "date": _iso_date(s.get("date", "")),
+                        "added": f"{float(s.get('quantity') or 0):g}",
+                    },
+                )
+            )
+    txs = [c.tx for c in checked]
+    for code, stated in result.holdings.items():
+        c = last.get(code.upper())
+        if c is None:
+            continue
+        held = _held_at(txs, c.tx.ticker, "9999-12-31")
+        if abs(held - stated) > max(0.005 * stated, 1e-4):
+            c.issues.append(
+                Issue(
+                    "warning",
+                    "quantity",
+                    "validate.holdings_mismatch",
+                    {
+                        "ticker": c.tx.ticker,
+                        "stated": f"{stated:g}",
+                        "held": f"{held:.6g}",
+                    },
+                )
+            )
 
 
 # ------------------------------------------------------------------ split rows
@@ -427,6 +492,11 @@ def _snap_ratio(raw: float) -> float | None:
     for target in _SPLIT_RATIOS:
         if abs(raw - target) / target < 0.005:
             return target
+    # Past the table, any whole ratio the share counts land on: a split is an
+    # integer multiple, and fractional-share rounding is far under half a percent.
+    whole = round(raw)
+    if raw > _SPLIT_RATIOS[-1] and abs(raw - whole) / whole < 0.0001:
+        return float(whole)
     return None
 
 
