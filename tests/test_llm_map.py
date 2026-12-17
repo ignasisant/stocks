@@ -1300,3 +1300,195 @@ def test_a_figure_is_read_the_way_it_is_printed(printed, plain):
         {"date": "2026-01-02", "ticker": "AAPL", "action": "buy",
          "quantity": 1, "price": printed})
     assert tx.price == pytest.approx(plain)
+
+
+# ---------------------------------------------------- holdings report as a PDF
+# Prod 2026-12-16: a bank's wealth-tax certificate of nine funds read as zero
+# rows. A box was drawn round the two figures' columns only, with no rule
+# between the lines, so the table finder handed back one row of stacked
+# numbers and the funds' names were never read; and a page of positions was
+# answered with an empty list. Names, tax ids and figures below are made up.
+
+FUNDS = [
+    ("FONDO ALFA RV FI", "V00000001", "12,345678", "9,876543", "121,93"),
+    ("FONDO BETA RF FI", "V00000002", "20,500000", "11,250000", "230,63"),
+    ("FONDO GAMMA RF CP FI", "V00000003", "7,125000", "5,500000", "39,19"),
+]
+
+
+def _certificate(rules_between_lines: bool = False, boxed_head: bool = False) -> bytes:
+    from tests.minipdf import placed
+
+    items = [("text", 40, 800, "Impuesto sobre el Patrimonio"),
+             ("text", 40, 780, "Fondo y NIF"), ("text", 250, 780, "Participaciones"),
+             ("text", 340, 780, "Valor liquidativo"), ("text", 440, 780, "Valor total")]
+    y = 760
+    for name, nif, qty, nav, total in FUNDS:
+        items += [("text", 40, y, name), ("text", 180, y, nif), ("text", 260, y, qty),
+                  ("text", 350, y, nav), ("text", 450, y, total)]
+        if rules_between_lines:
+            items.append(("line", 245, y - 4, 435, y - 4))
+        y -= 14
+    items += [("text", 40, y - 10, "TOTAL 391,75"),
+              ("text", 40, 100, "Calle Falsa 1   08000 BARCELONA")]
+    top, bottom = 792, y + 10
+    items += [("line", 245, top, 435, top), ("line", 245, bottom, 435, bottom),
+              ("line", 245, bottom, 245, top), ("line", 435, bottom, 435, top),
+              ("line", 335, bottom, 335, top), ("line", 245, 775, 435, 775)]
+    if boxed_head:
+        # The certificate's own header box, ruled cell by cell, at the foot.
+        items += [("text", 305, 60, "Ejercicio"), ("text", 385, 60, "Hoja"),
+                  ("text", 305, 46, "2025"), ("text", 385, 46, "1/1"),
+                  ("line", 300, 72, 440, 72), ("line", 300, 56, 440, 56),
+                  ("line", 300, 42, 440, 42), ("line", 300, 42, 300, 72),
+                  ("line", 380, 42, 380, 72), ("line", 440, 42, 440, 72)]
+    return placed([items])
+
+
+def test_a_box_round_the_figures_alone_does_not_lose_the_names():
+    data = _certificate()
+    grid = llm_map.read_grid("certificado.pdf", data)
+    text, = llm_map._pdf_batches(data)
+
+    for name, nif, qty, nav, total in FUNDS:
+        assert [name, nif, qty, nav, total] in grid
+        assert f"{name} | {nif} | {qty} | {nav} | {total}" in text
+
+
+def test_a_ruled_box_beside_the_stacked_one_does_not_hide_the_funds():
+    """The model's text drops the page's tables once one of them stacked:
+    a header box ruled cell by cell must not leave the funds unread."""
+    text, = llm_map._pdf_batches(_certificate(boxed_head=True))
+
+    for name, nif, qty, nav, total in FUNDS:
+        assert f"{name} | {nif} | {qty} | {nav} | {total}" in text
+
+
+def test_a_table_ruled_line_by_line_is_still_read_as_its_table():
+    grid = llm_map.read_grid("certificado.pdf", _certificate(rules_between_lines=True))
+
+    assert ["Participaciones", "Valor liquidativo"] in grid
+    assert [FUNDS[0][2], FUNDS[0][3]] in grid
+    assert not any("FONDO ALFA RV FI" in cell for row in grid for cell in row), \
+        "a real ruled table still wins over word positions"
+
+
+class _Replies(_StubProvider):
+    """One reply per call, in order: the extraction, then any lookup."""
+
+    def __init__(self, *replies):
+        super().__init__()
+        self.replies = list(replies)
+
+    def complete(self, api_key, model, system, messages):
+        self.calls.append((api_key, model, system, messages))
+        return self.replies.pop(0) if self.replies else "{}"
+
+
+def _positions(holdings):
+    return json.dumps({"kind": "positions", "transactions": [],
+                       "holdings": list(holdings)})
+
+
+def test_a_page_of_positions_lists_what_is_held(monkeypatch):
+    _batches(monkeypatch, ["page one", "page two"])
+    provider = _Replies(
+        _positions([
+            {"ticker": "IE00B4L5Y983", "name": "iShares Core MSCI World",
+             "quantity": "12,5", "price": "98,10", "currency": "eur"},
+            # The fund's tax id copied as its code: the name is what reads.
+            {"ticker": "V00000001", "name": "FONDO ALFA RV FI",
+             "quantity": 12.345678, "price": 9.876543},
+            {"name": "TOTAL", "quantity": None, "price": 837.52},
+        ]),
+        _positions([{"ticker": "AAPL", "name": "Apple", "quantity": 3,
+                     "currency": "dollars"}]),
+        json.dumps({"FONDO ALFA RV FI": None}),
+    )
+    found = llm_map.extract("cartera.pdf", b"%PDF", provider, "k")
+
+    assert found.kind == llm_map.KIND_POSITIONS
+    assert not found.result.transactions
+    assert [(h["row"], h["ticker"], h["isin"], h["quantity"], h["currency"])
+            for h in found.holdings] == [
+        (1, "IE00B4L5Y983", "IE00B4L5Y983", 12.5, "EUR"),
+        (2, "FONDO ALFA RV FI", "", 12.345678, ""),
+        (3, "AAPL", "", 3.0, ""),
+    ]
+    assert all(h["cost"] is None for h in found.holdings), \
+        "a report's price is today's, never what was paid"
+
+
+def test_a_name_the_model_places_is_held_under_its_ticker(monkeypatch):
+    _batches(monkeypatch, ["page one"])
+    provider = _Replies(
+        _positions([{"name": "Zebra Technologies Corp", "quantity": 4}]),
+        json.dumps({"Zebra Technologies Corp": "ZBRA"}),
+    )
+    monkeypatch.setattr(instruments, "_memo", {})
+    found = llm_map.extract("cartera.pdf", b"%PDF", provider, "k")
+
+    assert [h["ticker"] for h in found.holdings] == ["ZBRA"]
+
+
+def test_a_statements_summary_of_positions_is_not_a_second_list(monkeypatch):
+    _batches(monkeypatch, [TRADES_PAGE, POSITIONS_PAGE])
+    provider = _Replies(
+        _extraction("trades", [{"date": "2024-01-02", "ticker": "AAPL",
+                                "action": "buy", "quantity": 10, "price": 180.5}]),
+        _positions([{"ticker": "AAPL", "quantity": 10}]),
+    )
+    found = llm_map.extract("statement.pdf", b"%PDF", provider, "k")
+
+    assert found.kind == llm_map.KIND_TRADES
+    assert len(found.result.transactions) == 1
+    assert found.holdings == ()
+
+
+def test_a_pasted_list_of_positions_is_a_list_of_positions():
+    """Pasted text goes through the same reading: holdings, not 'nothing'."""
+    provider = _Replies(_positions([{"ticker": "AAPL", "quantity": 3}]))
+    found = llm_map._as_text(b"Apple 3 acciones\nvalor 690 USD", provider, "k")
+
+    assert found is not None
+    assert found.kind == llm_map.KIND_POSITIONS
+    assert [(h["ticker"], h["quantity"]) for h in found.holdings] == [("AAPL", 3.0)]
+
+
+def test_a_fund_named_in_words_is_placed_by_its_printed_price(monkeypatch):
+    """The certificate's funds go to `named_funds` with the price and the day
+    the page printed; what it places becomes the line's ticker, and the
+    printed figures go no further than that."""
+    from stocks.data import named_funds
+
+    asked = []
+
+    def place(lines):
+        asked.extend(lines)
+        return {"FONDO ALFA RV FI": "0P0000TEST.F"}
+
+    monkeypatch.setattr(named_funds, "resolve", place)
+    monkeypatch.setattr(instruments, "_memo", {})
+    _batches(monkeypatch, ["page one"])
+    provider = _Replies(
+        json.dumps({"kind": "positions", "transactions": [],
+                    "valued_on": "2025-12-31",
+                    "holdings": [
+                        {"ticker": "V00000001", "name": "FONDO ALFA RV FI",
+                         "quantity": "12,345678", "price": "9,876543"},
+                        {"name": "FONDO BETA RF FI", "quantity": 3, "price": 6.25},
+                        {"ticker": "AAPL", "quantity": 2, "price": 190}]}),
+        json.dumps({"FONDO ALFA RV FI": None, "FONDO BETA RF FI": None}),
+    )
+    found = llm_map.extract("certificado.pdf", b"%PDF", provider, "k")
+
+    assert [(line.name, line.price, line.day) for line in asked] == [
+        ("FONDO ALFA RV FI", 9.876543, "2025-12-31"),
+        ("FONDO BETA RF FI", 6.25, "2025-12-31"),
+    ], "only the lines named in words, each with its own price and the day"
+    assert [h["ticker"] for h in found.holdings] == [
+        "0P0000TEST.F", "FONDO BETA RF FI", "AAPL"]
+    assert [h.get("name") for h in found.holdings] == [
+        "FONDO ALFA RV FI", None, None], "the printed name stays beside its match"
+    assert all(set(h) <= {"row", "ticker", "isin", "name", "quantity", "currency",
+                          "cost"} for h in found.holdings)

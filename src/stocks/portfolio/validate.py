@@ -36,7 +36,7 @@ from pathlib import Path
 
 from stocks.config import DATA_DIR, WATCHLIST_FILE, load_watchlist, ticker_aliases
 from stocks.data.crypto import crypto_name, is_crypto, is_currency_pair
-from stocks.data.symbols import resolved_codes
+from stocks.data.symbols import is_nav_line, resolved_codes
 from stocks.portfolio import (
     consistency,
     ledger,
@@ -562,7 +562,10 @@ def _check_ticker(c: Checked, known: set[str], lookup: Lookup | None) -> None:
     if not t:
         c.issues.append(Issue("error", "ticker", "validate.missing_ticker"))
         return
-    if not _TICKER_RE.match(t) and not is_crypto(t):
+    # A fund's NAV line is a Morningstar id (0P0001CJXS.F), longer than any
+    # exchange code: the chat already books under it, and a bank's certificate
+    # that names its funds only in words is placed on one (named_funds).
+    if not _TICKER_RE.match(t) and not is_crypto(t) and not is_nav_line(t):
         c.issues.append(
             Issue("error", "ticker", "validate.malformed_ticker", {"ticker": repr(t)})
         )

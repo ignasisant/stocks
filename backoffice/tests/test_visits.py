@@ -27,7 +27,12 @@ def test_people_and_automated_fetches_are_counted_apart():
     v = collect.visits(lines, today=TODAY, days=30)
     assert (v["human"], v["automated"]) == (2, 1)
     by_day = {d["day"]: d for d in v["daily"]}
-    assert by_day["2026-12-03"] == {"day": "2026-12-03", "human": 1, "automated": 1}
+    assert by_day["2026-12-03"] == {
+        "day": "2026-12-03",
+        "human": 1,
+        "automated": 1,
+        "tiktok": 0,
+    }
     assert by_day["2026-12-02"]["human"] == 1
 
 
@@ -193,3 +198,18 @@ def test_a_good_read_lands_in_the_snapshot(out_dir, monkeypatch):
     data = collect.snapshot(run=lambda _c: "[]")
     assert data["visits"]["status"] == "ok"
     assert data["visits"]["human"] == 1
+
+
+def test_tiktok_views_count_by_tag_or_referrer_host():
+    lines = [
+        view("2026-12-03", src="tiktok"),
+        view("2026-12-03", src="tiktok-dia3"),
+        view("2026-12-02", ref="vm.tiktok.com"),
+        view("2026-12-02", src="instagram"),
+        view("2026-12-02", src="tiktok", bot=True),
+        view("2026-12-02", src="tiktok", ref="mybrainstock.com"),
+    ]
+    v = collect.visits(lines, today=TODAY, days=30)
+    assert (v["tiktok"], v["tiktok_tagged"]) == (3, 2)
+    by_day = {d["day"]: d for d in v["daily"]}
+    assert (by_day["2026-12-03"]["tiktok"], by_day["2026-12-02"]["tiktok"]) == (2, 1)

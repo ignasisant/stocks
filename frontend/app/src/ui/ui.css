@@ -628,6 +628,18 @@
   font-size: var(--ag-fs-sm);
 }
 
+.ag-work-text {
+  min-width: 0;
+}
+
+/* A wait past a few seconds: the elapsed time on its own line. */
+.ag-work-slow {
+  display: block;
+  font-size: var(--ag-fs-xs, 0.6875rem);
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
 .ag-work-glyph {
   animation: ag-work-pulse 1.2s ease-in-out infinite;
 }

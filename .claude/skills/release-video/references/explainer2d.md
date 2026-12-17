@@ -42,6 +42,16 @@ illustrations, never data. Product proof stays `ui` scenes. 9:16 only (`check` f
       - {at: 0, props: [...]}
       - {on: aportando, props: [...]}
 ```
+First scene of a video: `lead: 0.1` (the voice starts at once; default `video.scene_lead` 0.35) and
+`intro: false` (the first shot opens already composed: nothing fades or pops in, props with `at` up to 0.2
+are on screen at frame 0). `qa` fails a video whose first frame is nearly empty.
+
+Optional `sfx:` in the scene block adds sound cues over the voice: `sfx: [{on: ganas, kind: impact}, {at: 2.4, kind: riser}]`.
+`on` = a narration word (searched forward, lands on its start), `at` = scene seconds (includes the lead). Kinds: `click`, `pop`,
+`whoosh`, `riser`, `impact`, `tension`. The time is when it should land: a `riser` is a build-up that peaks at its end, so
+assemble starts it ~1.4 s earlier (never before 0: a riser needs >= 1.4 s of scene before its payoff). Gains in
+`sfx.gain`, default −4 riser / −2 impact / −6 tension relative to `sfx.volume_db`. Use sparingly: one or two per video.
+
 Every prop takes `x, y, s` (offset, scale), `at` and `until` (seconds in the scene).
 
 ## Props catalog
@@ -58,18 +68,31 @@ Every prop takes `x, y, s` (offset, scale), `at` and `until` (seconds in the sce
 | growth | `points` (real part, 0-1), `proj` (dotted projection from its last point), `labels: {start, end, proj}`, `w`, `h`, `color`, `delay`, `dur`; use for a portfolio value over time |
 | calendar | `kind` calendar or clock, `month`, `marks` (count), `from`, `to`, `delay`, `dur` |
 | percent | `text`, `color`, `r` |
-| juan | `pose` (hi, shrug, meh, shock, facepalm, happy, think), `shirt`, `from` (left, right, none), `flip` |
+| juan | `pose` (hi, shrug, meh, shock, facepalm, happy, think, sleep, calm), `who` (juan, lucia, clerk), `shirt`, `hair`, `from` (left, right, none), `flip`. Juan is the account's main character; Lucía (his sister) and the bank clerk are variants of the same drawing |
 | bank | `label`, `pulse` |
 | coinflow | `from [x,y]`, `to [x,y]`, `n`, `every`, `r`, `arc`, `dur`, `label` |
 | pile | `n`, `r`, `every`, `label` |
 | yearflip | `from`, `to`, `label`, `dur`, `delay` |
 | moneybars | `bars [{v, color, label, delay, dur}]`, `max`, `w`, `h`, `bw`, `unit`, `slice {bar, from, to, at}` |
 | stamp | `text`, `sub`, `color`, `rot`, `w`, `size`, `subsize` |
-| bubble | `text`, `side` (l, r), `w`, `h`, `size` |
+| bubble | `text`, `side` (l, r: tail corner), `up` (true: tail on top, for a speaker below the bubble), `w`, `h`, `size`. Tail tip = x + (r: +, l: −)(w/2 − 10), y ± (h/2 + 64): place it on the speaker's head |
 | tags | `text`, `n`, `every`, `color`, `size`, `spread` |
 | ficha | `name`, `ter`, `ringAt`, `w` |
+| cash | `n`, `every`, `label` (banknote stack that builds, label pill under it) |
+| counter | `w` (bank counter; draw it after the clerk so it hides his legs) |
+| globe | `r`, `label` (spinning world) |
+| split | `left`, `right`, `h`, `colorL`, `colorR` (divider + header pills for a side-by-side) |
+| cart | shopping cart, groceries drop in |
+| pricetag | `from`, `to`, `unit`, `delay`, `dur`, `color` (swinging tag, price counts up) |
+| monster | the enemy «inflación» (faces left): `hp` 0-1 (size), `pose` idle/roar/dizzy, `hits: [shot seconds]` (recoil + white flash), `label`, `from: none` |
+| hpbar | fight health bar: `name`, `side` l/r, `from`, `to`, `delay`, `dur`, `w`, `color` (white ghost chunk trails the drop) |
+| impact | anime hit burst + speed lines + shouted word: `text`, `r`, `size`, `rot`, `color`, `lines` |
+| sketch | hand-drawn, stroke by stroke with a pen nib on the line head: `strokes` list of `{line:[x1,y1,x2,y2]}`, `{rect:[x,y,w,h]}`, `{circle:[cx,cy,r]}`, `{d}` (raw SVG path) or `{text,x,y,size}`; per stroke `color`, `w`, `fill` (fades in once the stroke closes), `at`, `dur`; prop-level `speed` (px/s, default 900), `gap`, `wobble` (px of hand jitter), `pen: false`, `penColor`. Strokes run in order; `box: false` reads best on the clean style |
+| shrinkcoin | `from`, `to`, `end`, `delay`, `dur`, `ghost` (coin shrinks while value ticks down) |
 
-Scene or shot `tint:` (sky, warm, mint, alert, night) gives a bright background that changes per beat. `fx` is a list: `[{type: burst, color, n, at, cx, cy}]`.
+Persistent props across shots: give them `at: -1` (+ `from: none` for characters) so they do not re-pop on every cut. Shot/scene extras: `dy` (shift all props), `shake: [{at, dur, amp}]`, `flash: [{at, dur}]`, `wm` + `wmy` (footer line, wraps over 44 chars). Juan also has poses `ready` and `punch`.
+
+Scene or shot `tint:` (sky, warm, mint, alert, night) gives a bright background that changes per beat. Config `video.explainer2d_style: vector` redraws the same scenes flat (DS-palette shapes, no ink outline, wipe on cuts); `anime` is the cel look. `breakdown` is the blueprint teardown look (tinted navy field, drifting grid, framed figure panel with corner brackets and rulers, mono tags). `fx` is a list: `[{type: burst, color, n, at, cx, cy}]`.
 Colours: `gold`, `accent`, `info`, `up` or any hex. New prop: a function in `props.js` plus its anchor in
 `ANCHOR` (`engine.js`), a name in `EXPLAINER2D_PROPS` (`release.py`) and a row here.
 
@@ -103,3 +126,5 @@ unequal bars, paired bars, two-line ribbon) for "¿Le ganas al S&P 500? Con tu m
 ported from the canal and documented in SKILL.md, section "Optional: local filters". They work on explainer2d
 scenes too: the frame is taken from the mounted video, and the card title/subtitle or the first narration
 sentence is the expected text.
+
+- `drift` (scene-level, e.g. `.05`): one slow push-in across the whole scene. Without it every shot restarts its own zoom, so persistent characters pulse at each cut. Use it whenever Juan/monster stay on screen across shots, and keep their x/y/s identical in every shot; park other props in the band above their heads.

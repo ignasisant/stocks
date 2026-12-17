@@ -56,9 +56,20 @@ class StatementRow {
   note string? @description("short label, optional")
 }
 
+// One line of a holdings report: what is held, never when it was bought.
+class StatementHolding {
+  ticker string? @description("symbol or ISIN as printed, else null")
+  name string? @description("the instrument's name as printed")
+  quantity (float | string)? @description("a plain number: units held")
+  price (float | string)? @description("a plain number: the printed price per unit")
+  currency string? @description("3-letter code")
+}
+
 class StatementPage {
   kind DocumentKind?
   transactions StatementRow[]?
+  holdings StatementHolding[]? @description("only when kind is positions")
+  valued_on string? @description("YYYY-MM-DD: the day the holdings are valued at, when printed")
 }
 
 function ExtractStatement(instructions: string, input: string) -> StatementPage {

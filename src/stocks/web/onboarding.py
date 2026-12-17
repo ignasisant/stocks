@@ -61,6 +61,13 @@ PREF_OFFER = "tour_offer"
 PREF_TIPS = "page_tips"
 PREF_WALKED = "tour_walked"
 
+# A page's spotlight walk (`PAGE_TOURS`): the one-time "here is how this page
+# is used" that dims the page and rings its parts, one at a time. Unlike a tip
+# it is owed to every account, newcomer or not, because it is about a page, not
+# about a first book: `page_tours_seen` is the list of the ones already walked
+# or closed, and a page whose slug is not in it is owed its walk.
+PREF_TOURS = "page_tours_seen"
+
 
 @dataclass(frozen=True)
 class Tip:
@@ -77,17 +84,45 @@ class Tip:
 #: Import teaches itself with its own stepper, Home has the start card and
 #: Learn *is* the explanation, so none of the three carries a tip.
 TIPS: dict[str, Tip] = {
-    "today": Tip(3, "beta-and-benchmarks"),
     "portfolio": Tip(3, "total-return"),
-    # No lesson teaches the plan or the map; the Spanish tax path's loss
-    # offsetting was the nearest, and wrong for every other country.
-    "review": Tip(3),
+    # Today and Review have no tip: their spotlight walk (`PAGE_TOURS`) says the same
+    # pointing at the thing itself, and both on a first visit is one too many.
     "ticker": Tip(3, "what-is-a-stock"),
     "sentiment": Tip(2, "volatility-and-drawdown"),
     "sector": Tip(2),
     "earnings": Tip(2, "market-hours"),
     "profile": Tip(2),
 }
+
+
+#: The walks, by key: a shell slug, or `slug:tab` for a tab with a screen of
+#: its own (Sell or add → History). The steps themselves
+#: (what each rings, in what order) live with the page in the frontend
+#: (`shell/pageTours.ts`); the server only needs to know which pages exist so
+#: that a slug it was never told about is refused.
+PAGE_TOURS: frozenset[str] = frozenset(
+    {"plan", "review", "review:journal", "import", "today"}
+)
+
+
+def tours_seen(prefs: dict) -> list[str]:
+    """The page walks this account has already had, in registry order."""
+    stored = prefs.get(PREF_TOURS)
+    if not isinstance(stored, list):
+        return []
+    return sorted(page for page in PAGE_TOURS if page in stored)
+
+
+def tour_seen(prefs_path, page: str) -> list[str]:
+    """Record one page's walk as done, under the prefs lock, and return the
+    list. An addition rather than a client-sent list, for the same reason as
+    `tip_seen`: two devices closing different pages must not undo each other."""
+    with accounts.prefs_lock(prefs_path):
+        seen = tours_seen(accounts.stored_prefs(prefs_path))
+        if page not in seen:
+            seen = sorted([*seen, page])
+            accounts.update_prefs(prefs_path, {PREF_TOURS: seen})
+    return seen
 
 
 def first_book(prefs_path) -> bool:

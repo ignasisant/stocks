@@ -1,5 +1,27 @@
 # Script style guide (guion.md)
 
+## Historia en 2D (formato por defecto)
+Plantilla: `assets/templates/guion_historia.md` (`init` la copia). Estructura con promesa y pago:
+1. **Gancho** (0–2 s): tensión en una frase, personajes en situación. Tres candidatos (`ganchos.md`).
+2. **Por qué te afecta** (2–7 s).
+3. **Cuerpo**: un punto por escena, un corte o un giro cada 3–5 s (`check` avisa a partir de 5 s).
+4. **Pago de la promesa**: lo que el gancho prometió, a la vista.
+5. **Cierre**: aquí aparece la marca por primera vez (logo, nombre, CTA «Gratis, en mybrainstock.com.») y
+   la última frase es «Síguenos para más.». Una sola petición.
+
+Reglas de escritura que `check` comprueba:
+- Cada frase es una entrada de `frases:` con su pausa; la narración y los subtítulos salen de ahí.
+- Tras cada cifra, pausa: la frase acaba ahí o lleva coma («cae un 20 %?», «son 12.000 €. Con el…»). La
+  unidad cuenta con la cifra («1,8 % al año.», «31 de diciembre,»).
+- Sin «IA»: «asistente». Sin enlace ni marca antes del cierre.
+- Una frase de dos palabras o menos pasa una toma de cada diez: mejor dentro de una frase más larga, salvo
+  que sea el grito de un personaje (`voz:` + `emocion:`).
+- Los dos puntos se escriben y se ven; la voz los dice como coma.
+
+Texto de la app en pantalla: una cifra grande por plano. Las tablas reales no se leen en un móvil.
+
+Lo que sigue describe la variante de grabación de la app.
+
 ## Structure
 1. **Gancho** (3–5 s, `title` card): what changes and for whom. One sentence.
 2. **One scene per feature** (3–4 max): what it is → where it is → what it gives the user.

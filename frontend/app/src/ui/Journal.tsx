@@ -447,6 +447,7 @@ function StateBadge({ state }: { state: JournalState }) {
 }
 
 function Row({
+  walk,
   entry,
   open,
   onToggle,
@@ -454,6 +455,7 @@ function Row({
   onJump,
   showTicker,
 }: {
+  walk?: string;
   entry: JournalEntry;
   open: boolean;
   onToggle: () => void;
@@ -474,6 +476,7 @@ function Row({
   return (
     <li
       id={`jr-${entry.id}`}
+      data-walk={walk}
       tabIndex={-1}
       className={open ? "ag-jr-row ag-jr-row-open" : "ag-jr-row"}
     >
@@ -585,9 +588,12 @@ function Row({
 export function JournalList({
   entries,
   showTicker = true,
+  walk,
 }: {
   entries: JournalEntry[];
   showTicker?: boolean;
+  /** The `data-walk` anchor of the list's first row (`shell/pageTours.ts`). */
+  walk?: string;
 }) {
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
@@ -615,9 +621,10 @@ export function JournalList({
 
   return (
     <ol className="ag-jr-list">
-      {entries.map((entry) => (
+      {entries.map((entry, at) => (
         <Row
           key={entry.id}
+          walk={at === 0 ? walk : undefined}
           entry={entry}
           open={open.has(entry.id)}
           onToggle={() => toggle(entry.id)}

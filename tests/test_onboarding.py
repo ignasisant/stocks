@@ -650,12 +650,12 @@ def test_the_first_book_stamps_a_newcomer_once(tmp_path):
     assert stored[onboarding.PREF_TIPS] == list(onboarding.TIPS)
     assert stored["currency"] == "EUR"
     # Answered and read since: a later "first" import must not raise them again.
-    onboarding.tip_seen(prefs, "today")
+    onboarding.tip_seen(prefs, "portfolio")
     accounts.update_prefs(prefs, {onboarding.PREF_OFFER: False})
     assert onboarding.first_book(prefs) is False
     stored = json.loads(prefs.read_text())
     assert stored[onboarding.PREF_OFFER] is False
-    assert "today" not in stored[onboarding.PREF_TIPS]
+    assert "portfolio" not in stored[onboarding.PREF_TIPS]
 
 
 def test_a_guide_answered_before_the_first_book_is_not_offered_again(tmp_path):
@@ -749,7 +749,17 @@ def test_an_account_that_knows_the_app_is_dealt_what_shipped(
 
 def test_an_account_that_was_never_stamped_owes_no_tips():
     assert onboarding.owed_tips({}) == []
-    assert onboarding.owed_tips({onboarding.PREF_TIPS: "today"}) == []
-    assert onboarding.owed_tips({onboarding.PREF_TIPS: ["profile", "x", "today"]}) == [
-        "today", "profile",
-    ]
+    assert onboarding.owed_tips({onboarding.PREF_TIPS: "portfolio"}) == []
+    tips = {onboarding.PREF_TIPS: ["profile", "x", "portfolio"]}
+    assert onboarding.owed_tips(tips) == ["portfolio", "profile"]
+
+
+def test_every_page_walk_names_a_page_the_shell_serves():
+    pages = {key.split(":")[0] for key in onboarding.PAGE_TOURS}
+    assert pages <= set(navigation.SHELL_PATHS)
+
+
+def test_page_walks_seen_ignore_junk_and_unknown_pages():
+    assert onboarding.tours_seen({}) == []
+    assert onboarding.tours_seen({onboarding.PREF_TOURS: "plan"}) == []
+    assert onboarding.tours_seen({onboarding.PREF_TOURS: ["x", "plan"]}) == ["plan"]

@@ -62,10 +62,10 @@ scenes:
     kind: card
     claims: [C5]
     narration: "Y si usas Claude, conéctalo por MCP: tu cartera, dentro de tu propio chat."
-    card: {tag: mybrainstock.com, kicker: Conector MCP, title: 'Tu cartera, *dentro de Claude*', shot: {scene: mapa, at: 0.5}, shot_focus: [50, 40], items: [{title: 'Claude Desktop o claude.ai', text: 'Añade el conector de MyBrainStock', on: Claude}, {title: 'Pregunta como siempre', text: 'Claude lee posiciones, rentabilidad e impuestos', on: cartera}]}
+    card: {tag: MyBrainStock, kicker: Conector MCP, title: 'Tu cartera, *dentro de Claude*', shot: {scene: mapa, at: 0.5}, shot_focus: [50, 40], items: [{title: 'Claude Desktop o claude.ai', text: 'Añade el conector de MyBrainStock', on: Claude}, {title: 'Pregunta como siempre', text: 'Claude lee posiciones, rentabilidad e impuestos', on: cartera}]}
   - id: cierre
     kind: outro
-    claims: ['-', '-']
-    narration: "MyBrainStock. Pruébalo gratis en mybrainstock.com."
+    claims: ['-', '-', '-']
+    narration: "MyBrainStock. Pruébalo gratis en mybrainstock.com. Síguenos para más."
     # phone: scripts/phone_shot.py --scene mapa --top 'Calidad frente a precio' --gap 70 → phone_mapa.png
     card: {title: 'Tu cartera, *leída y en un mapa*', cta: 'Gratis en mybrainstock.com', phone: phone_mapa.png}

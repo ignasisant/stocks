@@ -33,7 +33,7 @@ KINDS = {'ui', 'card', 'title', 'outro', 'diagram', 'video', 'explainer2d', 'ani
 CARD_KINDS = {'card', 'title', 'outro', 'diagram'}
 
 
-EXPLAINER2D_PROPS = {'coin', 'stack', 'bars', 'balance', 'jar', 'piggy', 'shield', 'checklist', 'taxyears', 'ribbon', 'growth', 'calendar', 'window', 'percent', 'persona', 'image', 'juan', 'bank', 'coinflow', 'pile', 'yearflip', 'moneybars', 'stamp', 'bubble', 'tags', 'ficha'}
+EXPLAINER2D_PROPS = {'coin', 'stack', 'bars', 'balance', 'jar', 'piggy', 'shield', 'checklist', 'taxyears', 'ribbon', 'growth', 'calendar', 'window', 'percent', 'persona', 'image', 'juan', 'bank', 'coinflow', 'pile', 'yearflip', 'moneybars', 'stamp', 'bubble', 'tags', 'ficha', 'cash', 'counter', 'globe', 'split', 'cart', 'pricetag', 'shrinkcoin', 'monster', 'hpbar', 'impact', 'compare', 'person', 'clock', 'device', 'sketch'}
 
 
 def _known_prop(name) -> bool:
@@ -63,11 +63,16 @@ def cmd_init(a: argparse.Namespace, cfg: dict) -> None:
     slug = re.sub(r'[^\w.-]+', '-', a.version).strip('-')
     work = Path(cfg['output_dir']).expanduser() / f'release_{slug}'
     work.mkdir(parents=True, exist_ok=True)
-    # Start from the standard format (references/formato.md), never from a blank file.
-    board = work / 'escenas.yaml'
+    # Start from the standard format (references/formato.md), never from a blank file: a 2D story by
+    # default, the app-recording spine with `--formato grabacion`.
+    board, tpl = work / 'escenas.yaml', ASSETS / 'templates'
+    story = a.formato == 'historia'
     if not board.exists():
-        tpl = ASSETS / 'templates' / 'escenas.yaml'
-        board.write_text(tpl.read_text().replace('VERSION', slug, 1))
+        board.write_text((tpl / ('escenas_historia.yaml' if story else 'escenas.yaml')).read_text().replace('VERSION', slug, 1))
+    if story:
+        for name, src in (('config.yaml', 'config_historia.yaml'), ('guion.md', 'guion_historia.md'), ('validacion_tema.md', 'validacion_tema.md')):
+            if not (work / name).exists():
+                (work / name).write_text((tpl / src).read_text())
     print(
         json.dumps({'work': str(work), 'build': str(build_dir(work)), 'version': slug})
     )
@@ -254,11 +259,31 @@ def cmd_check(a: argparse.Namespace, cfg: dict) -> None:
                     print(f'WARN {sc["id"]}: no zoom/click/hover to follow; 9:16 shows the page centre (add `focus: [x, y]`, fractions 0-1)')
             if sc.get('kind') == 'video':
                 print(f'WARN {sc["id"]}: external video is letterboxed into the 9:16 stage (it keeps its own 16:9)')
+    from frases import narration as phrases_text, problems as phrase_problems
+    from tts import load_lexicon
+
+    lexicon = load_lexicon(cfg.get('lexicon', 'pronunciacion.yaml'))
+    voices = (cfg['voice'].get('local') or {}).get('voces') or {}
+    flat = lambda t: ' '.join(str(t).split())  # noqa: E731
+    for sc in board['scenes']:
+        if 'frases' not in sc:
+            continue
+        errs += phrase_problems(sc, lexicon, voices)
+        if isinstance(sc['frases'], list) and flat(sc.get('narration', '')) != phrases_text(sc):
+            errs.append(f'{sc["id"]}: `narration` and `frases` say different things; keep only `frases`')
     from claims import check_board
 
     claim_errs, claim_warns = check_board(board, a.work)
     errs += claim_errs
     for w in claim_warns:
+        print(f'WARN {w}')
+    import reglas
+
+    tpath = build_dir(a.work) / 'audio' / 'timings.json'
+    calendar = Path(str(cfg.get('output_dir', '~/Movies/mybrainstock-videos'))).expanduser() / 'calendario.md'
+    rule_errs, rule_warns = reglas.check(board, cfg, read_json(tpath) if tpath.exists() else None, calendar)
+    errs += rule_errs
+    for w in rule_warns + reglas.script(a.work / 'guion.md'):
         print(f'WARN {w}')
     limit = rel.get('max_duration', cfg['max_duration'])
     budget = int(limit * cfg['words_per_second'] * 0.92)
@@ -328,7 +353,45 @@ def cmd_tts(a: argparse.Namespace, cfg: dict) -> None:
 
     board = load_storyboard(a.work)
     scenes = [s for s in board['scenes'] if s.get('narration', '').strip()]
-    synth_all(build_dir(a.work), {**board, 'scenes': scenes}, cfg, a.scenes)
+    synth_all(build_dir(a.work), {**board, 'scenes': scenes}, cfg, a.scenes, a.semilla, a.tomas)
+
+
+def cmd_frases(a: argparse.Namespace, cfg: dict) -> None:
+    """
+    Per-phrase table of the voice already made: pace, pitch, takes that passed, and what to listen to first.
+
+    :param a: argparse.Namespace, CLI args (work, scenes)
+    :param cfg: dict, config
+    :return: None
+    """
+    from frases import report
+
+    board = load_storyboard(a.work)
+    scenes = [s for s in board['scenes'] if not a.scenes or s['id'] in a.scenes]
+    lines = report(scenes, build_dir(a.work) / 'audio')
+    print('\n'.join(lines) if lines else 'no scene voiced phrase by phrase yet (write `frases:` and run tts)')
+
+
+def cmd_banco(a: argparse.Namespace, cfg: dict) -> None:
+    """
+    Bank of hard words: each spelling said `--tomas` times, heard by three listeners (references/banco_fonetico.yaml).
+
+    :param a: argparse.Namespace, CLI args (tomas, palabras)
+    :param cfg: dict, config
+    :return: None
+    """
+    import yaml
+
+    from common import SKILL_DIR
+    from frases import bank, bank_lines
+    from tts import load_lexicon
+
+    entries = yaml.safe_load((SKILL_DIR / 'references' / 'banco_fonetico.yaml').read_text())
+    if a.palabras:
+        entries = [e for e in entries if str(e['palabra']) in a.palabras]
+    results = bank(cfg, load_lexicon(cfg.get('lexicon', 'pronunciacion.yaml')), entries, CACHE / 'banco', a.tomas)
+    print('\n'.join(bank_lines(results)))
+    print(f'OUT {CACHE / "banco" / "banco.json"}')
 
 
 def cmd_browser(a: argparse.Namespace, cfg: dict) -> None:
@@ -414,6 +477,72 @@ def cmd_record(a: argparse.Namespace, cfg: dict) -> None:
         sys.exit(2)
 
 
+def _clip_stamp(scene: dict, timing: dict, wav: Path, cfg: dict) -> str:
+    """
+    Everything a 2D clip is drawn from, as one hash: its block, its word times, its voice file, the config,
+    the engine and every image it loads. Same stamp = same clip, so `build` keeps the one it has.
+
+    :param scene: dict, storyboard scene (kind explainer2d)
+    :param timing: dict, its entry in timings.json
+    :param wav: Path, its narration wav
+    :param cfg: dict, full skill config
+    :return: str, hex digest
+    """
+    import hashlib
+
+    here = Path(__file__).resolve().parent
+    code = [here / 'explainer2d_render.py', *sorted((here / 'explainer2d').glob('*'))]
+    files = [f for f in code if f.is_file()] + ([wav] if wav.exists() else [])
+    block = json.dumps(scene['explainer2d'], sort_keys=True, ensure_ascii=False)
+    images = [Path(m).expanduser() for m in re.findall(r'"src": "([^"]+)"', block)]
+    h = hashlib.sha1()
+    for part in (block, json.dumps(timing, sort_keys=True), json.dumps(cfg, sort_keys=True, default=str), os.environ.get('RELEASE_VIDEO_FORMAT', '')):
+        h.update(part.encode())
+    for f in files + [i for i in images if i.is_file()]:
+        h.update(f.name.encode() + hashlib.sha1(f.read_bytes()).digest())
+    return h.hexdigest()
+
+
+def cmd_borrador(a: argparse.Namespace, cfg: dict) -> None:
+    """
+    Draft sheet before any voice: three stills of every 2D scene (start, middle, end) at the script's pace,
+    tiled into `borrador.png`. Composition is judged here, not on a finished version.
+
+    :param a: argparse.Namespace, CLI args (work, scenes)
+    :param cfg: dict, config
+    :return: None
+    """
+    from PIL import Image
+
+    from explainer2d_render import draft_timing, render_still, scene_spec
+
+    board = load_storyboard(a.work)
+    out = build_dir(a.work) / 'borrador'
+    out.mkdir(exist_ok=True)
+    rows = []
+    for sc in board['scenes']:
+        if sc.get('kind') != 'explainer2d' or (a.scenes and sc['id'] not in a.scenes):
+            continue
+        timing = draft_timing(sc.get('narration', ''), cfg['words_per_second'])
+        spec, total, _lead, _audio = scene_spec(sc['explainer2d'], timing, cfg)
+        shots = []
+        for i, frac in enumerate((0.0, 0.5, 0.96)):
+            dest = out / f'{sc["id"]}_{i}.png'
+            render_still(spec, round(total * frac, 2), dest)
+            shots.append(Image.open(dest).convert('RGB').resize((270, 480)))
+        rows.append(shots)
+        print(f'BORRADOR {sc["id"]:<14} {total:5.1f}s (estimated)')
+    if not rows:
+        sys.exit('no explainer2d scenes to draft')
+    sheet = Image.new('RGB', (270 * len(rows), 480 * 3), 'white')
+    for x, shots in enumerate(rows):
+        for y, im in enumerate(shots):
+            sheet.paste(im, (270 * x, 480 * y))
+    dest = a.work / 'borrador.png'
+    sheet.save(dest)
+    print(f'OUT {dest}  (columns = scenes, rows = start / middle / end)')
+
+
 def cmd_build(a: argparse.Namespace, cfg: dict) -> None:
     """
     Compose every clip and assemble the final MP4 + SRT.
@@ -428,6 +557,9 @@ def cmd_build(a: argparse.Namespace, cfg: dict) -> None:
     board = load_storyboard(a.work)
     build = build_dir(a.work)
     timings = read_json(build / 'audio' / 'timings.json')
+    unvoiced = [s['id'] for s in board['scenes'] if s.get('narration', '').strip() and s['id'] not in timings]
+    if unvoiced:
+        sys.exit(f'Run tts first; no narration for {unvoiced}')  # a scene whose voice failed is never built mute
     for sc in board['scenes']:
         if (
             a.scenes
@@ -447,7 +579,15 @@ def cmd_build(a: argparse.Namespace, cfg: dict) -> None:
         if sc.get('kind') == 'explainer2d':
             from explainer2d_render import render_explainer2d
 
-            meta = render_explainer2d(build / CLIPS / sc['id'], sc['explainer2d'], timings.get(sc['id'], {}), cfg)
+            cdir = build / CLIPS / sc['id']
+            stamp = _clip_stamp(sc, timings.get(sc['id'], {}), build / 'audio' / f'{sc["id"]}.wav', cfg)
+            mark = cdir / 'clip.stamp'
+            if not a.force and (cdir / 'clip.mp4').exists() and (cdir / 'clip.json').exists() and mark.exists() and mark.read_text() == stamp:
+                print(f'CLIP {sc["id"]:<14} {read_json(cdir / "clip.json")["duration"]:5.1f}s  explainer2d (unchanged, kept)')
+                continue
+            mark.unlink(missing_ok=True)
+            meta = render_explainer2d(cdir, sc['explainer2d'], timings.get(sc['id'], {}), cfg)
+            mark.write_text(stamp)
             print(f'CLIP {sc["id"]:<14} {meta["duration"]:5.1f}s  explainer2d')
             continue
         if sc.get('kind') == 'anim3d':
@@ -560,6 +700,10 @@ def apply_language(cfg: dict, work: Path | None) -> None:
         raise SystemExit(f'language {lang!r} has no entry under `languages:` in the config')
     cfg['language'] = lang
     cfg['voice']['edge']['voice'] = spec['voice']
+    if spec.get('provider'):
+        cfg['voice']['provider'] = spec['provider']
+    if spec.get('local'):
+        cfg['voice']['local'] = {**(cfg['voice'].get('local') or {}), **spec['local']}
     if spec.get('rate'):
         cfg['voice']['edge']['rate'] = spec['rate']
     cfg['lexicon'] = spec.get('lexicon')
@@ -598,6 +742,7 @@ def main() -> None:
 
     s = sub.add_parser('init')
     s.add_argument('--version', required=True)
+    s.add_argument('--formato', choices=['historia', 'grabacion'], default='historia', help='2D story (default) or the app-recording spine')
     s = sub.add_parser('gather', parents=[work])
     s.add_argument('--pr', nargs='*')
     s.add_argument('--issue', '--jira', dest='jira', nargs='*')
@@ -612,7 +757,13 @@ def main() -> None:
     )
     s = sub.add_parser('check', parents=[work, fmt])
     s.add_argument('--consistencia', action='store_true', help='also cross-check guion.md, scenes and timings')
-    sub.add_parser('tts', parents=[work, scenes])
+    s = sub.add_parser('tts', parents=[work, scenes])
+    s.add_argument('--semilla', type=int, default=0, help='scenes with `frases:`: new takes for every phrase voiced in this run')
+    s.add_argument('--tomas', type=int, help='scenes with `frases:`: takes per phrase (default voice.frases.tomas, 4)')
+    sub.add_parser('frases', parents=[work, scenes], help='per-phrase table of the voice: pace, pitch, takes, what to listen to')
+    s = sub.add_parser('banco', help='bank of hard words: each spelling voiced N times and heard by three listeners')
+    s.add_argument('--tomas', type=int, default=5)
+    s.add_argument('--palabras', nargs='*', help='only these entries of references/banco_fonetico.yaml')
     s = sub.add_parser('browser')
     s.add_argument('action', choices=['start', 'wait', 'tabs', 'stop'])
     s.add_argument('--env')
@@ -631,7 +782,9 @@ def main() -> None:
         action='store_true',
         help='run setup steps only (selector check)',
     )
-    sub.add_parser('build', parents=[work, scenes, fmt])
+    s = sub.add_parser('build', parents=[work, scenes, fmt])
+    s.add_argument('--force', action='store_true', help='render every 2D clip again, also the unchanged ones')
+    sub.add_parser('borrador', parents=[work, scenes, fmt], help='draft sheet of the 2D scenes before any voice (borrador.png)')
     sub.add_parser('qa', parents=[work, fmt])
     sub.add_parser('clean', parents=[work])
     s = sub.add_parser('escuchar', parents=[work, scenes, fmt], help='optional: Whisper vs narration (needs mlx-whisper)')
@@ -650,6 +803,9 @@ def main() -> None:
         'browser': cmd_browser,
         'record': cmd_record,
         'build': cmd_build,
+        'banco': cmd_banco,
+        'frases': cmd_frases,
+        'borrador': cmd_borrador,
         'qa': cmd_qa,
         'clean': cmd_clean,
         'escuchar': cmd_escuchar,

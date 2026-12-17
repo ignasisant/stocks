@@ -1,0 +1,79 @@
+# Plantilla del formato por defecto: historia en 2D (references/formato.md). Cambia texto y planos; mantén la forma.
+# gancho (personaje en situación, sin marca) → un punto por escena → giro o pago de la promesa → cierre (marca + CTA + «Síguenos para más.»).
+# Cada frase es una entrada de `frases:`; la narración y los subtítulos salen de ahí. Reglas que `check` comprueba: references/guion.md.
+release:
+  version: VERSION
+  title: TITULO
+  product: MyBrainStock
+  max_duration: 60
+scenes:
+  - id: gancho
+    kind: explainer2d
+    # claims: one entry per phrase (ids from claims.md, `gather` writes it); `-` only for a question or the CTA.
+    claims: ['-', C1]
+    frases:
+      - {texto: '¿Y si cae?', pausa: 0.5, voz: juan, emocion: 'hesitant and worried, asking a genuine question'}
+      - Antes de decidir, Juan se hace una pregunta.
+    explainer2d:
+      box: false
+      drift: 0.03
+      lead: 0.1          # the first word lands at once
+      intro: false       # frame 0 already composed: it is what a feed shows
+      shots:
+        - at: 0
+          tint: alert
+          props:
+            - {type: person, pose: think, x: 0, y: 60, s: 0.9, shirt: '#4A5BA8'}
+            # tail tip = x - (w/2 - 10), y + h/2 + 64: on the speaker's head (references/explainer2d.md)
+            - {type: bubble, text: '¿Y si cae?', side: l, w: 420, h: 120, x: 200, y: -280, size: 50}
+        - on: Antes
+          tint: sky
+          props:
+            - {type: person, pose: think, x: 0, y: 60, s: 0.9, shirt: '#4A5BA8', at: -1, from: none}
+  - id: punto
+    kind: explainer2d
+    claims: [C1, C2]
+    frases:
+      - {texto: 'Una, ¿cuánto puede perder?', pausa: 0.35}
+      - Lo escribe ahora, en frío.
+    explainer2d:
+      box: false
+      drift: 0.03
+      shots:
+        - at: 0
+          tint: sky
+          props:
+            - {type: person, pose: think, x: -250, y: 60, s: 0.85, shirt: '#4A5BA8'}
+        - on: escribe
+          tint: mint
+          props:
+            - {type: person, pose: cheer, x: -250, y: 60, s: 0.85, shirt: '#4A5BA8', at: -1, from: none}
+            - {type: checklist, items: ['Mi regla'], x: 200, y: 0, w: 420}
+  - id: cierre
+    kind: explainer2d
+    claims: [C3, '-', '-']
+    frases:
+      - {texto: 'MyBrainStock te hace esa pregunta antes de que compres.', pausa: 0.4}
+      - {texto: 'Gratis, en mybrainstock.com.', pausa: 0.4}
+      - Síguenos para más.
+    explainer2d:
+      box: false
+      drift: 0.03
+      shots:
+        - at: 0
+          tint: sky
+          props:
+            - {type: person, pose: cheer, x: 0, y: 60, s: 0.85, shirt: '#4A5BA8'}
+        - on: Gratis
+          tint: mint
+          pill: GRATIS
+          title: '*MyBrainStock*'
+          sub: mybrainstock.com
+          props:
+            - {type: person, pose: cheer, x: 0, y: 60, s: 0.85, shirt: '#4A5BA8', at: -1, from: none}
+        - on: Síguenos
+          tint: sky
+          pill: SÍGUENOS
+          title: "Síguenos\n*para más*"
+          props:
+            - {type: person, pose: cheer, x: 0, y: 60, s: 0.85, shirt: '#4A5BA8', at: -1, from: none}

@@ -82,8 +82,13 @@ def test_a_caught_up_account_is_not_interrupted(page: Page, sign_in):
 
 
 def _card(page: Page):
-    """The section guide's card: a corner of the page, not a dialog."""
-    return page.get_by_role("complementary", name=re.compile(r"^Step \d+ of \d+"))
+    """The section guide's card. It is a corner card on a page with nothing to
+    point at, and a spotlight (`.ag-spot-card`) on a page whose stop has an
+    element it is about (`data-tour`): either way it says "Step n of m"."""
+    step = re.compile(r"Step \d+ of \d+")
+    return page.get_by_role("complementary", name=step).or_(
+        page.locator(".ag-spot-card").filter(has_text=step)
+    )
 
 
 def test_the_guide_walks_the_sections_and_parks_on_escape(page: Page, sign_in):
@@ -96,7 +101,7 @@ def test_the_guide_walks_the_sections_and_parks_on_escape(page: Page, sign_in):
     page.goto("/home?tour=1")
     card = _card(page)
     expect(card).to_contain_text("Step 1 of")
-    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(page.get_by_role("dialog", name="Guided tour")).to_have_count(0)
     expect(page).to_have_url(re.compile(r"/import$"))
     card.get_by_role("button", name="Next").click()
     expect(card).to_contain_text("Step 2 of")

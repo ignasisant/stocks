@@ -117,6 +117,10 @@ class Prefs(BaseModel):
         default_factory=list,
         description="Pages still owed their first-visit tip; read-only here.",
     )
+    page_tours_seen: list[str] = Field(
+        default_factory=list,
+        description="Pages whose spotlight walk was already taken or closed.",
+    )
     home_layout: list[HomeSlot] | None = Field(
         default=None,
         description=(

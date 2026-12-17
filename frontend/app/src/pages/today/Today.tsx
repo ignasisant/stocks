@@ -31,6 +31,7 @@
  * filing.
  */
 
+import { WalkButton } from "../../shell/PageTour";
 import { Children, useState, type ReactNode } from "react";
 import { isBoolean, useKept } from "../../shell/viewMemory";
 import { useStuck } from "../../shell/useStuck";
@@ -126,7 +127,12 @@ function Pair({ children }: { children: ReactNode }) {
 function StickyTabs({ children }: { children: ReactNode }) {
   const [bar, stuck] = useStuck<HTMLDivElement>();
   return (
-    <div ref={bar} className="td-tabs-bar" data-stuck={stuck ? "" : undefined}>
+    <div
+      ref={bar}
+      className="td-tabs-bar"
+      data-walk="td-tabs"
+      data-stuck={stuck ? "" : undefined}
+    >
       {children}
     </div>
   );
@@ -296,7 +302,7 @@ export default function Today() {
 
   const session = market ? monthDay(market.session, t) : null;
   const tools = card ? (
-    <div className="td-tools">
+    <div className="td-tools" data-walk="td-tools">
       <IconButton
         icon="edit"
         label={t("home.daily_edit")}
@@ -462,6 +468,7 @@ export default function Today() {
               </>
             ) : null}
           </h1>
+          <WalkButton page="today" />
           {tools}
         </div>
         {badge ? (
@@ -532,10 +539,14 @@ export default function Today() {
         </div>
       ) : (
         <>
-          {book ? (
-            <BookKpis book={book} since={since} />
-          ) : market?.index ? (
-            <IndexKpis index={market.index} />
+          {book || market?.index ? (
+            <div data-walk="td-kpis">
+              {book ? (
+                <BookKpis book={book} since={since} />
+              ) : market?.index ? (
+                <IndexKpis index={market.index} />
+              ) : null}
+            </div>
           ) : null}
 
           {tabs.length > 1 ? (

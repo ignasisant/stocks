@@ -41,12 +41,12 @@ import io
 import re
 import time
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from stocks import obs
-from stocks.data import crypto
+from stocks.data import crypto, named_funds
 from stocks.llm import structured
 from stocks.portfolio import instruments, lexicon, platforms, upload_guard
 from stocks.portfolio.ledger import ACTIONS, RETURN_OF_CAPITAL, Transaction
@@ -315,6 +315,35 @@ def _words_grid(page, ytol: float = 3.0, xgap: float = 6.0) -> list[list[str]]:
     return grid
 
 
+def _ruled_tables(page) -> list[list[list[str]]]:
+    """The page's ruled tables that hold its rows, cells as strings.
+
+    A box drawn round a few columns and no rule between its lines comes back
+    as one row whose cells stack every line's value ("49,05\\n41,26\\n…"):
+    the figures without the names beside them (prod 12-16, a bank's wealth
+    tax certificate read as numbers alone). A ruled cell holds one figure; a
+    wrapped name may run over lines, never a column of figures. Such a table
+    is left out, and a page left with none is read by word position, which
+    keeps each line whole. A page's good tables stay as they were: this is the
+    grid a column mapping reads, and it must not move under a statement that
+    reads today (`_pdf_batches`, for the model, drops the whole page's tables).
+    """
+    # pdfplumber leaves an empty cell as None; downstream reads strings.
+    found = [[[c or "" for c in row] for row in t]
+             for t in (page.extract_tables() or [])]
+    return [t for t in found if not any(_stacked(cell) for row in t for cell in row)]
+
+
+def _stacked(cell: str) -> bool:
+    """Whether a cell holds the figures of several lines, one under another."""
+    lines = [line.strip() for line in cell.split("\n") if line.strip()]
+    return len(lines) > 1 and all(_FIGURE.match(line) for line in lines)
+
+
+# One printed figure: digits with their separators, a sign, a unit sign.
+_FIGURE = re.compile(r"^[-+(]?[\d.,' ]*\d[%€$£)]?$")
+
+
 def _read_pdf(data: bytes) -> list[list[str]]:
     """The PDF's transaction table, however it is drawn.
 
@@ -329,9 +358,8 @@ def _read_pdf(data: bytes) -> list[list[str]]:
     positioned: list[list[str]] = []
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for page in upload_guard.pages(pdf):
-            found = page.extract_tables() or []
-            # pdfplumber leaves an empty cell as None; downstream reads strings.
-            tables.extend([[c or "" for c in row] for row in t] for t in found)
+            found = _ruled_tables(page)
+            tables.extend(found)
             if not found:
                 positioned.extend(_words_grid(page))
     if not tables:
@@ -1509,8 +1537,15 @@ You are shown some pages of it as text; each line is one row of the page and
 "kind" describes these pages:
 - "trades": they contain dated buys, sells, dividends or fees.
 - "positions": they only state what is held right now (a portfolio report,
-  a holdings summary, a valuation) with no dated movements. Return an empty
-  "transactions" list — a holding is not a transaction.
+  a holdings summary, a valuation, a wealth-tax certificate) with no dated
+  movements. Return an empty "transactions" list — a holding is not a
+  transaction — and list each line held under "holdings": "ticker" is the
+  symbol or the ISIN when the page prints one (never a tax or registration
+  id such as a fund's NIF/CIF, an LEI or an account number: leave it out
+  then), "name" the instrument's name as printed, "quantity" the units held,
+  "price" the printed price per unit. Never a totals line, an address or a
+  page footer. "valued_on" is the day those prices are as of, when the page
+  says it ("a 31/12" in a 2025 tax year is 2025-12-31).
 - "none": no financial records here (cover page, cost glossary, disclaimer).
 
 Rules:
@@ -1555,6 +1590,10 @@ def _pdf_batches(data: bytes) -> list[str]:
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for page in upload_guard.pages(pdf):
             rows = page.extract_tables() or []
+            # A table that stacked its lines hides what sits beside it; the
+            # model reads the whole page by position instead, losing nothing.
+            if any(_stacked(c or "") for t in rows for r in t for c in r):
+                rows = []
             text = (_page_text([_cells(r) for t in rows for r in t]) if rows
                     else _page_text(_words_grid(page)))
             if text.strip():
@@ -1642,18 +1681,90 @@ def _transaction_from(raw: dict) -> tuple[Transaction | None, str]:
         return None, str(exc)
 
 
-def parse_extraction(raw: str) -> tuple[list[dict], str]:
-    """(records, kind) out of one extraction reply; ([], KIND_NONE) on junk."""
+def parse_page(raw: str) -> tuple[list[dict], str, list[dict]]:
+    """(records, kind, holdings) out of one extraction reply; ([], KIND_NONE,
+    []) on junk. Holdings only come with a page of positions."""
     try:
         data = structured.parse(raw, "ExtractStatement")
     except structured.OffContract:
-        return [], KIND_NONE
+        return [], KIND_NONE, []
     # The enum's third member is spelled "neither" in Python ("None" is
     # reserved), so anything but the two real kinds is KIND_NONE.
     kind = data.get("kind")
     if kind not in (KIND_TRADES, KIND_POSITIONS):
         kind = KIND_NONE
-    return data.get("transactions") or [], kind
+    held = (data.get("holdings") or []) if kind == KIND_POSITIONS else []
+    # The page's day rides on each line: it is what a printed price is as of.
+    on = data.get("valued_on")
+    held = [{**h, "valued_on": on} if isinstance(h, dict) else h for h in held]
+    return data.get("transactions") or [], kind, held
+
+
+def parse_extraction(raw: str) -> tuple[list[dict], str]:
+    """(records, kind) out of one extraction reply; ([], KIND_NONE) on junk."""
+    records, kind, _ = parse_page(raw)
+    return records, kind
+
+
+# Ids a holdings report prints beside a name that are not the instrument's
+# code: a Spanish CIF/NIF (a fund is "V" and eight characters) and an LEI.
+_REGISTRY_ID = re.compile(
+    r"^(?:[A-HJNP-SUVW]\d{7}[0-9A-J]|\d{8}[A-Z]|[A-Z0-9]{18}\d{2})$")
+
+
+def _holding_from(raw: object, row: int) -> dict | None:
+    """One line of a holdings report as `holdings_rows` writes it, or None.
+
+    The label is the symbol or ISIN the page printed, else the name: a fund a
+    bank lists by name and tax id alone is still a line the reader can date.
+    The printed price is the report's valuation, never what was paid, so
+    `cost` stays None; with the day it is as of, it rides along under
+    `_PRINTED` for `_resolve_holdings` to place a named fund by, and no further.
+    """
+    if not isinstance(raw, dict):
+        return None
+    ticker = " ".join(str(raw.get("ticker") or "").split())
+    name = " ".join(str(raw.get("name") or "").split())
+    if name and _REGISTRY_ID.match(ticker.upper()):
+        # The model copies the code column whatever it holds; a fund's tax id
+        # prices nothing, and its name at least reads as the fund.
+        ticker = ""
+    label = ticker or name
+    value = raw.get("quantity") or 0
+    if isinstance(value, str):
+        value = _printed_number(value)
+    try:
+        held = abs(float(value))
+    except (TypeError, ValueError):
+        held = 0.0
+    if not label or not held:
+        return None
+    currency = str(raw.get("currency") or "").strip().upper()
+    if not re.fullmatch(r"[A-Z]{3}", currency):
+        currency = ""
+    if label.upper() == currency:
+        return None
+    price = raw.get("price") or 0
+    if isinstance(price, str):
+        price = _printed_number(price)
+    try:
+        price = abs(float(price))
+    except (TypeError, ValueError):
+        price = 0.0
+    return {
+        "row": row,
+        "ticker": label.upper(),
+        "isin": label.upper() if _is_isin(label) else "",
+        "quantity": held,
+        "currency": currency,
+        "cost": None,
+        _PRINTED: (price, str(raw.get("valued_on") or "")),
+    }
+
+
+# The key a holding carries its printed price and day under while it is
+# being placed; `_resolve_holdings` takes it off before anyone else sees it.
+_PRINTED = "_printed"
 
 
 _ISIN_ANY = re.compile(r"\b[A-Z]{2}[A-Z0-9]{9}[0-9]\b")
@@ -1716,6 +1827,7 @@ def _read_batches(batches: list[str], provider: Provider, api_key: str,
     dropped = len(batches) - limit
     attempted = min(len(batches), limit)
     unreachable = 0
+    held: list[dict] = []
     for index, batch in enumerate(batches[:limit], start=1):
         try:
             reply = _ask(provider, api_key, "ExtractStatement", system, batch)
@@ -1727,11 +1839,15 @@ def _read_batches(batches: list[str], provider: Provider, api_key: str,
             })
             continue
         with _replying(provider):
-            records, batch_kind = parse_extraction(reply)
+            records, batch_kind, lines = parse_page(reply)
         if batch_kind == KIND_TRADES or (
             batch_kind == KIND_POSITIONS and kind != KIND_TRADES
         ):
             kind = batch_kind
+        for line in lines:
+            # Numbered across blocks: the dating form keys each line by it.
+            if (holding := _holding_from(line, len(held) + 1)) is not None:
+                held.append(holding)
         for record in records:
             tx, why = _transaction_from(record)
             if tx is None:
@@ -1752,8 +1868,15 @@ def _read_batches(batches: list[str], provider: Provider, api_key: str,
         })
     # Every block failing means the model was never reached, so nothing has
     # been learned about the document — that is not "an unreadable PDF".
-    return Extraction(result, KIND_TRADES if result.transactions else kind,
-                      unavailable=unreachable == attempted)
+    kind = KIND_TRADES if result.transactions else kind
+    # A statement with a summary page of positions is a statement: its rows
+    # are what gets imported, and the summary would only repeat them.
+    holdings = tuple(held) if kind == KIND_POSITIONS else ()
+    if held:
+        obs.event("import.llm_map.listed_holdings", held=len(held),
+                  kept=len(holdings))
+    return Extraction(result, kind, unavailable=unreachable == attempted,
+                      holdings=holdings)
 
 
 # What a pasted fragment or an odd text file costs at most: the table routes
@@ -1798,6 +1921,42 @@ def extract_text(data: bytes, provider: Provider, api_key: str = "") -> Extracti
 
 
 # ------------------------------------------------------------ symbol resolution
+
+
+def _resolve_holdings(found: Extraction, provider: Provider,
+                      api_key: str) -> Extraction:
+    """`found` with each holding a report named only in words under its
+    ticker: the model's answer for a company ("Apple Inc"), else a fund's NAV
+    line found by the price the report printed (`named_funds`). An ISIN is
+    left to the registry, and a name nothing places stays as printed for the
+    reader to give its code."""
+    held = [dict(h) for h in found.holdings]
+    names = [h["ticker"] for h in held
+             if not h["isin"] and not _is_symbol(h["ticker"])]
+    mapping: dict[str, str | None] = {}
+    if names:
+        try:
+            with _replying(provider):
+                mapping = instruments.resolve(
+                    names, provider, api_key,
+                    ask=lambda system, content: _send(provider, api_key, system, content))
+        except ProviderUnavailable:
+            mapping = {}
+    for h in held:
+        if hit := mapping.get(h["ticker"]):
+            h["name"], h["ticker"] = h["ticker"], hit.upper()
+    funds = [named_funds.Line(h["ticker"], *h[_PRINTED]) for h in held
+             if h["ticker"] in names and not mapping.get(h["ticker"])
+             and h.get(_PRINTED)]
+    if funds:
+        with obs.swallow("import.named_funds.failed"):
+            placed = named_funds.resolve(funds)
+            for h in held:
+                if hit := placed.get(h["ticker"]):
+                    h["name"], h["ticker"] = h["ticker"], hit.upper()
+    for h in held:
+        h.pop(_PRINTED, None)
+    return replace(found, holdings=tuple(held))
 
 
 def _resolve_symbols(result: ParseResult, provider: Provider,
@@ -2002,7 +2161,7 @@ def extract(filename: str, data: bytes, provider: Provider | None,
         model_pdf = extract_pdf(data, provider, api_key)
         if model_pdf.result.transactions or model_pdf.kind == KIND_POSITIONS:
             _resolve_symbols(model_pdf.result, provider, api_key)
-            return model_pdf
+            return _resolve_holdings(model_pdf, provider, api_key)
 
     if len(grid) < 2:
         why = unreadable(filename, data)
@@ -2103,11 +2262,12 @@ def _as_text(data: bytes, provider: Provider, api_key: str) -> Extraction | None
     if data.startswith((b"PK\x03\x04", _OLE2, b"%PDF-")):
         return None
     found = extract_text(data, provider, api_key)
-    if not found.result.transactions:
+    if not found.result.transactions and not found.holdings:
         return None
     _resolve_symbols(found.result, provider, api_key)
-    obs.event("import.llm_map.text", rows=len(found.result.transactions))
-    return found
+    obs.event("import.llm_map.text", rows=len(found.result.transactions),
+              held=len(found.holdings))
+    return _resolve_holdings(found, provider, api_key)
 
 
 def _crypto(grid: list[list[str]], provider: Provider | None, api_key: str,

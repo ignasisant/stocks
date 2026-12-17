@@ -798,6 +798,7 @@ export function Composer({
           alone does not say what Send is waiting for. */}
       {unread && (
         <Status
+          patient
           label={t(queued ? "chat.work_reading_shot_queued" : "chat.work_reading_shot")}
         />
       )}
@@ -896,6 +897,7 @@ export function Composer({
       ))}
       {unstudied && (
         <Status
+          patient
           label={t(queued ? "chat.work_reading_doc_queued" : "chat.work_reading_doc")}
         />
       )}

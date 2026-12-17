@@ -2893,6 +2893,7 @@ export type Prefs = {
   "rate_prompt_done": boolean;
   "tour_offer": boolean;
   "page_tips": string[];
+  "page_tours_seen": string[];
   "home_layout": HomeSlot[] | null;
   "chat_panel_open": boolean;
   "theme": "dark" | "light" | "system" | null;
@@ -4402,6 +4403,10 @@ export type TourStep = {
   "cta_key": string | null;
 };
 
+export type ToursSeen = {
+  "page_tours_seen": string[];
+};
+
 export type Trade = {
   "date": string;
   "action": string;
@@ -5071,6 +5076,9 @@ export interface Writes {
   };
   "/missing-strings": {
     POST: { body: MissingStrings; answer: void };
+  };
+  "/onboarding/page-tours/{screen}": {
+    POST: { body: undefined; answer: ToursSeen };
   };
   "/onboarding/seen": {
     POST: { body: Seen; answer: Onboarding };

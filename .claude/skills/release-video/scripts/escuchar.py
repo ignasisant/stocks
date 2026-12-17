@@ -24,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from common import SUFFIX, write_json  # noqa: E402
+from frases import heard_tokens  # noqa: E402
 from tts import load_lexicon, to_spoken  # noqa: E402
 
 DEFAULT_MODEL = 'mlx-community/whisper-large-v3-turbo'
@@ -106,7 +107,8 @@ def run(work: Path, build: Path, board: dict, cfg: dict, model: str = DEFAULT_MO
         res = mlx_whisper.transcribe(str(audio_dir / f'{sid}.wav'), path_or_hf_repo=model, language='es',
                                      word_timestamps=True, condition_on_previous_text=False, temperature=0.0)
         heard = [(w['word'].strip(), w['start'], w['end']) for seg in res['segments'] for w in seg.get('words', [])]
-        hyp = tokens(' '.join(w for w, _, _ in heard))
+        # Whisper writes «20%» and «MyBrainstock»: read them back as they are said before comparing.
+        hyp = heard_tokens(' '.join(w for w, _, _ in heard), lexicon)
         err, issues = wer(ref, hyp, written)
         pauses = [{'tras': p[0], 'segundos': round(q[1] - p[2], 2)}
                   for p, q in zip(heard, heard[1:]) if q[1] - p[2] > 1.0]

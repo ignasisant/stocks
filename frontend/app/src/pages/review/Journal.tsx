@@ -101,7 +101,7 @@ function Record({ record }: { record: JournalRecord }) {
     ["journal.kpi_open", record.open],
   ];
   return (
-    <div className="pr-cardbody">
+    <div className="pr-cardbody" data-walk="jr-record">
       <KpiGrid>
         {tiles.map(([key, n]) => (
           <Kpi key={key} label={t(key)} value={String(n)} />
@@ -179,7 +179,7 @@ function Filtered({ entries }: { entries: JournalEntry[] }) {
     <>
       {/* On a phone the four rows close up into three lines without their
           labels: the chips, the menu and the search box name themselves. */}
-      <div className="ag-jr-filters">
+      <div className="ag-jr-filters" data-walk="jr-filters">
         <Row label={t("journal.filter_kind")}>
           <Chips
             value={kind}
@@ -269,7 +269,7 @@ function Filtered({ entries }: { entries: JournalEntry[] }) {
             {t("journal.clear_filters")}
           </button>
         )}
-        {shown.length ? <JournalList entries={shown} /> : null}
+        {shown.length ? <JournalList entries={shown} walk="jr-entry" /> : null}
       </div>
     </>
   );

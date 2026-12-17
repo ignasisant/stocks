@@ -1,6 +1,19 @@
 # Formato estándar MyBrainStock (≈35–45 s, 9:16 primero con `--format 9x16`; 16:9 opcional)
 
-Every video starts from `assets/templates/escenas.yaml` (`init` copies it). Change the copy and the
+## Formato por defecto: historia en 2D (usuario, 2026-12-15)
+Decidido por el usuario; gana sobre cualquier regla de más abajo que lo contradiga.
+- **Por defecto**: historia en 2D (`kind: explainer2d`, `explainer2d.md`), voz clonada local, audio frase
+  a frase (`frases:`, SKILL.md apartado 3) y tres aprobaciones: guion, audio, vídeo.
+- **Variante**: grabación de la app (la columna «gancho + mapa → ia → mcp → cierre» de abajo). Solo
+  cuando la app en pantalla es la prueba, o si el usuario la pide.
+- **La marca, solo en el cierre.** En una historia no aparece nada de la marca antes de la última
+  escena: ni nombre dicho, ni logo, ni enlace, ni marca de agua. La última escena la lleva entera
+  (logo, nombre, CTA) y el vídeo acaba en ese fotograma. La antigua regla «nombre en los primeros 5 s»
+  queda retirada para las historias.
+- **Gancho**: miedo a perder y urgencia se permiten si la cifra o el plazo son reales (`ganchos.md`).
+
+## Variante: grabación de la app
+Every app-recording video starts from `assets/templates/escenas.yaml` (`init` copies it). Change the copy and the
 steps; keep the shape. It is the shape the 2026-11 "mapa + IA" video reached after many takes, so
 departing from it needs a reason.
 
@@ -45,6 +58,7 @@ Not the app's exact UI, but video-native: clearer, big type, one idea.
 - **Auto-zoom** on clicks/hovers/fills in scenes without manual zooms (see escenas.md, `auto_zoom`).
 - **SFX**: soft click on each click, pop on each highlight/card item, whoosh on each scene change,
   mixed under the voice before loudnorm (`sfx.volume_db` −12, per-effect `sfx.gain`, `sfx.enabled`).
+  Also `riser`, `impact`, `tension` (explainer2d `sfx:` cues, see explainer2d.md).
   The wavs in `assets/sfx/` are synthesized by `scripts/make_sfx.py` (original, license-free); rerun it
   to regenerate.
 

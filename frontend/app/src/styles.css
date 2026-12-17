@@ -282,6 +282,7 @@ body {
 :root:has(
   .ag-panel,
   .ag-tour-scrim,
+  .ag-spot,
   .ag-fb-scrim,
   .ag-jr-veil,
   .pr-modal,
@@ -2689,5 +2690,178 @@ img.ag-search-logo {
 
   :focus-visible {
     outline-color: Highlight;
+  }
+}
+
+/* A release card as a spotlight (`shell/Spotlight.tsx`): the page dims, the
+   place that changed stays lit inside a ring, and the card points at it. The
+   dim is the ring's own shadow, so the lit area is a hole in it rather than a
+   layer over the page; `.ag-spot-block` only catches the click. */
+.ag-spot {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+}
+
+.ag-spot-block {
+  position: fixed;
+  inset: 0;
+}
+
+.ag-spot-ring {
+  position: fixed;
+  box-shadow:
+    0 0 0 2px var(--ag-brand-accent),
+    0 0 0 6px color-mix(in srgb, var(--ag-brand-accent) 25%, transparent),
+    0 0 0 100vmax var(--ag-scrim);
+  pointer-events: none;
+}
+
+.ag-spot-card {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  padding: 14px 16px 16px;
+  border: 1px solid var(--ag-border-focus);
+  border-radius: var(--ag-radius-lg);
+  background: var(--ag-surface-card);
+  box-shadow: var(--ag-shadow-overlay);
+  color: var(--ag-text-primary);
+  outline: none;
+}
+
+/* Docked on a phone: the width of the screen, at the edge the target is not. */
+.ag-spot-card[data-side="dock"] {
+  right: max(12px, env(safe-area-inset-right));
+  left: max(12px, env(safe-area-inset-left));
+  width: auto;
+  max-width: none;
+}
+
+.ag-spot-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+
+.ag-spot-chip {
+  padding: 4px 10px;
+  border-radius: var(--ag-radius-pill);
+  background: var(--ag-accent-band);
+  color: var(--ag-brand-accent);
+  font-size: var(--ag-fs-xs);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.ag-spot-end {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin: -6px -8px -6px 0;
+}
+
+.ag-spot-x {
+  border-color: transparent;
+  background: none;
+}
+
+.ag-spot-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ag-spot-h {
+  margin: 0;
+  font-family: var(--ag-font-display);
+  font-size: var(--ag-fs-lg);
+  font-weight: 600;
+  letter-spacing: var(--ag-track-xl);
+  line-height: 1.25;
+}
+
+.ag-spot-body {
+  margin: 0;
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-md);
+  line-height: 1.45;
+}
+
+.ag-spot-foot {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+
+.ag-spot-step {
+  color: var(--ag-text-muted);
+  font-size: var(--ag-fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-spot-moves {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.ag-spot-arrow {
+  position: absolute;
+  display: none;
+  width: 12px;
+  height: 12px;
+  border: 0 solid var(--ag-border-focus);
+  background: var(--ag-surface-card);
+  transform: rotate(45deg);
+}
+
+.ag-spot-card[data-side="below"] > .ag-spot-arrow {
+  top: -7px;
+  left: calc(var(--ax) - 6px);
+  display: block;
+  border-width: 1px 0 0 1px;
+}
+
+.ag-spot-card[data-side="above"] > .ag-spot-arrow {
+  bottom: -7px;
+  left: calc(var(--ax) - 6px);
+  display: block;
+  border-width: 0 1px 1px 0;
+}
+
+.ag-spot-card[data-side="right"] > .ag-spot-arrow {
+  top: calc(var(--ay) - 6px);
+  left: -7px;
+  display: block;
+  border-width: 0 0 1px 1px;
+}
+
+@media (pointer: fine) {
+  .ag-spot :is(.ag-tour-cta, .ag-tour-quiet) {
+    min-height: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ag-spot-ring[data-glide] {
+    transition:
+      top var(--ag-dur-move) var(--ag-ease-out),
+      left var(--ag-dur-move) var(--ag-ease-out),
+      width var(--ag-dur-move) var(--ag-ease-out),
+      height var(--ag-dur-move) var(--ag-ease-out);
+  }
+
+  .ag-spot-card {
+    animation: ag-fade-in var(--ag-dur-move) var(--ag-ease-out);
   }
 }

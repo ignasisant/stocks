@@ -5,11 +5,18 @@ import os
 import re
 import shutil
 import subprocess
+import wave
 from pathlib import Path
 
 from subtitles import build_cues, place, write_ass, write_srt
 
 from common import CLIPS, SKILL_DIR, SUFFIX, VERTICAL, ffmpeg, read_json, run, write_json
+
+
+# Per-kind default gain (dB, relative to sfx.volume_db). riser lands at its end, so its cue time is the payoff.
+SFX_GAIN = {'click': 0.0, 'pop': -2.0, 'whoosh': -4.0, 'riser': -4.0, 'impact': -2.0, 'tension': -6.0}
+SFX_KINDS = tuple(SFX_GAIN)
+SFX_LANDS_AT_END = ('riser',)
 
 
 def _filter_path(p: Path) -> str:
@@ -96,13 +103,17 @@ def subtitles(
     write_ass(
         burned, ass, sub['font'], sub['size'], accent,
         box=sub.get('box', False), outline=sub.get('outline', 7), bold=sub.get('bold', True),
+        text_color=sub.get('text_color', '#FFFFFF'), outline_color=sub.get('outline_color', '#000000'),
     )
     return ass
 
 
 def sound_cues(parts: list[dict], cfg: dict) -> list[tuple[float, Path, float]]:
     """
-    Global sound effects: each clip's click / pop cues plus a whoosh on every scene change.
+    Global sound effects: each clip's cues (click, pop, riser, impact, tension) plus a whoosh on every scene change.
+
+    A cue's time is when the effect should land. A riser is a build-up that peaks at its end, so it
+    starts one wav-length earlier (never before 0).
 
     :param parts: list[dict], scene layout
     :param cfg: dict, full skill config (`sfx`: enabled, volume_db, per-kind gain)
@@ -111,8 +122,8 @@ def sound_cues(parts: list[dict], cfg: dict) -> list[tuple[float, Path, float]]:
     sfx = cfg.get('sfx', {})
     if not sfx.get('enabled', True):
         return []
-    files = {k: SKILL_DIR / 'assets' / 'sfx' / f'{k}.wav' for k in ('click', 'pop', 'whoosh')}
-    gain = {'click': 0.0, 'pop': -2.0, 'whoosh': -4.0, **sfx.get('gain', {})}
+    files = {k: SKILL_DIR / 'assets' / 'sfx' / f'{k}.wav' for k in SFX_KINDS}
+    gain = {**SFX_GAIN, **sfx.get('gain', {})}
     base = sfx.get('volume_db', -12)
     out = []
     for i, p in enumerate(parts):
@@ -120,7 +131,15 @@ def sound_cues(parts: list[dict], cfg: dict) -> list[tuple[float, Path, float]]:
             # The whoosh peaks mid-crossfade (its wav rises for ~0.25 s).
             out.append((p['start'] - 0.1, 'whoosh'))
         out += [(p['start'] + c['t'], c['kind']) for c in p['meta'].get('sfx', [])]
-    return [(t, files[k], base + gain[k]) for t, k in out if files[k].exists()]
+    cues = []
+    for t, k in out:
+        if not files[k].exists():
+            continue
+        if k in SFX_LANDS_AT_END:
+            with wave.open(str(files[k])) as w:
+                t -= w.getnframes() / w.getframerate()
+        cues.append((max(t, 0.0), files[k], base + gain[k]))
+    return cues
 
 
 def mix_audio(parts: list[dict], total: float, cfg: dict, build: Path) -> Path:

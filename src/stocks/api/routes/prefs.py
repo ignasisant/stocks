@@ -201,6 +201,7 @@ def _view(stored: dict) -> Prefs:
         rate_prompt_done=bool(stored.get("rate_prompt_done", False)),
         tour_offer=bool(stored.get(onboarding.PREF_OFFER, False)),
         page_tips=onboarding.owed_tips(stored),
+        page_tours_seen=onboarding.tours_seen(stored),
         notify_alerts=bool(stored.get("notify_alerts")),
         chat_panel_open=bool(stored.get("chat_panel_open")),
         theme=_theme(stored.get("theme")),

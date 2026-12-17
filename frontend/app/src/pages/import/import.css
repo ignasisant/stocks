@@ -329,6 +329,24 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  position: relative;
+}
+
+.im-head .pr-walk {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  margin: 0;
+}
+
+/* No room beside the title on a phone: under the lede and the step count. */
+@container im-main (max-width: 38rem) {
+  .im-head .pr-walk {
+    position: static;
+    order: 1;
+    align-self: flex-start;
+    margin-inline-start: -8px;
+  }
 }
 
 .im-steps {
@@ -1131,24 +1149,6 @@
   gap: 8px;
 }
 
-.im-tier-bad .im-tier-head .im-glyph {
-  color: var(--ag-candle-down);
-}
-
-.im-tier-warn .im-tier-head .im-glyph {
-  color: var(--ag-warn);
-}
-
-.im-tier-ok .im-tier-head .im-glyph {
-  color: var(--ag-candle-up);
-}
-
-.im-tier-foot {
-  margin: 0;
-  color: var(--ag-text-muted);
-  font-size: var(--ag-fs-sm);
-}
-
 /* The clean rows, folded: the summary is the whole row, 44px tall for a thumb,
    and its chevron turns to say which way it opens. */
 .im-tier-fold {
@@ -1185,6 +1185,24 @@
 
 .im-tier-fold > :not(summary) {
   margin: 0 14px 14px;
+}
+
+.im-tier-bad .im-tier-head .im-glyph {
+  color: var(--ag-candle-down);
+}
+
+.im-tier-warn .im-tier-head .im-glyph {
+  color: var(--ag-warn);
+}
+
+.im-tier-ok .im-tier-head .im-glyph {
+  color: var(--ag-candle-up);
+}
+
+.im-tier-foot {
+  margin: 0;
+  color: var(--ag-text-muted);
+  font-size: var(--ag-fs-sm);
 }
 
 /* The codes the search could not place: one row each, folded until the
@@ -1361,6 +1379,18 @@
 
 .im-hold-date {
   width: 11rem;
+}
+
+/* A line the report only names: its code field, and the note under it kept
+   to the field's width rather than pushing the row apart. */
+.im-hold-coded {
+  max-width: 16rem;
+}
+
+.im-hold-code {
+  width: 11rem;
+  font-family: var(--ag-font-mono);
+  text-transform: uppercase;
 }
 
 .im-hold-days {

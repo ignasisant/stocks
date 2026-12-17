@@ -23,7 +23,7 @@ class StreamState(BaseModel, typing.Generic[StreamStateValueT]):
     value: StreamStateValueT
     state: typing_extensions.Literal["Pending", "Incomplete", "Complete"]
 # #########################################################################
-# Generated classes (35)
+# Generated classes (36)
 # #########################################################################
 
 class ActionCall(BaseModel):
@@ -231,9 +231,18 @@ class SkillPick(BaseModel):
     skills: typing.Optional[typing.List[str]] = Field(default=None, description='skill ids from the catalog')
     hard: typing.Optional[bool] = Field(default=None, description='true when answering takes reasoning: a comparison, a valuation, a what-if, several steps')
 
+class StatementHolding(BaseModel):
+    ticker: typing.Optional[str] = Field(default=None, description='symbol or ISIN as printed, else null')
+    name: typing.Optional[str] = Field(default=None, description='the instrument\'s name as printed')
+    quantity: typing.Optional[typing.Union[float, str]] = Field(default=None, description='a plain number: units held')
+    price: typing.Optional[typing.Union[float, str]] = Field(default=None, description='a plain number: the printed price per unit')
+    currency: typing.Optional[str] = Field(default=None, description='3-letter code')
+
 class StatementPage(BaseModel):
     kind: typing.Optional[types.DocumentKind] = None
     transactions: typing.Optional[typing.List["StatementRow"]] = None
+    holdings: typing.Optional[typing.List["StatementHolding"]] = Field(default=None, description='only when kind is positions')
+    valued_on: typing.Optional[str] = Field(default=None, description='YYYY-MM-DD: the day the holdings are valued at, when printed')
 
 class StatementRow(BaseModel):
     date: typing.Optional[str] = Field(default=None, description='YYYY-MM-DD')
@@ -255,7 +264,7 @@ class ThesisVerdict(BaseModel):
 
 
 # #########################################################################
-# Model rebuilds (35)
+# Model rebuilds (36)
 # #########################################################################
 # Resolve string forward references now that every model above is defined so
 # class declaration order never breaks Pydantic construction (issue #793).
@@ -293,6 +302,7 @@ ScopeVerdict.model_rebuild()
 ScoreJudged.model_rebuild()
 SectionNote.model_rebuild()
 SkillPick.model_rebuild()
+StatementHolding.model_rebuild()
 StatementPage.model_rebuild()
 StatementRow.model_rebuild()
 ThesisVerdict.model_rebuild()

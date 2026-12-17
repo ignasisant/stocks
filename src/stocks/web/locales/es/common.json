@@ -7,6 +7,7 @@
   "common.updating_notice": "Precios del {when}: se están actualizando.",
   "common.failed": "Algo ha fallado al cargar esto.",
   "common.loading": "Cargando…",
+  "common.still_working": "Sigue en marcha — {seconds} s. Los archivos grandes pueden tardar uno o dos minutos; no hace falta repetir.",
   "common.install_nudge": "Abre MyBrainStock como una app",
   "common.install_nudge_detail": "En su propia ventana, a un toque desde el escritorio o la pantalla de inicio.",
   "common.install_action": "Instalar",

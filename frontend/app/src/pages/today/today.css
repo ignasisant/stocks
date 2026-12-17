@@ -91,6 +91,10 @@
 }
 
 /* Edit the brief, regenerate, ask: icons at the masthead's far end. */
+.td-top .pr-walk {
+  flex: none;
+}
+
 .td-tools {
   display: flex;
   gap: 0.15rem;

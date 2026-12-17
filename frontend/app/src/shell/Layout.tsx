@@ -35,6 +35,7 @@ import { Search } from "./Search";
 import { FeedbackReply } from "./FeedbackReply";
 import { InstallNudge } from "./InstallNudge";
 import { PageTip } from "./PageTip";
+import { PageTour } from "./PageTour";
 import { ASSISTANT, guideStop, onGuideStop } from "./tourPark";
 import { Link, depth, useRoute } from "./router";
 import { BOTTOM, PAGES, sections } from "./pages";
@@ -482,6 +483,8 @@ export function Layout({ children }: { children: ReactNode }) {
         </Suspense>
         {/* A newcomer's first look at a page: how it is used, once. */}
         <PageTip />
+        {/* Any account's first look at a page that has a walk: its parts, one at a time. */}
+        <PageTour />
         <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
       </main>
       <Drawer />

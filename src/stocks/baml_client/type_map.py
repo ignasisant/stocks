@@ -112,6 +112,9 @@ type_map = {
     "types.SkillPick": types.SkillPick,
     "stream_types.SkillPick": stream_types.SkillPick,
 
+    "types.StatementHolding": types.StatementHolding,
+    "stream_types.StatementHolding": stream_types.StatementHolding,
+
     "types.StatementPage": types.StatementPage,
     "stream_types.StatementPage": stream_types.StatementPage,
 

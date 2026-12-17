@@ -49,6 +49,7 @@ import {
   undoLast,
 } from "./api";
 import type { Book, Platform, Preview, Result, Staged } from "./api";
+import { WalkButton } from "../../shell/PageTour";
 import { Eyebrow, jump } from "./Card";
 import { CommitPanel } from "./Commit";
 import { Glyph } from "./Glyph";
@@ -113,11 +114,12 @@ function Head({ at }: { at?: number }) {
   return (
     <header className="im-head">
       <h1 className="im-h1">{t("import.title")}</h1>
+      <WalkButton page="import" />
       <p className="im-lede">
         <Rich text={t("import.lede")} />
       </p>
       {at !== undefined && current !== null && (
-        <>
+        <div className="im-steps-wrap" data-walk="im-steps">
           <ol aria-label={t("import.steps_label")} className="im-steps">
             {STEPS.map((key, index) => {
               const n = index + 1;
@@ -145,7 +147,7 @@ function Head({ at }: { at?: number }) {
               label: t(STEPS[current - 1]!),
             })}
           </p>
-        </>
+        </div>
       )}
     </header>
   );

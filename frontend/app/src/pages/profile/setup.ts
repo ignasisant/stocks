@@ -7,7 +7,9 @@ const STEPS: Record<string, { page: string; params?: Record<string, string> }> =
   import: { page: "import" },
   plan: { page: "plan", params: { tab: "goals" } },
   notify: { page: "profile", params: { tab: "notify" } },
-  ai: { page: "profile", params: { tab: "prefs" } },
+  // The key lives in the assistant's own settings, not in this page's tabs;
+  // `?chat=settings` opens the drawer on them (`chat/Drawer.tsx`).
+  ai: { page: "profile", params: { chat: "settings" } },
 };
 
 /** The first capability still off that has a place to switch it on. */

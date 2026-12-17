@@ -410,6 +410,11 @@ def _note(lang: str, found: dict, filename: str) -> str:
         )
     if found["unavailable"]:
         return i18n.translate("chat.import_unavailable", lang, filename=filename)
+    if found["kind"] == llm_map.KIND_POSITIONS and found.get("holdings"):
+        # Its lines are dated on the Import page, which asks what each cost;
+        # a chat turn has nowhere to ask that.
+        return i18n.translate("chat.import_positions_listed", lang,
+                              filename=filename, n=found["holdings"])
     if found["kind"] == llm_map.KIND_POSITIONS:
         return (
             i18n.translate("chat.import_positions", lang, filename=filename)
@@ -500,6 +505,7 @@ def attach(
         "label": found.label or i18n.translate("chat.import_source_llm", lang),
         "unavailable": found.unavailable,
         "kind": found.kind,
+        "holdings": len(found.holdings),
         "why": llm_map.unreadable_in(found.result.skipped),
     }
     note = _note(lang, summary, body.filename)

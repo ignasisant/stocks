@@ -815,3 +815,31 @@
     }
   }
 }
+
+/* A page's way back into its spotlight walk (`shell/PageTour.tsx`). */
+.pr-walk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--ag-radius-sm);
+  background: none;
+  color: var(--ag-text-muted);
+  font: inherit;
+  font-size: var(--ag-fs-sm);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .pr-walk:hover {
+    color: var(--ag-text-primary);
+  }
+}
+
+@media (pointer: coarse) {
+  .pr-walk {
+    min-height: 44px;
+  }
+}

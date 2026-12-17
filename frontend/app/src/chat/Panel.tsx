@@ -904,6 +904,7 @@ export default function Panel({
                     going grey is all that would happen otherwise. */}
                 {chat.work?.kind === "reading" && (
                   <Status
+                    patient
                     label={t("chat.work_reading", { filename: chat.work.filename })}
                   />
                 )}

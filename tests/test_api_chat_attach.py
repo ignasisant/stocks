@@ -593,3 +593,19 @@ def test_the_chat_commit_flags_the_activation_too(
         signed_in.post("/v1/chat/attachments/commit", json=committed(preview))
     flags = [f["first"] for name, f in seen if name == "import.committed"]
     assert flags == [True, False]
+
+
+def test_a_report_of_positions_is_sent_to_the_import_page():
+    """The chat cannot ask what each line cost; the Import page can. A report
+    with its lines read says how many and where to date them, instead of
+    "nothing to add" (prod 2026-12-16, a funds certificate)."""
+    from stocks.api.routes.chat_attach import _note
+    from stocks.portfolio import llm_map
+
+    found = {"fresh": [], "duplicates": [], "label": "", "unavailable": False,
+             "kind": llm_map.KIND_POSITIONS, "holdings": 9, "why": ""}
+    said = _note("es", found, "certificado.pdf")
+    assert "9 posiciones" in said and "**Importar**" in said
+
+    empty = _note("es", {**found, "holdings": 0}, "certificado.pdf")
+    assert "No hay nada que añadir" in empty

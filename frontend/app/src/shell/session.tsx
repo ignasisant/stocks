@@ -59,6 +59,8 @@ export type Prefs = {
   tour_offer?: boolean;
   /** Pages still owed their first-visit tip (`PageTip`). */
   page_tips?: string[];
+  /** Pages whose spotlight walk was taken or closed (`PageTour`). */
+  page_tours_seen?: string[];
   /** Home's cards in the reader's order; null is the default page. */
   home_layout: { id: string; hidden: boolean }[] | null;
   notify_briefing?: boolean;

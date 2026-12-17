@@ -20,7 +20,7 @@ from .globals import DO_NOT_USE_DIRECTLY_UNLESS_YOU_KNOW_WHAT_YOURE_DOING_RUNTIM
 class TypeBuilder(type_builder.TypeBuilder):
     def __init__(self):
         super().__init__(classes=set(
-          ["ActionCall","AlertRule","AnalysisPoint","AnalysisReply","AnswerJudged","BriefSection","CardLine","CardReply","ColumnMap","Columns","CriterionRule","CryptoColumns","CryptoMap","Dossier","ExitEventVerdict","GoalJudged","LessonOp","LessonOps","MarketNote","MarketReply","PeerPicks","PillarVerdict","QueryPlan","ReviewOp","ReviewOps","RoutineAnswer","RoutinePlan","RoutinePlans","ScopeVerdict","ScoreJudged","SectionNote","SkillPick","StatementPage","StatementRow","ThesisVerdict",]
+          ["ActionCall","AlertRule","AnalysisPoint","AnalysisReply","AnswerJudged","BriefSection","CardLine","CardReply","ColumnMap","Columns","CriterionRule","CryptoColumns","CryptoMap","Dossier","ExitEventVerdict","GoalJudged","LessonOp","LessonOps","MarketNote","MarketReply","PeerPicks","PillarVerdict","QueryPlan","ReviewOp","ReviewOps","RoutineAnswer","RoutinePlan","RoutinePlans","ScopeVerdict","ScoreJudged","SectionNote","SkillPick","StatementHolding","StatementPage","StatementRow","ThesisVerdict",]
         ), enums=set(
           ["AssetClass","CryptoLayout","DocumentKind",]
         ), runtime=DO_NOT_USE_DIRECTLY_UNLESS_YOU_KNOW_WHAT_YOURE_DOING_RUNTIME)
@@ -43,7 +43,7 @@ class TypeBuilder(type_builder.TypeBuilder):
 
 
     # #########################################################################
-    # Generated classes 35
+    # Generated classes 36
     # #########################################################################
 
     @property
@@ -173,6 +173,10 @@ class TypeBuilder(type_builder.TypeBuilder):
     @property
     def SkillPick(self) -> "SkillPickViewer":
         return SkillPickViewer(self)
+
+    @property
+    def StatementHolding(self) -> "StatementHoldingViewer":
+        return StatementHoldingViewer(self)
 
     @property
     def StatementPage(self) -> "StatementPageViewer":
@@ -328,7 +332,7 @@ class DocumentKindValues:
 
 
 # #########################################################################
-# Generated classes 35
+# Generated classes 36
 # #########################################################################
 
 class ActionCallAst:
@@ -2015,11 +2019,66 @@ class SkillPickProperties:
     
 
 
+class StatementHoldingAst:
+    def __init__(self, tb: type_builder.TypeBuilder):
+        _tb = tb._tb # type: ignore (we know how to use this private attribute)
+        self._bldr = _tb.class_("StatementHolding")
+        self._properties: typing.Set[str] = set([  "ticker",  "name",  "quantity",  "price",  "currency",  ])
+        self._props = StatementHoldingProperties(self._bldr, self._properties)
+
+    def type(self) -> baml_py.FieldType:
+        return self._bldr.field()
+
+    @property
+    def props(self) -> "StatementHoldingProperties":
+        return self._props
+
+
+class StatementHoldingViewer(StatementHoldingAst):
+    def __init__(self, tb: type_builder.TypeBuilder):
+        super().__init__(tb)
+
+    
+    def list_properties(self) -> typing.List[typing.Tuple[str, type_builder.ClassPropertyViewer]]:
+        return [(name, type_builder.ClassPropertyViewer(self._bldr.property(name))) for name in self._properties]
+    
+
+
+class StatementHoldingProperties:
+    def __init__(self, bldr: baml_py.ClassBuilder, properties: typing.Set[str]):
+        self.__bldr = bldr
+        self.__properties = properties # type: ignore (we know how to use this private attribute) # noqa: F821
+
+    
+    
+    @property
+    def ticker(self) -> type_builder.ClassPropertyViewer:
+        return type_builder.ClassPropertyViewer(self.__bldr.property("ticker"))
+    
+    @property
+    def name(self) -> type_builder.ClassPropertyViewer:
+        return type_builder.ClassPropertyViewer(self.__bldr.property("name"))
+    
+    @property
+    def quantity(self) -> type_builder.ClassPropertyViewer:
+        return type_builder.ClassPropertyViewer(self.__bldr.property("quantity"))
+    
+    @property
+    def price(self) -> type_builder.ClassPropertyViewer:
+        return type_builder.ClassPropertyViewer(self.__bldr.property("price"))
+    
+    @property
+    def currency(self) -> type_builder.ClassPropertyViewer:
+        return type_builder.ClassPropertyViewer(self.__bldr.property("currency"))
+    
+    
+
+
 class StatementPageAst:
     def __init__(self, tb: type_builder.TypeBuilder):
         _tb = tb._tb # type: ignore (we know how to use this private attribute)
         self._bldr = _tb.class_("StatementPage")
-        self._properties: typing.Set[str] = set([  "kind",  "transactions",  ])
+        self._properties: typing.Set[str] = set([  "kind",  "transactions",  "holdings",  "valued_on",  ])
         self._props = StatementPageProperties(self._bldr, self._properties)
 
     def type(self) -> baml_py.FieldType:
@@ -2054,6 +2113,14 @@ class StatementPageProperties:
     @property
     def transactions(self) -> type_builder.ClassPropertyViewer:
         return type_builder.ClassPropertyViewer(self.__bldr.property("transactions"))
+    
+    @property
+    def holdings(self) -> type_builder.ClassPropertyViewer:
+        return type_builder.ClassPropertyViewer(self.__bldr.property("holdings"))
+    
+    @property
+    def valued_on(self) -> type_builder.ClassPropertyViewer:
+        return type_builder.ClassPropertyViewer(self.__bldr.property("valued_on"))
     
     
 
