@@ -1,0 +1,35 @@
+# Banco de palabras difíciles para la voz clonada local.
+# `release.py banco` dice cada frase 5 veces por grafía y tres oyentes (Whisper turbo, medium, small) la
+# escuchan. Una grafía solo entra en pronunciacion.yaml si sale limpia 5 de 5. La primera grafía de cada
+# entrada es la que se usa hoy; si es la palabra misma, hoy no hay entrada en el léxico.
+# Whisper no oye una palabra mal acentuada si la escribe bien: el oído del usuario decide al final.
+- palabra: control              # no hard word: what the listeners get wrong on an easy sentence is the bank's noise floor
+  frase: Juan lo escribe ahora, en frío.
+  grafias: [control]
+- palabra: MyBrainStock
+  frase: MyBrainStock te hace estas cuatro preguntas antes de que compres.
+  grafias: [mái brein stoc]
+- palabra: mybrainstock.com
+  frase: Gratis, en mybrainstock.com.
+  grafias: [mái brein stoc punto com]
+- palabra: Úsalo
+  frase: Úsalo gratis en mybrainstock.com.
+  grafias: [Úsalo, Usaló]      # «Pruébalo» is another word: a script change, not a spelling
+- palabra: Nvidia
+  frase: Marcos quiere comprar Nvidia hoy mismo.
+  grafias: [Nvidia, Enbidia]
+- palabra: S&P
+  frase: Tu cartera frente al S&P, con tu dinero.
+  grafias: [ese i pe]
+- palabra: IBEX
+  frase: El IBEX cerró el año en positivo.
+  grafias: [íbex]
+- palabra: '36.400'
+  frase: Las acciones de Lucía valen casi 36.400.
+  grafias: ['36.400']
+- palabra: '20 %'
+  frase: ¿Qué haré si cae un 20 %?
+  grafias: ['20 %']
+- palabra: '1,8 %'
+  frase: Cerca de un 1,8 % al año.
+  grafias: ['1,8 %']

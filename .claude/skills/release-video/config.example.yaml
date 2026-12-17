@@ -32,6 +32,21 @@ voice:
     stability: 0.5
     similarity_boost: 0.75
     style: 0.2
+  # Local clone (per-release config, see assets/templates/config_voz.yaml):
+  # local: {python: <env with mlx-audio>, ref: <voice.mp3>, lang: es, voces: {juan: <ref.wav>}}
+  # frases:                        # scenes written as `frases:` (scripts/frases.py); defaults shown
+  #   tomas: 4                     # takes per phrase
+  #   tomas_max: 12                # none of those passes: keep trying up to this many, stop at the first that does
+  #   parar_con: 0                 # stop at the n-th take that passes; 0 = always do all takes
+  #   pausa: 0.4                   # s after a phrase that gives no pause
+  #   silencio_max: 0.17           # s, longest dip inside a word or where the text has no comma
+  #   pausa_coma_max: 0.4          # s, longest breath at a comma inside a phrase
+  #   ritmo_max: 21                # characters per second
+  #   oyentes: [mlx-community/whisper-medium-mlx, mlx-community/whisper-small-mlx]  # second opinion; [] = off
+  #   tono_max: 8                  # semitones from the reference voice: further = another voice, take fails
+  #   tono_usual: 5                # takes within this are preferred when choosing
+  #   sin_corte: ['mái brein stoc']  # spoken sequences that must sound as one word (set per language)
+  #   corte_palabra: 0.1           # s, longest cut inside one of them
 
 video:
   viewport: [1440, 810]            # CSS px = captured frame size (CDP screencast delivers CSS px)
@@ -67,6 +82,23 @@ sfx:                               # assets/sfx/*.wav, made by scripts/make_sfx.
   enabled: true
   volume_db: -12                   # all effects, after the music duck
   gain: {click: 0, pop: -2, whoosh: -4}   # per kind, added to volume_db
+  bajo_voz_db: 8                   # `qa` fails an effect whose loudest moment is less than this under the voice
+
+upload_cap_kb: 10111               # upload tool limit; `qa` reports whether the master fits (the original is published, never a re-encode)
+
+# Rules `check` applies to a 2D story (scripts/reglas.py). Each is a user decision; switch one off per release only on their word.
+reglas:
+  sin_ia: true                     # no «IA» in the narration
+  pausa_cifra: true                # a pause after every number
+  cierre: {es: 'Síguenos para más'}   # last words of every video
+  enlace_solo_cierre: true         # the link only in the closing scene
+  marca_solo_cierre: true          # in a story, nothing of the brand before the closing scene
+  gancho_ultimos: 10               # the hook repeats none of the last N rows of calendario.md
+  plano_max: 5.0                   # seconds without a cut before a warning
+  voz_desde: 0.15                  # the first word starts this early
+  textos_primer_segundo: 1         # written texts in the first second, captions apart
+  frase_corta: 2                   # warn on phrases this short
+  cola_bocadillo: 100              # px a bubble's tail tip may sit from the nearest character
 
 audio:
   lufs: -16

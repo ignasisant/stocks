@@ -177,6 +177,26 @@ async def _edge(text: str, cfg: dict, mp3: Path) -> list[dict]:
     return [w for w in words if WORD.search(w['spoken'])]
 
 
+def _local(text: str, cfg: dict, mp3: Path) -> list[dict]:
+    """
+    Clone a reference voice locally (VoxCPM2 + Whisper timings) through voxcpm_tts.py.
+
+    :param text: str, spoken text
+    :param cfg: dict, voice.local config: python (env with mlx-audio) and ref (audio to clone)
+    :param mp3: Path, output path; the helper writes a wav beside it and it is converted here
+    :return: list[dict], spoken word timings
+    """
+    wav = mp3.with_suffix('.raw.wav')
+    wj = mp3.with_suffix('.words.json')
+    helper = Path(__file__).with_name('voxcpm_tts.py')
+    run([str(Path(cfg['python']).expanduser()), str(helper), text, str(wav), str(Path(cfg['ref']).expanduser()), str(wj), cfg.get('lang', 'es')])
+    run([ffmpeg(), '-y', '-v', 'error', '-i', str(wav), str(mp3)])
+    words = json.loads(wj.read_text())
+    wav.unlink(missing_ok=True)
+    wj.unlink(missing_ok=True)
+    return [w for w in words if WORD.search(w['spoken'])]
+
+
 def _elevenlabs(text: str, cfg: dict, mp3: Path) -> list[dict]:
     """
     Synthesize with ElevenLabs /with-timestamps and rebuild word timings from characters.
@@ -273,6 +293,35 @@ def tighten_gaps(wav: Path, words: list[dict], gap: float) -> list[dict]:
     return [{**wd, 'start': shift(wd['start']), 'end': shift(wd['end'])} for wd in words]
 
 
+def trim_tail(wav: Path, last_end: float, pad: float = 0.12, fade: float = 0.04) -> None:
+    """
+    Cut the wav right after the last spoken word, with a short fade.
+
+    The local voice clone sometimes adds a burst of noise 0.1-0.3 s after the final word; it is not speech,
+    so anything past `last_end + pad` is dropped. Rewrites the wav in place.
+
+    :param wav: Path, mono wav to edit in place
+    :param last_end: float, end of the last spoken word, seconds
+    :param pad: float, silence kept after the last word, seconds
+    :param fade: float, fade-out at the cut, seconds
+    """
+    import wave
+
+    import numpy as np
+
+    with wave.open(str(wav)) as w:
+        sr, params = w.getframerate(), w.getparams()
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float64)
+    cut = min(len(x), int((last_end + pad) * sr))
+    x = x[:cut]
+    f = min(len(x), int(fade * sr))
+    if f:
+        x[-f:] *= np.linspace(1, 0, f)
+    with wave.open(str(wav), 'wb') as w:
+        w.setparams(params)
+        w.writeframes(x.astype(np.int16).tobytes())
+
+
 def synth_scene(scene: dict, cfg: dict, lexicon: dict, out_dir: Path) -> dict:
     """
     Produce <id>.wav and the word timings for one scene, retrying flaky providers.
@@ -292,8 +341,12 @@ def synth_scene(scene: dict, cfg: dict, lexicon: dict, out_dir: Path) -> dict:
                 words = asyncio.run(_edge(spoken, cfg['voice']['edge'], mp3))
             elif provider == 'elevenlabs':
                 words = _elevenlabs(spoken, cfg['voice']['elevenlabs'], mp3)
+            elif provider == 'local':
+                words = _local(spoken, cfg['voice']['local'], mp3)
             else:
-                sys.exit(f'Unknown voice provider {provider!r} (edge | elevenlabs)')
+                sys.exit(
+                    f'Unknown voice provider {provider!r} (edge | elevenlabs | local)'
+                )
             break
         except Exception as e:  # noqa: BLE001 - network providers fail in many ways
             if attempt == 2:
@@ -318,25 +371,45 @@ def synth_scene(scene: dict, cfg: dict, lexicon: dict, out_dir: Path) -> dict:
     mp3.unlink(missing_ok=True)
     if cfg['voice'].get('tighten_gap'):
         words = tighten_gaps(wav, words, float(cfg['voice']['tighten_gap']))
+    if words:
+        trim_tail(wav, words[-1]['end'])
     dur = media_duration(wav)
+    aligned = bool(words) and sum(n for _, n in mapping) == len(words)
+    if not aligned:
+        # The provider counted the words another way («20%», the brand): place ours on the audio itself.
+        try:
+            from alinear import align as place
+
+            forced = place(wav, spoken, str((cfg['voice'].get('local') or {}).get('lang') or cfg.get('language', 'es'))[:2])
+            if len(forced) == sum(n for _, n in mapping):
+                words, aligned = forced, True
+        except Exception as e:  # noqa: BLE001 - no aligner in this env, or audio too long: keep the estimate and say so
+            print(f'{scene["id"]}: word times estimated, not aligned ({e})', file=sys.stderr)
     return {
         'id': scene['id'],
         'duration': dur,
         'spoken': spoken,
         'words': align(mapping, words, dur),
+        # False = the times above are spread by word length, not read from the audio (qa warns).
+        'alineado': aligned,
     }
 
 
 def synth_all(
-    work: Path, board: dict, cfg: dict, only: list[str] | None = None
+    work: Path, board: dict, cfg: dict, only: list[str] | None = None, seed: int = 0, takes: int | None = None
 ) -> dict:
     """
     Narrate every scene (or a subset) and write audio/timings.json.
+
+    A scene with `frases:` is voiced phrase by phrase when the voice is the local clone (frases.py);
+    any other scene, or any other provider, is voiced whole as before.
 
     :param work: Path, release work directory
     :param board: dict, storyboard
     :param cfg: dict, full skill config
     :param only: list[str] | None, scene ids to regenerate
+    :param seed: int, phrase scenes: added to every seed, so the whole run gives new takes
+    :param takes: int | None, phrase scenes: takes per phrase (default `voice.frases.tomas`)
     :return: dict, timings keyed by scene id
     """
     out_dir = work / 'audio'
@@ -344,15 +417,29 @@ def synth_all(
     path = out_dir / 'timings.json'
     timings = json.loads(path.read_text()) if path.exists() else {}
     lexicon = load_lexicon(cfg.get('lexicon', 'pronunciacion.yaml'))
-    for scene in board['scenes']:
-        if only and scene['id'] not in only:
+    todo = [s for s in board['scenes'] if not only or s['id'] in only]
+    by_phrase = [s for s in todo if s.get('frases') and cfg['voice']['provider'] == 'local']
+    failed: list[str] = []
+    if by_phrase:
+        from frases import synth
+
+        done, failed = synth(by_phrase, cfg, lexicon, out_dir, seed, takes)
+        for s in by_phrase:
+            timings.pop(s['id'], None)  # a scene that failed keeps no earlier timing: `build` then refuses to run
+        timings.update(done)
+    for scene in todo:
+        if scene in by_phrase:
             continue
         timings[scene['id']] = synth_scene(scene, cfg, lexicon, out_dir)
-        print(
-            f'{scene["id"]:<14} {timings[scene["id"]]["duration"]:5.1f}s  {len(scene["narration"].split())} words'
-        )
+    for scene in todo:
+        t = timings.get(scene['id'])
+        if t and not any(f.startswith(f'{scene["id"]}:') for f in failed):
+            print(f'{scene["id"]:<14} {t["duration"]:5.1f}s  {len(scene["narration"].split())} words')
     timings = {s['id']: timings[s['id']] for s in board['scenes'] if s['id'] in timings}
     write_json(path, timings)
+    if failed:
+        print('\n'.join(f'ERROR {f}' for f in failed), file=sys.stderr)
+        sys.exit('Ninguna toma dijo esas frases: cambia el texto o da otra `semilla:` a la frase. Las demás escenas están hechas.')
     total = sum(t['duration'] for t in timings.values())
     print(f'narration total {total:.1f}s')
     return timings

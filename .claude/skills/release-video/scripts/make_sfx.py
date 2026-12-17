@@ -84,6 +84,54 @@ def whoosh() -> np.ndarray:
     return np.stack([sig * left, sig * right], axis=1)
 
 
+def riser() -> np.ndarray:
+    """
+    Build-up before a reveal: band-passed noise plus a sine, both climbing, cut at the peak.
+
+    :return: np.ndarray, stereo (n, 2)
+    """
+    secs = 1.4
+    t = t_axis(secs)
+    k = t / secs
+    noise = RNG.standard_normal(len(t))
+    cutoff = 250 + 5500 * k**2
+    band = lowpass(noise, cutoff) - lowpass(noise, cutoff * 0.3)
+    f = 180 + 900 * k**2
+    tone = np.sin(2 * np.pi * np.cumsum(f) / SR)
+    sig = (0.8 * band + 0.25 * tone) * k**1.6
+    return np.stack([sig, sig], axis=1)
+
+
+def impact() -> np.ndarray:
+    """
+    Cinematic hit: a sub sine dropping 90 → 38 Hz, a short noise thump and a slow tail.
+
+    :return: np.ndarray, stereo (n, 2)
+    """
+    t = t_axis(1.1)
+    f = 38 + 52 * np.exp(-t / 0.09)
+    sub = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.35)
+    thump = lowpass(RNG.standard_normal(len(t)), 900) * np.exp(-t / 0.03)
+    sig = np.clip(t / 0.002, 0, 1) * (sub + 0.5 * thump)
+    return np.stack([sig, sig], axis=1)
+
+
+def tension() -> np.ndarray:
+    """
+    Low unsettling swell: two detuned 55 Hz-ish saws, filtered open, with a slow tremolo.
+
+    :return: np.ndarray, stereo (n, 2)
+    """
+    secs = 2.0
+    t = t_axis(secs)
+    k = t / secs
+    saw = lambda f: 2 * ((t * f) % 1.0) - 1  # noqa: E731
+    raw = saw(55) + saw(55.9) + 0.6 * saw(82.5)
+    body = lowpass(raw, 150 + 700 * k)
+    sig = body * np.sin(np.pi * k) ** 1.5 * (0.8 + 0.2 * np.sin(2 * np.pi * 5 * t))
+    return np.stack([sig, sig], axis=1)
+
+
 def write(path: Path, sig: np.ndarray, peak: float) -> None:
     """
     Normalise to a peak and write 16-bit stereo wav with 3 ms fades at both ends.
@@ -118,6 +166,9 @@ def main(out: str) -> None:
     write(d / 'click.wav', click(), 0.7)
     write(d / 'pop.wav', pop(), 0.6)
     write(d / 'whoosh.wav', whoosh(), 0.5)
+    write(d / 'riser.wav', riser(), 0.5)
+    write(d / 'impact.wav', impact(), 0.6)
+    write(d / 'tension.wav', tension(), 0.5)
 
 
 if __name__ == '__main__':

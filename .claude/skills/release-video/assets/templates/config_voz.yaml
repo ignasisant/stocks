@@ -1,0 +1,36 @@
+# Landing / multi-language narration: the user's clone in Spanish, Edge neural voices in English and Italian
+# (2026-12-10: the clone of gancho_vcB_referencia.mp3 speaks en/it with a Spanish accent, so those use Edge).
+# Use: release.py --config <this file> tts|build|qa   (global flag BEFORE the subcommand; pick the language
+# with `release.language: es-ES|en-US|it-IT` in escenas.yaml). A language entry may carry `provider` and `local`.
+voice:
+  provider: edge
+  tighten_gap: 0.35
+  edge:
+    voice: en-US-AndrewNeural
+    rate: '+4%'
+  local:
+    python: ~/.cache/release-video/tts-venv/bin/python   # env with mlx-audio, mlx-whisper, soundfile, num2words
+    ref: ~/Documents/stocks/.claude/skills/release-video/assets/voices/gancho_vcB_referencia.mp3
+language: es-ES
+languages:
+  es-ES:
+    provider: local                # VoxCPM2 clone
+    voice: es-ES-AlvaroNeural      # unused while provider is local
+    local: {lang: es}
+    lexicon: pronunciacion.yaml
+    timezone: Europe/Madrid
+    demo_email: video-demo@example.com
+  en-US:
+    provider: edge
+    voice: en-US-AndrewNeural
+    rate: '+4%'
+    lexicon: pronunciacion.en-US.yaml
+    timezone: America/New_York
+    demo_email: video-demo-en@example.com
+  it-IT:
+    provider: edge
+    voice: it-IT-DiegoNeural       # male, matches the narrator; it-IT-IsabellaNeural (female)
+    rate: '+4%'
+    lexicon: pronunciacion.it-IT.yaml
+    timezone: Europe/Rome
+    demo_email: video-demo-it@example.com   # account to create before recording UI scenes in Italian

@@ -193,6 +193,80 @@ def contact_sheet(
     return files + [str(grid)]
 
 
+def first_frame(video: Path, later: float = 1.0) -> tuple[float, float]:
+    """
+    How much is drawn on frame 0 against the frame one second in: share of pixels that sit on an edge.
+    A scene that fades or pops in opens on an almost empty frame, the one a feed shows before anyone decides to stay.
+
+    :param video: Path, final mp4
+    :param later: float, second of the frame to compare with
+    :return: tuple[float, float], (edge share at 0 s, edge share at `later`)
+    """
+    import numpy as np
+
+    def ink(t: float) -> float:
+        raw = subprocess.run(
+            [ffmpeg(), '-v', 'error', '-ss', f'{t:.3f}', '-i', str(video), '-frames:v', '1', '-vf', 'scale=108:192', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
+            capture_output=True,
+        ).stdout
+        if len(raw) != 108 * 192:
+            return 0.0
+        g = np.frombuffer(raw, dtype=np.uint8).reshape(192, 108).astype(float)
+        return float((np.abs(np.diff(g, axis=0))[:, :-1] + np.abs(np.diff(g, axis=1))[:-1, :] > 24).mean())
+
+    return ink(0.0), ink(later)
+
+
+def levels(wav: Path, gain: float = 0.0) -> list[float]:
+    """
+    :param wav: Path, mono or stereo PCM wav
+    :param gain: float, dB added to every window
+    :return: list[float], RMS in dB of each 100 ms window that is not silence
+    """
+    import wave
+
+    import numpy as np
+
+    with wave.open(str(wav)) as w:
+        sr, ch, sw = w.getframerate(), w.getnchannels(), w.getsampwidth()
+        a = np.frombuffer(w.readframes(w.getnframes()), dtype={2: np.int16, 4: np.int32}[sw]).astype(float) / (2 ** (8 * sw - 1))
+    if ch > 1:
+        a = a.reshape(-1, ch).mean(1)
+    k = int(sr * 0.1)
+    m = len(a) // k
+    if not m:
+        return []
+    db = 20 * np.log10(np.maximum(np.sqrt((a[: m * k].reshape(m, k) ** 2).mean(1)), 1e-9))
+    return [float(x) + gain for x in db if x > -50]
+
+
+def effects_under_voice(parts: list[dict], cfg: dict) -> tuple[float, float, list[str]]:
+    """
+    Loudest moment of each sound effect against the voice, from the stems the mix is made of (the final mix
+    cannot tell them apart). Effects added outside the pipeline are not seen.
+
+    :param parts: list[dict], scene layout with `meta` (clip.json) and `wav`
+    :param cfg: dict, full skill config (`sfx.bajo_voz_db`: how far under the voice an effect must stay)
+    :return: tuple[float, float, list[str]], (voice p90 dB, loudest effect dB, effects over the limit)
+    """
+    import numpy as np
+    from assemble import sound_cues
+
+    voice = [x for p in parts if p.get('wav') for x in levels(Path(p['wav']))]
+    cues = sound_cues(parts, cfg)
+    if not voice or not cues:
+        return 0.0, 0.0, []
+    v90 = float(np.percentile(voice, 90))
+    limit = v90 - float((cfg.get('sfx') or {}).get('bajo_voz_db', 8))
+    top, over = -99.0, []
+    for t, wav, gain in cues:
+        peak = max(levels(Path(wav), gain) or [-99.0])
+        top = max(top, peak)
+        if peak > limit + 0.5:
+            over.append(f'{Path(wav).stem} at {t:.1f}s is {peak - v90:+.1f} dB from the voice')
+    return v90, top, over
+
+
 def qa(work: Path, build: Path, board: dict, cfg: dict, timings: dict) -> dict:
     """
     Run every check, write qa/report.json and return it; `ok` is False on any hard failure.
@@ -226,11 +300,31 @@ def qa(work: Path, build: Path, board: dict, cfg: dict, timings: dict) -> dict:
     if loud['true_peak'] > cfg['audio']['true_peak'] + 0.6:
         warns.append(f'true peak {loud["true_peak"]} dBFS')
     # Silence between narrations (music keeps playing, but the voice must not vanish).
-    spans = [
-        (p['start'] + 0.35, p['start'] + 0.35 + timings[p['id']]['duration'])
-        for p in layout
-        if p.get('wav')
-    ]
+    for p in layout:
+        p['meta'] = read_json(build / CLIPS / p['id'] / 'clip.json')
+    off = lambda p: p['meta'].get('narration_offset', 0.35)  # noqa: E731
+    spans = [(p['start'] + off(p), p['start'] + off(p) + timings[p['id']]['duration']) for p in layout if p.get('wav')]
+    # First second: what the feed shows before anyone decides to stay.
+    ink0, ink1 = first_frame(video)
+    # Measured: empty openings read 0 % and 5 % (dia-inversor, analiza v7), a composed one 70 %; published videos
+    # that fade in read 22-46 %. Under 15 % fails; up to 60 % is a warning, since no opening in between was judged.
+    # Only a 2D opening can fail: that is where it was measured and where `intro: false` exists. A recorded or
+    # card opening that reads empty is a warning (the dark openings of older masters read 2-6 %, never judged).
+    drawn_2d = (board.get('scenes') or [{}])[0].get('kind') == 'explainer2d'
+    if ink1 > 0 and ink0 < 0.6 * ink1:
+        empty = ink0 < 0.15 * ink1
+        (fails if empty and drawn_2d else warns).append(
+            f'first frame {"nearly empty" if empty else "half drawn"} ({ink0 / ink1:.0%} of what is drawn one second in): '
+            + ('open the first scene already composed (`intro: false` in its explainer2d block)' if drawn_2d else 'the feed shows this frame; open on content')
+        )
+    voiced = [p for p in layout if p.get('wav')]
+    if voiced and voiced[0] is layout[0]:
+        w0 = (timings[voiced[0]['id']].get('words') or [{}])[0].get('start', 0.0)
+        if off(voiced[0]) + w0 > 0.25:
+            warns.append(f'the voice starts at {off(voiced[0]) + w0:.2f}s; give the first scene `lead: 0.1`')
+    v90, top, over = effects_under_voice(layout, cfg)
+    if over:
+        fails.append(f'sound effects too close to the voice (limit {cfg.get("sfx", {}).get("bajo_voz_db", 8)} dB under it): ' + '; '.join(over[:4]))
     for (a0, a1), (b0, _) in zip(spans, spans[1:]):
         if b0 - a1 > 2.6:
             warns.append(f'{b0 - a1:.1f}s without narration at {a1:.1f}s')
@@ -250,6 +344,9 @@ def qa(work: Path, build: Path, board: dict, cfg: dict, timings: dict) -> dict:
             or len(c['lines']) > sub['max_lines']
         ):
             warns.append(f'long cue at {c["start"]:.1f}s: {" / ".join(c["lines"])}')
+    estimated = [sid for sid, t in timings.items() if t.get('alineado') is False]
+    if estimated:
+        fails.append(f'subtitle timing spread by word length, not aligned to the voice: {", ".join(estimated)} (voice the scene with `frases:`)')
     cfg = {
         **cfg,
         'pii': {**cfg['pii'], 'release_allow': board['release'].get('pii_allow', [])},
@@ -265,9 +362,12 @@ def qa(work: Path, build: Path, board: dict, cfg: dict, timings: dict) -> dict:
                 pii[p['id']] = hits
             if errs := sorted(set(ERROR_HINTS.findall(text))):
                 errors[p['id']] = errs
-        meta = read_json(build / CLIPS / p['id'] / 'clip.json')
+        meta = p['meta']
         if meta.get('overrun', 0) > 1.0:
             warns.append(f'{p["id"]}: actions overran narration by {meta["overrun"]}s')
+        seen = meta.get('safe_problems') or []
+        if seen:
+            warns.append(f'{p["id"]}: outside the safe zone: {seen[0]}' + (f' (+{len(seen) - 1} more)' if len(seen) > 1 else ''))
     if pii:
         fails.append('possible PII on screen: ' + json.dumps(pii, ensure_ascii=False))
     if errors:
@@ -284,6 +384,11 @@ def qa(work: Path, build: Path, board: dict, cfg: dict, timings: dict) -> dict:
         'video': info['video'],
         'audio': info['audio'],
         'cues': len(cues),
+        'first_frame': {'drawn_at_0s': round(ink0, 4), 'drawn_at_1s': round(ink1, 4)},
+        'effects': {'voice_p90_db': round(v90, 1), 'loudest_effect_db': round(top, 1)},
+        # Publishing uploads the original: the upload tool takes up to `upload_cap_kb`; over it, decide with the user how it goes in.
+        'size_kb': round(video.stat().st_size / 1024),
+        'fits_upload': video.stat().st_size / 1024 <= cfg.get('upload_cap_kb', 10111),
         'frames': sheet,
     }
     write_json(qa_dir / 'report.json', report)

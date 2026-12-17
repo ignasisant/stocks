@@ -34,10 +34,22 @@ canvas,#svg{position:absolute;left:0;top:0;width:1080px;height:1920px}
 #stage.canal #sub{color:#1D2233}
 #stage.canal #badge div{background:#fff;color:#1D2233;border-color:var(--bcol)}
 #stage.canal #badge small{color:#4A4F66}
+#stage.anime #title{font-weight:900;color:#fff;letter-spacing:.01em;-webkit-text-stroke:14px #18161C;paint-order:stroke fill;text-shadow:8px 9px 0 #7F3FE8;font-style:italic}
+#stage.anime #title b{color:#C6B7FB;text-shadow:8px 9px 0 #7F3FE8}
+#stage.anime #pill span{background:#7F3FE8;border:4px solid #18161C;color:#fff;border-radius:10px;transform:skewX(-10deg);box-shadow:6px 6px 0 #18161C;backdrop-filter:none}
+#stage.anime #pill i{background:#C6B7FB;box-shadow:none;border-radius:2px}
+#stage.anime #sub{color:#fff;-webkit-text-stroke:9px #18161C;paint-order:stroke fill;font-weight:700}
+#stage.anime #badge div{background:#fff;color:#18161C;border:5px solid #18161C;border-radius:14px;box-shadow:8px 8px 0 #7F3FE8}
+#stage.anime #badge small{color:#18161C}
+#stage.anime #wm{color:#fff}
 </style></head>
 <body><div id="stage">
 <canvas id="bg" width="1080" height="1920"></canvas>
 <svg id="svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
+<svg width="0" height="0" style="position:absolute"><filter id="ink" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+<feMorphology in="SourceAlpha" operator="dilate" radius="4.5" result="d"/><feFlood flood-color="#18161C"/><feComposite in2="d" operator="in" result="o"/>
+<feComponentTransfer in="SourceGraphic" result="p"><feFuncR type="discrete" tableValues="0 .14 .28 .43 .57 .71 .86 1"/><feFuncG type="discrete" tableValues="0 .14 .28 .43 .57 .71 .86 1"/><feFuncB type="discrete" tableValues="0 .14 .28 .43 .57 .71 .86 1"/></feComponentTransfer>
+<feColorMatrix in="p" type="saturate" values="1.25" result="s"/><feMerge><feMergeNode in="o"/><feMergeNode in="s"/></feMerge></filter></svg>
 <canvas id="fx" width="1080" height="1920"></canvas>
 <div id="pill"><span><i></i><em id="pilltxt" style="font-style:normal"></em></span></div>
 <div id="title"></div><div id="sub"></div>

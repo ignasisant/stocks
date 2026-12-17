@@ -220,6 +220,8 @@ def write_ass(
     box: bool = False,
     outline: int = 7,
     bold: bool = True,
+    text_color: str = '#FFFFFF',
+    outline_color: str = '#000000',
 ) -> None:
     """
     Write cues as ASS: bottom by default (top when flagged). Default is the canal look: heavy white
@@ -233,17 +235,21 @@ def write_ass(
     :param box: bool, draw an opaque box behind the text instead of an outline
     :param outline: int, outline width in px when there is no box
     :param bold: bool, heavy weight
+    :param text_color: str, #RRGGBB of the text (a light theme uses dark ink)
+    :param outline_color: str, #RRGGBB of the outline
     :return: None
     """
     weight = -1 if bold else 0
+    tc = _ass_color(text_color).rstrip('&')
     if box:
         border = '3,13,0'
         colours = '&H00181818,&H00181818'
     else:
         border = f'1,{outline},2'
-        colours = '&H00000000,&H00000000'
+        oc = _ass_color(outline_color).rstrip('&')
+        colours = f'{oc},{oc}'
     style = (
-        f'{font},{size},&H00FFFFFF,&H00FFFFFF,{colours},{weight},0,0,0,100,100,0.3,0,{border},'
+        f'{font},{size},{tc},{tc},{colours},{weight},0,0,0,100,100,0.3,0,{border},'
         '{align},' + f'{CAPTION_SIDE},{CAPTION_SIDE}' + ',{margin},1'
     )
     head = [

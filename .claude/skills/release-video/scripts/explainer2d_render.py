@@ -62,6 +62,38 @@ def resolve_cuts(scene: dict, words: list[dict]) -> dict:
     return out
 
 
+def resolve_sfx(scene: dict, words: list[dict]) -> list[dict]:
+    """
+    Turn the scene's `sfx:` list into cues in scene seconds: `at: <s>` or `on: <word>` plus `kind`.
+
+    `on:` finds the word searched forward through the narration and lands on its start. A riser's time
+    is the payoff (assemble starts it earlier).
+
+    :param scene: dict, the `explainer2d:` block
+    :param words: list[dict], words with t0/t1 in scene seconds
+    :return: list[dict], [{'t', 'kind'}]
+    """
+    from assemble import SFX_KINDS
+
+    cues, pos = [], 0
+    for c in scene.get('sfx') or []:
+        c = dict(c)
+        if True in c:  # YAML 1.1 reads a bare `on:` key as boolean True
+            c['on'] = c.pop(True)
+        if c.get('kind') not in SFX_KINDS:
+            raise ValueError(f'explainer2d: sfx kind {c.get("kind")!r} not in {SFX_KINDS}')
+        if 'on' in c:
+            key = norm(str(c['on']))
+            hit = next((i for i in range(pos, len(words)) if norm(words[i]['text']).startswith(key)), None)
+            if hit is None:
+                raise ValueError(f'explainer2d: sfx `on: {key}` not found in narration after word #{pos}')
+            t, pos = words[hit]['t0'], hit + 1
+        else:
+            t = float(c['at'])
+        cues.append({'t': round(t, 3), 'kind': c['kind']})
+    return cues
+
+
 def build_spec(spec: dict, timing: dict | None, brand: dict, scale: float, watermark: str = '') -> dict:
     """
     Fill defaults the engine needs: size, fps, brand tokens, watermark and spoken words.
@@ -268,12 +300,13 @@ def scene_spec(scene: dict, timing: dict, cfg: dict) -> tuple[dict, float, float
     :return: tuple, (spec, total, lead, audio)
     """
     v = cfg['video']
-    lead, tail = v['scene_lead'], v['scene_tail']
+    lead, tail = scene.get('lead', v['scene_lead']), scene.get('tail', v['scene_tail'])
     audio = timing.get('duration', 2.5)
     total = lead + audio + tail
     words = [{'text': w['text'], 't0': lead + w['start'], 't1': lead + w['end']} for w in timing.get('words', [])]
     spec = {
         'width': W, 'height': H, 'fps': FPS,
+        'style': v.get('explainer2d_style', ''),
         'words': words,
         'scenes': [{**resolve_cuts(scene, words), 'start': 0, 'end': total}],
     }
@@ -306,6 +339,7 @@ def render_explainer2d(clip_dir: Path, scene: dict, timing: dict, cfg: dict) -> 
         'trimmed': 0,
         'cut_holds': 0,
         'highlights': [],
+        'sfx': resolve_sfx(scene, spec['words']) if scene.get('sfx') else [],
         'safe_problems': problems,
     }
     write_json(clip_dir / 'clip.json', meta)

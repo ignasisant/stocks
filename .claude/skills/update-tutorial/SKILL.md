@@ -95,6 +95,13 @@ Rules that matter:
   fails when a section has no core stop, or two. A tab or a capability
   inside a section leaves `core` off, sits after its section's stop in
   `STEPS`, and is reached from its "what's new" card and `?tour=<id>`.
+- A guide stop can point at the very thing it explains: put
+  `data-tour="<step id>"` on one compact element of that step's page (the
+  import drop zone, the review verdict bar). While walking the guide, the shell
+  dims the page and rings that element (`shell/Spotlight.tsx`); a stop whose page
+  carries none, or whose element is taller than ~60% of the screen (45% on a
+  phone), keeps the plain card. No registry field: the attribute *is* the
+  anchor. Pick small elements, never a whole section.
 - A newcomer (no book yet, or the guide still on offer) is dealt no "what's
   new" cards at all (`onboarding.newcomer`); they get the guide instead.
 
@@ -188,3 +195,21 @@ test with it.
 Then look at it: `uv run stocks dashboard`, and open `?tour=<step id>` to land
 straight on the new step (`?tour=1` starts from the top). A step whose body
 does not match what the page shows is worse than no step.
+
+## Page walks are not announcements
+
+A page with something to *do* on it (Mi plan: three tabs, an AI draft, rules)
+can walk its reader through itself on the first visit: the page dims and one
+part is ringed at a time (`shell/PageTour.tsx`, steps in `shell/pageTours.ts`,
+the page list in `onboarding.PAGE_TOURS`). It is help, never news: adding or
+changing one is **no** `News` item and no `Step`.
+
+- Two to four steps, one per thing the reader can do, not per thing the page
+  shows. Mark each target with `data-walk="<anchor>"` (or `<Card walk>`).
+- Copy `tour.walk_<page>_<id>_h` (≤40) and `_b` (≤150) in every locale.
+- A tab with a screen of its own gets its own walk, keyed `page:tab`
+  (`review:journal`), owed the first time that tab opens; copy keys swap the
+  colon for `_`. The page's walk then covers its other tabs.
+- Add the slug to `onboarding.PAGE_TOURS` and to `PAGE_TOURS` in the
+  frontend; `tests/test_page_walks.py` fails when they, the copy or the
+  anchors disagree. A page can also carry `<WalkButton page>` in its header.

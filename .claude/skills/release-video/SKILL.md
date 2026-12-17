@@ -1,11 +1,12 @@
 ---
 name: release-video
-description: Make a short explainer/social video (≤60 s) of a MyBrainStock release or feature — real product footage of the app signed in as a throwaway demo account, recorded with Playwright, natural Spanish voice-over, burned-in + .srt subtitles, soft music, branded cards — plus post copy for Instagram/TikTok/X/LinkedIn. Use it whenever the user asks for a video of a release, PR or feature, a demo/tutorial/explainer clip, "vídeo de la release", "vídeo de las novedades", "vídeo para redes", or wants to show what a change does, even without saying "skill".
+description: Make a short explainer/social video (≤60 s) of a MyBrainStock release or feature — by default a 2D story with characters voiced phrase by phrase in the cloned Spanish voice; as a variant, real product footage of the app signed in as a throwaway demo account, recorded with Playwright — with burned-in + .srt subtitles, soft music, branded closing — plus post copy for Instagram/TikTok/X/LinkedIn. Use it whenever the user asks for a video of a release, PR or feature, a demo/tutorial/explainer clip, "vídeo de la release", "vídeo de las novedades", "vídeo para redes", or wants to show what a change does, even without saying "skill".
 ---
 
 # release-video — vídeo de una novedad de MyBrainStock
 
-Pipeline: **gather → guion → aprobación → voz → grabación → montaje → QA → notas**.
+Pipeline (historia 2D, por defecto): **tema → guion → aprobación → borrador → voz → aprobación → montaje → QA → aprobación → notas**.
+Variante grabación de la app: gather → guion → aprobación → voz → grabación → montaje → QA → notas.
 Mechanics are in `scripts/release.py`; your job is understanding the change, writing script and
 storyboard, driving the app and judging the result. Adapted from Amphora's hermes-release-video.
 
@@ -26,13 +27,41 @@ app's real mobile UI, legible on a phone. A scene overrides its desktop steps wi
 Set `mobile_ui_viewport: null` to fall back to cropping the 16:9 take (`focus: [fx, fy]`).
 Deliverable: `release_<ver>_9x16.mp4`/`.srt`; optional `release_<ver>.mp4`. Free: ffmpeg only.
 
-**Start from the standard format: read `references/formato.md` first.** It fixes the spine (hook on
-real UI → mapa → IA → MCP → branded outro), the landing branding and the demo-account workflow, so a
-new video is copy and steps, not a redesign.
+**Start from the standard format: read `references/formato.md` first.** Default since 2026-12-15 (user
+decision): a 2D story (`kind: explainer2d`) with the local cloned voice, audio phrase by phrase and
+three approvals (script, audio, video); the brand shows only in the closing scene. Recording the app
+(hook on real UI → mapa → IA → MCP → branded outro, the flow sections 1, 4 and the template describe)
+is the variant, for when the app on screen is the proof. Both share the landing branding.
+
+## The default flow: a 2D story, three approvals
+Each stage ends in something the user approves before the next one starts (script → audio → video).
+`C="--config $W/config.yaml"` (written by `init`; a global flag, before the subcommand).
+
+| # | Stage | Command | Done when |
+|---|---|---|---|
+| 1 | Topic | fill `W/validacion_tema.md` (`references/ganchos.md`, "Validación") | the table is shown to the user: outlier ×3 over the account's median in 2+ accounts |
+| 2 | Script | write `W/guion.md` (three hooks, critics' round) and `escenas.yaml` with `frases:`; `$PY $R $C check --work $W --format 9x16` | `check` OK and **the user approves the script** |
+| 3 | Draft | `$PY $R $C borrador --work $W --format 9x16` → `borrador.png` (no voice needed, seconds) | composition reads on a phone; fix planes here, not on a finished version |
+| 4 | Audio | `$PY $R $C tts --work $W`, then `$PY $R $C frases --work $W` | every phrase voiced; listen list read; joined m4a sent and **the user approves the audio** |
+| 5 | Video | `$PY $R $C build --work $W --format 9x16`, `$PY $R $C qa --work $W --format 9x16` | `qa` ok, self-review gate (section 5) passed, **the user approves the video** |
+
+What `check` enforces for a story (`scripts/reglas.py`, switches under `reglas:` in the config; each is a
+user decision): no «IA» in the narration; the video ends on «Síguenos para más.»; the link and the brand only in the closing scene (the
+CTA scene, plus a follow scene of its own if there is one); the hook repeats none of the last 10 rows of
+`calendario.md`. It warns on: a number with no pause after it (the user asked for one after every number, then said not
+every number needs it: listen before adding the comma), a phrase of two words or fewer (about one take in ten passes), the voice
+starting after 0.15 s, more than one written text in the first second, more than 5 s without a cut, a speech bubble whose tail ends over 100 px from every character, and a
+`guion.md` without three hook candidates of different formulas or without the critics' round.
+Self-tests: `$PY scripts/reglas.py --selftest`.
+
+What rules cannot do (measured on 24 versions of two videos, 2026-12-15): 3 versions were caused by a
+checkable rule (6 counting secondary causes), 10 by taste, 5 by script changes, 4 by what only an ear
+catches. Checks remove the first group; the draft sheet and the per-stage approvals are for the rest.
 
 ## 1. Gather and understand
-1. `$PY $R init --version <slug>` → release dir `W` (`~/Movies/mybrainstock-videos`) with
-   `escenas.yaml` copied from `assets/templates/escenas.yaml` (the standard format).
+1. `$PY $R init --version <slug>` → release dir `W` (`~/Movies/mybrainstock-videos`) with the story
+   template: `escenas.yaml`, `config.yaml`, `guion.md`, `validacion_tema.md`. `--formato grabacion`
+   copies the app-recording spine (`assets/templates/escenas.yaml`) instead.
 2. `$PY $R gather --work $W --pr <refs…>` → `contexto.json` (PR body, commits, files). With no PR,
    read the code / `src/stocks/web/onboarding.py` card and write the context in `W/contexto.json` by hand.
    `gather` also writes `W/claims.md` (re-running it only appends): every claim the video may make with
@@ -68,9 +97,65 @@ on-screen content and **wait for approval**. No promises of returns, no advice (
 it is a tool for tracking and understanding a portfolio.
 
 ## 3. Voice
-`$PY $R tts --work $W [--scenes a,b]` — edge-tts neural voice (config `voice`), word timestamps
+Stories use the local clone below (`voice.provider: local` in the release's `config.yaml`). Without it,
+`$PY $R tts --work $W [--scenes a,b]` uses the edge-tts neural voice (config `voice`), word timestamps
 included; ElevenLabs optional (`ELEVENLABS_API_KEY`). Never espeak/pyttsx3/gTTS. Names and acronyms
 go in `references/pronunciacion.yaml` (audio only).
+
+**Local clone, phrase by phrase** (the way story videos are voiced; replaces the `phrases.py` copied into
+each release). Write the scene's text once, as `frases:` instead of `narration:`:
+```yaml
+frases:
+  - ['¡Compra Nvidia ya o te quedas fuera!', 0.45]   # text, pause after it (s)
+  - {texto: '¿Y si cae?', pausa: 0.5, voz: juan}     # voz: a name under voice.local.voces
+  - {texto: '¡Vende ya!', emocion: 'panicking, shouting in fear'}   # how the line is said, in English
+  - Antes de decidir, se hace cuatro preguntas.      # default pause 0.4; none after the last
+```
+`$PY $R --config W/config.yaml tts --work $W [--scenes a,b] [--tomas 6] [--semilla 1]` voices each phrase
+alone: 4 takes with fixed seeds (same text + same seed = same audio), and up to 12 when none of the 4
+passes at the voice's usual pitch, stopping at the first that does. A take passes only if:
+- Whisper heard every word and none more (figures and lexicon names compared as said; a «¿» the text
+  does not have = said as a question);
+- no dip over 0.17 s inside a word or between words the text runs together; a breath at a comma may last 0.4 s;
+- not faster than 21 characters/s;
+- median pitch within 8 semitones of its reference voice. The limit comes from approved narration
+  (-5 to +7); for a character who shouts it is a guess: raise `tono_max` in that release's config if the
+  ear wants the shout;
+- two other listeners (Whisper medium and small) do not both hear another word at the same place;
+- no cut over 0.1 s inside the brand (`sin_corte`, default the Spanish respelling «mái brein stoc»: a
+  release in another language sets its own or the brand goes unprotected).
+
+`emocion` goes to the voice as an instruction beside the reference, for a line a character shouts or
+doubts, and its liveliest passing take wins. Not yet approved by ear (first used 2026-12-15): send the
+line both ways before relying on it. Such a line may sit 20 semitones from the voice; that allowance is
+provisional, set so the first audio made this way would still pass, where «¡Date prisa!» reads near 400 Hz
+(about an octave and a half over the voice; ask the user whether it still sounds like the same man). Pitch
+is read with two ceilings, because a shout over 350 Hz reads at half its pitch with the speech one; on a
+shout the estimators disagree («¡Que se escapa!»: 195 to 361 Hz), so take those figures as rough. Among the passing takes, those within 5 semitones of the voice go first and the liveliest of them is
+kept. A colon is written and shown but voiced as a comma (the clone stops too long at «:»). Phrases of
+different voices are brought to the same loudness before the scene is levelled. **No passing take = the phrase fails**: its scene's wav and timing are
+removed, `tts` exits 1 and `build` refuses to run. Expect it on phrases of two or three words, where
+often one take in ten passes: a longer phrase is the fix. Change the text or give the phrase `semilla: 1`; never
+lower the gate to get a scene through without listening to what it lets in. Word times come from forced
+alignment against the spoken text (`scripts/alinear.py`), so figures and the brand keep exact karaoke;
+`narration:` scenes get the same alignment when the provider counts words another way. Chosen takes are
+cached per phrase: a rerun voices only what changed. `voice.frases` in the config overrides any default
+of `frases.DEFAULTS` (changing one re-keys the cache: every phrase is voiced again, so freeze audio the
+user is judging before touching them). Self-tests: `$PY scripts/frases.py --selftest`.
+
+- **One voice job at a time.** `tts` and `banco` wait for their turn (`~/.cache/release-video/voz.lock`):
+  two jobs at once swap and the same 24 phrases took 3732 s instead of about 900. The lock only knows
+  this skill's jobs; check `pgrep -fl frases_voz` before starting anything else that loads the model.
+- **`$PY $R $C frases --work $W`**: one line per phrase (who, length, pace, pitch against its voice,
+  takes that passed, pause after) with what to listen to first marked: pitch far from the voice, pace
+  far from the rest, only one take passed. Send that list with the audio.
+- **`$PY $R $C banco [--palabras Nvidia …]`**: the bank of hard words (`references/banco_fonetico.yaml`).
+  Each spelling is said 5 times inside a full sentence and three listeners hear it; its verdict is a place
+  to listen, not a decision: the listeners misspell unknown names on their own (the brand spelling used in
+  published videos scores 3/5) and write a word right even when its stress is wrong. Compare with the
+  `control` entry (an easy sentence: 2/5 clean on 2026-12-15, so 2-3 of 5 is noise), and change `pronunciacion.yaml` only after the user has heard the takes.
+- Stopping at the first passing take was tried on paper and rejected: it drops the choice of the
+  liveliest take, and flat character lines are the complaint on record.
 
 ## 4. Recording
 - The app is account-only (guest mode retired in #300: `?guest=1` and every signed-out path show the
@@ -93,16 +178,25 @@ go in `references/pronunciacion.yaml` (audio only).
 ## 5. Build and QA (mandatory)
 1. `$PY $R build --work $W [--scenes changed]` — clips fitted to narration, zooms, crossfades,
    karaoke subtitles (spoken word in the accent), auto-zoom on clicks when a scene has no manual
-   zooms, click/pop/whoosh SFX, music ducked, −16 LUFS, H.264/AAC 1080p30.
+   zooms, click/pop/whoosh SFX, music ducked, −16 LUFS, H.264/AAC 1080p30. A 2D clip whose block, word
+   times, voice file, config and engine are unchanged is kept, not rendered again (`--force` renders all).
 2. `$PY $R qa --work $W` — duration, format, loudness, sync, PII + error/loading text, plus
-   `qa/contact_sheet.jpg`. **Look at the contact sheet and frames of every UI scene**: readable
+   `qa/contact_sheet.jpg`. It **fails** on: a 2D opening whose first frame has under 15 % of what is drawn
+   at 1 s (open the first scene composed: `intro: false` in its `explainer2d` block; 15-60 %, or an empty
+   opening of another kind, is a warning), a sound effect less than 8 dB under
+   the voice (`sfx.bajo_voz_db`; measured on the stems, so effects mixed in outside the pipeline are not
+   seen), and subtitle timing spread by word length instead of aligned. It **warns** on a voice that
+   starts after 0.25 s (`lead: 0.1` in the first scene) and on anything outside the safe zone. The report
+   carries `size_kb` and `fits_upload` (upload tool cap, `upload_cap_kb`): the original is what gets
+   published, so over the cap is a decision for the user, not a re-encode. **Look at the contact sheet and frames of every UI scene**: readable
    subtitles, right thing on screen, no sample-book weirdness, no error/empty screens. Traps: `references/problemas.md`.
 
 3. **Self-review gate — before telling the user the video is ready.** `qa: ok` is only technical; it is
    never "done". Open EVERY `qa_<format>/frame_*.png` (not only the contact sheet) and judge each scene
    as a viewer on a phone, in the 9:16 file first. Write the verdict per scene (one line) in your reply;
    fix and rebuild until all pass. Do not wait for the user to find these:
-   - **Hook (0-3 s)**: moving real UI or a question with stakes, not a static title card.
+   - **Hook (0-3 s)**: characters in a situation (story) or moving real UI (recording), or a question with
+     stakes; never a static title card. Frame 0 is already composed.
    - **Frame**: nothing cut by the edges, caption or bottom nav; no dead black band; cards show whole.
    - **Cursor/highlight** never covers the text being narrated; zoom lands on the narrated element.
    - **Voice = screen** at each subtitle: what is said is what is visible (last words included).
@@ -110,11 +204,16 @@ go in `references/pronunciacion.yaml` (audio only).
    - **Looks real**: no internal labels (model name, thread title, `example.com`), empty states,
      0 % tiles, error/price-feed banners, mock cards that pass as real captures of another product.
    - **Brand**: karaoke accent, colours and logo match the product being shown (Claude cards = Claude).
-   - **Ending**: the phone outro (formato.md "Cierre"): CTA readable, phone screen sharp and on the video's topic.
+   - **Ending**: story: logo, name and CTA readable, then «Síguenos para más»; recording: the phone outro
+     (formato.md "Cierre"), phone screen sharp and on the video's topic.
+   - **Story only**: every bubble's tail ends on who speaks; no character covers another; nothing of the
+     brand before the closing scene.
    - **Goal check (last, and the one that matters)**: write 3-4 questions about whether the video does
      its job and answer them from the video itself, not from the script. For a "what is X" video: does a
      stranger know what the product is within 5 s; is the NAME both said and on screen from the first
      scene (not only the closing card); does every scene serve that definition; is the next step clear.
+     For a story (the default) the brand shows only in the closing scene (user, 2026-12-15): ask instead
+     whether the hook's promise is paid, and whether name and next step are said and on screen at the end.
      Any "no" means redo the video, then re-run the gate. Put the questions and answers in your reply.
    - **Headlines** in 9:16 hold ~25 characters; check none is clipped at the sides.
    Report the problems you fixed and any you could not (e.g. needs a real capture).
