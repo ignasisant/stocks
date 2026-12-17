@@ -93,7 +93,8 @@ _accounts = itertools.count()
 
 def settled() -> dict:
     """The prefs of an account that has been here before and is caught up:
-    tour taken, guide finished, latest release seen, investor profile saved.
+    tour taken, every page walk seen, guide finished, latest release seen,
+    investor profile saved.
     Nothing opens over the page it asked for, which is what a test about that
     page wants — the profile is in this list for the same reason the other
     three are: `ProfilePrompt` nags for it on every session until it is set,
@@ -106,6 +107,7 @@ def settled() -> dict:
         onboarding.PREF_DONE: True,
         onboarding.PREF_SEEN_VERSION: onboarding.CURRENT_VERSION,
         guide.PREF_DONE: True,
+        onboarding.PREF_TOURS: sorted(onboarding.PAGE_TOURS),
         "investor_profile": {"set": True},
     }
 

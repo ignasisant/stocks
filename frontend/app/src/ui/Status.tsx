@@ -21,7 +21,7 @@ import { useT } from "../shell/i18n";
 import "./ui.css";
 
 /** Seconds of silence before a patient line owns up to taking a while. */
-export const SLOW_S = 8;
+const SLOW_S = 8;
 
 function useElapsed(on: boolean): number {
   const [seconds, setSeconds] = useState(0);

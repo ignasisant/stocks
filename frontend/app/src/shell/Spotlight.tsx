@@ -131,9 +131,13 @@ export function Spotlight({
   onClose,
   announce,
   closeOnScrim = true,
+  label,
 }: {
   /** The kind of card ("New"); absent where the card is a stop of a guide. */
   chip?: string | null;
+  /** The name of the list the card belongs to, when the card's own heading is
+   *  not it (a "What's new" card names the list, not the release). */
+  label?: string;
   heading: string;
   body: ReactNode;
   progress: string;
@@ -223,7 +227,8 @@ export function Spotlight({
         data-side={side}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={`${id}-h`}
+        aria-label={label}
+        aria-labelledby={label ? undefined : `${id}-h`}
         aria-describedby={`${id}-b`}
         style={
           {

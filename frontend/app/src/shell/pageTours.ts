@@ -15,7 +15,7 @@
  * wants a redesign, or a lesson.
  */
 
-export type WalkStep = {
+type WalkStep = {
   /** Half of the copy key: `tour.walk_<page>_<id>_h` and `_b`. */
   id: string;
   /** The page's `?tab=` this step is on; the walk moves there before it points. */

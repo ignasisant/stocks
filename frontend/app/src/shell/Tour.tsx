@@ -568,6 +568,7 @@ export function Tour() {
       return (
         <Spotlight
           chip={t("tour.news_chip")}
+          label={t("tour.news_title")}
           heading={t(card.title_key)}
           body={<Rich text={t(card.body_key)} />}
           progress={progress}
