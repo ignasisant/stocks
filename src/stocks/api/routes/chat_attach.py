@@ -492,12 +492,12 @@ def attach(
     )
     page.watch_preview(fp, found, checked, len(checked.fresh), digest)
 
+    base = accounts.reporting_currency(paths)
     detected = platforms.detected_broker(checked.importable)
     summary = {
         "fresh": checked.fresh,
         "duplicates": checked.duplicates,
         "label": found.label or i18n.translate("chat.import_source_llm", lang),
-    base = accounts.reporting_currency(paths)
         "unavailable": found.unavailable,
         "kind": found.kind,
         "why": llm_map.unreadable_in(found.result.skipped),
