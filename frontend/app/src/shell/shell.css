@@ -854,22 +854,22 @@
    page and none of this applies. */
 @media (min-width: 641px) {
   :root {
-    --ag-gap: 8px;
-    --ag-ground: color-mix(in srgb, var(--ag-surface-page) 92%, black);
+    --card-gap: 8px;
+    --card-ground: color-mix(in srgb, var(--ag-surface-page) 92%, black);
   }
   body:has(.ag-shell) {
-    background: var(--ag-ground);
+    background: var(--card-ground);
   }
   .ag-shell {
     box-sizing: border-box;
-    gap: var(--ag-gap);
-    padding: var(--ag-gap);
+    gap: var(--card-gap);
+    padding: var(--card-gap);
   }
   .ag-shell > .ag-nav {
     /* Above the page card: the search results open past the rail's edge. */
     z-index: 2;
-    top: var(--ag-gap);
-    height: calc(100dvh - 2 * var(--ag-gap));
+    top: var(--card-gap);
+    height: calc(100dvh - 2 * var(--card-gap));
     border: 1px solid var(--ag-border);
     border-radius: var(--ag-radius-lg, 16px);
   }

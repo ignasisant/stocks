@@ -1194,7 +1194,7 @@
 @media (min-width: 641px) {
   .ag-panel {
     box-sizing: border-box;
-    padding: var(--ag-gap, 8px);
+    padding: var(--card-gap, 8px);
   }
   .ag-panel-card {
     border: 1px solid var(--ag-border-focus);

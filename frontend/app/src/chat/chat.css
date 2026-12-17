@@ -166,7 +166,7 @@
    below sits inside the border instead of straddling it. */
 @media (min-width: 641px) {
   .ag-chat-panel {
-    inset: var(--ag-gap, 8px) var(--ag-gap, 8px) var(--ag-gap, 8px) auto;
+    inset: var(--card-gap, 8px) var(--card-gap, 8px) var(--card-gap, 8px) auto;
     border: 1px solid var(--ag-border);
     border-radius: var(--ag-radius-lg, 16px);
     /* The page card's own fill, so the two read as one family. */
