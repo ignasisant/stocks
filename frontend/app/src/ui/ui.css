@@ -1189,6 +1189,19 @@
   translate: 100% 0;
 }
 
+/* On a desktop the column is a loose rounded card like the rail, the page and
+   the assistant (`shell/shell.css`): 8px off every edge. */
+@media (min-width: 641px) {
+  .ag-panel {
+    box-sizing: border-box;
+    padding: var(--ag-gap, 8px);
+  }
+  .ag-panel-card {
+    border: 1px solid var(--ag-border-focus);
+    border-radius: var(--ag-radius-lg, 16px);
+  }
+}
+
 .ag-panel-head {
   display: flex;
   flex: none;

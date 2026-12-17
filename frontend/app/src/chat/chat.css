@@ -128,7 +128,8 @@
    transition on purpose: the padding tracks `--chat-w` live while the handle
    is dragged. */
 :root[data-chat="open"] .ag-shell {
-  padding-right: calc(min(var(--chat-w, 420px), 60vw) + 20px);
+  /* The panel's width, its 8px margin from the edge, and the 8px gap. */
+  padding-right: calc(min(var(--chat-w, 420px), 60vw) + 16px);
 }
 
 /* Except for the spring back after a drag stretched past a limit
@@ -157,7 +158,28 @@
    beside them stays usable — so they end where it starts, or their card
    centres behind it. */
 :root[data-chat="open"] :is(.ag-jr-veil, .pr-modal, .ag-panel) {
-  right: min(var(--chat-w, 420px), 100vw);
+  right: calc(min(var(--chat-w, 420px), 100vw) + 8px);
+}
+
+/* On a desktop the drawer is the third loose card (`shell.css`): inset from
+   the screen's edge and rounded. It clips to its corners, so the grab strip
+   below sits inside the border instead of straddling it. */
+@media (min-width: 641px) {
+  .ag-chat-panel {
+    inset: var(--ag-gap, 8px) var(--ag-gap, 8px) var(--ag-gap, 8px) auto;
+    border: 1px solid var(--ag-border);
+    border-radius: var(--ag-radius-lg, 16px);
+    /* The page card's own fill, so the two read as one family. */
+    background: var(--ag-surface-page);
+    overflow: clip;
+  }
+  .ag-chat-grip {
+    width: 8px;
+    margin-left: 0;
+  }
+  .ag-chat-grip::before {
+    inset: 0 auto 0 0;
+  }
 }
 
 /* The drag handle: a grab strip straddling the panel's left border, sitting
