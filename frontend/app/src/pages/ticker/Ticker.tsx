@@ -120,6 +120,7 @@ import { TransactionsSection } from "./Transactions";
 import { DASH, percent } from "../../shell/format";
 import { num } from "../../shell/numbers";
 import { Card, Empty, FoldFigures, useMobile } from "./ui";
+import { isBoolean, useKept } from "../../shell/viewMemory";
 import type { Custodian, Profile, TickerPosition, WatchlistEntry } from "./types";
 import "./ticker.css";
 import { Badge } from "../../ui/Badge";
@@ -598,6 +599,19 @@ export default function Page() {
     () => heldPosition(position.state === "loaded" ? position.data : null),
     [position],
   );
+  // Whether this name was held the last time it loaded: the phone's holding
+  // strip arrives with the position, above everything else, so a name that had
+  // one keeps its room while the position is on its way.
+  const [wasHeld, setWasHeld] = useKept(
+    ticker ? `ticker.held.${ticker}` : null,
+    false,
+    isBoolean,
+  );
+  const positionLoaded = position.state === "loaded";
+  const isHeld = Boolean(held?.held);
+  useEffect(() => {
+    if (positionLoaded) setWasHeld(isHeld);
+  }, [positionLoaded, isHeld, setWasHeld]);
   const entry =
     entries.find((one) => one.ticker.toUpperCase() === (ticker ?? "")) ?? null;
   // The grid's own P/E, for the valuation card's vintage warning: the two are
@@ -685,7 +699,7 @@ export default function Page() {
         <header className="tk-header" ref={head}>
           <div className="tk-id">
             {drawn?.logo ? <img className="tk-logo" src={drawn.logo} alt="" /> : null}
-            <div className="tk-names">
+            <div className="tk-names" data-wait={drawn ? undefined : ""}>
               <div className="tk-title">
                 {/* The RESOLVED symbol. A ledger keeps whatever the broker wrote,
                   because that string is the audit trail — and "US81762P1021"
@@ -768,6 +782,12 @@ export default function Page() {
             {/* A phone's holder: the holding and any exit rule it has hit, before
               the index and the reading — the question they opened the page
               with. */}
+            {mobile &&
+            shape.holdable &&
+            wasHeld &&
+            (position.state === "loading" || quote.state === "loading") ? (
+              <div className="tk-hold-wait" aria-hidden="true" />
+            ) : null}
             {mobile && shape.holdable ? (
               <HoldingStrip
                 position={held}
@@ -791,6 +811,11 @@ export default function Page() {
                 onChanged={position.state === "loaded" ? position.reload : noop}
               />
             ) : null}
+
+            {/* Until the profile says what this is, the room a company's tabs and
+              reading will take is held: they arrive above the price card, and
+              a card that was already drawn would be pushed down the page. */}
+            {profile.state === "loading" ? <ReadingWait /> : null}
 
             {/* A company's answers to the six questions, before any of the cards
               that hold them. */}
@@ -1288,6 +1313,32 @@ function pageSections(
 }
 
 /** One of the page's sections: the place a tab jumps to. */
+/**
+ * The tab strip and the reading's tiles as empty shapes the size they take
+ * once drawn, so the page below them stays where it is when they arrive.
+ */
+function ReadingWait() {
+  const t = useT();
+  return (
+    <>
+      <div className="tk-tabs-wait" aria-hidden="true" />
+      <section className="tk-sec" aria-hidden="true">
+        <Card title={t("ticker.reading")}>
+          <ul className="tk-signals">
+            {Array.from({ length: 6 }, (_, index) => (
+              <li key={index}>
+                <span className="ag-kpi-link tk-signal-wait">
+                  <span className="ag-skeleton-row" />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </section>
+    </>
+  );
+}
+
 function Section({
   at,
   label,

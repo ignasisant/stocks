@@ -165,7 +165,7 @@ function Annual({ data }: { data: Financials }) {
     width: measured,
     height: epsRange ? fitHeight(measured, 400, 320) : fitHeight(measured, 320, 240),
     left: narrow ? 8 : 52,
-    right: 16,
+    right: narrow ? 8 : 16,
     bottom: 30,
     top: 24,
   });
@@ -540,6 +540,7 @@ function Quarterly({ data }: { data: Financials }) {
     width: measured,
     height: fitHeight(measured, 280, 230),
     left: narrow ? 8 : 52,
+    right: narrow ? 8 : 16,
     bottom: 30,
   });
   const range = bounds([values], { zero: true });
@@ -776,7 +777,7 @@ export function ValuationChart({
     left: narrow ? 8 : 52,
     // Room at the right for the averages' names, which a phone drops: there the
     // tooltip and the tiles say them.
-    right: narrow ? 16 : AVG_TAG_ROOM,
+    right: narrow ? 8 : AVG_TAG_ROOM,
     bottom: 30,
   });
   const span = bounds([
@@ -1231,6 +1232,7 @@ export function InsiderFlow({ insiders }: { insiders: Insiders }) {
     width: measured,
     height: fitHeight(measured, 230, 210),
     left: narrow ? 8 : 52,
+    right: narrow ? 8 : 16,
     bottom: 28,
     top: 14,
   });
