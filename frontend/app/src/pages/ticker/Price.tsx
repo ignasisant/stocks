@@ -83,11 +83,21 @@ const RANGES = [
 export type Range = (typeof RANGES)[number];
 
 /**
- * A phone's pick: seven pills, the most that fit one row at 360px beside the
- * chart toggle (10px padding, see ticker.css; past that the row scrolls).
+ * A phone's pick: eight pills. Seven are the most that fit one row at 360px
+ * beside the chart toggle (10px padding, see ticker.css); the eighth scrolls
+ * into view, as the pressed pill always does.
  * A range picked on a wider screen joins them, so the pressed pill is there.
  */
-const PHONE_RANGES: readonly Range[] = ["1d", "1w", "3m", "6m", "1y", "5y", "max"];
+const PHONE_RANGES: readonly Range[] = [
+  "1d",
+  "1w",
+  "3m",
+  "6m",
+  "1y",
+  "2y",
+  "5y",
+  "max",
+];
 
 export function isRange(value: string): value is Range {
   return (RANGES as readonly string[]).includes(value);
@@ -340,7 +350,12 @@ export function PriceSection({
     <>
       {positionBlock}
       <Card>
-        {!drawable ? null : mobile ? (
+        {!drawable ? (
+          // The figure arrives with the bars: its room is held until then.
+          query.state === "loading" ? (
+            <div className="tk-hero-wait" aria-hidden="true" />
+          ) : null
+        ) : mobile ? (
           <Hero
             price={live}
             dayPct={dayPct}

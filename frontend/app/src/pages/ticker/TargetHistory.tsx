@@ -45,7 +45,12 @@ export function TargetHistorySection({
     (currency
       ? moneyIn(lang, currency)(v, { digits: 0 })
       : decimal(v, { digits: 0 })) ?? DASH;
-  const box = frame({ width: measured, height: measured < 480 ? 220 : 280, left: 52 });
+  const box = frame({
+    width: measured,
+    height: measured < 480 ? 220 : 280,
+    left: 52,
+    right: measured < 480 ? 8 : 16,
+  });
   const range = bounds([months.map((m) => m.target), months.map((m) => m.price)]);
   if (!range) return null;
   const x = scale(0, months.length - 1, box.left, box.width - box.right);

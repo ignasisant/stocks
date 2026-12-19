@@ -91,6 +91,18 @@ const FALLBACK_WIDTH = 760;
  * strip squared off the card's width.
  */
 const PHONE_HEIGHT = 340;
+/**
+ * Pixels per bar under which a year or more is squeezed into the plot: the
+ * daily zigzag is then thicker than the gaps it crosses, so the line draws
+ * finer and the shape of the move reads instead of a tangle.
+ */
+const DENSE_BAND = 2.5;
+/**
+ * What a settled price plot holds under its figure: the RSI strip, its title
+ * and the axis row. The wait keeps that room too, or the card grows by it the
+ * moment the bars land.
+ */
+const SETTLED_EXTRA = 206;
 
 /**
  * The RSI strip's height under the price: room for its name over a 0–100
@@ -188,7 +200,9 @@ export function PriceChartWait({ mobile }: { mobile: boolean }) {
     <div
       className="tk-plot tk-plot-wait"
       ref={wrap}
-      style={{ minHeight: mobile ? PHONE_HEIGHT : fitHeight(width, 340) }}
+      style={{
+        minHeight: (mobile ? PHONE_HEIGHT : fitHeight(width, 340)) + SETTLED_EXTRA,
+      }}
     >
       <Skeleton rows={8} />
     </div>
@@ -453,7 +467,9 @@ export function PriceChart({
     width,
     height: mobile ? PHONE_HEIGHT : fitHeight(width, 340),
     left: mobile ? 12 : 48,
-    right: mobile ? 12 : 14,
+    // The last point's dot needs its radius and ring and no more: every pixel
+    // here is a pixel less of chart on a phone.
+    right: mobile ? 8 : 14,
     // Room over the plot for the events' letter tags.
     top: 20,
     bottom: 26,
@@ -618,6 +634,34 @@ export function PriceChart({
         head: run[0] ?? from,
         points: run.map((index) => point(series, index)).join(" "),
       }));
+    // A squeezed window draws the price eased: the daily zigzag is finer than
+    // a pixel there, so a light binomial pass (ends kept exact, so the dot is
+    // the real last price) leaves the shape of the move and drops the fuzz.
+    // The readout and crosshair still read the real bars.
+    const dense = band < DENSE_BAND;
+    // The window is about a pixel and a half of bars: wide where a lot of days
+    // share a pixel, none where each has its own.
+    const half = dense ? Math.max(1, Math.round(0.75 / band)) : 0;
+    const eased = (_index: number, run: number[], at: number) => {
+      const v = close[run[at] as number] as number;
+      if (!dense || at === 0 || at === run.length - 1) return v;
+      // Shrinks at the ends so the first and last bars stay put.
+      const w = Math.min(half, at, run.length - 1 - at);
+      let sum = 0;
+      for (let k = at - w; k <= at + w; k += 1)
+        sum += close[run[k] as number] as number;
+      return sum / (2 * w + 1);
+    };
+    const drawn = (run: number[]) =>
+      run.map((index, at) => {
+        const once = eased(index, run, at);
+        return `${x(index).toFixed(1)},${yAt(once).toFixed(1)}`;
+      });
+    const priceTrace = () =>
+      segments(close, from, to).map((run) => ({
+        head: run[0] ?? from,
+        points: drawn(run).join(" "),
+      }));
     // The area fade runs against an invisible baseline pinned at the window's
     // low. Filling to zero would drag the axis down and flatten a £200 stock's
     // whole year into the top inch of the card.
@@ -626,7 +670,7 @@ export function PriceChart({
         const head = run[0];
         const tail = run[run.length - 1];
         if (head === undefined || tail === undefined) return "";
-        const path = run.map((index) => point(close, index)).join(" L ");
+        const path = drawn(run).join(" L ");
         return `M ${x(head).toFixed(1)},${baseline.toFixed(1)} L ${path} L ${x(tail).toFixed(1)},${baseline.toFixed(1)} Z`;
       })
       .join(" ");
@@ -674,7 +718,7 @@ export function PriceChart({
           );
         })
       : [];
-    return { y: yAt, traces: trace(close), area, averages, candleMarks };
+    return { y: yAt, traces: priceTrace(), area, averages, candleMarks };
   }, [
     range,
     baseline,
@@ -1245,7 +1289,7 @@ export function PriceChart({
                   className="tk-line"
                   points={points}
                   stroke={lineColor}
-                  strokeWidth={LINE.primary}
+                  strokeWidth={band < DENSE_BAND ? LINE.secondary : LINE.primary}
                 />
               ))}
               {/* Where the price is now, the one point the eye looks for. */}

@@ -61,6 +61,17 @@
   min-width: 0;
 }
 
+/* The name and its badges come with the profile; the room they take (a title
+   line and a badge line) is held until then so the page does not drop. */
+.tk-names[data-wait] {
+  min-height: 68px;
+}
+@media (min-width: 641px) {
+  .tk-names[data-wait] {
+    min-height: 53px;
+  }
+}
+
 .tk-title {
   display: flex;
   align-items: baseline;
@@ -289,6 +300,30 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+/* A tile is the same height loading, settled and with one line or two under
+   its value: they were 52, 79 and 82px, and the row jumped twice. */
+.tk-signals .ag-kpi-link {
+  min-height: 82px;
+}
+/* Three to a row, a tile's note can wrap to a third line (97px) and the row's
+   other two stretch to it when its answer lands: they all start that tall. */
+@container ag-main (max-width: 55.99rem) {
+  .tk-signals .ag-kpi-link {
+    min-height: 97px;
+  }
+}
+.tk-signal-wait {
+  display: block;
+  box-sizing: border-box;
+}
+.tk-tabs-wait {
+  height: 45px;
+}
+@media (min-width: 641px) {
+  .tk-tabs-wait {
+    height: 36px;
+  }
 }
 @container ag-main (min-width: 56rem) {
   .tk-signals {
@@ -711,6 +746,10 @@
    its top instead. Two classes, to outrank the touch rule below. */
 .tk-plot.tk-plot-hero {
   padding-top: 0;
+  /* `width: 100%` would keep the content box's width and let the negative
+     margin only shift the plot left, leaving two paddings of dead room on its
+     right: auto lets the margins widen it to the card's edges. */
+  width: auto;
   /* And the plot runs to the card's edges, as a broker app draws it: the
      chart is what a phone opens a ticker for. What sits under it (the ranges,
      the legend, the hint) takes the card's padding back. */
@@ -3295,4 +3334,20 @@
   .tk-hold {
     display: none;
   }
+}
+
+/* The price figure's room while the bars are on their way: 74px on a phone,
+   the KPI row's 89 on a desktop. */
+.tk-hero-wait {
+  height: 74px;
+}
+@media (min-width: 641px) {
+  .tk-hero-wait {
+    height: 89px;
+  }
+}
+
+/* A phone's holding strip, held for a name that was held last time. */
+.tk-hold-wait {
+  height: 119px;
 }
