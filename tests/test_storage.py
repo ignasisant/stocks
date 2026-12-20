@@ -543,6 +543,25 @@ def test_the_client_pools_enough_connections_for_the_threads_sharing_it(monkeypa
     assert seen["config"].max_pool_connections >= 32
 
 
+def test_an_unreachable_bucket_fails_in_seconds_not_minutes(monkeypatch):
+    """botocore's defaults (60 s connect, 5 attempts) made a blocked R2 cost
+    minutes at every boot and every shutdown flush."""
+    import boto3
+
+    seen: dict = {}
+    monkeypatch.setattr(
+        storage,
+        "_cached",
+        {"config": {"access_key_id": "k", "secret_access_key": "s", "bucket": "b"}},
+    )
+    monkeypatch.setattr(boto3, "client", lambda *a, **kw: seen.update(kw) or object())
+    storage._client()
+    cfg = seen["config"]
+    assert cfg.connect_timeout <= 5
+    assert cfg.read_timeout <= 30
+    assert cfg.retries["max_attempts"] <= 2
+
+
 # ------------------------------------------------- published (nightly scans)
 
 
