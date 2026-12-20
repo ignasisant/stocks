@@ -642,6 +642,7 @@ export function Welcome({
         />
       </div>
     );
+    foot = skipAi;
   } else if (at === "which") {
     body = (
       <div className="ag-wz-grid">
@@ -854,17 +855,20 @@ export function Welcome({
   } else if (at === "constraints") {
     body = (
       <div className="ag-wz-chips">
-        {(options?.constraints ?? []).map((o) => (
-          <button
-            key={o}
-            type="button"
-            className={constraints.includes(o) ? "ag-wz-chip ag-wz-on" : "ag-wz-chip"}
-            aria-pressed={constraints.includes(o)}
-            onClick={() => setConstraints(toggled(constraints, o))}
-          >
-            {t(optionKey("constraints", o))}
-          </button>
-        ))}
+        {(options?.constraints ?? [])
+          // Tax residence was the second question: do not ask it twice.
+          .filter((o) => !(home && (o === "spain_tax" || o === "us_tax")))
+          .map((o) => (
+            <button
+              key={o}
+              type="button"
+              className={constraints.includes(o) ? "ag-wz-chip ag-wz-on" : "ag-wz-chip"}
+              aria-pressed={constraints.includes(o)}
+              onClick={() => setConstraints(toggled(constraints, o))}
+            >
+              {t(optionKey("constraints", o))}
+            </button>
+          ))}
       </div>
     );
     foot = (
@@ -922,6 +926,18 @@ export function Welcome({
         >
           {t("tour.wz_done_tour")}
         </button>
+        {importNow ? (
+          <button
+            type="button"
+            className="ag-tour-quiet"
+            onClick={() => {
+              note("done", "finished", since.current, "close");
+              onClose();
+            }}
+          >
+            {t("tour.wz_done_close")}
+          </button>
+        ) : null}
         {importNow
           ? cta(t("tour.wz_done_import"), () => {
               note("done", "finished", since.current, "import");
@@ -959,7 +975,7 @@ export function Welcome({
             </button>
           )}
         </header>
-        <div className="ag-wz-main">
+        <div className={last ? "ag-wz-main ag-wz-end" : "ag-wz-main"}>
           {last ? null : (
             <div
               className="ag-wz-bar"
