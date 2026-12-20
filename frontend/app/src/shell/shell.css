@@ -47,7 +47,43 @@
   }
   .ag-nav-sheet .ag-nav-section {
     display: block;
-    margin-top: 0.5rem;
+    margin: 0.75rem 0 0.15rem;
+    padding: 0 0.7rem;
+  }
+  .ag-nav-sheet .ag-nav-group:first-child .ag-nav-section {
+    margin-top: 0.25rem;
+  }
+  /* The prototype's "Más" list: one left-aligned 48px row per page, glyph then
+     name, the current page a brand pill rather than an edge bar. */
+  .ag-nav-sheet {
+    gap: 0.125rem;
+    padding: 0.75rem 0.75rem calc(0.75rem + 4px);
+    border-radius: var(--ag-radius-md) var(--ag-radius-md) 0 0;
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
+  }
+  .ag-nav-sheet .ag-nav-item {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 0.7rem;
+    text-align: left;
+    color: var(--ag-text-secondary);
+  }
+  .ag-nav-sheet .ag-nav-item .ag-icon {
+    width: 20px;
+    height: 20px;
+    flex: none;
+  }
+  .ag-nav-sheet .ag-nav-on {
+    background: var(--ag-purple-900);
+    color: var(--ag-purple-300);
+    box-shadow: none;
+  }
+  .ag-nav-sheet .ag-nav-on .ag-icon {
+    color: inherit;
   }
 }
 
@@ -482,10 +518,6 @@
   }
   .ag-nav .ag-nav-on .ag-icon {
     color: var(--ag-brand-accent);
-  }
-  /* The sheet's rows are a column again, so the bar is on their edge. */
-  .ag-nav-sheet .ag-nav-on {
-    box-shadow: inset 3px 0 0 var(--ag-brand-accent);
   }
   /* A soft keyboard is up: the bar would ride above it and leave a sliver of
      page (`Nav` in Layout.tsx sets the flag while a text field has focus). */
