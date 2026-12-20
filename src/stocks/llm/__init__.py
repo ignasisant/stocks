@@ -881,12 +881,29 @@ _REQUESTED = re.compile(r"Limit (\d+), Requested (\d+)")
 # 2026-11-16). Kept for the life of the process, only ever lowered.
 _tpm_limit: dict[tuple[str, str], int] = {}
 
+# Limits already known per (backend, model), under the backend's own, so a
+# fresh process does not learn them from a 413 first. Learned per process
+# only, qwen's 7000 cost one refused request on every new instance (prod
+# 2026-12-19, 08:44 and 21:34, each the first qwen call of its instance).
+_FREE_MODEL_TPM: dict[tuple[str, str], int] = {
+    ("groq", "qwen/qwen3.8-27b"): 7000,
+}
+
+
+def _model_limit(b: _FreeBackend) -> int:
+    """The per-minute limit `b`'s model admits: the backend's, lowered by a
+    known or learned per-model cap. 0 = uncapped."""
+    if not b.tpm:
+        return 0
+    key = (b.id, b.model)
+    return min(b.tpm, _FREE_MODEL_TPM.get(key, b.tpm), _tpm_limit.get(key, b.tpm))
+
 
 def _tpm_cap(b: _FreeBackend) -> int:
     """Tokens, by our count, a request to `b` may carry; 0 = uncapped."""
-    if not b.tpm:
+    limit = _model_limit(b)
+    if not limit:
         return 0
-    limit = min(b.tpm, _tpm_limit.get((b.id, b.model), b.tpm))
     return int(limit * _TPM_MARGIN / _tpm_skew.get(b.id, 1.0))
 
 
@@ -899,7 +916,7 @@ def _learn_skew(b: _FreeBackend, exc: Exception, sent: int) -> bool:
     if not m:
         return False
     limit = int(m.group(1))
-    if limit < _tpm_limit.get((b.id, b.model), b.tpm or limit + 1):
+    if limit < (_model_limit(b) or limit + 1):
         _tpm_limit[(b.id, b.model)] = limit
         obs.warn("llm.free.tpm_limit", backend=b.id, model=b.model, limit=limit)
     skew = int(m.group(2)) / sent
