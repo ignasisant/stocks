@@ -2320,6 +2320,11 @@ img.ag-search-logo {
   padding-block: 24px;
 }
 
+.ag-wz-end {
+  justify-content: center;
+  padding-bottom: 12vh;
+}
+
 .ag-wz-bar {
   height: 4px;
   border-radius: var(--ag-radius-pill);
