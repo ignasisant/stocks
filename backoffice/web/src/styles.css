@@ -125,6 +125,12 @@ input {
   font-size: var(--ag-fs-sm);
 }
 
+/* A call that never answered, beside the slow ones that did. */
+.bo-bad {
+  color: var(--ag-down);
+  font-size: var(--ag-fs-sm);
+}
+
 .bo-muted {
   color: var(--ag-text-muted);
 }

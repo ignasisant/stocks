@@ -28,6 +28,7 @@ import sqlite3
 import subprocess
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -49,6 +50,8 @@ LOG_FILE = OUT_DIR / "logs.jsonl"
 DAYS = 30
 # A snapshot older than this is rebuilt on its own the next time it is read.
 STALE_S = 3600
+#: Accounts read from the bucket at once (`accounts`).
+FETCH_WORKERS = 8
 OWNER = "owner"
 # A month of these lines is ~12k (2026-12); far above that, the oldest days
 # would silently fall off, so hitting it is reported rather than trusted.
@@ -310,11 +313,18 @@ def accounts() -> tuple[list[dict], str | None]:
     owner_label = slug(owner) if owner else None
     labels = _labels()
     # The owner's own folder is the owner's account: one row ("tú"), not two.
-    rows = [
-        _account(label, _fetch(label, paths_in(DATA_DIR / "users" / label)))
-        for label in labels
-        if label != owner_label
-    ]
+    others = [label for label in labels if label != owner_label]
+    # Six small bucket reads per account, each a round trip: one thread per
+    # account in flight rather than a hundred-odd waits in a row. The replay
+    # of each ledger stays serial, it is CPU and takes a second in all.
+    with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
+        folders = list(
+            pool.map(
+                lambda label: _fetch(label, paths_in(DATA_DIR / "users" / label)),
+                others,
+            )
+        )
+    rows = [_account(label, folder) for label, folder in zip(others, folders)]
     owner_paths_ = (
         paths_in(DATA_DIR / "users" / owner_label)
         if owner_label in labels
@@ -1186,6 +1196,8 @@ HEALTH_FIELDS = (
 HEALTH_LIMIT = 200_000
 # A freeze, a slow call or a tab heap are only worth naming from here up.
 HEALTH_TOP = 5
+#: Errors count only this recent: a bug fixed three weeks ago is not news.
+ERROR_DAYS = 7
 VITALS = ("LCP", "INP", "CLS", "TTFB")
 
 
@@ -1273,6 +1285,7 @@ def health(
         d: {"day": d, "freezes": 0, "failed": 0, "errors": 0, "mem_peak_mb": None}
         for d in window
     }
+    recent = set(window[-ERROR_DAYS:])
     vitals: dict[str, list[dict]] = defaultdict(list)
     freeze_ms: list[float] = []
     freeze_pages: dict[str, list[float]] = defaultdict(list)
@@ -1283,7 +1296,7 @@ def health(
     by_outcome: Counter = Counter()
     call_users: set[str] = set()
     errors: Counter = Counter()
-    error_stale: Counter = Counter()
+    old_build = 0
     error_users: set[str] = set()
     tabs: dict[int, dict[str, list[float]]] = defaultdict(lambda: {"heap": [], "dom": []})
     server_last: dict | None = None
@@ -1323,9 +1336,15 @@ def health(
             if user:
                 call_users.add(user)
         elif event == "client.error":
+            if day not in recent:
+                continue
+            if line.get("stale_bundle"):
+                # A tab opened before a deploy runs the code the deploy
+                # replaced: the bug may be fixed already, so it is not counted.
+                old_build += 1
+                continue
             key = (str(line.get("exc") or "Error"), str(line.get("error") or ""), page)
             errors[key] += 1
-            error_stale[key] += bool(line.get("stale_bundle"))
             daily[day]["errors"] += 1
             if user:
                 error_users.add(user)
@@ -1393,21 +1412,25 @@ def health(
             },
             "top": [
                 {"path": p, "outcome": o, "n": n}
-                for (p, o), n in sorted(calls.items(), key=lambda kv: (-kv[1], kv[0]))[
-                    :HEALTH_TOP
-                ]
+                # Calls that never answered come before slow ones: a slow
+                # route is seen dozens of times and would bury them.
+                for (p, o), n in sorted(
+                    calls.items(),
+                    key=lambda kv: (kv[0][1] == "slow", -kv[1], kv[0]),
+                )[:HEALTH_TOP]
             ],
         },
         "errors": {
             "total": sum(errors.values()),
             "users": len(error_users),
+            "days": min(ERROR_DAYS, days),
+            "old_build": old_build,
             "top": [
                 {
                     "exc": e,
                     "error": m,
                     "page": pg,
                     "n": n,
-                    "stale": error_stale[(e, m, pg)] == n,
                 }
                 for (e, m, pg), n in sorted(
                     errors.items(), key=lambda kv: (-kv[1], kv[0])
@@ -1436,6 +1459,25 @@ def snapshot(
 ) -> dict:
     """Read everything, fold it, keep it in SNAPSHOT_FILE; return it."""
     guard()
+    # The two slow Cloud Logging reads (about ten and fifteen seconds each)
+    # do not depend on anything else here: they run while the accounts and the
+    # other reads go on, and each is collected where its page section is built.
+    pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="gcloud")
+    pending_visits = pool.submit(fetch_visits, days, run)
+    pending_health = pool.submit(fetch_health, days, run)
+    try:
+        return _snapshot(days, run, progress, pending_visits, pending_health)
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
+def _snapshot(
+    days: int,
+    run: Runner,
+    progress: Callable[[str], None],
+    pending_visits: Future,
+    pending_health: Future,
+) -> dict:
     progress("accounts")
     rows, owner_slug = accounts()
     progress("logs")
@@ -1453,7 +1495,7 @@ def snapshot(
         items, fb_error = [], f"{type(exc).__name__}: {exc}"[:300]
     progress("visits")
     try:
-        seen, cut = fetch_visits(days, run)
+        seen, cut = pending_visits.result()
         vis = visits(seen, days=days)
         vis["status"] = "truncated" if cut else "ok"
     except ReadOnly:
@@ -1462,7 +1504,7 @@ def snapshot(
         vis = {"status": "error", "error": f"{type(exc).__name__}: {exc}"[:300]}
     progress("health")
     try:
-        seen_health, cut_health = fetch_health(days, run)
+        seen_health, cut_health = pending_health.result()
         hl = health(seen_health, days=days)
         hl["status"] = "truncated" if cut_health else "ok"
     except ReadOnly:

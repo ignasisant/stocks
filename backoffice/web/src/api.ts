@@ -232,7 +232,11 @@ export type Health = {
   errors?: {
     total: number;
     users: number;
-    top: { exc: string; error: string; page: string; n: number; stale: boolean }[];
+    /** The window errors are counted over: the last week, not the whole span. */
+    days: number;
+    /** Errors from tabs on a build older than the live one, left out of `total`. */
+    old_build: number;
+    top: { exc: string; error: string; page: string; n: number }[];
   };
   /** Heap and DOM of tabs by age: growth along the rows is a leak. */
   tabs?: {

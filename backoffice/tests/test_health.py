@@ -82,7 +82,19 @@ def test_freezes_are_counted_per_day_page_and_account():
     assert [d["freezes"] for d in build(lines)["daily"]] == [0, 1, 2]
 
 
-def test_failed_calls_and_errors_are_ranked_and_a_stale_tab_is_flagged():
+def test_calls_that_never_answered_rank_above_slow_ones_seen_more_often():
+    lines = [
+        line("client.request", user="a", path="/v1/guide", outcome="slow")
+        for _ in range(5)
+    ] + [line("client.request", user="a", path="/v1/today", outcome="network")]
+    top = build(lines)["calls"]["top"]
+    assert [(r["path"], r["outcome"]) for r in top] == [
+        ("/v1/today", "network"),
+        ("/v1/guide", "slow"),
+    ]
+
+
+def test_failed_calls_and_errors_are_ranked():
     lines = [
         line("client.request", user="a", path="/v1/portfolio", outcome="timeout"),
         line("client.request", user="b", path="/v1/portfolio", outcome="timeout"),
@@ -93,7 +105,7 @@ def test_failed_calls_and_errors_are_ranked_and_a_stale_tab_is_flagged():
             exc="TypeError",
             error="x is undefined",
             where="home",
-            stale_bundle=True,
+            stale_bundle=False,
         ),
         line(
             "client.error",
@@ -110,9 +122,23 @@ def test_failed_calls_and_errors_are_ranked_and_a_stale_tab_is_flagged():
     assert h["calls"]["users"] == 2
     assert h["calls"]["top"][0] == {"path": "/v1/portfolio", "outcome": "timeout", "n": 2}
     top = h["errors"]["top"]
-    assert top[0]["n"] == 2 and top[0]["stale"] is False
-    assert top[1]["stale"] is False
+    assert top[0]["n"] == 2
     assert h["errors"]["total"] == 3
+
+
+def test_errors_count_only_the_last_week_and_current_builds():
+    today = date(2026, 12, 20)
+    lines = [
+        line("client.error", "2026-12-19", exc="E", error="live", where="home"),
+        line("client.error", "2026-12-12", exc="E", error="a week back", where="home"),
+        line("client.error", "2026-12-19", exc="E", error="old tab", where="home",
+             stale_bundle=True),
+        line("client.error", "2026-12-19", exc="E", error="old tab", where="home",
+             stale_bundle=True),
+    ]
+    h = collect.health(lines, today=today, days=30)["errors"]
+    assert [r["error"] for r in h["top"]] == ["live"]
+    assert (h["total"], h["days"], h["old_build"]) == (1, 7, 2)
 
 
 def test_an_error_is_filed_under_its_page_without_the_query():
@@ -121,7 +147,7 @@ def test_an_error_is_filed_under_its_page_without_the_query():
         line("client.error", exc="E", error="m", where="ticker?symbol=MSFT"),
     ]
     top = build(lines)["errors"]["top"]
-    assert top == [{"exc": "E", "error": "m", "page": "ticker", "n": 2, "stale": False}]
+    assert top == [{"exc": "E", "error": "m", "page": "ticker", "n": 2}]
 
 
 def test_tab_heap_is_read_by_age_so_a_leak_shows():

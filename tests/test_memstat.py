@@ -36,6 +36,23 @@ def test_snapshot_reads_without_proc_or_cgroup():
     assert snap["memo_mb"] >= 0
 
 
+def test_the_resident_set_is_split_by_what_backs_it(tmp_path, monkeypatch):
+    status = tmp_path / "status"
+    status.write_text(
+        "VmRSS:\t 800000 kB\nRssAnon:\t 512000 kB\n"
+        "RssFile:\t 281600 kB\nRssShmem:\t 6400 kB\n"
+    )
+    monkeypatch.setattr(memstat, "_STATUS", status)
+    assert memstat.rss_split_mb() == {"anon_mb": 500.0, "file_mb": 275.0,
+                                      "shmem_mb": 6.2}
+    assert memstat.snapshot()["anon_mb"] == 500.0
+
+
+def test_the_split_is_empty_without_proc(tmp_path, monkeypatch):
+    monkeypatch.setattr(memstat, "_STATUS", tmp_path / "missing")
+    assert memstat.rss_split_mb() == {}
+
+
 def test_cgroup_usage_and_limit(tmp_path, monkeypatch):
     usage, limit = tmp_path / "memory.current", tmp_path / "memory.max"
     usage.write_text(str(512 * 1024 * 1024))
