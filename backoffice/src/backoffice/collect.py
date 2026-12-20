@@ -324,7 +324,10 @@ def accounts() -> tuple[list[dict], str | None]:
                 others,
             )
         )
-    rows = [_account(label, folder) for label, folder in zip(others, folders)]
+    rows = [
+        _account(label, folder)
+        for label, folder in zip(others, folders, strict=True)
+    ]
     owner_paths_ = (
         paths_in(DATA_DIR / "users" / owner_label)
         if owner_label in labels
