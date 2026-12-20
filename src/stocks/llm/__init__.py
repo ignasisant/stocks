@@ -837,6 +837,15 @@ _FREE_BACKEND_DEFAULTS: tuple[tuple[str, str, str], ...] = (
     # spent), so it was a dead hop on every fallback, never an answer.
     ("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free",
      "https://openrouter.ai/api/v1"),
+    # Last hop, added 2026-12-20: the openrouter tail ends on a model that
+    # took 142 s to first text, so the chain's final answer was its slowest.
+    # Workers AI serves gpt-oss over the same wire format (measured live:
+    # first text 1.0-1.8 s on a 9k-token prompt) from 10 000 Neurons a day,
+    # and does not train on customer content. The account id is part of the
+    # URL, so the backend joins only with both `cloudflare` and
+    # `cloudflare_account` set.
+    ("cloudflare", "@cf/openai/gpt-oss-120b",
+     "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1"),
 )
 
 
@@ -855,6 +864,7 @@ _FREE_BACKEND_DEFAULTS: tuple[tuple[str, str, str], ...] = (
 # its last provider (404 "no longer available on OpenRouter").
 _FREE_FALLBACK_MODELS: dict[str, tuple[str, ...]] = {
     "openrouter": ("nvidia/nemotron-3.5-lightning:free",),
+    "cloudflare": ("@cf/openai/gpt-oss-20b",),
 }
 
 # Tokens per minute a backend's free tier admits, prompt included. One request
@@ -1331,7 +1341,8 @@ def _free_secrets() -> dict:
     import os
 
     for bid, _model, _url in _FREE_BACKEND_DEFAULTS:
-        for k in (bid, f"{bid}_model", f"{bid}_tpm", f"{bid}_fallback_models"):
+        for k in (bid, f"{bid}_model", f"{bid}_tpm", f"{bid}_fallback_models",
+                  f"{bid}_account"):
             env = os.environ.get(f"FREE_LLM_{k.upper()}")
             if env:
                 cfg[k] = env
@@ -1369,6 +1380,11 @@ def _free_backends() -> list[_FreeBackend]:
         key = (cfg.get(bid) or "").strip()
         if not key or bid in _free_dead:
             continue
+        if "{account}" in base_url:
+            account = str(cfg.get(f"{bid}_account") or "").strip()
+            if not account:
+                continue
+            base_url = base_url.format(account=account)
         model = (_free_live_model.get(bid)
                  or cfg.get(f"{bid}_model", default_model))
         tried = {model}
