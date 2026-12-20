@@ -60,6 +60,12 @@ _group_locks: dict[str, threading.Lock] = {}
 _cached: dict[str, object] = {}
 # Connections the one client keeps open to the bucket (see `_client`).
 MAX_POOL = 32
+# How long the bucket gets to answer before the call fails. botocore's own
+# defaults (60 s to connect, 5 attempts) turned an unreachable R2 — a VPN, a
+# blocked network — into minutes at every boot and every shutdown flush.
+CONNECT_TIMEOUT_S = 3
+READ_TIMEOUT_S = 20
+MAX_ATTEMPTS = 2
 # Per-process bucket listings of flat file pools (restore_stem).
 _listings: dict[str, frozenset[str]] = {}
 
@@ -126,7 +132,12 @@ def _client():
             # Shared by every thread of the process: a logo or price restore
             # fans out wider than botocore's default 10, and each connection
             # past it was opened, used once and thrown away (with a warning).
-            config=Config(max_pool_connections=MAX_POOL),
+            config=Config(
+                max_pool_connections=MAX_POOL,
+                connect_timeout=CONNECT_TIMEOUT_S,
+                read_timeout=READ_TIMEOUT_S,
+                retries={"max_attempts": MAX_ATTEMPTS, "mode": "standard"},
+            ),
         )
     return _cached["client"]
 
@@ -456,11 +467,17 @@ def restore_once(group: Path, files: tuple[Path, ...]) -> None:
         if len(files) > 1:
             # The map re-raises the first failure, so a half-restore is
             # never marked as done.
-            with ThreadPoolExecutor(
+            pool = ThreadPoolExecutor(
                 max_workers=min(RESTORE_WORKERS, len(files)),
                 thread_name_prefix="restore",
-            ) as pool:
+            )
+            try:
                 list(pool.map(restore, files))
+            finally:
+                # On a failure the files still queued are dropped, not run
+                # one timeout each: an unreachable bucket costs one round of
+                # timeouts, not one per file.
+                pool.shutdown(wait=True, cancel_futures=True)
         else:
             for f in files:
                 restore(f)
