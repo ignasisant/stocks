@@ -859,16 +859,16 @@ export function Welcome({
           // Tax residence was the second question: do not ask it twice.
           .filter((o) => !(home && (o === "spain_tax" || o === "us_tax")))
           .map((o) => (
-          <button
-            key={o}
-            type="button"
-            className={constraints.includes(o) ? "ag-wz-chip ag-wz-on" : "ag-wz-chip"}
-            aria-pressed={constraints.includes(o)}
-            onClick={() => setConstraints(toggled(constraints, o))}
-          >
-            {t(optionKey("constraints", o))}
-          </button>
-        ))}
+            <button
+              key={o}
+              type="button"
+              className={constraints.includes(o) ? "ag-wz-chip ag-wz-on" : "ag-wz-chip"}
+              aria-pressed={constraints.includes(o)}
+              onClick={() => setConstraints(toggled(constraints, o))}
+            >
+              {t(optionKey("constraints", o))}
+            </button>
+          ))}
       </div>
     );
     foot = (
