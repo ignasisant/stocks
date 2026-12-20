@@ -1,0 +1,1 @@
+import{Qr as e,ei as t}from"./app-BLGnGxz3.js";var n=t(e(),1);function r(e){let[t,r]=n.useState(e);return[n.useCallback(e=>{if(!e)return;let t=Math.round(e.getBoundingClientRect().width);if(t>0&&r(t),typeof ResizeObserver>`u`)return;let n=new ResizeObserver(([e])=>{let t=Math.round(e?.contentRect.width??0);t>0&&r(t)});return n.observe(e),()=>n.disconnect()},[]),t]}export{r as t};
