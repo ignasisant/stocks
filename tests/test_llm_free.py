@@ -447,6 +447,35 @@ def test_a_second_model_s_413_on_the_same_backend_is_learned_too(monkeypatch):
     assert llm._tpm_limit[("groq", "qwen")] == 7000
 
 
+def test_a_fresh_process_sends_qwen_under_its_known_limit_first_time(monkeypatch):
+    # Prod 2026-12-19: qwen/qwen3.8-27b's 7000 was learned per process, so the
+    # first qwen call on each new instance went out sized to groq's 8000 and
+    # came back 413 "(ITPM): Limit 7000, Requested 7267" (08:44 and 21:34).
+    from stocks.llm import tokens
+
+    seen = []
+    thread = next(t for w in range(6000, 8000, 10)
+                  if 7000 < tokens.count("sys")
+                  + tokens.count_messages(t := _thread(1, words=w)) <= 7200)
+
+    def qwen(api_key, model, system, messages):
+        sent = tokens.count(system) + tokens.count_messages(messages)
+        seen.append(sent)
+        if sent * 1.03 > 7000:
+            exc = RuntimeError(f"Error code: 413 - Request too large (ITPM): "
+                               f"Limit 7000, Requested {int(sent * 1.03)}")
+            exc.status_code = 413
+            raise exc
+        yield "q"
+
+    monkeypatch.setattr(llm, "_free_backends", lambda: [
+        _FreeBackend("groq", "k", "qwen/qwen3.8-27b", qwen, tpm=8000),
+        _dead("openrouter")])
+    assert list(llm._free_stream("", "auto", "sys", thread)) == ["q"]
+    assert len(seen) == 1 and seen[0] * 1.03 <= 7000
+    assert ("groq", "qwen/qwen3.8-27b") not in llm._tpm_limit
+
+
 def test_error_mapping():
     assert llm._free_error(FreeTierExhausted()) == "chat.free_exhausted"
     assert llm._free_error(RuntimeError("anything else")) == "chat.api_error"
