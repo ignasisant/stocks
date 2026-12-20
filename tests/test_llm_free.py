@@ -496,6 +496,28 @@ def test_backends_follow_fixed_order_and_model_override(monkeypatch):
     assert got[1].model == "nvidia/nemotron-3-ultra-550b-a55b:free"
 
 
+def test_cloudflare_joins_last_with_its_account_in_the_url(monkeypatch):
+    # The account id is part of Workers AI's base URL: no id, no backend; with
+    # it the backend closes the chain, gpt-oss-120b first and -20b behind it.
+    cfg = {"groq": "gsk-x", "openrouter": "sk-or-x", "cloudflare": "cfut-x"}
+    monkeypatch.setattr(llm, "_free_secrets", lambda: dict(cfg))
+    assert "cloudflare" not in [b.id for b in llm._free_backends()]
+
+    cfg["cloudflare_account"] = " abc123 "
+    got = llm._free_backends()
+    cf = [b for b in got if b.id == "cloudflare"]
+    assert got[-1].id == "cloudflare"
+    assert [b.model for b in cf] == ["@cf/openai/gpt-oss-120b",
+                                     "@cf/openai/gpt-oss-20b"]
+    assert all(b.base_url == "https://api.cloudflare.com/client/v4/accounts/"
+                             "abc123/ai/v1" for b in cf)
+
+
+def test_cloudflare_account_has_an_env_overlay(monkeypatch):
+    monkeypatch.setenv("FREE_LLM_CLOUDFLARE_ACCOUNT", "envacct")
+    assert llm._free_secrets()["cloudflare_account"] == "envacct"
+
+
 def test_blank_keys_are_skipped(monkeypatch):
     monkeypatch.setattr(llm, "_free_secrets", lambda: {"groq": "  ", "openrouter": ""})
     assert llm._free_backends() == []
