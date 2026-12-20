@@ -103,9 +103,12 @@ export function Health({
           bad={!!c?.total}
         />
         <Stat
-          label="Errores de JavaScript"
+          label={`Errores de JavaScript · ${e?.days ?? 7} d`}
           value={`${atLeast}${num(e?.total ?? 0)}`}
-          sub={e?.total ? plural(e.users, "cuenta", "cuentas") : "ninguno"}
+          sub={
+            (e?.total ? plural(e.users, "cuenta", "cuentas") : "ninguno") +
+            (e?.old_build ? ` · ${num(e.old_build)} de builds antiguos aparte` : "")
+          }
           bad={!!e?.total}
         />
         <Stat
@@ -210,7 +213,7 @@ export function Health({
               {c.top.map((r) => (
                 <li key={`${r.path}|${r.outcome}`}>
                   <code>{r.path}</code>{" "}
-                  <span className="bo-faint">
+                  <span className={r.outcome === "slow" ? "bo-faint" : "bo-bad"}>
                     {OUTCOMES[r.outcome] ?? r.outcome} × {num(r.n)}
                   </span>
                 </li>
@@ -228,7 +231,6 @@ export function Health({
                   <strong>{r.exc}</strong> {r.error || "sin mensaje"}{" "}
                   <span className="bo-faint">
                     · {r.page} × {num(r.n)}
-                    {r.stale ? " · pestaña con build antiguo" : ""}
                   </span>
                 </li>
               ))}

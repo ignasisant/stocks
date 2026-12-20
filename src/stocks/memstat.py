@@ -70,6 +70,21 @@ def rss_mb() -> float | None:
     return round(kb / 1024, 1) if kb is not None else None
 
 
+def rss_split_mb() -> dict:
+    """The resident set cut by what backs it: `anon_mb` is the heap (Python
+    objects, pandas buffers, whatever malloc holds), `file_mb` the mapped
+    libraries and model files, `shmem_mb` shared memory. Without it a 780 MB
+    process cannot say whether the climb is the code's heap or its imports;
+    empty off Linux."""
+    out = {}
+    for key, field in (("anon_mb", "RssAnon"), ("file_mb", "RssFile"),
+                       ("shmem_mb", "RssShmem")):
+        kb = _proc_kb(field)
+        if kb is not None:
+            out[key] = round(kb / 1024, 1)
+    return out
+
+
 def peak_mb() -> float:
     """Highest resident set this process has reached, MB."""
     kb = _proc_kb("VmHWM")
@@ -266,6 +281,7 @@ def snapshot() -> dict:
     used, limit = cgroup_mb()
     return {
         "rss_mb": rss_mb(),
+        **rss_split_mb(),
         "peak_mb": peak_mb(),
         "cgroup_mb": used,
         "limit_mb": limit,
