@@ -213,7 +213,12 @@ def rate(vote: str, turn: dict, question: str, *, reason: str = "",
 # thread, so it expires with the answer ratings.
 THREAD_RATING = "thread_rating"
 THREAD_SCORES = ("good", "fine", "bad")
-_CONVERSATION_KINDS = ("rating", THREAD_RATING)
+# The reader took the offer under an answer that followed their own "that is
+# wrong" / "I do not understand" (`chat/review.py`). Carries the conversation
+# it was pressed in, so it expires with the ratings.
+CHAT_REPORT = "chat_report"
+REPORT_KINDS = ("complaint", "confusion", "rephrase")
+_CONVERSATION_KINDS = ("rating", THREAD_RATING, CHAT_REPORT)
 
 
 def rate_thread(score: str, history: list[dict], *, sender: str = "guest",
@@ -245,6 +250,46 @@ def rate_thread(score: str, history: list[dict], *, sender: str = "guest",
     }
     atomic.write_json(path, payload, ensure_ascii=False, indent=2)
     storage.persist(path)
+    return path
+
+
+def report_answer(signal: str, turn: dict, question: str, said: str, *,
+                  sender: str = "guest", lang: str = "", thread: str = "",
+                  history: list[dict] | None = None) -> Path:
+    """Persist one answer the reader chose to report (disk + bucket) and log it.
+
+    `signal` is what their next message said of it, `said` that message: the
+    reader's own words, filed because they pressed "yes" on the offer — the
+    counts `chat.review` logs on their own never carry them."""
+    signal = signal if signal in REPORT_KINDS else "complaint"
+    stamp = time.strftime(_STAMP, time.gmtime())
+    path = FEEDBACK_DIR / f"{stamp}-{uuid.uuid4().hex[:6]}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    steps = [{"tool": str(st.get("tool") or ""), "arg": str(st.get("arg") or "")}
+             for st in turn.get("steps") or [] if isinstance(st, dict)]
+    payload = {
+        "ts": stamp,
+        "kind": CHAT_REPORT,
+        "signal": signal,
+        "text": said[:MAX_CHARS],
+        "page": "chat",
+        "user": sender,
+        "lang": lang or DEFAULT_LANG,
+        "turn": str(turn.get("id") or ""),
+        "provider": str(turn.get("provider") or ""),
+        "skills": [str(x) for x in turn.get("skills") or []],
+        "steps": steps,
+        "thread": thread,
+        "history": [{"role": str(h.get("role") or ""),
+                     "content": str(h.get("content") or "")[:_HISTORY_CHARS]}
+                    for h in (history or [])[-_HISTORY_TURNS:]],
+        "question": question[:_QUESTION_CHARS],
+        "answer": str(turn.get("content") or "")[:_ANSWER_CHARS],
+    }
+    atomic.write_json(path, payload, ensure_ascii=False, indent=2)
+    storage.persist(path)
+    obs.event("chat.reported", signal=signal, provider=payload["provider"],
+              skills=payload["skills"])
     return path
 
 

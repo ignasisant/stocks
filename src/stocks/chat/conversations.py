@@ -517,6 +517,44 @@ def rate_thread(cid: str, score: str, path: Path) -> dict | None:
                          "content": str(m.get("content") or "")} for m in msgs]}
 
 
+@_locked
+def settle_report(tid: str, path: Path) -> dict | None:
+    """Close the offer to report answer `tid` (the card under the answer that
+    followed the reader's complaint), taken or declined.
+
+    Returns what a report is made of — {"answer": entry, "question": the
+    question it answered, "said": the reader's next message, "thread": id,
+    "history": the turns above the question} — or None for an id no thread
+    holds. The offer's `done` is kept on the answer that carries it, so a
+    reload does not ask again. `updated` is left alone: it is not a use."""
+    if not tid:
+        return None
+    book = load_book(path)
+    for conv in book["conversations"]:
+        msgs = conv["messages"]
+        for i, m in enumerate(msgs):
+            if m.get("role") != "assistant" or m.get("id") != tid:
+                continue
+            at = next((j for j in range(i - 1, -1, -1)
+                       if msgs[j].get("role") == "user"), None)
+            said = next((str(q.get("content") or "") for q in msgs[i + 1:]
+                         if q.get("role") == "user"), "")
+            for q in msgs[i + 1:]:
+                offer = q.get("report")
+                if (q.get("role") == "assistant" and isinstance(offer, dict)
+                        and offer.get("answer") == tid):
+                    offer["done"] = True
+                    break
+            save_book(book, path)
+            return {"answer": dict(m), "thread": conv["id"], "said": said,
+                    "question": (str(msgs[at].get("content") or "")
+                                 if at is not None else ""),
+                    "history": [{"role": str(q.get("role") or ""),
+                                 "content": str(q.get("content") or "")}
+                                for q in msgs[:at or 0]]}
+    return None
+
+
 def find_answer(tid: str, path: Path) -> dict | None:
     """The answer `tid` names, the question above it and the thread before
     that, read only: {"answer": entry, "question": text, "thread": id,

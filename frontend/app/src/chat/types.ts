@@ -120,6 +120,17 @@ export type Learned = {
  */
 export type Recalled = { thread: string; title: string; when: string; snippet: string };
 
+/**
+ * The offer under an answer that followed the reader's "that is wrong" or "I
+ * do not understand": `answer` is the id of the one they meant, `done` once
+ * taken or declined.
+ */
+export type ReportOffer = {
+  kind: "complaint" | "confusion" | "rephrase";
+  answer: string;
+  done?: boolean;
+};
+
 /** A thumbs on one answer. */
 export type Rating = "up" | "down";
 
@@ -161,6 +172,8 @@ type Message = {
   learned?: Learned[];
   /** The earlier conversations the answer was handed. */
   recalled?: Recalled[];
+  /** The offer to report the answer above, when the question said it missed. */
+  report?: ReportOffer;
   /** A stored answer's id — what a thumbs names it by. None on older turns. */
   id?: string;
   /** The reader's thumbs on this answer. */
@@ -614,6 +627,8 @@ export type Done = {
   learned?: Learned[];
   /** The earlier conversations the answer was handed. */
   recalled?: Recalled[];
+  /** The offer to report the answer above (`Stored.report`). */
+  report?: ReportOffer;
   /** The stored answer's id, for its thumbs. Absent when nothing was stored. */
   id?: string;
   /** Seconds until the free models are awake again, on `chat.free_busy`. */

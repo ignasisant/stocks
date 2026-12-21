@@ -1254,6 +1254,8 @@ def cmd_feedback(args: argparse.Namespace) -> None:
             head += f"  {'★' * int(it.get('stars') or 0)}"
         if it.get("kind") == feedback.THREAD_RATING:
             head += f"  {it.get('score', '?')}  {it.get('turns', '?')} turns"
+        if it.get("kind") == feedback.CHAT_REPORT:
+            head += f"  {it.get('signal', '?')}  via {it.get('provider') or '?'}"
         print(head)
         for line in str(it.get("text", "")).splitlines():
             print(f"    {line}")
@@ -1261,7 +1263,7 @@ def cmd_feedback(args: argparse.Namespace) -> None:
             for h in it.get("history") or []:
                 who = "U" if h.get("role") == "user" else "A"
                 print(f"    {who}: {' '.join(str(h.get('content', '')).split())[:120]}")
-        if it.get("kind") == "rating":
+        if it.get("kind") in ("rating", feedback.CHAT_REPORT):
             # The turns above the rated answer, oldest first, one line each.
             for h in it.get("history") or []:
                 who = "U" if h.get("role") == "user" else "A"
@@ -2047,7 +2049,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_fb = sub.add_parser("feedback", help="print user feedback (in-app widget)")
     p_fb.add_argument("--kind", action="append", default=[],
                       choices=("bug", "idea", "other", "rating", "app_rating",
-                               "thread_rating"),
+                               "thread_rating", "chat_report"),
                       help="only this kind (repeatable): a week of thumbs on "
                            "answers buries the one bug report")
     p_fb.add_argument("--user", default="",

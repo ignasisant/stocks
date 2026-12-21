@@ -40,6 +40,7 @@ import {
   noteShot,
   rateTurn,
   replaceMemory,
+  reportTurn,
 } from "./api";
 import {
   capMessage,
@@ -70,6 +71,7 @@ import type {
   Rating,
   RatingReason,
   Recalled as Earlier,
+  ReportOffer,
   SkillInfo,
   Step,
   Turn as Stored,
@@ -725,6 +727,56 @@ function useRate(turn: Stored, onRated?: (vote: Rating | null) => void): Rate {
     explain,
     dismiss: () => setAsking(false),
   };
+}
+
+/**
+ * Under the answer that followed "that is wrong" or "I do not understand": the
+ * reader is asked once whether to report the one they meant. Nothing is sent
+ * unless they say yes, and either way the offer is closed on the thread, so a
+ * reload does not ask again.
+ */
+function ReportAsk({ offer }: { offer: ReportOffer }) {
+  const t = useT();
+  const lang = useLang();
+  const [state, setState] = useState<"ask" | "busy" | "sent" | "closed" | "failed">(
+    offer.done ? "closed" : "ask",
+  );
+  if (state === "closed") return null;
+  const answer = (send: boolean) => {
+    setState(send ? "busy" : "closed");
+    reportTurn(offer.answer, { send, signal: offer.kind, lang }).then(
+      () => setState(send ? "sent" : "closed"),
+      (err: unknown) =>
+        // 404: the answer is gone (a deleted thread); nothing left to report.
+        setState(err instanceof ApiError && err.status === 404 ? "closed" : "failed"),
+    );
+  };
+  if (state === "sent")
+    return (
+      <p className="ag-chat-hint" role="status">
+        {t("chat.report_thanks")}
+      </p>
+    );
+  return (
+    <div className="ag-chat-report" role="group" aria-label={t("chat.report_ask")}>
+      <span>{t("chat.report_ask")}</span>
+      {state === "busy" ? (
+        <Status label={t("chat.report_send")} />
+      ) : (
+        <>
+          <button type="button" className="ag-chat-btn" onClick={() => answer(true)}>
+            {t("chat.report_yes")}
+          </button>
+          <button type="button" className="ag-chat-link" onClick={() => answer(false)}>
+            {t("chat.report_no")}
+          </button>
+        </>
+      )}
+      {state === "failed" && (
+        <span className="ag-chat-hint">{t("chat.api_error")}</span>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -1509,6 +1561,9 @@ export function Turn({
         </div>
       )}
       {rateable && <Why rate={rate} />}
+      {!mine && !turn.pending && !turn.error && turn.report && (
+        <ReportAsk offer={turn.report} />
+      )}
     </div>
   );
 }
