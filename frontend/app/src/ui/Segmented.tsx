@@ -31,6 +31,8 @@ export type SegItem<T extends string> = {
  */
 function useThumb<T extends HTMLElement>(value: string | null) {
   const track = useRef<T>(null);
+  // The first centring is instant: the page opened on that option.
+  const moved = useRef(false);
 
   const place = () => {
     const row = track.current;
@@ -48,17 +50,38 @@ function useThumb<T extends HTMLElement>(value: string | null) {
     if (!row.dataset.glide) requestAnimationFrame(() => (row.dataset.glide = ""));
   };
 
-  useLayoutEffect(place, [value]);
+  // A track that scrolls sideways (a phone's seven ranges) keeps the pressed
+  // option in view, centred so its neighbours are a tap away. Only the track
+  // moves: `scrollIntoView` would scroll the page under the reader too.
+  const reveal = (smooth: boolean) => {
+    const row = track.current;
+    const on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!row || !on || row.scrollWidth <= row.clientWidth + 1) return;
+    const left = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+    row.scrollTo({ left, behavior: smooth ? "smooth" : "auto" });
+  };
+
+  useLayoutEffect(() => {
+    place();
+    reveal(moved.current);
+    moved.current = true;
+  }, [value]);
 
   useEffect(() => {
     const row = track.current;
     if (!row) return;
     // A wrap, a phone's full-width row or the fonts arriving resize the
     // options under a thumb placed before.
-    const watch = new ResizeObserver(place);
+    const watch = new ResizeObserver(() => {
+      place();
+      reveal(false);
+    });
     watch.observe(row);
     row.querySelectorAll("button").forEach((option) => watch.observe(option));
-    void document.fonts?.ready.then(place);
+    void document.fonts?.ready.then(() => {
+      place();
+      reveal(false);
+    });
     return () => watch.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
