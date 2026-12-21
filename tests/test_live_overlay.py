@@ -53,6 +53,37 @@ def test_a_later_session_adds_its_bar(live):
     assert list(out["AAPL"])[-2:] == [100.0, 110.0]
 
 
+def test_a_stale_series_does_not_grow_a_bar_for_today(live, monkeypatch):
+    snaps, _ = live
+    # Bars stop on 10-09; the quote is weeks later: the gap is not a day's move.
+    snaps["AAPL"] = (110.0, "2026-11-02")
+    closes = _closes(AAPL=100.0)
+    said: list[dict] = []
+    monkeypatch.setattr(
+        loaders.closes.consistency,
+        "report",
+        lambda kind, **ev: said.append({"kind": kind, **ev}),
+    )
+    assert loaders._overlay_live(closes, ("db", "Close")) is closes
+    assert said == [
+        {
+            "kind": "stale_series",
+            "source": "feed",
+            "ticker": "AAPL",
+            "last_bar": "2026-10-09",
+            "quote_day": "2026-11-02",
+            "gap_days": 24,
+        }
+    ]
+
+
+def test_a_long_weekend_still_adds_its_bar(live):
+    snaps, _ = live
+    snaps["AAPL"] = (110.0, "2026-10-14")  # five days on: a holiday weekend
+    out = loaders._overlay_live(_closes(AAPL=100.0), ("db", "Close"))
+    assert out["AAPL"].index[-1] == pd.Timestamp("2026-10-14")
+
+
 def test_the_same_session_replaces_its_close(live):
     snaps, _ = live
     snaps["AAPL"] = (101.5, "2026-10-09")

@@ -227,6 +227,36 @@ function Spark({ history }: { history: History | null }) {
   const line = (pick: (day: (typeof days)[number]) => number) =>
     days.map((day, index) => `${x(index)},${y(pick(day))}`).join(" ");
 
+  // The value line in runs: green while the book is worth more than it was
+  // given, red while less. A run ends where the two lines cross, found by
+  // interpolation, so the colour turns on the crossing and not a day late.
+  const runs: { up: boolean; points: [number, number][] }[] = [];
+  days.forEach((day, index) => {
+    const gapNow = day.value - day.injected;
+    const dot: [number, number] = [x(index), y(day.value)];
+    const last = runs[runs.length - 1];
+    if (!last) {
+      runs.push({ up: gapNow >= 0, points: [dot] });
+      return;
+    }
+    if (last.up !== gapNow >= 0) {
+      const before = days[index - 1]!;
+      const gapBefore = before.value - before.injected;
+      const at = gapBefore / (gapBefore - gapNow);
+      const cross: [number, number] = [
+        x(index - 1 + at),
+        y(before.value + at * (day.value - before.value)),
+      ];
+      last.points.push(cross);
+      runs.push({ up: gapNow >= 0, points: [cross, dot] });
+      return;
+    }
+    last.points.push(dot);
+  });
+  // The chart pair, not the text pair: `up`/`down` are pale tints made for
+  // type, and a wash under a line in them reads grey.
+  const shade = (up: boolean) => token(up ? "candle-up" : "candle-down");
+
   // The extremes of the value line itself, not of whichever series happens to
   // be higher: "period max" is a claim about what the book was worth.
   const values = days.map((day) => day.value);
@@ -466,16 +496,33 @@ function Spark({ history }: { history: History | null }) {
             <defs>
               {/* The value's wash: the line's own colour, fading to nothing
                   at the floor, so the area reads as volume and not as a band. */}
-              <linearGradient id={wash} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor={token("brand-accent")} stopOpacity="0.32" />
-                <stop offset="1" stopColor={token("brand-accent")} stopOpacity="0" />
-              </linearGradient>
+              {[true, false].map((up) => (
+                <linearGradient
+                  key={String(up)}
+                  id={`${wash}-${up ? "up" : "down"}`}
+                  gradientUnits="userSpaceOnUse"
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2={HEIGHT}
+                >
+                  <stop offset="0" stopColor={shade(up)} stopOpacity="0.32" />
+                  <stop offset="1" stopColor={shade(up)} stopOpacity="0" />
+                </linearGradient>
+              ))}
             </defs>
             <g className="ag-redraw" key={range}>
-              <path
-                d={`M${x(0)},${y(floor)}L${days.map((day, index) => `${x(index)},${y(day.value)}`).join("L")}L${x(days.length - 1)},${y(floor)}Z`}
-                fill={`url(#${wash})`}
-              />
+              {runs.map((run, at) => {
+                const first = run.points[0]!;
+                const last = run.points[run.points.length - 1]!;
+                return (
+                  <path
+                    key={at}
+                    d={`M${first[0]},${y(floor)}L${run.points.map(([px, py]) => `${px},${py}`).join("L")}L${last[0]},${y(floor)}Z`}
+                    fill={`url(#${wash}-${run.up ? "up" : "down"})`}
+                  />
+                );
+              })}
               <polyline
                 points={line((day) => day.injected)}
                 fill="none"
@@ -495,14 +542,18 @@ function Spark({ history }: { history: History | null }) {
                   vectorEffect="non-scaling-stroke"
                 />
               ) : null}
-              <polyline
-                points={line((day) => day.value)}
-                fill="none"
-                stroke={token("brand-accent")}
-                strokeWidth={LINE.compact}
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
-              />
+              {runs.map((run, at) => (
+                <polyline
+                  key={at}
+                  points={run.points.map(([px, py]) => `${px},${py}`).join(" ")}
+                  fill="none"
+                  stroke={shade(run.up)}
+                  strokeWidth={LINE.compact}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
             </g>
             {measure && measure.to < days.length ? (
               <g className="hm-spark-span" pointerEvents="none">
@@ -539,7 +590,12 @@ function Spark({ history }: { history: History | null }) {
                 />
                 {dot(hoverIndex, hovered.injected, token("text-muted"), 5)}
                 {bench ? dot(hoverIndex, bench[hoverIndex]!, benchColor, 5) : null}
-                {dot(hoverIndex, hovered.value, token("brand-accent"), 7)}
+                {dot(
+                  hoverIndex,
+                  hovered.value,
+                  shade(hovered.value >= hovered.injected),
+                  7,
+                )}
               </>
             ) : null}
           </svg>

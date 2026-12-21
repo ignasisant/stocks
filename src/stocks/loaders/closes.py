@@ -581,6 +581,12 @@ def _frame_closes(db: str, mtime: float, column: str, txs) -> dict[str, pd.Serie
 # left alone: a small cap doubling in a session is a real day (AB9.DE,
 # 2026-10-13, 2.60 to 5.99), and hiding it shows yesterday's price
 # (`consistency.unit_slip`).
+#
+# The longest wait between the last bar and a newer session that is still a
+# holiday weekend rather than a series that stopped updating.
+_OVERLAY_MAX_GAP = pd.Timedelta(days=7)
+
+
 def _overlay_live(
     closes: dict[str, pd.Series], key: tuple | None
 ) -> dict[str, pd.Series]:
@@ -589,7 +595,8 @@ def _overlay_live(
     The bars come from a refresh at most fifteen minutes old (`_held_frames`);
     the batch quote (`quotes`, one request, five-minute memo) is fresher. A
     quote for a later session than the last bar adds that bar; one for the
-    same session replaces its close; an older one, or pre/after-hours, leaves
+    same session replaces its close; an older one, a session more than a week
+    past a stale series' last bar (`stale_series`), or pre/after-hours, leaves
     the series alone — those are a move, not a close (`_snapshot`). Never
     fails the memo it runs in: no quotes is the bars as they were.
 
@@ -612,6 +619,19 @@ def _overlay_live(
                 when = when.tz_localize(zone)
             last_day, last = series.index[-1], float(series.iloc[-1])
             if when < last_day or (when == last_day and price == last):
+                continue
+            if when - last_day > _OVERLAY_MAX_GAP:
+                # A series that stopped weeks ago (a stale persisted download)
+                # must not grow a bar for today: it would sit beside the old
+                # close and print the whole gap as "today's" move.
+                consistency.report(
+                    "stale_series",
+                    source="feed",
+                    ticker=ticker,
+                    last_bar=str(last_day.date()),
+                    quote_day=str(when.date()),
+                    gap_days=(when - last_day).days,
+                )
                 continue
             if last > 0 and consistency.unit_slip(float(price) / last):
                 rejected += 1
