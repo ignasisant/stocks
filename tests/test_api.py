@@ -890,6 +890,9 @@ WRITES = {
     ("/v1/chat/settings", "patch"),
     # A thumbs on an answer copies the question and answer to the operator.
     ("/v1/chat/turns/{tid}/rating", "put"),
+    # Taking the offer to report an answer copies the question, the answer and
+    # the reader's message to the operator.
+    ("/v1/chat/turns/{tid}/report", "post"),
     # A shared answer is a public file: publishing one, and taking it down.
     ("/v1/chat/turns/{tid}/share", "post"),
     ("/v1/chat/shares/{share_id}", "delete"),

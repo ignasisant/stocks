@@ -115,6 +115,39 @@ def test_a_complaint_is_logged_against_the_answer_above(seen, said):
 
 
 @pytest.mark.parametrize("said", [
+    "no entiendo",
+    "No lo entiendo, explícamelo más simple",
+    "no me queda claro lo del PER",
+    "¿a qué te refieres?",
+    "I don't understand",
+    "i'm confused",
+    "what do you mean?",
+    "non capisco",
+    "Non ho capito cosa intendi",
+])
+def test_not_following_the_answer_is_a_confusion(seen, said):
+    got = review.check_question(_thread("¿A cuánto está NVDA?", said))
+    [line] = _reviews(seen)
+    assert line["kind"] == "confusion" and line["answer"] == "a1"
+    assert got == ("confusion", "a1")
+
+
+def test_a_complaint_wins_over_a_confusion(seen):
+    got = review.check_question(_thread("¿A cuánto está NVDA?",
+                                        "eso está mal y no lo entiendo"))
+    assert got == ("complaint", "a1")
+
+
+@pytest.mark.parametrize("said", [
+    "¿Qué significa PER?",
+    "explícame qué es un ETF",
+])
+def test_asking_what_a_term_means_is_no_confusion(seen, said):
+    assert review.check_question(_thread("¿A cuánto está NVDA?", said)) is None
+    assert _reviews(seen) == []
+
+
+@pytest.mark.parametrize("said", [
     "¿y AMD?",
     "Su tracking error es alto",
     "¿Qué hago si el trimestre fue mal?",

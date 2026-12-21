@@ -98,6 +98,16 @@ class Recalled(BaseModel):
     snippet: str = ""
 
 
+class ReportOffer(BaseModel):
+    """The offer to report the answer above (`answer` is its id): `kind` is
+    what the reader's message said of it — "complaint", "confusion" or
+    "rephrase"."""
+
+    kind: str
+    answer: str
+    done: bool = False
+
+
 class ShareLink(BaseModel):
     """One public link an answer went out under (`web/shares.py`): `masked`
     when the reader's amounts were hidden on it."""
@@ -142,6 +152,9 @@ class Message(BaseModel):
     learned: list[Learned] = []
     # The earlier conversations quoted onto the question it answers.
     recalled: list[Recalled] = []
+    # The offer to report the answer above, when the question said it was
+    # wrong or unclear (`chat/review.py`); `done` once taken or declined.
+    report: ReportOffer | None = None
     # A model's answer carries the id a rating names it by
     # (`PUT /chat/turns/{id}/rating`), and the reader's thumbs once pressed.
     # "" on the user's turns and on answers written before turns had ids.
@@ -212,6 +225,11 @@ def _turn(raw: dict, lang: str = "en", up: set[str] | None = None) -> Message:
             for r in (raw.get("recalled") or [])
             if isinstance(r, dict) and r.get("thread")
         ],
+        report=(ReportOffer(kind=str(raw["report"].get("kind") or ""),
+                            answer=str(raw["report"].get("answer") or ""),
+                            done=raw["report"].get("done") is True)
+                if isinstance(raw.get("report"), dict)
+                and raw["report"].get("answer") else None),
         screenshots=screenshot.kept(raw.get("screenshots")),
         documents=[AttachedDocument(**doc)
                    for doc in document.kept(raw.get("documents"))],

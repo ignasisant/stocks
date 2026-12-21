@@ -13,8 +13,9 @@ can be the reader's own amounts:
   A figure the model worked out — a sum, a difference, a share of an amount —
   reads as unsourced too, so the count is a lead, not a verdict: the
   threshold is to be set from what prod logs.
-- `complaint` / `rephrase`: the reader's next message says the answer above
-  was wrong, or asks the same question again. Logged against that answer's
+- `complaint` / `confusion` / `rephrase`: the reader's next message says the
+  answer above was wrong, that they did not follow it, or asks the same
+  question again. Logged against that answer's
   id (`answer`), since the ambient `turn` is already the new question's.
 - `judged`: a model reads the question, what the answering model was shown
   and the answer, and scores it (`agent_judge.SCORES`, 1-5). Scores only,
@@ -100,6 +101,36 @@ _COMPLAINT = re.compile(
     r")"
 )
 
+# The reader saying they did not follow the answer. Narrower still: "¿qué
+# significa P/E?" is a new question, not a confusion; only a first person who
+# says so, or asks for the same thing said again, counts.
+_CONFUSION = re.compile(
+    r"\b(?:"
+    # es
+    r"no\s+(?:lo\s+|la\s+|te\s+)?(?:entiendo|comprendo)"
+    r"|no\s+(?:me\s+)?(?:ha\s+)?(?:queda|quedado)\s+claro"
+    r"|no\s+(?:lo\s+)?(?:tengo|esta)\s+claro"
+    r"|no\s+se\s+(?:a\s+)?que\s+te\s+refieres"
+    r"|no\s+(?:te\s+)?sigo"
+    r"|estoy\s+(?:confundid[oa]|perdid[oa])"
+    r"|explicamelo\s+(?:otra\s+vez|de\s+otra|mas\s+(?:simple|facil|claro))"
+    r"|(?:que|a\s+que)\s+te\s+refieres"
+    # en
+    r"|i\s+(?:do\s+not|don'?t)\s+(?:understand|follow|get\s+(?:it|this|that|what))"
+    r"|i(?:'m|\s+am)\s+(?:confused|lost)"
+    r"|(?:doesn'?t|does\s+not)\s+make\s+sense"
+    r"|what\s+do\s+you\s+mean"
+    r"|(?:that|this|it)(?:'s|\s+is)\s+(?:not\s+clear|unclear|confusing)"
+    r"|explain\s+(?:it\s+|that\s+|this\s+)?(?:again|simpler|differently|more\s+simply)"
+    # it
+    r"|non\s+(?:ho\s+)?(?:capisco|capito)"
+    r"|non\s+(?:mi\s+)?e\s+chiar[oa]"
+    r"|(?:che\s+cosa|cosa)\s+intendi"
+    r"|sono\s+confus[oa]"
+    r"|spiegamelo\s+(?:meglio|di\s+nuovo|piu\s+semplice)"
+    r")"
+)
+
 _WORD = re.compile(r"[a-z0-9]{3,}")
 
 
@@ -157,39 +188,47 @@ def _words(text: str) -> set[str]:
     return set(_WORD.findall(_fold(text)))
 
 
-def check_question(history: list[dict]) -> None:
+def check_question(history: list[dict]) -> tuple[str, str] | None:
     """Read the newest question (`history[-1]`) as a verdict on the answer
     right above it: `complaint` when it says that answer was wrong,
-    `rephrase` when it asks the question before it again. Only an answer a
-    model wrote is judged — it is the one with an `id`."""
+    `confusion` when it says it did not follow it, `rephrase` when it asks
+    the question before it again. Only an answer a model wrote is judged —
+    it is the one with an `id`.
+
+    Returns (kind, id of that answer) for the reader's own screen — the
+    "report an error?" offer under the next answer — or None."""
     try:
         if len(history) < 3:
-            return
+            return None
         new, above, before = history[-1], history[-2], history[-3]
         if (new.get("role") != "user" or above.get("role") != "assistant"
                 or before.get("role") != "user"):
-            return
+            return None
         answer = str(above.get("id") or "")
         if not answer:
-            return
+            return None
         said = text(new.get("content"))
-
-        def flag(kind: str) -> None:
-            obs.event(EVENT, kind=kind, answer=answer,
-                      provider=str(above.get("provider") or ""),
-                      skills=[str(s) for s in above.get("skills") or []])
-
-        if _COMPLAINT.search(_fold(said)):
-            flag("complaint")
-            return
-        now, then = _words(said), _words(text(before.get("content")))
-        if min(len(now), len(then)) < REPHRASE_MIN_WORDS:
-            return
-        if len(now & then) / len(now | then) >= REPHRASE_AT:
-            flag("rephrase")
+        folded = _fold(said)
+        kind = ""
+        if _COMPLAINT.search(folded):
+            kind = "complaint"
+        elif _CONFUSION.search(folded):
+            kind = "confusion"
+        else:
+            now, then = _words(said), _words(text(before.get("content")))
+            if (min(len(now), len(then)) >= REPHRASE_MIN_WORDS
+                    and len(now & then) / len(now | then) >= REPHRASE_AT):
+                kind = "rephrase"
+        if not kind:
+            return None
+        obs.event(EVENT, kind=kind, answer=answer,
+                  provider=str(above.get("provider") or ""),
+                  skills=[str(s) for s in above.get("skills") or []])
+        return kind, answer
     except Exception as exc:
         obs.warn("chat.review_failed", step="question",
                  error_type=type(exc).__name__)
+    return None
 
 
 # --------------------------------------------------------------------- judge

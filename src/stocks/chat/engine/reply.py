@@ -51,6 +51,9 @@ class Reply:
     # {thread, title, when, snippet} — the drawer's "based on N earlier
     # conversations" line. Stored on the turn under "recalled" too.
     recalled: tuple[dict, ...] = ()
+    # The offer to report the answer above (`Turn.report`): {kind, answer},
+    # `kind` complaint, confusion or rephrase. Stored on the turn too.
+    report: dict | None = None
     # A page button on a turn no model wrote (`navigate.target` args), which
     # the marker the model ends a written answer with cannot give it.
     nav: dict | None = None

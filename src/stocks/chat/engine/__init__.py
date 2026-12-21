@@ -499,8 +499,7 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
 
     # Past the card's "sí"/"no": what is left is a question, and it may say
     # the answer above it was wrong, or ask it again (chat/review.py).
-    if review.wanted(prefs):
-        review.check_question(history)
+    signal = review.check_question(history) if review.wanted(prefs) else None
 
     # Asked to import: there is nothing to execute and nothing worth asking a
     # model, since the statement itself is what an import needs and this
@@ -985,6 +984,7 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
         debate=kept_sides,
         learned=learned,
         recalled=recalled,
+        report=({"kind": signal[0], "answer": signal[1]} if signal else {}),
         learning=learning,
         thread=thread,
         profile=profile.name,
@@ -1197,6 +1197,8 @@ def _record(turn: Turn, text: str, provider: Provider, model: str, key: str, *,
         entry["learned"] = list(turn.learned)
     if turn.recalled:
         entry["recalled"] = list(turn.recalled)
+    if turn.report:
+        entry["report"] = dict(turn.report)
     if turn.proposal is None and turn.rules_for:
         try:
             turn.proposal = _drafted_rules(turn.rules_for, text, provider, key)
@@ -1234,6 +1236,7 @@ def _record(turn: Turn, text: str, provider: Provider, model: str, key: str, *,
                  steps=tuple(turn.steps), activities=tuple(turn.activities),
                  debate=tuple(turn.debate), learned=tuple(turn.learned),
                  recalled=tuple(turn.recalled), turn_id=entry["id"],
+                 report=dict(turn.report) or None,
                  proposal=dict(turn.proposal) if turn.proposal else None)
 
 

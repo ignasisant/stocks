@@ -32,6 +32,7 @@ import type {
   Preview,
   Proposal,
   Rating,
+  ReportOffer,
   RatingReason,
   Recalled,
   SettingsPatch,
@@ -312,6 +313,16 @@ export const rateTurn = (
   tid: string,
   body: { vote: Rating | null; reason?: RatingReason; note?: string; lang?: string },
 ) => send<{ vote: Rating | null }>("PUT", `/chat/turns/${id(tid)}/rating`, body, CHAT);
+
+/**
+ * The reader's answer to "do you want to report an error?" under the answer
+ * that followed their complaint: `send` files it for the operator, false only
+ * closes the offer. `tid` is the answer they meant, not the one carrying it.
+ */
+export const reportTurn = (
+  tid: string,
+  body: { send: boolean; signal: ReportOffer["kind"]; lang?: string },
+) => send<{ sent: boolean }>("POST", `/chat/turns/${id(tid)}/report`, body, CHAT);
 
 /**
  * The reader's verdict on a whole thread, or "dismissed" for the close

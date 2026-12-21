@@ -2466,6 +2466,7 @@ export type Message = {
   "debate": DebateSide[];
   "learned": Learned[];
   "recalled": Recalled[];
+  "report": ReportOffer | null;
   "id": string;
   "rating": string | null;
   "at": string;
@@ -3325,6 +3326,18 @@ export type RepliesSeen = {
   "ids": string[];
 };
 
+export type Report = {
+  "send": boolean;
+  "signal"?: "complaint" | "confusion" | "rephrase";
+  "lang"?: string | null;
+};
+
+export type ReportOffer = {
+  "kind": string;
+  "answer": string;
+  "done": boolean;
+};
+
 export type ReportPoll = {
   "key": string;
   "secret": string;
@@ -3341,6 +3354,10 @@ export type ReportState = {
   "filename": string | null;
   "content": string | null;
   "platform": string;
+};
+
+export type Reported = {
+  "sent": boolean;
 };
 
 export type RepurchaseWindow = {
@@ -4947,6 +4964,9 @@ export interface Writes {
   };
   "/chat/turns/{tid}/rating": {
     PUT: { body: Rating; answer: Rated };
+  };
+  "/chat/turns/{tid}/report": {
+    POST: { body: Report; answer: Reported };
   };
   "/chat/turns/{tid}/share": {
     POST: { body: ShareRequest; answer: SharedAnswer };

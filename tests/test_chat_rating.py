@@ -495,3 +495,71 @@ def test_the_search_plan_skips_a_key_refused_minutes_ago(
                         lambda provider, *a, **k: planned.append(provider.id) or [])
     signed_in.post("/v1/chat/runs", json=run("¿qué tal SHOP?"))
     assert planned == ["good"]
+
+
+# ------------------------------------------------------------ report offer
+
+
+def _confused(signed_in, said: str = "no entiendo") -> tuple[str, str, dict]:
+    """(thread, id of the answer meant, the result of the answer after `said`)."""
+    thread, first = _answered(signed_in)
+    stream = events(signed_in.post("/v1/chat/runs",
+                                   json=run(said, thread=thread)).text)
+    return thread, first, finished(stream)["result"]
+
+
+def test_saying_it_was_not_understood_offers_to_report_the_answer(
+    client, account, signed_in, served, sink
+):
+    served()
+    thread, first, result = _confused(signed_in)
+    assert result["report"] == {"kind": "confusion", "answer": first}
+    turns = signed_in.get(f"/v1/chat/conversations/{thread}").json()["messages"]
+    assert turns[3]["report"] == {"kind": "confusion", "answer": first, "done": False}
+    # An ordinary follow-up carries no offer.
+    other = events(signed_in.post("/v1/chat/runs",
+                                  json=run("¿y AMD?", thread=thread)).text)
+    assert "report" not in finished(other)["result"]
+    # Nothing is filed until the reader says yes.
+    assert list(sink.glob("*.json")) == []
+
+
+def test_taking_the_offer_files_the_answer_with_the_readers_words(
+    client, account, signed_in, served, sink
+):
+    served()
+    thread, first, _result = _confused(signed_in, "Eso está mal")
+    response = signed_in.post(f"/v1/chat/turns/{first}/report",
+                              json={"send": True, "signal": "complaint"})
+    assert response.status_code == 200 and response.json() == {"sent": True}
+    (copy,) = sink.glob("*.json")
+    data = json.loads(copy.read_text())
+    assert data["kind"] == feedback.CHAT_REPORT and data["signal"] == "complaint"
+    assert data["text"] == "Eso está mal" and data["question"] == "hola"
+    assert data["answer"] == "Hola mundo" and data["turn"] == first
+    assert data["thread"] == thread
+    turns = signed_in.get(f"/v1/chat/conversations/{thread}").json()["messages"]
+    assert turns[3]["report"]["done"] is True
+
+
+def test_declining_the_offer_closes_it_and_files_nothing(
+    client, account, signed_in, served, sink
+):
+    served()
+    thread, first, _result = _confused(signed_in)
+    response = signed_in.post(f"/v1/chat/turns/{first}/report",
+                              json={"send": False, "signal": "confusion"})
+    assert response.json() == {"sent": False}
+    assert list(sink.glob("*.json")) == []
+    turns = signed_in.get(f"/v1/chat/conversations/{thread}").json()["messages"]
+    assert turns[3]["report"]["done"] is True
+
+
+def test_reporting_an_unknown_answer_is_a_404(client, account, signed_in, sink):
+    response = signed_in.post("/v1/chat/turns/abc123/report",
+                              json={"send": True, "signal": "complaint"})
+    assert response.status_code == 404
+
+
+def test_a_report_expires_with_the_ratings():
+    assert feedback.CHAT_REPORT in feedback._CONVERSATION_KINDS
