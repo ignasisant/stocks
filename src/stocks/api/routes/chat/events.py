@@ -411,6 +411,7 @@ def _result(reply: engine.Reply) -> dict:
         **({"learned": [dict(c) for c in reply.learned]} if reply.learned else {}),
         **({"recalled": [dict(r) for r in reply.recalled]}
            if reply.recalled else {}),
+        **({"report": dict(reply.report)} if reply.report else {}),
     }
 
 

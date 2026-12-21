@@ -1,1 +1,0 @@
-import{Ir as e,Qn as t,jr as n}from"./app-C1-VR_Pr.js";var r=e();function i({className:e=`ag-btn`}){let i=n();return r.jsx(`button`,{className:e,onClick:()=>t(i(`import.type_prompt`)),type:`button`,children:i(`import.type_button`)})}export{i as t};

@@ -1162,6 +1162,57 @@ describe("an answer's thumbs", () => {
   });
 });
 
+describe("the offer to report an answer", () => {
+  const drawn = (over: Partial<Stored>) =>
+    renderToStaticMarkup(
+      <Turn
+        turn={{
+          role: "assistant",
+          content: "Answer.",
+          skills: [],
+          web: [],
+          action: null,
+          id: "b",
+          ...over,
+        }}
+        skills={[]}
+        providers={[]}
+        cap={null}
+        onRetry={() => {}}
+      />,
+    );
+
+  it("asks under the answer that followed a complaint", () => {
+    const out = drawn({ report: { kind: "confusion", answer: "a" } });
+    expect(out).toContain("chat.report_ask");
+    expect(out).toContain("chat.report_yes");
+    expect(out).toContain("chat.report_no");
+  });
+
+  it("does not ask again once it was taken or declined", () => {
+    const out = drawn({ report: { kind: "complaint", answer: "a", done: true } });
+    expect(out).not.toContain("chat.report_ask");
+  });
+
+  it("does not ask under an ordinary answer", () => {
+    expect(drawn({})).not.toContain("chat.report_ask");
+  });
+
+  it("is a POST on the answer the reader meant", async () => {
+    const { reportTurn } = await import("./api");
+    send.mockClear();
+    await reportTurn("a/1", { send: true, signal: "confusion" });
+    expect(send.mock.calls).toEqual([
+      [
+        "POST",
+        "/chat/turns/a%2F1/report",
+        { send: true, signal: "confusion" },
+        { touches: ["/chat"] },
+      ],
+    ]);
+  });
+});
+
 describe("an answer's sources", () => {
   const answered = (web: Stored["web"]): Stored => ({
     role: "assistant",

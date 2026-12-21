@@ -320,14 +320,18 @@ export default function Page() {
     },
     [ticker],
   );
-  const bars = useApi(
-    () => (ticker ? getBars(ticker, chartRange) : Promise.resolve(null)),
-    [ticker, chartRange],
-  );
   // The ranges this company's history fills, as its last bars answered. Held
   // in state so the pills do not all come back while the next range loads,
   // and tagged with the company so the previous one's never apply here.
   const [fills, setFills] = useState<{ ticker: string; ranges: Range[] } | null>(null);
+  // A new range keeps the old chart up until its bars land: swapping it for a
+  // skeleton shrinks the page under a phone reader, whose scroll is clamped and
+  // never comes back. Another company's chart is never the stand-in.
+  const bars = useApi(
+    () => (ticker ? getBars(ticker, chartRange) : Promise.resolve(null)),
+    [ticker, chartRange],
+    { keep: fills?.ticker === ticker },
+  );
   useEffect(() => {
     if (bars.state !== "loaded" || !bars.data?.ranges?.length) return;
     setFills({ ticker: bars.data.ticker, ranges: bars.data.ranges.filter(isRange) });

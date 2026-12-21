@@ -130,6 +130,10 @@ class Turn:
     #: The earlier conversations quoted onto the question (`earlier`), as
     #: `Reply.recalled`. Stored on the answer.
     recalled: list[dict] = dc_field(default_factory=list)
+    #: The question said the answer above it was wrong or unclear
+    #: (`review.check_question`): {kind, answer id}, the offer to report it
+    #: under this answer. Stored on the answer.
+    report: dict = dc_field(default_factory=dict)
     #: Set once the question's background read for memories (`learn`) is
     #: done; None when none was started.
     learning: threading.Event | None = None

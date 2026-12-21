@@ -556,6 +556,7 @@ export function useChat(live: boolean) {
           debate: done.debate ?? [],
           learned: done.learned ?? [],
           recalled: done.recalled ?? [],
+          ...(done.report ? { report: done.report } : {}),
           ...(done.id ? { id: done.id } : {}),
           pending: false,
           phase: undefined,

@@ -284,6 +284,55 @@ def rate(tid: str, body: Rating, paths: Writer) -> Rated:
     return Rated(vote=body.vote)
 
 
+class Report(BaseModel):
+    """The reader's answer to "do you want to report an error?" under the
+    answer that followed their own complaint: send it, or decline."""
+
+    model_config = {"extra": "forbid"}
+
+    send: bool
+    signal: Literal["complaint", "confusion", "rephrase"] = "complaint"
+    lang: str | None = None
+
+
+class Reported(BaseModel):
+    sent: bool
+
+
+@router.post(
+    "/turns/{tid}/report", response_model=Reported,
+    summary="Report an answer the reader said was wrong or unclear",
+)
+def report(tid: str, body: Report, paths: Writer) -> Reported:
+    """Take or decline the offer under the answer that followed the reader's
+    "that is wrong" or "I do not understand" about answer `tid`.
+
+    Either way the offer is closed on the thread, so a reload does not ask
+    again. Taking it files a copy for the operator — the question, the answer,
+    the reader's message and what the answer was built from
+    (`web/feedback.report_answer`); declining files nothing. The reader's words
+    are kept only because they pressed yes.
+
+    404 for an id no thread holds.
+    """
+    from stocks.chat import conversations
+    from stocks.web import feedback
+
+    found = conversations.settle_report(tid, paths.chat)
+    if found is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"no answer {tid}"
+        )
+    if body.send:
+        feedback.report_answer(
+            body.signal, found["answer"], found["question"], found["said"],
+            sender="owner" if paths.root == PROJECT_ROOT else paths.root.name,
+            lang=body.lang or str(_prefs(paths).get("language") or ""),
+            thread=found["thread"], history=found["history"],
+        )
+    return Reported(sent=body.send)
+
+
 class ThreadRating(BaseModel):
     """The reader's verdict on a whole conversation; "dismissed" is the close
     button, kept so the thread is not asked again."""

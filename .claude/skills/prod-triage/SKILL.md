@@ -153,8 +153,11 @@ Browser reviews from Claude in Chrome are not feedback: they are the
   model` / `--by skills`, set against `chat.answered` for the rate. `figures`
   = an answer with 2+ figures nothing in its prompt states (counts only; a
   sum the model worked out also counts, so it is a lead, not a verdict);
-  `complaint` = the next message said the answer was wrong; `rephrase` = the
-  same question asked again; `judged` = the free chain's sampled/flagged
+  `complaint` = the next message said the answer was wrong; `confusion` = it
+  said it did not follow it; `rephrase` = the same question asked again. The
+  reader is then offered "report an error?" under the next answer, and a yes
+  files it with their words: `stocks feedback --kind chat_report` (`chat.reported`
+  counts them); `judged` = the free chain's sampled/flagged
   answers scored 1-5 (`answer_quality`, `grounded`, `tone`; `reason`
   figures|sample, `tools` = steps the judge saw only as summaries) — only
   while `[review] judge = "on"`. `answer` is the answer's id: `stocks
