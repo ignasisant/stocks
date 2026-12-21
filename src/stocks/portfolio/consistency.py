@@ -92,6 +92,10 @@ Kind = Literal[
     # A day move of exactly zero on a close equal to the session before: the
     # feed repeated yesterday's bar instead of printing today's (card).
     "stale_bar",
+    # A daily series whose last bar is more than a week behind the live quote's
+    # session: a persisted download that never refreshed. Its day move would be
+    # the whole gap, so the live bar is not added to it (loaders._overlay_live).
+    "stale_series",
     # A statement the model read, and a name it gave a row whose fills sit
     # nowhere near that name's closes on the days they were made, with no
     # split or unit to explain it: probably another company. The reader is
