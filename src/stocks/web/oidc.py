@@ -22,6 +22,7 @@ import hmac
 import re
 import time
 from functools import lru_cache
+from string import Template
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
@@ -32,7 +33,7 @@ from starlette.routing import Route
 
 from stocks import accounts, devices, obs, session
 from stocks.secrets_env import secret
-from stocks.web import attribution, csp
+from stocks.web import attribution, csp, ds
 
 #: Google signs with RS256 today. The metadata says which algorithms it offers,
 #: and we intersect that list with this one rather than trusting it: a document
@@ -376,7 +377,7 @@ async def logout_page(request: Request) -> Response:
         '<meta charset="utf-8">'
         '<meta name="viewport" '
         'content="width=device-width, initial-scale=1, viewport-fit=cover">'
-        '<meta name="theme-color" content="#18161C">'
+        f'<meta name="theme-color" content="{ds.SURFACE_PAGE}">'
         '<meta name="robots" content="noindex">'
         f"<title>{say['title']} — MyBrainStock</title>"
         f"<style>{_SIGN_OUT_CSS}</style>"
@@ -395,20 +396,25 @@ async def logout_page(request: Request) -> Response:
                                  styles=[csp.source(_SIGN_OUT_CSS)])})
 
 
-_SIGN_OUT_CSS = """
+_SIGN_OUT_CSS = Template("""
 :root { color-scheme: dark; }
-body { margin: 0; background: #18161C; color: #E8E5EF;
+body { margin: 0; background: $page; color: $text;
        font: 16px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 28rem; margin: 0 auto; padding: 4rem 1.25rem; }
 h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 0.4rem; }
-p { margin: 0.6rem 0 1.5rem; color: #C9C4D4; }
+p { margin: 0.6rem 0 1.5rem; color: $secondary; }
 form { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
-button { font: inherit; font-weight: 600; color: #18161C; background: #E8E5EF;
+button { font: inherit; font-weight: 600; color: $page; background: $text;
          border: 0; border-radius: 10px; padding: 0.6rem 1.1rem; min-height: 44px;
          cursor: pointer; }
-a { color: #9AD1FF; min-height: 44px; display: inline-flex; align-items: center; }
-button:focus-visible, a:focus-visible { outline: 2px solid #9AD1FF; outline-offset: 2px; }
-"""
+a { color: $accent; min-height: 44px; display: inline-flex; align-items: center; }
+button:focus-visible, a:focus-visible { outline: 2px solid $accent; outline-offset: 2px; }
+""").substitute(
+    page=ds.SURFACE_PAGE,
+    text=ds.TEXT_PRIMARY,
+    secondary=ds.TEXT_SECONDARY,
+    accent=ds.BRAND_ACCENT,
+)
 
 
 async def logout(request: Request) -> Response:

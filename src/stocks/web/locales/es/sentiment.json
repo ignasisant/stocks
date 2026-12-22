@@ -130,6 +130,7 @@
   "sentiment.col_vs_prior": "vs ant.",
   "sentiment.col_vs_six": "vs 6m",
   "sentiment.regime_run": "en esta banda desde hace {n} sesiones",
+  "sentiment.regime_run_one": "en esta banda desde hace {n} sesión",
   "sentiment.snapshot_title": "Foto de tendencia",
   "sentiment.breadth_indices": "Índices en tendencia alcista",
   "sentiment.breadth_indices_note": "cotizando sobre su media de {n} sesiones",

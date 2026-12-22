@@ -4727,7 +4727,7 @@ export type Wipe = {
 };
 
 export type WizardEvent = {
-  "step": "lang" | "residence" | "ai" | "which" | "connect" | "memo" | "review" | "risk" | "horizon" | "knowledge" | "focus" | "constraints" | "notes" | "done" | "all";
+  "step": "lang" | "residence" | "source" | "ai" | "which" | "connect" | "memo" | "review" | "risk" | "horizon" | "knowledge" | "focus" | "constraints" | "notes" | "done" | "all";
   "action": "shown" | "answered" | "skipped" | "finished";
   "value"?: string | null;
   "ms"?: number | null;

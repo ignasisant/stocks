@@ -180,7 +180,11 @@ function Regime({ data }: { data: MarketGlance }) {
   const last = history.at(-1);
   const before = history.at(-6);
   const week = last !== undefined && before !== undefined ? last - before : null;
-  const run = data.run ? t("sentiment.regime_run", { n: data.run }) : null;
+  const run = data.run
+    ? t(data.run === 1 ? "sentiment.regime_run_one" : "sentiment.regime_run", {
+        n: data.run,
+      })
+    : null;
   return (
     <span className={`hm-regime ${REGIME_TONES[band] ?? "hm-regime-flat"}`}>
       <Gauge value={data.score} />

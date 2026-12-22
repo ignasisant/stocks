@@ -149,7 +149,10 @@ export function Composite({ pulse, onRetry }: { pulse: Pulse; onRetry?: () => vo
           </span>
           {pulse.run > 0 && (
             <span className="sn-pulse-run">
-              {t("sentiment.regime_run", { n: pulse.run })}
+              {t(
+                pulse.run === 1 ? "sentiment.regime_run_one" : "sentiment.regime_run",
+                { n: pulse.run },
+              )}
             </span>
           )}
         </span>

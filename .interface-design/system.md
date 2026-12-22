@@ -15,12 +15,13 @@ no Tailwind.
 - **Signature:** figures always read against the money that cost them
   (return on money put in), and forecasts drawn as a shaded fan, never as
   confident lines.
-- **Dark only, on purpose.** One theme: a dark workbench is the product's
-  feel, and every token, chart colour and contrast check is tuned against it.
-  No `prefers-color-scheme` switch and no light tokens in `ds.py`. The MCP
-  connector views carry their own light values only because a host may embed
-  them on a white page; they are not an app theme. Adding light mode means a
-  second full token set plus a contrast pass, not a few overrides.
+- **Dark first, light by choice.** A dark workbench is the product's feel and
+  the default. The React app can also be worn light or follow the OS (Perfil ›
+  Preferencias › Apariencia): `ds.LIGHT` overrides the colour tokens,
+  `ds.LIGHT_SHARED` names those that stay, and `tests/test_theme_tokens.py`
+  holds every colour token to one of the two and re-runs contrast on light.
+  Server-rendered pages (landing, legal, sign-in) stay dark. A new colour
+  token needs its light value in the same change.
 
 ## Depth & surfaces
 

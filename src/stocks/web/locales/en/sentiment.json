@@ -130,6 +130,7 @@
   "sentiment.col_vs_prior": "vs prev.",
   "sentiment.col_vs_six": "vs 6m",
   "sentiment.regime_run": "in this band for {n} sessions",
+  "sentiment.regime_run_one": "in this band for {n} session",
   "sentiment.snapshot_title": "Trend snapshot",
   "sentiment.breadth_indices": "Indices in uptrend",
   "sentiment.breadth_indices_note": "trading above their own {n}-session average",

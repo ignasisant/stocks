@@ -19,6 +19,7 @@ function user(over: Partial<User>): User {
     first_seen: "2026-10-01T00:00:00Z",
     estimated: false,
     source: "",
+    heard: "",
     last_login: "",
     devices: [],
     push: 0,

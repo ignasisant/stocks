@@ -89,7 +89,6 @@ SMA_SLOW = "#6E8FF0"     # SMA50 overlay — DS chart blue
 # with them — and cannot be mistaken for a candle, the purple price line, or
 # the darker gridlines.
 SMA_LONG = "#B3AFBD"     # SMA200 overlay — neutral-400, the quiet trend line
-EVENT_LINE = TEXT_FAINT  # dashed corporate-event verticals + crosshair — neutral-600
 
 # Caution fills, from the Pulse canvas. WARN_COLOR is a text hue and burns on a
 # dark surface as a fill, so a caution badge needs its own opaque steps: a deep
@@ -102,8 +101,6 @@ WARN_FILL_SOFT = "#241F04"  # softer ground — turning-up pill, warning panels
 
 # Alpha variants. Written as rgba() because Plotly's SVG attributes predate
 # 8-digit hex; the base hue is always the token named in the comment.
-PROFIT_COLOR_MUTED = "rgba(219,255,210,0.45)"  # UP_COLOR @ 45%
-LOSS_COLOR_MUTED = "rgba(255,210,203,0.45)"    # DOWN_COLOR @ 45%
 PROFIT_BAND = "rgba(42,130,0,0.35)"      # SUCCESS_FILL @ 35% — area fills
 LOSS_BAND = "rgba(204,64,47,0.25)"       # CRITICAL_FILL @ 25% — area fills
 ACCENT_BAND = "rgba(169,142,247,0.15)"   # BRAND_ACCENT @ 15% — forecast bands
@@ -119,7 +116,6 @@ CTA_HALO = "rgba(127,63,232,0.4)"        # BRAND_CTA @ 40% — avatar shadow
 CTA_TINT = "rgba(127,63,232,0.16)"       # BRAND_CTA @ 16% — user bubble fill
 CTA_TINT_EDGE = "rgba(127,63,232,0.35)"  # BRAND_CTA @ 35% — user bubble border
 SKELETON_BASE = "rgba(105,102,115,0.25)"  # TEXT_FAINT @ 25% — shimmer trough
-SKELETON_HI = "rgba(105,102,115,0.45)"    # TEXT_FAINT @ 45% — shimmer crest
 TRANSPARENT = "rgba(0,0,0,0)"            # Plotly canvas — inherit the surface
 
 # Elevation. The DS has no shadow token, so the app defines three steps and
@@ -131,7 +127,6 @@ TRANSPARENT = "rgba(0,0,0,0)"            # Plotly canvas — inherit the surface
 SHADOW_COLOR = "rgba(0,0,0,0.35)"                # card-level tint
 SHADOW_COLOR_STRONG = "rgba(0,0,0,0.5)"          # overlay-level tint
 SHADOW_CARD = f"0px 2px 4px {SHADOW_COLOR}"      # section cards
-SHADOW_HOVER = "0px 8px 15px rgba(0,0,0,0.45)"   # Plotly hover box — DS dialog step
 SHADOW_OVERLAY = "0px 8px 15px rgba(0,0,0,0.45)"  # dropdowns, popovers — DS dialog step
 # Dialogs over a scrim (prototype `.pt-dlg`).
 SHADOW_DIALOG = f"0px 24px 60px {SHADOW_COLOR_STRONG}"
@@ -148,10 +143,6 @@ RADIUS_PILL = "9999px"  # delta pills
 SPACE_SM = "8px"
 SPACE_MD = "16px"
 SPACE_LG = "24px"
-# Plotly wants a number, not a CSS length: bar-cap radius in px, the "6 · nav"
-# step. Plotly clamps it to half the bar width (thin monthly bars stay
-# square-ish) and rounds only the ends of a stack, never the joins inside it.
-BAR_RADIUS = 6
 
 # Type faces. `seo.font_links` declares them in every document the app serves,
 # but each page still has to name the family itself — so it is a token, not a
@@ -192,35 +183,6 @@ DUR_PRESS = "100ms"     # press feedback, nav and table-row tints
 DUR_MOVE = "200ms"      # sheets, panels, the tab underline — enter and leave
 EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)"
 EASE_SETTLE = "cubic-bezier(0.32, 0.72, 0, 1)"
-
-# Icon sizing is its own dimension, not a type step: a Material glyph takes
-# its size from font-size, and the wrapper spans' width/height must match it
-# exactly or the row height shifts. One token keeps all three in step.
-ICON_NAV = "1.6rem"  # sidebar nav glyphs, identical in every rail state
-
-# Diverging ramp for correlation heatmaps. The DS has a sequential purple
-# ramp (SEQUENTIAL_SCALE) but no diverging one, so this is built
-# from the DS semantic pair: brand blue for inverse, neutral-800 for
-# uncorrelated, critical for tightly correlated. Plotly colorscale form.
-DIVERGING_SCALE = [
-    [0.0, INFO_DEEP],      # strongly inverse
-    [0.25, INFO_COLOR],
-    [0.5, BORDER],         # uncorrelated
-    [0.75, CRITICAL_FILL],
-    [1.0, DOWN_COLOR],     # moves together
-]
-
-# Sequential ramp for magnitude fills (choropleths). The DS brand purple ramp,
-# dark→light. Starts at PURPLE_800, not
-# 900: the bottom step must still separate from the SURFACE_PAGE land fill a
-# globe paints under countries with no holdings. Plotly colorscale form.
-SEQUENTIAL_SCALE = [
-    [0.0, PURPLE_800],
-    [0.25, PURPLE_700],
-    [0.5, BRAND_CTA],
-    [0.75, BRAND_ACCENT],
-    [1.0, PURPLE_300],
-]
 
 # DS chart magenta — categorical slot 5 and the AI rim, with no other DS
 # role. Named here so the palette below reads by name.
@@ -342,12 +304,10 @@ LIGHT: dict[str, str] = {
     "surface-page-veil": "rgba(245,244,247,0.88)",
     "scrim": "rgba(27,25,32,0.32)",
     "skeleton-base": "rgba(27,25,32,0.06)",
-    "skeleton-hi": "rgba(27,25,32,0.10)",
     # elevation — a soft purple-grey shadow; black reads as dirt on white
     "shadow-color": "rgba(40,30,60,0.10)",
     "shadow-color-strong": "rgba(40,30,60,0.18)",
     "shadow-card": "0px 2px 4px rgba(40,30,60,0.10)",
-    "shadow-hover": "0px 8px 15px rgba(40,30,60,0.14)",
     "shadow-overlay": "0px 8px 15px rgba(40,30,60,0.14)",
     "shadow-dialog": "0px 24px 60px rgba(40,30,60,0.18)",
 }
@@ -424,10 +384,10 @@ def tokens() -> dict[str, str]:
         "scrim": SCRIM,
         "cta-glow": CTA_GLOW, "cta-halo": CTA_HALO,
         "cta-tint": CTA_TINT, "cta-tint-edge": CTA_TINT_EDGE,
-        "skeleton-base": SKELETON_BASE, "skeleton-hi": SKELETON_HI,
+        "skeleton-base": SKELETON_BASE,
         "brand-google-tile": BRAND_GOOGLE_TILE,
         # elevation
-        "shadow-card": SHADOW_CARD, "shadow-hover": SHADOW_HOVER,
+        "shadow-card": SHADOW_CARD,
         "shadow-overlay": SHADOW_OVERLAY,
         "shadow-dialog": SHADOW_DIALOG,
         "shadow-color": SHADOW_COLOR,
@@ -445,8 +405,6 @@ def tokens() -> dict[str, str]:
         "fs-md": FS_MD, "fs-base": FS_BASE, "fs-lg": FS_LG, "fs-xl": FS_XL,
         "fs-2xl": FS_2XL, "fs-3xl": FS_3XL, "fs-display": FS_DISPLAY,
         "track-xl": TRACK_XL, "track-2xl": TRACK_2XL, "track-3xl": TRACK_3XL,
-        # icon
-        "icon-nav": ICON_NAV,
         # motion
         "dur-hover": DUR_HOVER, "dur-press": DUR_PRESS, "dur-move": DUR_MOVE,
         "ease-out": EASE_OUT, "ease-settle": EASE_SETTLE,

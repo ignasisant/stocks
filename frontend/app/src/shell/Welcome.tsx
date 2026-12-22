@@ -66,6 +66,7 @@ type Target = {
 type Id =
   | "lang"
   | "residence"
+  | "source"
   | "ai"
   | "which"
   | "connect"
@@ -78,6 +79,20 @@ type Id =
   | "constraints"
   | "notes"
   | "done";
+
+/** Where a newcomer heard of the app; the server keeps the pick
+ *  (`onboarding.HEARD_FROM`). */
+const SOURCES = [
+  "friend",
+  "search",
+  "ai",
+  "tiktok",
+  "instagram",
+  "youtube",
+  "x",
+  "forum",
+  "other",
+] as const;
 
 /** The AIs asked about. Only the first two have a connector menu to walk through. */
 const AIS = ["claude", "chatgpt", "gemini", "other"] as const;
@@ -246,6 +261,7 @@ function Card({
 const IDS: ReadonlySet<string> = new Set<Id>([
   "lang",
   "residence",
+  "source",
   "ai",
   "which",
   "connect",
@@ -297,6 +313,7 @@ export function Welcome({
   const [at, setAt] = useState<Id>(() => resumeAt(kept0?.at));
   const [places, setPlaces] = useState<Jurisdictions | null>(null);
   const [home, setHome] = useState<string | null>(settings.prefs.tax_residence);
+  const [source, setSource] = useState(kept0?.source ?? "");
   const [uses, setUses] = useState<boolean | null>(kept0?.uses ?? null);
   const [which, setWhich] = useState(kept0?.which ?? "");
   const [memo, setMemo] = useState("");
@@ -364,6 +381,7 @@ export function Welcome({
     }
     writeKept({
       at,
+      source,
       uses,
       which,
       risk,
@@ -373,7 +391,19 @@ export function Welcome({
       constraints,
       notes,
     });
-  }, [firstRun, at, uses, which, risk, horizon, knowledge, focus, constraints, notes]);
+  }, [
+    firstRun,
+    at,
+    source,
+    uses,
+    which,
+    risk,
+    horizon,
+    knowledge,
+    focus,
+    constraints,
+    notes,
+  ]);
   const skipped = () => note(at, "skipped", since.current);
 
   /** The screens this reader will see, in order; "done" is not counted. */
@@ -389,6 +419,8 @@ export function Welcome({
     return [
       "lang",
       "residence",
+      // Asked on the first run only: a replay must not overwrite the answer.
+      ...(firstRun ? (["source"] as Id[]) : []),
       "ai",
       ...ai,
       "risk",
@@ -481,6 +513,7 @@ export function Welcome({
   const heading: Record<Id, string> = {
     lang: t("tour.wz_lang_q"),
     residence: t("tour.wz_residence_q"),
+    source: t("tour.wz_source_q"),
     ai: t("tour.wz_ai_q"),
     which: t("tour.wz_which_q"),
     connect: t("tour.wz_connect_h", { ai }),
@@ -497,6 +530,7 @@ export function Welcome({
   const sub: Partial<Record<Id, string>> = {
     lang: t("tour.wz_lang_sub"),
     residence: t("tour.wz_residence_sub"),
+    source: t("tour.wz_source_sub"),
     ai: t("tour.wz_ai_sub"),
     which: t("tour.wz_which_sub"),
     connect: t("tour.wz_connect_sub", { ai }),
@@ -612,6 +646,24 @@ export function Welcome({
             }}
             title={t(j.label_key)}
             mark={j.flag}
+          />
+        ))}
+      </div>
+    );
+    foot = skip;
+  } else if (at === "source") {
+    body = (
+      <div className="ag-wz-grid">
+        {SOURCES.map((id) => (
+          <Card
+            key={id}
+            on={source === id}
+            onPick={() => {
+              setSource(id);
+              answered(id);
+              next();
+            }}
+            title={t(`tour.wz_source_${id}`)}
           />
         ))}
       </div>

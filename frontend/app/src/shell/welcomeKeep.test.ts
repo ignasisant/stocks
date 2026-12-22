@@ -13,6 +13,7 @@ function memory() {
 
 const place = {
   at: "horizon",
+  source: "friend",
   uses: false,
   which: "",
   risk: "balanced",
@@ -65,6 +66,7 @@ describe("the first-run wizard's kept place", () => {
     );
     expect(readKept(store)).toEqual({
       at: "focus",
+      source: "",
       uses: null,
       notes: "",
       which: "",

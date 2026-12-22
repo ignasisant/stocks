@@ -69,6 +69,7 @@ export type User = {
   first_seen: string;
   estimated: boolean;
   source: string;
+  heard: string;
   last_login: string;
   devices: Device[];
   push: number;
