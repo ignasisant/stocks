@@ -528,3 +528,46 @@ def test_an_unchanged_book_does_not_write_its_answers_again(
     loaders._held_frames(db, 1.0)
     _refresh(db)
     assert writes == [{PICTET: {"symbol": "0P00006SZ0.F"}}]
+
+
+def test_a_long_sold_name_is_not_reported_as_a_stale_series(book, yahoo, monkeypatch):
+    """prod 2026-12-21/22: every refresh of one book said `stale_series` for
+    32 names at once, all with the same last bar three weeks back. They were
+    the names sold long ago, whose frames `_settled` stops refreshing on
+    purpose; the live overlay still quoted them and took the frozen bar for a
+    feed that stopped. A name still held keeps its live bar."""
+    db = book(("2024-01-02", "AAPL"), ("2024-01-02", "OLD"))
+    _sell(db, str(DAYS[100].date()), "OLD")
+    y = yahoo({t: _bars(10.0) for t in ("AAPL", "OLD")})
+    loaders._held_frames(db, 1.0)
+    # Three weeks on: AAPL's month extends it, OLD's frame stays as it was.
+    later = pd.bdate_range(DAYS[0], periods=len(DAYS) + 15)
+    y.market = {t: _bars(10.0, days=later) for t in ("AAPL", "OLD")}
+    frames = _refresh(db)
+    assert frames["AAPL"].index[-1] == later[-1]
+    assert frames["OLD"].index[-1] == DAYS[-1]
+    today = (later[-1] + pd.offsets.BDay(1)).date().isoformat()
+    patch_loaders(
+        monkeypatch,
+        "quotes",
+        lambda tickers: {
+            t: {"regular": 11.0, "regular_as_of": today, "price": 11.0, "pct": 0.0}
+            for t in tickers
+        },
+    )
+    said: list[dict] = []
+    monkeypatch.setattr(
+        loaders.closes.consistency,
+        "report",
+        lambda kind, **ev: said.append({"kind": kind, **ev}),
+    )
+    loaders._READINGS.clear()
+    loaders.held_closes.cache_clear()
+    try:
+        closes = loaders.held_closes(db, 1.0)
+    finally:
+        loaders.held_closes.cache_clear()
+        loaders._READINGS.clear()
+    assert [e for e in said if e["kind"] == "stale_series"] == []
+    assert closes["AAPL"].index[-1] == pd.Timestamp(today)
+    assert closes["OLD"].index[-1] == DAYS[-1]

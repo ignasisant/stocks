@@ -513,7 +513,11 @@ def held_closes(db: str, mtime: float) -> dict[str, pd.Series]:
     txs, tickers = _held(db)
     if not tickers:
         return {}
-    return _overlay_live(_frame_closes(db, mtime, "Adj Close", txs), (db, "Adj Close"))
+    return _overlay_live(
+        _frame_closes(db, mtime, "Adj Close", txs),
+        (db, "Adj Close"),
+        _frozen(db, mtime, txs),
+    )
 
 
 @ttl_cache(
@@ -533,7 +537,11 @@ def held_printed_closes(db: str, mtime: float) -> dict[str, pd.Series]:
     txs, tickers = _held(db)
     if not tickers:
         return {}
-    return _overlay_live(_frame_closes(db, mtime, "Close", txs), (db, "Close"))
+    return _overlay_live(
+        _frame_closes(db, mtime, "Close", txs),
+        (db, "Close"),
+        _frozen(db, mtime, txs),
+    )
 
 
 # One reading per book and column of the frames it was read from, and of the
@@ -542,9 +550,10 @@ def held_printed_closes(db: str, mtime: float) -> dict[str, pd.Series]:
 # time would hand `_on_download` a new object and rebuild every frame of the
 # book for nothing. Same frames in, same object out; same quotes over it,
 # same object out. Capped like `_held_frames` itself: each entry keeps its
-# frames alive.
+# frames alive. Beside them, one per book: the names its frames hold frozen
+# (`_frozen`), so the two the cap kept before are still kept.
 _READINGS: dict[tuple, tuple[object, object, dict]] = {}
-_READINGS_MAX = 8
+_READINGS_MAX = 10
 _readings_lock = threading.Lock()
 
 
@@ -576,6 +585,18 @@ def _frame_closes(db: str, mtime: float, column: str, txs) -> dict[str, pd.Serie
     return _remember(key, frames, None, closes)
 
 
+def _frozen(db: str, mtime: float, txs) -> frozenset[str]:
+    """The names whose frames no refresh extends any more (`_settled`): long
+    sold, their bars end a month past the sale on purpose. The live layer
+    leaves them alone — a quote weeks past that last bar is not a feed that
+    stopped (`stale_series`), and nothing values a position that is gone."""
+    frames = _held_frames(db, mtime)
+    key = ("frozen", db)
+    if (hit := _recall(key, frames)) is not None:
+        return frozenset(hit)
+    return frozenset(_remember(key, frames, None, _settled(frames, txs)))
+
+
 # A live price about a hundred times the name's last close, or a hundredth of
 # it, is another unit (pence against pounds), not a move. Anything nearer is
 # left alone: a small cap doubling in a session is a real day (AB9.DE,
@@ -588,7 +609,9 @@ _OVERLAY_MAX_GAP = pd.Timedelta(days=7)
 
 
 def _overlay_live(
-    closes: dict[str, pd.Series], key: tuple | None
+    closes: dict[str, pd.Series],
+    key: tuple | None,
+    frozen: frozenset[str] = frozenset(),
 ) -> dict[str, pd.Series]:
     """`closes` with each name's last bar brought to its live regular price.
 
@@ -601,15 +624,18 @@ def _overlay_live(
     fails the memo it runs in: no quotes is the bars as they were.
 
     `key` names the reading for the identity short-circuit (`_READINGS`);
-    None for a memo nothing downstream keys on.
+    None for a memo nothing downstream keys on. `frozen` names are neither
+    quoted nor touched (`_frozen`).
     """
     if not closes:
         return closes
     with obs.swallow("prices.live"):
-        snaps = quotes(tuple(sorted(closes)))
+        snaps = quotes(tuple(sorted(t for t in closes if t not in frozen)))
         moves: dict[str, tuple[Any, float]] = {}
         rejected = 0
         for ticker, series in closes.items():
+            if ticker in frozen:
+                continue
             snap = snaps.get(ticker) or {}
             price, day = snap.get("regular"), snap.get("regular_as_of")
             if not price or not day or series.empty:
