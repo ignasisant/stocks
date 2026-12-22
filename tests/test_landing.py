@@ -344,6 +344,21 @@ def test_the_spanish_case_hands_the_fifo_lots_to_the_calculator(as_lang):
         assert not any(href in html for href in hrefs)
 
 
+def test_the_spanish_landing_links_the_tax_guides_by_name(as_lang):
+    """Published guides at their public address, and only on the page whose
+    readers file a Spanish return in Spanish."""
+    from stocks.web import guides
+
+    hrefs = [f'href="{guides.href(i, "es")}"' for i in landing._TAX_GUIDES]
+    assert set(landing._TAX_GUIDES) <= set(guides.lesson_ids())
+    with landing.render_language("es", "ES"):
+        html = landing.page_body()
+    assert all(href in html for href in hrefs)
+    for lang, jur in (("en", "ES"), ("en", "US"), ("es", "US"), ("it", "IT")):
+        with landing.render_language(lang, jur):
+            assert "ag-l-guides" not in landing.page_body()
+
+
 def test_phones_get_the_upright_cut_when_it_ships(body, cuts):
     cuts("es", tall=True)
     html = body("es")
