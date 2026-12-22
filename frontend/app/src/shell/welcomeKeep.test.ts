@@ -14,6 +14,8 @@ function memory() {
 const place = {
   at: "horizon",
   source: "friend",
+  name: "Ana",
+  birth: "1985-03-09",
   uses: false,
   which: "",
   risk: "balanced",

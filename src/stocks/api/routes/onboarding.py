@@ -239,8 +239,8 @@ def seen(body: Seen, account: Writer, caller: Who) -> Onboarding:
 # an AI — and where they leave. `stocks logs wizard` reads it back.
 
 WizardStep = Literal[
-    "lang", "residence", "source", "ai", "which", "connect", "memo", "review", "risk",
-    "horizon", "knowledge", "focus", "constraints", "notes", "done", "all",
+    "lang", "you", "residence", "source", "ai", "which", "connect", "memo", "review",
+    "risk", "horizon", "knowledge", "focus", "constraints", "notes", "done", "all",
 ]
 
 

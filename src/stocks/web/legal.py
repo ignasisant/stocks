@@ -43,7 +43,8 @@ _PRIVACY = {
                 "Account identity: when you sign in with Google we receive your "
                 "email address, display name and profile picture. The email "
                 "keys your data folder; nothing else is read from your Google "
-                "account.",
+                "account. If you give them in the first-run questions, we also "
+                "store the name you want to be called and your date of birth.",
                 "Your data: the watchlist, imported transactions, preferences "
                 "and assistant conversations you create in the app. They are "
                 "stored in a private object-storage bucket and are never "
@@ -158,7 +159,10 @@ _PRIVACY = {
             ("Datos que almacenamos", [
                 "Identidad de la cuenta: al iniciar sesión con Google recibimos "
                 "tu correo, tu nombre y tu foto de perfil. El correo identifica "
-                "tu carpeta de datos; no se lee nada más de tu cuenta de Google.",
+                "tu carpeta de datos; no se lee nada más de tu cuenta de Google. "
+                "Si los indicas en las preguntas iniciales, guardamos también "
+                "el nombre con el que quieres que te llamemos y tu fecha de "
+                "nacimiento.",
                 "Tus datos: la watchlist, las transacciones importadas, las "
                 "preferencias y las conversaciones con el asistente que crees "
                 "en la app. Se guardan en un bucket privado de almacenamiento "
@@ -281,7 +285,9 @@ _PRIVACY = {
                 "Identità dell'account: quando accedi con Google riceviamo il "
                 "tuo indirizzo email, il nome visualizzato e la foto del "
                 "profilo. L'email identifica la tua cartella di dati; dal tuo "
-                "account Google non viene letto nient'altro.",
+                "account Google non viene letto nient'altro. Se li indichi "
+                "nelle domande iniziali, conserviamo anche il nome con cui vuoi "
+                "essere chiamato e la tua data di nascita.",
                 "I tuoi dati: la watchlist, le transazioni importate, le "
                 "preferenze e le conversazioni con l'assistente che crei "
                 "nell'app. Sono conservati in un bucket di archiviazione "

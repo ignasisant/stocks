@@ -13,6 +13,9 @@
 
 export type Kept = {
   at: string;
+  /** Absent in a place kept before these were asked. */
+  name?: string;
+  birth?: string;
   source: string;
   uses: boolean | null;
   which: string;
@@ -49,6 +52,8 @@ export function readKept(store: Store | null = session()): Kept | null {
     if (typeof v.at !== "string" || !v.at) return null;
     return {
       at: v.at,
+      name: typeof v.name === "string" ? v.name : undefined,
+      birth: typeof v.birth === "string" ? v.birth : undefined,
       source: text(v.source),
       uses: typeof v.uses === "boolean" ? v.uses : null,
       which: text(v.which),

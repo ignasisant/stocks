@@ -408,3 +408,9 @@ def test_a_tab_walk_is_marked_by_its_own_key(client, account, signed_in):
     body = signed_in.post("/v1/onboarding/page-tours/review:journal", json={}).json()
     assert body["page_tours_seen"] == ["review:journal"]
     assert signed_in.get("/v1/prefs").json()["page_tours_seen"] == ["review:journal"]
+
+
+def test_the_log_takes_the_about_you_step_with_a_token_only(signed_in, account):
+    body = {"step": "you", "action": "answered", "value": "both"}
+
+    assert signed_in.post("/v1/onboarding/wizard", json=body).status_code == 204

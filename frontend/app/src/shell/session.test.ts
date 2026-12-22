@@ -45,7 +45,7 @@ describe("sessionFrom", () => {
   it("keeps the address of somebody signed in", () => {
     const me: Me = { kind: "session", email: "a@example.com" };
     const session = sessionFrom(me, PREFS, () => {});
-    expect(session.me).toEqual({ kind: "session", email: "a@example.com" });
+    expect(session.me).toEqual({ kind: "session", email: "a@example.com", name: null });
     expect(session.prefs.currency).toBe("EUR");
   });
 

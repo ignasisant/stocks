@@ -52,6 +52,7 @@ import {
 import { canonical } from "./pages";
 import { useRoute } from "./router";
 import { landing } from "./Tour";
+import { useSession } from "./session";
 import { useDialog } from "./useDialog";
 import { useExitGhost } from "./useSheet";
 import { readKept, writeKept } from "./welcomeKeep";
@@ -65,6 +66,7 @@ type Target = {
 
 type Id =
   | "lang"
+  | "you"
   | "residence"
   | "source"
   | "ai"
@@ -79,6 +81,9 @@ type Id =
   | "constraints"
   | "notes"
   | "done";
+
+/** The oldest birth date the server takes. */
+const OLDEST_BIRTH = "1900-01-01";
 
 /** Where a newcomer heard of the app; the server keeps the pick
  *  (`onboarding.HEARD_FROM`). */
@@ -260,6 +265,7 @@ function Card({
 
 const IDS: ReadonlySet<string> = new Set<Id>([
   "lang",
+  "you",
   "residence",
   "source",
   "ai",
@@ -307,12 +313,17 @@ export function Welcome({
   const { go } = useRoute();
   const lang = useLang();
   const settings = useSettings(t("tour.wz_failed"));
+  const session = useSession();
 
   const firstRun = onFinished !== undefined;
   const [kept0] = useState(() => (firstRun ? readKept() : null));
   const [at, setAt] = useState<Id>(() => resumeAt(kept0?.at));
   const [places, setPlaces] = useState<Jurisdictions | null>(null);
   const [home, setHome] = useState<string | null>(settings.prefs.tax_residence);
+  const [name, setName] = useState(
+    kept0?.name ?? settings.prefs.display_name ?? session.me.name ?? "",
+  );
+  const [birth, setBirth] = useState(kept0?.birth ?? settings.prefs.birth_date ?? "");
   const [source, setSource] = useState(kept0?.source ?? "");
   const [uses, setUses] = useState<boolean | null>(kept0?.uses ?? null);
   const [which, setWhich] = useState(kept0?.which ?? "");
@@ -381,6 +392,8 @@ export function Welcome({
     }
     writeKept({
       at,
+      name,
+      birth,
       source,
       uses,
       which,
@@ -394,6 +407,8 @@ export function Welcome({
   }, [
     firstRun,
     at,
+    name,
+    birth,
     source,
     uses,
     which,
@@ -418,6 +433,7 @@ export function Welcome({
         ];
     return [
       "lang",
+      "you",
       "residence",
       // Asked on the first run only: a replay must not overwrite the answer.
       ...(firstRun ? (["source"] as Id[]) : []),
@@ -453,6 +469,31 @@ export function Welcome({
           go(canonical(target.path ?? ""), landing(target));
         }
       : null;
+
+  const today = new Date().toLocaleDateString("sv-SE"); // local YYYY-MM-DD
+  const badBirth = birth !== "" && (birth < OLDEST_BIRTH || birth > today);
+
+  // Something to store, or something stored to clear.
+  const youToSave = Boolean(
+    name.trim() || birth || settings.prefs.display_name || settings.prefs.birth_date,
+  );
+
+  function saveYou() {
+    setBusy(true);
+    setFailed(false);
+    send("PATCH", "/prefs", {
+      display_name: name.trim() || null,
+      birth_date: birth || null,
+    })
+      .then(() => {
+        // Which fields, never what was typed: the step log is not for that.
+        answered(name.trim() && birth ? "both" : birth ? "birth" : "name");
+        session.reload();
+        next();
+      })
+      .catch(() => setFailed(true))
+      .finally(() => setBusy(false));
+  }
 
   function review() {
     setBusy(true);
@@ -512,6 +553,7 @@ export function Welcome({
 
   const heading: Record<Id, string> = {
     lang: t("tour.wz_lang_q"),
+    you: t("tour.wz_you_q"),
     residence: t("tour.wz_residence_q"),
     source: t("tour.wz_source_q"),
     ai: t("tour.wz_ai_q"),
@@ -529,6 +571,7 @@ export function Welcome({
   };
   const sub: Partial<Record<Id, string>> = {
     lang: t("tour.wz_lang_sub"),
+    you: t("tour.wz_you_sub"),
     residence: t("tour.wz_residence_sub"),
     source: t("tour.wz_source_sub"),
     ai: t("tour.wz_ai_sub"),
@@ -631,6 +674,60 @@ export function Welcome({
       </div>
     );
     foot = skip;
+  } else if (at === "you") {
+    body = (
+      <form
+        id="ag-wz-you"
+        className="ag-wz-fields"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy && !badBirth && youToSave) saveYou();
+        }}
+      >
+        <label>
+          <span>{t("tour.wz_you_name")}</span>
+          <input
+            className="ag-wz-text"
+            type="text"
+            autoComplete="name"
+            maxLength={60}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+        <label>
+          <span>{t("tour.wz_you_birth")}</span>
+          <input
+            className="ag-wz-text"
+            type="date"
+            autoComplete="bday"
+            min={OLDEST_BIRTH}
+            max={today}
+            value={birth}
+            onChange={(event) => setBirth(event.target.value)}
+          />
+        </label>
+        {badBirth && (
+          <p className="ag-wz-err" role="alert">
+            {t("tour.wz_you_birth_bad")}
+          </p>
+        )}
+        {err}
+      </form>
+    );
+    foot = (
+      <>
+        {skip}
+        <button
+          type="submit"
+          form="ag-wz-you"
+          className="ag-tour-cta"
+          disabled={busy || badBirth || !youToSave}
+        >
+          {t("tour.wz_next")}
+        </button>
+      </>
+    );
   } else if (at === "residence") {
     body = (
       <div className="ag-wz-grid">

@@ -95,6 +95,8 @@ export function UserDetail({ user: u, data, now, onClose }: Props) {
             {u.first_seen ? `${u.estimated ? "≈ " : ""}${day(u.first_seen, now)}` : "—"}
           </Fact>
           <Fact label="Origen">{u.source || "sin etiqueta"}</Fact>
+          <Fact label="Nombre">{u.name || "sin respuesta"}</Fact>
+          <Fact label="Nacimiento">{u.birth || "sin respuesta"}</Fact>
           <Fact label="Nos conoció por">{u.heard || "sin respuesta"}</Fact>
           <Fact label="Último uso" title={full(u.last_active)}>
             {ago(u.last_active, now)}

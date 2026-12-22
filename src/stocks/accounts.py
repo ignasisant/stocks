@@ -465,6 +465,9 @@ DEFAULT_PREFS: dict = {  # language None = auto (browser)
     "first_source": None,
     # What the first-run wizard was told: "how did you hear of us".
     "heard_from": None,
+    # What they asked to be called, and their birth date (YYYY-MM-DD).
+    "display_name": None,
+    "birth_date": None,
     # The shared answer (`/?share=<id>`) the signup started from, if any.
     "first_share": None,
     # The account's invite link's code (`invite_code()`), made on first ask.

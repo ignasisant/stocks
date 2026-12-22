@@ -863,3 +863,20 @@ def test_a_weak_tag_never_matches(account, signed_in, no_book):
     assert signed_in.put(
         "/v1/plan", json=PLAN, headers={"If-Match": f'"nope", {tag}'}
     ).status_code == 200
+
+
+def test_the_name_is_trimmed_and_a_blank_one_clears_it(client, account, signed_in):
+    def patch(body):
+        return signed_in.patch("/v1/prefs", json=body).json()
+
+    saved = patch({"display_name": "  Ana   Ruiz ", "birth_date": "1985-03-09"})
+    assert (saved["display_name"], saved["birth_date"]) == ("Ana Ruiz", "1985-03-09")
+    cleared = patch({"display_name": "  ", "birth_date": None})
+    assert (cleared["display_name"], cleared["birth_date"]) == (None, None)
+
+
+@pytest.mark.parametrize("born", ["1899-12-31", "2999-01-01", "09/03/1985", "ayer"])
+def test_an_impossible_birth_date_is_refused(client, account, signed_in, born):
+    response = signed_in.patch("/v1/prefs", json={"birth_date": born})
+
+    assert response.status_code == 422

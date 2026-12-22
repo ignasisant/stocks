@@ -887,6 +887,8 @@ def test_remember_and_forget_by_the_id_investor_context_gives(site, editor):
 def test_preferences_change_only_what_is_named_and_refuse_nonsense(site, editor):
     ok(call(site, editor, "set_preferences", currency="usd"))
     prefs = ok(call(site, editor, "get_preferences"))
+    # Name and birth date never reach the reader's model.
+    assert not {"display_name", "birth_date"} & set(prefs)
     assert prefs["currency"] == "USD"
     bad = call(site, editor, "set_preferences", currency="XXX")
     assert bad["isError"] is True and "currency must be one of" in result_text(bad)
