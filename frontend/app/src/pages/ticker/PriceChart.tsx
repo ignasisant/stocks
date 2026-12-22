@@ -1633,26 +1633,16 @@ function RsiStrip({
         if (event.pointerType !== "touch") onLeave();
       }}
     >
-      <g className={inside ? "tk-grid tk-grid-in" : "tk-grid"}>
+      <g className="tk-grid">
         {[70, 30].map((level) => (
-          <g key={level}>
-            <line
-              className="tk-rsi-level"
-              x1={f.left}
-              x2={f.width - f.right}
-              y1={y(level)}
-              y2={y(level)}
-            />
-            {/* On a phone, inside at the left as the price's labels are:
-              at the right they sat on the line's last value. */}
-            <text
-              x={inside ? f.left : f.left - 8}
-              y={inside ? y(level) - 3 : y(level) + 4}
-              textAnchor={inside ? "start" : "end"}
-            >
-              {level}
-            </text>
-          </g>
+          <line
+            key={level}
+            className="tk-rsi-level"
+            x1={f.left}
+            x2={f.width - f.right}
+            y1={y(level)}
+            y2={y(level)}
+          />
         ))}
       </g>
       {runs.map((points, index) => (
@@ -1664,6 +1654,21 @@ function RsiStrip({
           strokeWidth={LINE.secondary}
         />
       ))}
+      {/* After the line, so their halo keeps them legible where it crosses.
+          On a phone, inside at the left as the price's labels are: at the
+          right they sat on the line's last value. */}
+      <g className={inside ? "tk-grid tk-grid-in" : "tk-grid"}>
+        {[70, 30].map((level) => (
+          <text
+            key={level}
+            x={inside ? f.left : f.left - 8}
+            y={inside ? y(level) - 3 : y(level) + 4}
+            textAnchor={inside ? "start" : "end"}
+          >
+            {level}
+          </text>
+        ))}
+      </g>
       {at !== null && at >= from && at <= to ? (
         <line
           className="ag-cross ag-cross-area"

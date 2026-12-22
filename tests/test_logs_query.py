@@ -843,3 +843,14 @@ def test_render_wizard_shows_the_funnel():
     )
     assert "opened the wizard: 1 accounts" in text
     assert "reached the end:  1" in text
+
+
+def test_wizard_counts_where_newcomers_heard_of_us():
+    def entry(user, value):
+        return {"jsonPayload": {"event": "wizard.step", "step": "source",
+                                "action": "answered", "value": value, "user": user}}
+
+    summary = lq.wizard([entry("a", "tiktok"), entry("b", "friend"),
+                                 entry("b", "tiktok")])
+    assert summary["audience"]["source"] == [{"value": "tiktok", "accounts": 2}]
+    assert "source (2 answered)" in lq.render_wizard(summary)

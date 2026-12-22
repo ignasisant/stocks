@@ -463,6 +463,8 @@ DEFAULT_PREFS: dict = {  # language None = auto (browser)
     "last_seen": None,
     # Where the account came from, if its signup link said so (web.attribution).
     "first_source": None,
+    # What the first-run wizard was told: "how did you hear of us".
+    "heard_from": None,
     # The shared answer (`/?share=<id>`) the signup started from, if any.
     "first_share": None,
     # The account's invite link's code (`invite_code()`), made on first ask.

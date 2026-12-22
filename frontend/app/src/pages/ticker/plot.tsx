@@ -15,6 +15,7 @@
 import type { ReactNode } from "react";
 import { useCallback, useRef, useState } from "react";
 import { type Span, useSpan } from "../../shell/useSpan";
+import { useTabStrip } from "../../shell/useTabStrip";
 import { Tip, tipAt } from "../../ui/chart/Tip";
 import { Spoken, useScrub } from "../../ui/chart/useScrub";
 import { ticks } from "../../ui/chart/ticks";
@@ -544,9 +545,14 @@ export function Legend({
   onFocus?: (key: string | null) => void;
   hidden?: ReadonlySet<string>;
 }) {
+  // On a phone the row scrolls sideways: fade the edge that has more past it.
+  const strip = useTabStrip<HTMLUListElement>("");
   // Nothing to press means nothing a keyboard can reach to scroll it: wrap.
   return (
-    <ul className={onToggle ? "tk-legend" : "tk-legend tk-legend-wrap"}>
+    <ul
+      ref={strip}
+      className={onToggle ? "tk-legend ag-fade-x" : "tk-legend tk-legend-wrap"}
+    >
       {items.map((item) => {
         const swatch = (
           <span

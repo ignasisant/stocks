@@ -307,8 +307,9 @@ def computed(f: dict, lang: str) -> dict:
     regime = f.get("regime")
     label = translate(f"sentiment.regime_{regime['key']}", lang) if regime else ""
     if regime:
+        key = "regime_one" if regime["run"] == 1 else "regime"
         lines.append({"topic": "trend", "line": t(
-            "regime", label=label, score=fmt_num(regime["score"], 0, lang),
+            key, label=label, score=fmt_num(regime["score"], 0, lang),
             n=regime["run"])})
     sectors = f.get("sectors") or []
     if len(sectors) >= 2 and sectors[0]["month"] is not None \

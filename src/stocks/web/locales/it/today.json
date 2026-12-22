@@ -3,6 +3,7 @@
   "today.market_fb_headline_regime": "Mercato in {label}",
   "today.market_fb_quiet": "Nessuna lettura di mercato oggi",
   "today.market_fb_regime": "La propensione al rischio è {label} ({score}), {n} sedute in questa fascia.",
+  "today.market_fb_regime_one": "La propensione al rischio è {label} ({score}), {n} seduta in questa fascia.",
   "today.market_fb_sectors": "{lead} guida il mese ({lead_pct} vs S&P 500); {lag} è indietro ({lag_pct}).",
   "today.market_fb_rates": "Rendimento del decennale USA al {value}%.",
   "today.market_fb_rates_move": "Rendimento del decennale USA al {value}%, {bp} pb in un mese.",

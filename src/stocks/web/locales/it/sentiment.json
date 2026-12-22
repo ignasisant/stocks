@@ -130,6 +130,7 @@
   "sentiment.col_vs_prior": "vs prec.",
   "sentiment.col_vs_six": "vs 6m",
   "sentiment.regime_run": "in questa fascia da {n} sedute",
+  "sentiment.regime_run_one": "in questa fascia da {n} seduta",
   "sentiment.snapshot_title": "Istantanea dei trend",
   "sentiment.breadth_indices": "Indici in rialzo",
   "sentiment.breadth_indices_note": "sopra la propria media di {n} sedute",

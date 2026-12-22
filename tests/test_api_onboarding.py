@@ -362,6 +362,18 @@ def test_the_wizard_refuses_anything_that_could_carry_free_text(
     assert signed_in.post("/v1/onboarding/wizard", json=bad).status_code == 422
 
 
+def test_where_a_newcomer_heard_of_us_is_kept_on_the_account(signed_in, account):
+    """The log lasts 30 days. A later pick (Back, then another card) wins."""
+    def answer(action, value):
+        body = {"step": "source", "action": action, "value": value}
+        assert signed_in.post("/v1/onboarding/wizard", json=body).status_code == 204
+        return accounts.load_prefs(account.prefs).get("heard_from")
+
+    assert answer("skipped", None) is None
+    assert answer("answered", "somebody") is None
+    assert answer("answered", "tiktok") == "tiktok"
+    assert answer("answered", "friend") == "friend"
+
 # ----------------------------------------------------------- page spotlight walks
 
 

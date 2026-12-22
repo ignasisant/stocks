@@ -3,6 +3,7 @@
   "today.market_fb_headline_regime": "Mercado en {label}",
   "today.market_fb_quiet": "Sin lectura de mercado hoy",
   "today.market_fb_regime": "Apetito por riesgo: {label} ({score}), {n} sesiones en esta banda.",
+  "today.market_fb_regime_one": "Apetito por riesgo: {label} ({score}), {n} sesión en esta banda.",
   "today.market_fb_sectors": "{lead} lidera el mes ({lead_pct} vs S&P 500); a la cola, {lag} ({lag_pct}).",
   "today.market_fb_rates": "Bono de EE. UU. a 10 años en {value} %.",
   "today.market_fb_rates_move": "Bono de EE. UU. a 10 años en {value} %, {bp} pb en un mes.",

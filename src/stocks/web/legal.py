@@ -13,8 +13,10 @@ in full.
 
 from __future__ import annotations
 
+from string import Template
+
 from stocks.i18n import DEFAULT_LANG, LANGUAGES
-from stocks.web import csp
+from stocks.web import csp, ds
 from stocks.web.markup import esc
 
 PATH_PRIVACY = "/legal/privacy"
@@ -540,23 +542,30 @@ _UI = {
 
 # Matches the landing's dark surface (seo.THEME_COLOR family) without pulling
 # in its whole stylesheet: legal pages should cost one small response.
-_CSS = """
+_CSS = Template("""
 :root { color-scheme: dark; }
-body { margin: 0; background: #18161C; color: #E8E5EF;
+body { margin: 0; background: $page; color: $text;
        font: 16px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 44rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
 h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 0.4rem; }
 h2 { font-size: 1.1rem; margin: 2rem 0 0.5rem; }
-p { margin: 0.6rem 0; color: #C9C4D4; }
-a { color: #9AD1FF; }
+p { margin: 0.6rem 0; color: $secondary; }
+a { color: $accent; }
 nav { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 2.5rem;
-      padding-top: 1rem; border-top: 1px solid #2C2933; font-size: 0.9rem; }
-.updated { color: #8E88A0; font-size: 0.85rem; margin-bottom: 1.5rem; }
-a:focus-visible { outline: 2px solid #9AD1FF; outline-offset: 2px; }
+      padding-top: 1rem; border-top: 1px solid $border; font-size: 0.9rem; }
+.updated { color: $muted; font-size: 0.85rem; margin-bottom: 1.5rem; }
+a:focus-visible { outline: 2px solid $accent; outline-offset: 2px; }
 @media (pointer: coarse) {
   nav a { display: inline-flex; align-items: center; min-height: 44px; }
 }
-"""
+""").substitute(
+    page=ds.SURFACE_PAGE,
+    text=ds.TEXT_PRIMARY,
+    secondary=ds.TEXT_SECONDARY,
+    accent=ds.BRAND_ACCENT,
+    border=ds.BORDER,
+    muted=ds.TEXT_MUTED,
+)
 
 
 POLICY = csp.policy(styles=[csp.source(_CSS)])
@@ -592,7 +601,7 @@ def document(doc: str, lang: str) -> str:
         '<meta charset="utf-8">'
         '<meta name="viewport" '
         'content="width=device-width, initial-scale=1, viewport-fit=cover">'
-        '<meta name="theme-color" content="#18161C">'
+        f'<meta name="theme-color" content="{ds.SURFACE_PAGE}">'
         '<meta name="robots" content="noindex">'
         f"<title>{esc(title)} — MyBrainStock</title>"
         f"<style>{_CSS}</style>"

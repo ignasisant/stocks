@@ -3,6 +3,7 @@
   "today.market_fb_headline_regime": "Market in {label}",
   "today.market_fb_quiet": "No market read today",
   "today.market_fb_regime": "Risk appetite reads {label} ({score}), {n} sessions in this band.",
+  "today.market_fb_regime_one": "Risk appetite reads {label} ({score}), {n} session in this band.",
   "today.market_fb_sectors": "{lead} leads the month ({lead_pct} vs S&P 500); {lag} trails ({lag_pct}).",
   "today.market_fb_rates": "US 10-year yield at {value}%.",
   "today.market_fb_rates_move": "US 10-year yield at {value}%, {bp} bp in a month.",

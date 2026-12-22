@@ -13,6 +13,7 @@
 
 export type Kept = {
   at: string;
+  source: string;
   uses: boolean | null;
   which: string;
   risk: string;
@@ -48,6 +49,7 @@ export function readKept(store: Store | null = session()): Kept | null {
     if (typeof v.at !== "string" || !v.at) return null;
     return {
       at: v.at,
+      source: text(v.source),
       uses: typeof v.uses === "boolean" ? v.uses : null,
       which: text(v.which),
       risk: text(v.risk),

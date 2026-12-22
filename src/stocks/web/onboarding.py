@@ -935,6 +935,13 @@ RELEASES: tuple[Release, ...] = (
     ),
 )
 
+#: The answers to the first-run wizard's "how did you hear of us" (`Welcome`,
+#: `SOURCES`: a card missing here is logged but not kept).
+HEARD_FROM = frozenset({
+    "friend", "search", "ai", "tiktok", "instagram", "youtube", "x", "forum",
+    "other",
+})
+
 CURRENT_VERSION = RELEASES[-1].version
 
 

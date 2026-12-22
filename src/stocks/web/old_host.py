@@ -18,13 +18,14 @@ says how to add the app from the new address. A browser tab gets the plain
 
 from __future__ import annotations
 
+from string import Template
 from urllib.parse import urlsplit
 
 from starlette.requests import Request
 from starlette.responses import Response
 
 from stocks import obs
-from stocks.web import csp
+from stocks.web import csp, ds
 
 # The manifest's `start_url` (`assets/manifest.webmanifest`): only an
 # installed app opens `/` with it.
@@ -46,23 +47,28 @@ _SCRIPT = (
     "}catch(e){}})();"
 )
 
-_CSS = """
+_CSS = Template("""
 :root { color-scheme: dark; }
-body { margin: 0; background: #18161C; color: #E8E5EF;
+body { margin: 0; background: $page; color: $text;
        font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 28rem; margin: 0 auto;
        padding: max(3rem, env(safe-area-inset-top)) 1.25rem 3rem; }
 h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 0.75rem; }
-p { margin: 0.6rem 0; color: #C9C4D4; }
-.host { font-weight: 600; color: #E8E5EF; }
-ul { margin: 1rem 0; padding-left: 1.25rem; color: #C9C4D4; }
+p { margin: 0.6rem 0; color: $secondary; }
+.host { font-weight: 600; color: $text; }
+ul { margin: 1rem 0; padding-left: 1.25rem; color: $secondary; }
 li { margin: 0.4rem 0; }
 a { display: inline-flex; align-items: center; min-height: 44px; margin-top: 1rem;
-    font-weight: 600; color: #18161C; background: #E8E5EF; border-radius: 10px;
+    font-weight: 600; color: $page; background: $text; border-radius: 10px;
     padding: 0 1.1rem; text-decoration: none; }
-a:focus-visible { outline: 2px solid #9AD1FF; outline-offset: 2px; }
+a:focus-visible { outline: 2px solid $accent; outline-offset: 2px; }
 .note { font-size: 0.875rem; }
-"""
+""").substitute(
+    page=ds.SURFACE_PAGE,
+    text=ds.TEXT_PRIMARY,
+    secondary=ds.TEXT_SECONDARY,
+    accent=ds.BRAND_ACCENT,
+)
 
 
 def is_app_launch(request: Request) -> bool:
@@ -97,7 +103,7 @@ def page(request: Request, target: str) -> Response:
         '<meta charset="utf-8">'
         '<meta name="viewport" '
         'content="width=device-width, initial-scale=1, viewport-fit=cover">'
-        '<meta name="theme-color" content="#18161C">'
+        f'<meta name="theme-color" content="{ds.SURFACE_PAGE}">'
         '<meta name="robots" content="noindex">'
         f"<title>{say['title']}</title>"
         f"<style>{_CSS}</style>"

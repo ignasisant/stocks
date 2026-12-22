@@ -95,6 +95,19 @@
   flex: none;
 }
 
+/* No room beside the buttons on a phone: the dateline takes its own line. */
+@container ag-main (max-width: 38rem) {
+  .td-top {
+    flex-wrap: wrap;
+  }
+  .td-top .td-dateline {
+    flex-basis: 100%;
+  }
+  .td-top .pr-walk {
+    margin-inline-start: -8px;
+  }
+}
+
 .td-tools {
   display: flex;
   gap: 0.15rem;

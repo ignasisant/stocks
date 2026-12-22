@@ -239,7 +239,7 @@ def seen(body: Seen, account: Writer, caller: Who) -> Onboarding:
 # an AI — and where they leave. `stocks logs wizard` reads it back.
 
 WizardStep = Literal[
-    "lang", "residence", "ai", "which", "connect", "memo", "review", "risk",
+    "lang", "residence", "source", "ai", "which", "connect", "memo", "review", "risk",
     "horizon", "knowledge", "focus", "constraints", "notes", "done", "all",
 ]
 
@@ -270,10 +270,14 @@ class WizardEvent(BaseModel):
 
 @router.post("/wizard", status_code=status.HTTP_204_NO_CONTENT,
              summary="Note a step of the first-run wizard")
-def wizard(body: WizardEvent, _account: Writer) -> None:
-    """Log `wizard.step`. Nothing is stored on the account."""
+def wizard(body: WizardEvent, account: Writer) -> None:
+    """Log `wizard.step`. Only "how did you hear of us" is also kept on the
+    account: the log is gone in 30 days, and that answer is asked once."""
     obs.event("wizard.step", step=body.step, action=body.action,
               value=body.value, ms=body.ms)
+    if (body.step == "source" and body.action == "answered"
+            and body.value in onboarding.HEARD_FROM):
+        accounts.update_prefs(account.prefs, {"heard_from": body.value})
 
 
 # ------------------------------------------------------------ first-visit tips

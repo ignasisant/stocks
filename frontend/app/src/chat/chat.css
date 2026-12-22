@@ -3916,6 +3916,15 @@ a.ag-chat-btn {
   :root[data-kbd] .ag-chat-panel {
     bottom: 0;
   }
+  /* iOS 26 ends the viewport above its see-through keyboard bars and paints
+     the document below it, never a fixed box: with the keys up, take the page
+     behind out of the picture and leave the panel's own ground there. */
+  :root[data-kbd][data-chat] body {
+    background: var(--ag-surface-raised);
+  }
+  :root[data-kbd][data-chat] :is(.ag-main, .ag-ambient) {
+    visibility: hidden;
+  }
   /* The assistant is the tab that is on while it is open, not the page under
      it. */
   :root[data-chat] .ag-nav .ag-nav-group .ag-nav-on {
