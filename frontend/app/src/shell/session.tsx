@@ -22,16 +22,24 @@ import { useApi, type Query } from "./useApi";
 export type Me = {
   kind: "session" | "token" | "guest";
   email?: string | null;
+  /** The identity provider's display name, for a signed-in caller. */
+  name?: string | null;
   sign_in?: string | null;
   /** Whether this account is on the bank connection's allowlist. */
   bank?: boolean;
 };
 
 /** A signed-in caller. */
-export type Account = { kind: "session" | "token"; email: string | null };
+export type Account = {
+  kind: "session" | "token";
+  email: string | null;
+  name?: string | null;
+};
 
 export type Prefs = {
   currency: string;
+  display_name?: string | null;
+  birth_date?: string | null;
   language: string | null;
   tax_residence: string | null;
   tax_filing_status: string;
@@ -150,7 +158,11 @@ export function sessionFrom(me: Me, prefs: Prefs, reload: () => void): Session {
   const bank = me.bank === true;
   return {
     // Never built for a guest (`screenFor` walls it off first).
-    me: { kind: me.kind === "token" ? "token" : "session", email: me.email ?? null },
+    me: {
+      kind: me.kind === "token" ? "token" : "session",
+      email: me.email ?? null,
+      name: me.name ?? null,
+    },
     prefs,
     reload,
     signIn,

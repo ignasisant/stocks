@@ -20,6 +20,8 @@ function user(over: Partial<User>): User {
     estimated: false,
     source: "",
     heard: "",
+    name: "",
+    birth: "",
     last_login: "",
     devices: [],
     push: 0,

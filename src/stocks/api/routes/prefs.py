@@ -17,6 +17,7 @@ as it was.
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Response, status
@@ -75,6 +76,9 @@ class PrefsPatch(BaseModel):
     model_config = {"extra": "forbid"}
 
     currency: str | None = None
+    # What the first-run wizard asks; null or blank clears either.
+    display_name: str | None = Field(default=None, max_length=60)
+    birth_date: str | None = None
     language: str | None = None
     tax_residence: str | None = None
     tax_filing_status: str | None = None
@@ -99,6 +103,22 @@ class PrefsPatch(BaseModel):
     # The whole list every time: a PATCH replaces the key, it does not merge
     # into it. null puts the default layout back.
     home_layout: list[HomeSlot] | None = None
+
+    @field_validator("display_name")
+    @classmethod
+    def _trimmed_name(cls, value: str | None) -> str | None:
+        return " ".join((value or "").split()) or None
+
+    @field_validator("birth_date")
+    @classmethod
+    def _past_date(cls, value: str | None) -> str | None:
+        if not value:
+            return None
+        born = date.fromisoformat(value)
+        # A day of slack: the reader's today may be ahead of the server's.
+        if not date(1900, 1, 1) <= born <= date.today() + timedelta(days=1):
+            raise ValueError("birth date must be between 1900 and today")
+        return born.isoformat()
 
     @field_validator("home_layout")
     @classmethod
@@ -186,6 +206,8 @@ def _view(stored: dict) -> Prefs:
     """The settings a client renders, and nothing else."""
     return Prefs(
         currency=str(stored.get("currency") or "EUR"),
+        display_name=stored.get("display_name") or None,
+        birth_date=stored.get("birth_date") or None,
         language=stored.get("language"),
         tax_residence=stored.get("tax_residence"),
         tax_filing_status=str(stored.get("tax_filing_status") or "single"),

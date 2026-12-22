@@ -70,6 +70,9 @@ export type User = {
   estimated: boolean;
   source: string;
   heard: string;
+  /** As typed in the wizard; empty when not given. */
+  name: string;
+  birth: string;
   last_login: string;
   devices: Device[];
   push: number;

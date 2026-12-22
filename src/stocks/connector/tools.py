@@ -1333,7 +1333,10 @@ async def get_preferences() -> CallToolResult:
         from stocks.api.routes import prefs
 
         view = prefs._view(accounts.load_prefs(paths.prefs))
-        return {"kind": "preferences", **_plain(view)}
+        # Who they are is not a setting: it never goes to the reader's model.
+        private = {"display_name", "birth_date"}
+        settings = {k: v for k, v in _plain(view).items() if k not in private}
+        return {"kind": "preferences", **settings}
 
     return await _run("get_preferences", work)
 

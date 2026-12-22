@@ -2878,6 +2878,8 @@ export type Positions = {
 
 export type Prefs = {
   "currency": string;
+  "display_name": string | null;
+  "birth_date": string | null;
   "language": string | null;
   "tax_residence": string | null;
   "tax_filing_status": string;
@@ -2907,6 +2909,8 @@ export type Prefs = {
 
 export type PrefsPatch = {
   "currency"?: string | null;
+  "display_name"?: string | null;
+  "birth_date"?: string | null;
   "language"?: string | null;
   "tax_residence"?: string | null;
   "tax_filing_status"?: string | null;
@@ -4727,7 +4731,7 @@ export type Wipe = {
 };
 
 export type WizardEvent = {
-  "step": "lang" | "residence" | "source" | "ai" | "which" | "connect" | "memo" | "review" | "risk" | "horizon" | "knowledge" | "focus" | "constraints" | "notes" | "done" | "all";
+  "step": "lang" | "you" | "residence" | "source" | "ai" | "which" | "connect" | "memo" | "review" | "risk" | "horizon" | "knowledge" | "focus" | "constraints" | "notes" | "done" | "all";
   "action": "shown" | "answered" | "skipped" | "finished";
   "value"?: string | null;
   "ms"?: number | null;

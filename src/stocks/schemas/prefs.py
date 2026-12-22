@@ -76,6 +76,10 @@ class Prefs(BaseModel):
     """
 
     currency: str
+    display_name: str | None = Field(
+        default=None, description="What the reader asked to be called."
+    )
+    birth_date: str | None = Field(default=None, description="YYYY-MM-DD.")
     language: str | None = Field(
         default=None, description="null means auto — follow the browser."
     )

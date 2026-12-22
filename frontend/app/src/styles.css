@@ -2285,6 +2285,20 @@ img.ag-search-logo {
   background: var(--ag-surface-page);
 }
 
+/* iOS 26 paints the document below its see-through keyboard bars, never a
+   fixed box (as in chat.css): take the page behind out of the picture. */
+:root[data-kbd] body:has(.ag-wz-screen) {
+  background: var(--ag-surface-page);
+}
+
+:root[data-kbd] body:has(.ag-wz-screen) :is(.ag-main, .ag-ambient) {
+  visibility: hidden;
+}
+
+:root[data-kbd] .ag-wz-screen {
+  visibility: visible;
+}
+
 .ag-wz-screen > .ag-wz {
   display: flex;
   flex-direction: column;
@@ -2507,6 +2521,35 @@ img.ag-search-logo {
   font: inherit;
   font-size: var(--ag-fs-md);
   resize: vertical;
+}
+
+.ag-wz-fields {
+  display: grid;
+  gap: 14px;
+}
+
+.ag-wz-fields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 16px: iOS zooms the page into any field set smaller. */
+.ag-wz-fields .ag-wz-text {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+/* Safari's date field takes its intrinsic width and centres an empty one. */
+.ag-wz-fields input[type="date"] {
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 0;
+  text-align: left;
+}
+
+.ag-wz-fields input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
 }
 
 .ag-wz-mem {

@@ -285,6 +285,8 @@ def _account(label: str, folder: Path) -> dict:
         "estimated": bool(prefs.get("first_seen_estimated")),
         "source": str(prefs.get("first_source") or ""),
         "heard": str(prefs.get("heard_from") or ""),
+        "name": str(prefs.get("display_name") or ""),
+        "birth": str(prefs.get("birth_date") or ""),
         "last_login": str(prefs.get("last_seen") or ""),
         "devices": live,
         "push": len(push),
