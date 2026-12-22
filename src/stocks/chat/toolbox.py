@@ -113,12 +113,29 @@ def _cap(text: str) -> str:
 # ------------------------------------------------------------------- tools
 
 
+# A follow-up that is only an order about the answer above. Searched as typed,
+# "Calcúlalo" brought back four online calculators (prod 2026-12-19).
+_BARE_ORDER = re.compile(
+    r"\W*(?:s[ií],?\s+)?(?:calc[uú]lal[oa]s?|hazl[oa]|sigue|contin[uú]a|adelante|"
+    r"d[ií]mel[oa]|expl[ií]cal[oa]|desgl[oó]sal[oa]|calculate (?:it|that)|do it|"
+    r"go on|continue|calcolal[oa]|fallo|continua)\W*", re.IGNORECASE)
+
+
+def _bare_order(query: str, asked: str) -> bool:
+    """Whether `query` is the reader's bare order, a year or not added."""
+    return bool(_BARE_ORDER.fullmatch(asked)
+                and _BARE_ORDER.fullmatch(re.sub(r"\b20\d\d\b", "", query)))
+
+
 def _search_web(args: dict, ctx: Context) -> str:
     from stocks.chat import websearch as chat_web
 
     query = str(args.get("query") or "").strip()
     if not query:
         return "No query given."
+    if _bare_order(query, ctx.asked[-1] if ctx.asked else ""):
+        return ("That is an order about your last answer, not a search. Fetch "
+                "what the unfinished part of that answer needs.")
     found = chat_web.collect([query], day=False)
     if not found:
         return f"No results for {query!r}."

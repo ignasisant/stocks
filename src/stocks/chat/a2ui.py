@@ -283,13 +283,14 @@ def trade_form(offer: dict, translate) -> list[dict]:
     currency = str(fill.get("currency") or "")
     # A fund is held in units ("participaciones"), a coin in an amount.
     unit = fill.get("unit") if fill.get("unit") in ("fund", "coin") else "share"
-    # And a fund is as often bought by the sum: either one fills the form, the
+    # And a fund is as often bought by the sum, as is anything the reader told
+    # by its sum ("200 euros de Sterling"): either one fills the form, the
     # units then being the sum at the NAV (`tools.trade_args`).
     amount = [component("f_amount", "TextField",
                         label=translate("chat.action_field_amount",
                                         currency=currency),
                         value=path("/form/amount"), variant="number")
-              ] if unit == "fund" else []
+              ] if unit == "fund" or fill.get("amount") else []
     figures = [
         *amount,
         component("f_quantity", "TextField",

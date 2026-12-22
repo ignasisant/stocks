@@ -1,6 +1,8 @@
 """Free chain under load (prod 2026-10-06): short 429 waits, 402 memory,
 OpenRouter's model list, tool results kept under a TPM cap. No network."""
 
+from types import SimpleNamespace
+
 import pytest
 
 import stocks.llm as llm
@@ -599,3 +601,50 @@ def test_a_round_handed_to_another_model_fits_that_models_cap(monkeypatch, slept
     to_qwen = client.sent[-1]
     assert to_qwen["model"] == "qwen3.8-27b"
     assert tokens.count_messages(to_qwen["messages"]) <= llm._tpm_cap(backends[1])
+
+
+# ------------------------------------------------- how a stream ends
+
+
+def _streaming(monkeypatch, *frames):
+    """The OpenAI client answering with (text, finish_reason) frames."""
+    import openai
+
+    seen: list[dict] = []
+
+    class Stream(list):
+        def close(self):
+            pass
+
+    def create(**kw):
+        seen.append(kw)
+        return Stream(SimpleNamespace(usage=None, choices=[SimpleNamespace(
+            delta=SimpleNamespace(content=text), finish_reason=why)])
+            for text, why in frames)
+
+    monkeypatch.setattr(openai, "OpenAI", lambda **kw: SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=create))))
+    return seen
+
+
+def test_a_stream_that_closes_without_finishing_is_marked_cut(monkeypatch):
+    stream = llm._openai_compat_stream("https://x")
+    _streaming(monkeypatch, ("pendiente de confirma", None))
+    assert isinstance(list(stream("k", "m", "s", []))[-1], llm.Cut)
+    _streaming(monkeypatch, ("whole.", None), (None, "stop"))
+    assert not any(isinstance(c, llm.Cut) for c in stream("k", "m", "s", []))
+
+
+def test_max_tokens_is_sent_only_when_the_backend_needs_it(monkeypatch):
+    seen = _streaming(monkeypatch, ("ok", "stop"))
+    list(llm._openai_compat_stream("https://x")("k", "m", "s", []))
+    list(llm._openai_compat_stream("https://x", max_tokens=8000)("k", "m", "s", []))
+    assert "max_tokens" not in seen[0] and seen[1]["max_tokens"] == 8000
+    assert llm._FREE_MAX_TOKENS["cloudflare"] >= 4000
+
+
+def test_a_model_that_ran_out_before_a_word_hands_over(monkeypatch):
+    """Workers AI, 256 tokens of reasoning: an empty reply is not an answer."""
+    monkeypatch.setattr(llm, "_free_backends", lambda: [
+        _ok("cloudflare", [llm.Idle(), llm.Cut()]), _ok("next", ["hola"])])
+    assert list(llm._free_stream("", "auto", "sys", [])) == ["hola"]

@@ -2425,3 +2425,51 @@ def test_a_refused_own_key_is_named_past_a_spent_free_chain(
     reply = engine.answer(prefs={**BASE_PREFS, **enc("gemini")},
                           message="hola", **paths)
     assert (reply.error, reply.provider_id) == ("chat.invalid_key", "gemini")
+
+
+def _usd_book(tmp_path, monkeypatch, pnl):
+    """Two USD lots' worth of AAPL bought at 0.80 €/$, now 0.90, and a EUR name."""
+    import pandas as pd
+
+    from stocks import loaders
+    from stocks.data import fx
+    from stocks.portfolio.positions import Position
+    from stocks.views import briefing
+
+    monkeypatch.setattr(briefing, "book_sectors", lambda tbl: pd.Series(dtype=float))
+    held = [Position("AAPL", 2, 160.0, 200.0, "USD"),
+            Position("ITX.MC", 1, 50.0, 50.0, "EUR")]
+    monkeypatch.setattr(loaders, "ledger_state",
+                        lambda *a: SimpleNamespace(positions=held))
+    monkeypatch.setattr(fx, "spot", lambda base, quote: (0.9, "2026-12-22"))
+    return pd.DataFrame(
+        {"shares": [2.0, 1.0], "value": [225.0, 60.0], "cost": [160.0, 50.0],
+         "pnl": pnl, "pnl_pct": [0.4, 0.2], "weight": [0.8, 0.2]},
+        index=["AAPL", "ITX.MC"])
+
+
+def test_the_snapshot_says_how_much_of_the_gain_is_the_exchange_rate(
+    monkeypatch, tmp_path
+):
+    """200 $ paid at 0.80 are 20 € more at 0.90: of 75 € up, 20 are the rate."""
+    from stocks.chat.engine.book import currency_effect
+
+    tbl = _usd_book(tmp_path, monkeypatch, [65.0, 10.0])
+    out = currency_effect(tbl, tmp_path / "p.db", "EUR")
+    assert "exchange rates €20, prices €55" in out and "AAPL €20 (USD)" in out
+    assert "ITX.MC" not in out
+    # A name with no price is in neither part.
+    tbl = _usd_book(tmp_path, monkeypatch, [float("nan"), 10.0])
+    assert currency_effect(tbl, tmp_path / "p.db", "EUR") == ""
+
+
+def test_the_snapshot_names_positions_noted_only_on_the_watchlist(
+    monkeypatch, tmp_path
+):
+    tbl = _usd_book(tmp_path, monkeypatch, [65.0, 10.0])
+    watchlist = tmp_path / "watchlist.yaml"
+    watchlist.write_text("watchlist:\n- ticker: CAT\n  shares: 0.5\n"
+                         "  cost: 500\n- ticker: MU\n")
+    out = engine.book_snapshot(tbl, watchlist)
+    assert "never recorded as trades" in out and "CAT 0.5 shares @ 500" in out
+    assert "Also on the watchlist (not held): MU" in out
