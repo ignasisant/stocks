@@ -285,7 +285,7 @@ def _company(ticker: str, name: str, rows: list[Transaction],
         # Its first word finds a company that has since changed its name:
         # "Barrick Gold" lists nobody's, "Barrick" lists Barrick Mining.
         try:
-            options = ctx.find(name.split()[0]) or found
+            options = (ctx.find(name.split()[0]) if ctx.find else []) or found
         except Exception:
             options = found
     if not options:
