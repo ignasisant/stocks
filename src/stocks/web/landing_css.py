@@ -1016,6 +1016,11 @@ FLAIR_CSS = """
   align-self: flex-start; font-size: var(--ag-fs-md); font-weight: 600;
   border-bottom: 1px solid currentColor;
 }
+.ag-l-guides {
+  display: grid; gap: 12px 24px; margin: 0; padding: 0; list-style: none;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+}
+.ag-l-guides a { font-size: var(--ag-fs-md); line-height: 1.45; }
 
 /* use cases: each card a jump to the section that shows it */
 .ag-l-uses {
@@ -1152,6 +1157,8 @@ FLAIR_CSS = """
 
 @media (pointer: coarse) {
   .ag-l-dl { padding: 12px 0; }
+  .ag-l-guides { row-gap: 0; }
+  .ag-l-guides a { display: flex; align-items: center; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ag-l-badge i, .ag-l-glow i, .ag-l-hero .ag-l-card,

@@ -34,6 +34,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 
+from stocks import learn
 from stocks.formatting import DECIMAL_COMMA
 from stocks.i18n import DEFAULT_LANG, LANGUAGES, has, translate
 from stocks.portfolio import tax
@@ -490,6 +491,33 @@ def _guides_path() -> str:
     return guides.get(active_language(), PATH_GUIDES_EN)
 
 
+# The tax-return lessons the Spanish landing links by name, the most searched
+# first. The rest are one click further, on the index.
+_TAX_GUIDES = (
+    "revolut-tax-return", "trade-republic-tax-return", "degiro-tax-return",
+    "ibkr-tax-return", "two-month-rule", "year-end-checklist",
+)
+
+
+def _tax_guides() -> str:
+    """Direct links to the tax-return guides, under their own titles.
+
+    Crawlers visit the landing far more than the guides' index, and a guide
+    linked only from there waits weeks to be found. Spanish page only: the
+    guides are about the Spanish tax return.
+    """
+    lang = active_language()
+    if (lang, active_jurisdiction()) != ("es", "ES"):
+        return ""
+    known = learn.lessons(lang)
+    items = "".join(
+        f'<li><a href="{esc(_guides_path() + known[i].slug)}">'
+        f"{esc(known[i].title)}</a></li>"
+        for i in _TAX_GUIDES
+    )
+    return f'<ul class="ag-l-guides">{items}</ul>'
+
+
 def _calculator() -> str:
     """A link from the FIFO diagram to the calculator that works the same lots
     out for real. Only under the Spanish rules: the calculator applies those
@@ -748,6 +776,7 @@ def _uses() -> str:
 <section class="ag-l-wrap ag-l-sec" id="uses">
   {_head(tr("landing.uses_eyebrow"), tr("landing.uses_title"), tr("landing.uses_sub"))}
   <div class="ag-l-uses">{cards}</div>
+  {_tax_guides()}
   <a class="ag-l-dl" href="{_guides_path()}">{esc(tr("landing.uses_guides"))}</a>
 </section>"""
 
