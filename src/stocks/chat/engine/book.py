@@ -104,6 +104,17 @@ def book_snapshot(
     watching = [
         h.ticker for h in load_watchlist(watchlist) if h.ticker not in held
     ]
+    noted = [h for h in load_positions(watchlist)
+             if tbl is not None and not tbl.empty and h.ticker not in held]
+    if noted:
+        # Typed as positions before the chat booked them as buys: on the
+        # watchlist only, so in no total and on no portfolio page.
+        book += ("\n\nNoted as held on the watchlist but never recorded as "
+                 "trades, so missing from the holdings and totals above: "
+                 + ", ".join(f"{h.ticker} {h.shares:g} shares"
+                             + (f" @ {h.cost:g}" if h.cost else "")
+                             for h in noted))
+        watching = [t for t in watching if t not in {h.ticker for h in noted}]
     if watching:
         book += "\n\nAlso on the watchlist (not held): " + ", ".join(watching)
     return book
@@ -141,7 +152,46 @@ def reporting_currency(prefs: dict | None) -> str:
 def portfolio_context(watchlist: Path, db: Path, currency: str = "EUR") -> str:
     """The book snapshot for the system prompt, from explicit paths."""
     tbl = enriched_frame(db, currency) if db.exists() else None
-    return book_snapshot(tbl, watchlist, currency)
+    return (book_snapshot(tbl, watchlist, currency)
+            + currency_effect(tbl, db, currency))
+
+
+def currency_effect(tbl: pd.DataFrame | None, db: Path, base: str) -> str:
+    """How much of the unrealised P/L is the exchange rate's, per position.
+
+    What was paid, in the currency it was paid in, at today's rate less what
+    it cost in `base` on the day: the rest of the P/L is the price's. Asked in
+    prod how much of the gain was the currency (2026-12-19), the model had no
+    figure for it and answered with another sale's tax. Empty for a
+    book in one currency, or when a rate cannot be read.
+    """
+    if tbl is None or tbl.empty:
+        return ""
+    from stocks import loaders
+    from stocks.data.fx import spot
+
+    try:
+        state = loaders.ledger_state(str(db), loaders.db_mtime(str(db)), base)
+        effect = {
+            p.ticker: (p.cost_native * spot(p.currency, base)[0] - p.cost,
+                       p.currency)
+            for p in state.positions
+            if p.currency != base and p.ticker in tbl.index
+            and _known(tbl.at[p.ticker, "pnl"])}
+    except Exception as exc:  # noqa: BLE001 — a rate lookup, best-effort
+        obs.warn("chat.currency_effect_unavailable",
+                 error_type=type(exc).__name__, error=str(exc)[:200])
+        return ""
+    if not effect:
+        return ""
+    total = sum(fx for fx, _ccy in effect.values())
+    pnl = float(tbl["pnl"].dropna().sum())
+    each = ", ".join(f"{ticker} {_fmt_money(fx, base)} ({ccy})" for ticker, (fx, ccy)
+                     in sorted(effect.items(), key=lambda kv: -abs(kv[1][0])))
+    return (f"\n\nUnrealised P/L split: exchange rates "
+            f"{_fmt_money(total, base)}, prices {_fmt_money(pnl - total, base)}. "
+            f"Exchange-rate part per position, by the currency it was paid in: "
+            f"{each}. Positions not listed were paid in {base}: none.")
 
 
 def sector_exposure(tbl: pd.DataFrame | None) -> str:

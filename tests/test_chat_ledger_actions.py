@@ -873,3 +873,184 @@ def test_a_wrong_price_that_is_no_total_keeps_the_price_off_answer(account):
                          market=lambda ticker, day, currency: (12.0, 1.0))
     assert drafted.text == "chat.book_price_off"
     assert drafted.fill["price"] == 20000.0
+
+
+# ------------------------------------------------ positions told in words
+# Prod 2026-12-22: a new account typed its positions, approved "position
+# saved" four times and its portfolio stayed empty; a fifth, misspelt and
+# dated next year, was answered with another company's figures.
+
+STERLING = ("Tengo 300 euros de sterling infradtructure comprado a 250,40 "
+            "comprado el 14-11-2027")
+LISTED = [("NTCR", "Nuveen Technology & Infrastructure Credit ETF"),
+          ("KEEL", "Keel Infrastructure Corp."),
+          ("STRL", "Sterling Infrastructure, Inc.")]
+
+
+def tr(key, **kw):
+    from stocks.i18n import translate
+
+    return translate(key, "es", **kw)
+
+
+def detected(monkeypatch, message, **reply):
+    """What `tools.detect` makes of `message` when the router says `reply`."""
+    monkeypatch.setattr(tools.structured, "ask",
+                        lambda *a, **k: tools.ActionCall(**reply))
+    return tools.detect(Provider(), "k", message)
+
+
+def booked(act, tmp_path, find=lambda name: LISTED, rows=(), today="2026-12-22"):
+    db = tmp_path / "book.db"
+    if rows:
+        add_many(list(rows), db)
+    return book.draft(act, db=db, translate=tr, today=today, find=find)
+
+
+@pytest.mark.parametrize("ticker", ["STI", "STRL", "STERLING INFRASTRUCTURE", None])
+def test_a_misspelt_company_bought_by_the_sum_opens_its_form(
+    monkeypatch, tmp_path, ticker
+):
+    act = detected(monkeypatch, STERLING, action="add_transaction", ticker=ticker,
+                   name="sterling infradtructure", trade="buy", quantity=1.198,
+                   price=250.40, date="2027-11-14")
+    draft = booked(act, tmp_path)
+    assert draft.ticker == "STRL" and draft.book is None
+    assert "2027-11-14" in draft.text
+    assert draft.fill["date"] == "2026-11-14" and draft.fill["trade"] == "buy"
+    assert draft.fill["quantity"] == round(300 / 250.40, 6)
+    assert draft.fill["currency"] == "EUR"
+
+
+def test_a_stated_holding_is_a_buy_in_the_book(monkeypatch, tmp_path):
+    act = detected(monkeypatch, "Tengo: 10 NVDA a 120, compradas el 2024-03-01",
+                   action="add_transaction", ticker="NVDA", name="NVDA",
+                   trade="buy", quantity=10, price=120, date="2024-03-01")
+    (op,) = booked(act, tmp_path).book["ops"]
+    assert (op["row"]["action"], op["row"]["quantity"], op["row"]["date"]) == (
+        "buy", 10, "2024-03-01")
+
+
+def test_the_router_is_not_offered_the_watchlist_position():
+    assert '"set_position"' not in tools._catalog()
+    assert "set_position" in tools.TOOLS  # cards already in a thread
+
+
+def test_a_holding_the_book_has_is_not_bought_again(monkeypatch, tmp_path):
+    rows = [Transaction("2025-01-02", "NVDA", "buy", 40, 100, "USD")]
+    said = {"action": "add_transaction", "ticker": "NVDA", "name": "NVDA",
+            "trade": "buy", "quantity": 50, "price": 110}
+    held = booked(detected(monkeypatch, "Tengo 50 NVDA a 110", **said),
+                  tmp_path, rows=rows)
+    assert held.book is None and held.fill is None and "40" in held.text
+    more = booked(detected(monkeypatch, "He comprado 50 NVDA a 110", **said), tmp_path)
+    assert more.book is not None
+
+
+def test_a_company_nobody_lists_or_several_do_is_asked_for(tmp_path):
+    act = Action("add_transaction", "", {"name": "zzyzx", "trade": "buy",
+                                         "quantity": 1, "price": 1})
+    none = booked(act, tmp_path, find=lambda n: [])
+    assert none.book is None and "zzyzx" in none.text
+    twins = [("ABC", "Acme Inc."), ("ABD", "Acme Corp.")]
+    which = booked(replace(act, args={**act.args, "name": "acme"}), tmp_path,
+                   find=lambda n: twins)
+    assert which.book is None and "ABC" in which.text and "ABD" in which.text
+
+
+def test_a_symbol_stands_when_typed_listed_or_the_search_is_down(tmp_path):
+    def down(name):
+        raise OSError
+
+    act = Action("add_transaction", "META", {"name": "facebook", "trade": "buy",
+                                             "quantity": 1, "price": 1})
+    assert booked(act, tmp_path, find=down).ticker == "META"
+    assert booked(act, tmp_path, find=lambda n: [("META", "Meta Platforms")]
+                  ).ticker == "META"
+    itx = replace(act, ticker="ITX", args={**act.args, "name": "Inditex"})
+    assert booked(itx, tmp_path, find=lambda n: [("ITX.MC", "Industria de Diseño")]
+                  ).ticker == "ITX.MC"
+    typed = replace(act, ticker="STI", args={**act.args, "name": "STI"})
+    assert booked(typed, tmp_path).ticker == "STI"
+
+
+@pytest.mark.parametrize("message, said", [
+    ("Tengo 200 euros de Caterpillar a 500", (200, "EUR")),
+    ("compré 1.000 € de NVDA", (1000, "EUR")),
+    ("I bought $1,500.50 of Apple", (1500.5, "USD")),
+    ("compré 10 NVDA a 200 euros de media", None),
+    ("compré 10 NVDA a 120 euros en marzo", None),
+    ("compré 10 NVDA con 5 euros de comisión", None),
+    ("tengo 10 NVDA a 120", None),
+])
+def test_a_sum_put_in_is_told_from_a_price(message, said):
+    assert tools.sum_said(message) == said
+
+
+def test_a_sum_read_as_shares_becomes_the_shares_it_bought(monkeypatch):
+    said = {"action": "add_transaction", "ticker": "NVDA", "trade": "buy"}
+    act = detected(monkeypatch, "compré 200 euros de NVDA a 100", **said,
+                   quantity=200, price=100)
+    assert act.args["quantity"] == 2
+    act = detected(monkeypatch, "compré 200 euros de NVDA", **said, quantity=200)
+    assert act.args["amount"] == 200 and "quantity" not in act.args
+    act = detected(monkeypatch, "compré 200 euros de NVDA a 100 dólares", **said,
+                   quantity=200, price=100, currency="USD")
+    assert "quantity" not in act.args and "amount" not in act.args
+
+
+def test_a_sum_without_a_price_opens_a_form_that_takes_the_sum(tmp_path):
+    from stocks.chat import a2ui
+
+    act = Action("add_transaction", "NVDA",
+                 {"trade": "buy", "amount": 200.0, "currency": "EUR"})
+    draft = booked(act, tmp_path)
+    assert draft.fill["amount"] == 200 and tr("chat.book_add_need_price") in draft.text
+    messages = a2ui.trade_form({"id": "x", "book": {"fill": draft.fill}}, tr)
+    assert "f_amount" in json.dumps(messages)
+
+
+def test_a_typed_position_lands_in_the_portfolio(account, signed_in, hears, monkeypatch):
+    from datetime import date
+
+    monkeypatch.setattr(book.clock, "today", lambda: date(2026, 12, 22))
+    monkeypatch.setattr(book, "companies", lambda name: LISTED)
+    _, end = ask(signed_in, hears, Action("add_transaction", "", {
+        "name": "sterling infradtructure", "trade": "buy", "holding": True,
+        "quantity": 1.198083, "price": 250.4, "date": "2027-11-14",
+        "currency": "EUR"}))
+    offer = end["result"]["proposal"]
+    assert offer["ticker"] == "STRL" and "name" not in offer["args"]
+    form = {"trade": "buy", "quantity": "1.198083", "price": "250.4"}
+    late = fill(signed_in, offer["id"], {**form, "date": "2027-11-14"})
+    assert late[-1]["type"] == "RUN_ERROR" and "2027-11-14" in late[-1]["code"]
+    fill(signed_in, offer["id"], {**form, "date": "2026-11-14"})
+    answer(signed_in, offer["id"])
+    added = all_transactions(account.db)[-1]
+    assert (added.ticker, added.date, added.action) == ("STRL", "2026-11-14", "buy")
+
+
+def test_a_correction_to_a_day_still_to_come_is_refused(account):
+    act = Action("edit_transaction", "GRF.MC",
+                 {"broker": "ibkr", "new_date": "2027-08-20"})
+    draft = book.draft(act, db=account.db, translate=tr, today="2026-12-22")
+    assert draft.book is None and "2027-08-20" in draft.text
+
+
+def test_a_symbol_that_is_another_companys_now_is_asked_about(tmp_path):
+    """The model's GOLD for "Barrick Gold": Barrick is B, GOLD is Gold.com."""
+    act = Action("add_transaction", "GOLD", {"name": "Barrick Gold", "trade": "buy",
+                                             "quantity": 15, "price": 30})
+    names = {"Barrick Gold": [("ABX", "Abacus Global Management, Inc.")],
+             "GOLD": [("GOLD", "Gold.com, Inc.")],
+             "Barrick": [("B", "Barrick Mining Corporation")]}
+    draft = booked(act, tmp_path, find=names.__getitem__)
+    assert draft.book is None and draft.fill is None
+    assert "B · Barrick Mining" in draft.text and "GOLD ·" not in draft.text
+    # The name given as if it were the symbol is not one.
+    act = replace(act, ticker="BARRICK", args={**act.args, "name": "Barrick"})
+    assert booked(act, tmp_path, find=names.__getitem__).ticker == "B"
+    # Another share class of the company the search does list is not doubted.
+    act = replace(act, ticker="GOOGL", args={**act.args, "name": "google"})
+    assert booked(act, tmp_path, find=lambda n: [("GOOG", "Alphabet Inc.")]
+                  ).ticker == "GOOGL"

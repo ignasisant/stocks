@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -401,11 +402,15 @@ def _book_turn(act: Action, *, history: list[dict], prefs: dict, db: Path,
                              translate=lambda k, **kw: _tr(k, lang, **kw),
                              currency=str(prefs.get("currency") or "EUR"),
                              market=book.market_close,
-                             name=_namer(watchlist))
+                             name=_namer(watchlist), find=book.companies)
     except Exception as exc:
         obs.warn("chat.engine.book_failed", action=act.kind,
                  error_type=type(exc).__name__, error=str(exc)[:300])
         return Reply(error="chat.action_failed")
+    if drafted.ticker:
+        act = replace(act, ticker=drafted.ticker,
+                      args={k: v for k, v in act.args.items()
+                            if k not in ("name", "holding")})
     # An id, like any answer: the classifier read the message, and a misread
     # ("añádelas" adding one of six) is what the thumbs are there to catch.
     entry: dict = {"role": "assistant", "content": drafted.text,

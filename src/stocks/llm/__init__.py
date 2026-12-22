@@ -458,14 +458,15 @@ def _anthropic_error(exc):
 
 
 def _openai_compat_stream(base_url: str | None = None, *, free: bool = False,
-                          **client_opts):
+                          max_tokens: int = 0, **client_opts):
     """Streaming generator for OpenAI and any OpenAI-compatible endpoint
     (Groq, Cerebras, OpenRouter, ...) — only the base_url differs.
 
     `client_opts` reach the OpenAI client as given (the free chain passes
     `_FREE_CLIENT`); `free` marks its usage as costing nothing
     (`metering`) and has every frame without text yield an `Idle`, so the
-    chain sees a model that is thinking rather than writing."""
+    chain sees a model that is thinking rather than writing. `max_tokens` is
+    sent only when given: some free hosts refuse a value above their own cap."""
 
     def _stream(api_key, model, system, messages):
         from openai import OpenAI
@@ -476,26 +477,36 @@ def _openai_compat_stream(base_url: str | None = None, *, free: bool = False,
         # does not know is a 400 on every answer.
         extra: dict[str, Any] = ({"stream_options": {"include_usage": True}}
                                  if base_url is None else {})
+        if max_tokens:
+            extra["max_tokens"] = max_tokens
         stream = client.chat.completions.create(
             model=model,
             messages=[{"role": "system", "content": system}, *messages],
             stream=True, **extra,
         )
-        cut = False
+        cut = wrote = ended = False
         try:
             for chunk in stream:
                 if getattr(chunk, "usage", None) is not None:
                     metering.note_openai(model, chunk.usage, free=free)
                 # OpenRouter interleaves comment frames with no choices; skip them.
-                if chunk.choices and chunk.choices[0].finish_reason == "length":
+                reason = chunk.choices[0].finish_reason if chunk.choices else None
+                ended = ended or bool(reason)
+                if reason == "length":
                     cut = True
                 delta = chunk.choices[0].delta.content if chunk.choices else None
                 if delta:
+                    wrote = True
                     yield delta
                 elif free:
                     yield Idle()
         finally:
             stream.close()  # a caller that stops reading drops the connection
+        if wrote and not ended:
+            # Closed without saying it had finished: the text stops where the
+            # connection did, mid-word or not.
+            obs.warn("llm.stream_unfinished", model=model)
+            cut = True
         if cut:
             yield Cut()
 
@@ -866,6 +877,11 @@ _FREE_FALLBACK_MODELS: dict[str, tuple[str, ...]] = {
     "openrouter": ("nvidia/nemotron-3.5-lightning:free",),
     "cloudflare": ("@cf/openai/gpt-oss-20b",),
 }
+
+# Backends whose own default is too short to answer in. Workers AI stops at 256
+# tokens unless told otherwise, and gpt-oss spends those reasoning: every reply
+# came back empty, `finish_reason: length` (measured 2026-12-22).
+_FREE_MAX_TOKENS: dict[str, int] = {"cloudflare": 8000}
 
 # Tokens per minute a backend's free tier admits, prompt included. One request
 # over it is refused outright — groq answers 413 "Request too large … (TPM):
@@ -1392,7 +1408,9 @@ def _free_backends() -> list[_FreeBackend]:
             tpm = int(cfg.get(f"{bid}_tpm") or _FREE_TPM.get(bid, 0))
         except (TypeError, ValueError):
             tpm = _FREE_TPM.get(bid, 0)
-        stream = _openai_compat_stream(base_url, free=True, **_FREE_CLIENT)
+        stream = _openai_compat_stream(
+            base_url, free=True, max_tokens=_FREE_MAX_TOKENS.get(bid, 0),
+            **_FREE_CLIENT)
         # A gone primary stays in: its failure is what asks /models for a
         # replacement. Gone fallbacks are only dead hops.
         out.append(_FreeBackend(bid, key, model, stream, base_url, tpm))
@@ -1509,6 +1527,10 @@ def _free_stream(api_key, model, system, messages):
                             _free_slow[(b.id, model)] = (time.monotonic()
                                                          + _SLOW_REST_S)
                             raise _Slow(f"no text after {limit:.0f} s")
+                        continue
+                    if isinstance(chunk, Cut) and not got:
+                        # Out of room before a word: reasoning took it all.
+                        # Not an answer, so the next model gets its turn.
                         continue
                     if first_ms is None:
                         first_ms = round((_clock() - t0) * 1000)

@@ -446,7 +446,8 @@ def test_every_tool_has_a_locale_key():
 
 def test_system_prompt_lists_every_tool():
     """The router can only pick an action the prompt told it about."""
-    assert all(f'"{name}"' in tools._SYSTEM for name in tools.TOOLS)
+    assert all(f'"{name}"' in tools._SYSTEM
+               for name in tools.TOOLS if name not in tools._UNROUTED)
 
 
 def test_kinds_tracks_the_registry():

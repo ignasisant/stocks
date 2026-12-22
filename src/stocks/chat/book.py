@@ -25,10 +25,13 @@ from __future__ import annotations
 import difflib
 import hashlib
 import logging
+import re
 import time
+import unicodedata
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import date
 from pathlib import Path
 
 from stocks import obs
@@ -54,6 +57,8 @@ Translate = Callable[..., str]
 # (ticker, day, currency) -> that day's close in `currency`, split-adjusted,
 # and the product of the splits since; None when the market cannot say.
 Market = Callable[[str, str, str], tuple[float, float] | None]
+# A company's name -> what is listed under it, as (symbol, name).
+Find = Callable[[str], list[tuple[str, str]]]
 
 SHOWN = 12  # rows a reply lists before it says how many more there are
 MAX_ROWS = 50  # rows one chat edit may touch; more than that is an import's job
@@ -96,6 +101,7 @@ class Draft:
     text: str
     book: dict | None = None
     fill: dict | None = None
+    ticker: str = ""  # the symbol it is about, when the book had to find it
 
 
 @dataclass(frozen=True)
@@ -107,6 +113,7 @@ class _Ctx:
     currency: str
     market: Market | None = None
     name: Callable[[str], str | None] | None = None
+    find: Find | None = None
 
 
 def resolver() -> transfers.Resolver:
@@ -126,6 +133,7 @@ def draft(
     currency: str = "EUR",
     market: Market | None = None,
     name: Callable[[str], str | None] | None = None,
+    find: Find | None = None,
 ) -> Draft:
     """What `act` would do to the book at `db`, put as the reader will read it.
 
@@ -133,10 +141,12 @@ def draft(
     (`market_close`); without it any positive price is taken at its word.
     `name` gives a label's human name for the questions the reader answers
     (an ISIN reads as nothing); without it they say the label.
+    `find` searches a company's name (`companies`), to check the symbol of a
+    trade reported by name; without it the symbol is taken as given.
     """
     ctx = _Ctx(db=db, tr=translate, resolve=resolve,
                today=today or clock.today().isoformat(), currency=currency,
-               market=market, name=name)
+               market=market, name=name, find=find)
     rows = demo.without(ledger.all_transactions(db))
     return _DRAFTS[act.kind](act, rows, ctx)
 
@@ -174,6 +184,8 @@ def _edit(act: Action, rows: list[Transaction], ctx: _Ctx) -> Draft:
               if f"new_{name}" in a}
     if not fields:
         return Draft(ctx.tr("chat.book_edit_what"))
+    if fields.get("date", "") > ctx.today:
+        return Draft(ctx.tr("chat.book_date_future", date=fields["date"]))
     found = _found(act, rows, ctx)
     if isinstance(found, Draft):
         return found
@@ -194,20 +206,178 @@ def _delete(act: Action, rows: list[Transaction], ctx: _Ctx) -> Draft:
     return _planned([{"op": "delete", "ids": [t.id for t in found]}], summary, ctx)
 
 
+def companies(name: str) -> list[tuple[str, str]]:
+    """What Yahoo lists under a company's name, as (symbol, name)."""
+    from stocks.data.symbols import search_symbols
+
+    return [(symbol, company) for symbol, company, _v in search_symbols(name)]
+
+
+# How alike a typed name and a listed one must be to be the same company:
+# "sterling infradtructure" / "Sterling Infrastructure" is 0.96, against 0.74
+# for the search's own first hit, a technology and infrastructure fund.
+_SAME_NAME = 0.85
+_LEGAL = frozenset({"inc", "corp", "corporation", "co", "company", "ltd",
+                    "limited", "plc", "sa", "se", "nv", "ag", "the", "spa"})
+
+
+def _alike(typed: str, company: str, *, opening: bool = False) -> float:
+    """0-1: how close `typed` is to `company` — or, `opening`, to the words it
+    begins with ("barrick" for "Barrick Mining Corporation"). Accents and the
+    legal form do not count."""
+    said, name = (
+        [w for w in re.findall(r"[a-z0-9]+", _fold(text).replace(".", ""))
+         if w not in _LEGAL] for text in (typed, company))
+    if not said or not name:
+        return 0.0
+    return difflib.SequenceMatcher(
+        None, " ".join(said), " ".join(name[:len(said)] if opening else name)
+    ).ratio()
+
+
+def _fold(text: str) -> str:
+    split = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in split if not unicodedata.combining(c)).lower()
+
+
+def _company(ticker: str, name: str, rows: list[Transaction],
+             ctx: _Ctx) -> str | Draft:
+    """The symbol of the company a trade was reported on, or the question.
+
+    The router gives a symbol from memory, and for a name off the watchlist it
+    has given another company's, or the name itself ("BARRICK"). One the book
+    holds is the reader's. Any other is held to a search of the name: kept when the search
+    lists it, replaced by the one listing that reads the same, and asked for
+    when there is none to put in its place. A search that finds nothing
+    (offline, throttled) leaves a symbol as it came.
+    """
+    if ticker and any(t.ticker == ticker for t in rows):
+        return ticker
+    try:
+        found = ctx.find(name) if ctx.find else []
+    except Exception:
+        found = []
+    listed = [symbol for symbol, _ in found]
+    if ticker and (not found or ticker in listed):
+        return ticker
+    if ticker:
+        # The same code on an exchange: "ITX" is listed as ITX.MC, and a venue
+        # the router did name (ASML.AS) is the reader's to correct.
+        same = [x for x in listed if x.split(".")[0] == ticker.split(".")[0]]
+        if same:
+            return ticker if "." in ticker else same[0]
+    close = [symbol for symbol, company in found
+             if _alike(name, company) >= _SAME_NAME]
+    if not close and found and _alike(
+            name, found[0][1], opening=True) >= _SAME_NAME:
+        # Only a name that opens like it: trusted from the search's first hit
+        # alone ("google" also opens a fund's name, further down), and not
+        # when a sister company opens the same.
+        close = [symbol for symbol, company in found
+                 if _alike(name, company, opening=True) >= _SAME_NAME]
+    if len(close) == 1:
+        return close[0]
+    options = [f for f in found if f[0] in close] or found
+    if ticker and not close:
+        sure = _own_symbol(ticker, name, listed, ctx)
+        if sure:
+            return sure
+        # Its first word finds a company that has since changed its name:
+        # "Barrick Gold" lists nobody's, "Barrick" lists Barrick Mining.
+        try:
+            options = ctx.find(name.split()[0]) or found
+        except Exception:
+            options = found
+    if not options:
+        return Draft(ctx.tr("chat.book_company_unknown", name=name))
+    return Draft("\n".join([
+        ctx.tr("chat.book_company_which", name=name),
+        *(f"- {symbol} · {company}" for symbol, company in options[:4])]))
+
+
+def _own_symbol(ticker: str, name: str, listed: list[str], ctx: _Ctx) -> str:
+    """`ticker` when what trades under it may well be `name`, else "".
+
+    For a name the search answers with other companies. A symbol outlives the
+    company that had it: GOLD was Barrick's and is Gold.com's now.
+    """
+    if any(len(x) >= 4 and (ticker.startswith(x) or x.startswith(ticker))
+           for x in listed):
+        return ticker  # another share class: GOOGL beside GOOG
+    try:
+        under = ctx.find(ticker) if ctx.find else []
+    except Exception:
+        return ticker
+    now = next((company for symbol, company in under if symbol == ticker), None)
+    if now is None:
+        # Not a symbol by itself: the same code on an exchange, if there is one.
+        return next((symbol for symbol, _ in under
+                     if symbol.split(".")[0] == ticker), ticker)
+    said, called = (set(re.findall(r"[a-z0-9]{3,}", _fold(t).replace(".", "")))
+                    - _LEGAL for t in (name, now))
+    return ticker if said & called else ""
+
+
+def _past(day: str, today: str) -> str:
+    """`day` in the last year it had already come: what a future date in a
+    trade already made most likely meant."""
+    for year in (int(today[:4]), int(today[:4]) - 1):
+        near = f"{year}{day[4:]}"
+        try:
+            date.fromisoformat(near)
+        except ValueError:
+            continue
+        if near <= today:
+            return near
+    return today
+
+
 def _add(act: Action, rows: list[Transaction], ctx: _Ctx) -> Draft:
     a = dict(act.args)
+    called = str(a.pop("name", "") or "")
+    if called:
+        found = _company(act.ticker, called, rows, ctx)
+        if isinstance(found, Draft):
+            return found
+        act = Action(act.kind, found, a)
+    return replace(_add_to(act, rows, ctx), ticker=act.ticker)
+
+
+def _add_to(act: Action, rows: list[Transaction], ctx: _Ctx) -> Draft:
+    a = dict(act.args)
+    if a.pop("holding", False):
+        held = sum(lot[0] for lot in _lots_held(act.ticker, rows, ctx))
+        if held > 0:
+            # "Tengo 50" of a name the book has 40 of: a total, not a buy of
+            # 50 more, and nothing says how the rest came.
+            return Draft(ctx.tr("chat.book_already_held", quantity=_n(held),
+                                ticker=_called(act.ticker, ctx)))
     same = [t.currency for t in rows if t.ticker == act.ticker]
     currency = a.get("currency") or (
         Counter(same).most_common(1)[0][0] if same else ctx.currency
     )
     day = a.get("date") or ctx.today
     unit = _unit(act.ticker, ctx)
+    if day > ctx.today:
+        # A trade already made on a day still to come ("13-11-2027"): the
+        # form opens on the last such day there was, to be checked.
+        side = a.get("trade")
+        return Draft(ctx.tr("chat.book_date_future", date=day), fill={
+            "trade": side if side in ("buy", "sell") else "",
+            "quantity": a.get("quantity"), "price": a.get("price"),
+            "amount": a.get("amount"), "date": _past(day, ctx.today),
+            "currency": currency, "unit": unit,
+            "lots": _lots(act.ticker, currency, rows, ctx)})
     if unit == "fund" and "price" not in a:
         # A fund deals once a day at its NAV, which the reader rarely has to
         # hand and the app already knows: preset it, so only the units are typed.
         if nav := _nav(act.ticker, day, currency, ctx):
             a["price"] = nav
-    missing = [k for k in ("trade", "quantity", "price") if k not in a]
+    amount = a.pop("amount", None)
+    if amount and a.get("price") and "quantity" not in a:
+        a["quantity"] = round(amount / a["price"], 6)
+    missing = [k for k in ("trade", "quantity", "price")
+               if k not in a and not (k == "quantity" and amount)]
     off = None if missing else _price_off(act.ticker, a["price"], day, currency, ctx)
     if off:
         side = a["trade"]
@@ -239,6 +409,7 @@ def _add(act: Action, rows: list[Transaction], ctx: _Ctx) -> Draft:
                    ticker=_called(act.ticker, ctx), need=need),
             fill={"trade": side if side in ("buy", "sell") else "",
                   "quantity": a.get("quantity"), "price": a.get("price"),
+                  "amount": amount,
                   "date": a.get("date") or ctx.today, "currency": currency,
                   "unit": unit,
                   "lots": _lots(act.ticker, currency, rows, ctx)},
@@ -317,6 +488,13 @@ def _nav(ticker: str, day: str, currency: str, ctx: _Ctx) -> float | None:
         return None
     close, factor = quote
     return round(close * factor, 4)
+
+
+def _lots_held(ticker: str, rows: list[Transaction],
+               ctx: _Ctx) -> list[list[float]]:
+    """`_lots` over every currency the name was traded in."""
+    return [lot for ccy in sorted({t.currency for t in rows})
+            for lot in _lots(ticker, ccy, rows, ctx)]
 
 
 def _lots(ticker: str, currency: str, rows: list[Transaction],

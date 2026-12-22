@@ -533,6 +533,86 @@ def trade_said(message: str) -> str | None:
     return "sell" if sell else "buy"
 
 
+# "Tengo 10 NVDA a 120": a holding told, not a trade. It is booked as the buy
+# behind it unless the book already holds the name (`book._add`).
+_SAID_HOLDS = re.compile(
+    r"\b(?:tengo|tenemos|poseo|(?:I|we) (?:hold|own|have)|I've got|possiedo|"
+    r"ho \d)", re.IGNORECASE)
+
+# A sum of money put into a name: "200 euros de Sterling", "$500 of NVDA".
+# Never what follows "a"/"at"/"por" (a price each) nor what is "de media", a
+# cost or a fee: those are other figures of the same trade.
+_CASH = {"€": "EUR", "eur": "EUR", "euro": "EUR", "euros": "EUR",
+         "$": "USD", "usd": "USD", "dollar": "USD", "dollars": "USD",
+         "dólar": "USD", "dólares": "USD", "dolares": "USD",
+         "£": "GBP", "gbp": "GBP", "pounds": "GBP", "libras": "GBP"}
+_SIGN = r"€|\$|£"
+_WORD = r"euros?|eur|usd|dollars?|d[oó]lar(?:es)?|gbp|pounds|libras"
+_SUM_RE = re.compile(
+    r"(?<![\w.,])(?<!\ba )(?<!\bat )(?<!\bpor )(?<!@ )(?<!@)"
+    rf"(?:(?P<sign>{_SIGN})\s?(?P<n1>\d[\d.,]*)|"
+    rf"(?P<n2>\d[\d.,]*)\s?(?P<unit>{_SIGN}|(?:{_WORD})\b))"
+    r"\s+(?:de|en|of|in|into|worth of|di)\s+"
+    r"(?!(?:media|promedio|coste|costes|comisi\w*|beneficio\w*|ganancia\w*|"
+    r"p[eé]rdida\w*|dividendo\w*|average|cost|costs|fees?|profit|loss|"
+    r"dividends?|commissions?|total)\b)", re.IGNORECASE)
+
+
+def _typed_number(text: str) -> float | None:
+    """A figure as a person types it: "1.000", "1,000", "1.234,56", "267,30"."""
+    raw = text.strip(".,")
+    if "," in raw and "." in raw:
+        decimal = max(raw.rfind(","), raw.rfind("."))
+        raw = re.sub(r"[.,]", "", raw[:decimal]) + "." + raw[decimal + 1:]
+    elif re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", raw):
+        raw = re.sub(r"[.,]", "", raw)
+    return _number(raw)
+
+
+def sum_said(message: str) -> tuple[float, str] | None:
+    """The money the message says went into the name, with its currency."""
+    found = _SUM_RE.search(message)
+    if found is None:
+        return None
+    value = _typed_number(found["n1"] or found["n2"])
+    return (value, _CASH[(found["sign"] or found["unit"]).lower()]) if value else None
+
+
+def _as_said(act: Action, message: str) -> Action:
+    """`act`, an add_transaction, with what the message itself settles: its
+    side, whether it tells a holding, and a sum that is not a share count."""
+    args = dict(act.args)
+    side = trade_said(message)
+    if "trade" not in args and side:
+        args["trade"] = side
+    if side is None and args.get("trade", "buy") == "buy" and _SAID_HOLDS.search(message):
+        args.update(trade="buy", holding=True)
+    said = sum_said(message)
+    if said is None or args.get("trade") not in ("buy", "sell"):
+        return Action(act.kind, act.ticker, args)
+    total, currency = said
+    units, price = args.get("quantity"), args.get("price")
+    if price == total and units is None:
+        args.pop("price")
+        price = None
+    if args.get("currency", currency) != currency:
+        # The sum in one currency and the price in another: the units are not
+        # one divided by the other, so they are asked for.
+        if units == total:
+            args.pop("quantity")
+        return Action(act.kind, act.ticker, args)
+    # A share count beside the sum ("10 NVDA, 1200 euros en total") stands;
+    # the sum itself, or the model's rounding of the division, does not.
+    if units in (None, total) or (price and abs(units * price / total - 1) < 0.02):
+        args.pop("quantity", None)
+        args["currency"] = currency
+        if price:
+            args["quantity"] = round(total / price, 6)
+        else:
+            args["amount"] = total
+    return Action(act.kind, act.ticker, args)
+
+
 # A move in percent, as typed: "cae un 5%", "baixa un 5 %", "drops 5 percent".
 _PERCENT_RE = re.compile(
     r"(\d+(?:[.,]\d+)?)\s*(?:%|por ?ciento|per ?cent|percent)", re.IGNORECASE)
@@ -607,6 +687,10 @@ def _book_args(data: dict) -> dict:
     to = str(data.get("to") or "").strip().upper()
     if _TICKER_RE.match(to):
         out["to"] = to
+    # The company in the reader's words, to check the symbol against
+    # (`book._company`): the model has guessed STI for Sterling Infrastructure.
+    if name := _parse_name(data).get("name"):
+        out["name"] = name
     ids = []
     for raw in data.get("ids") or []:
         try:
@@ -648,7 +732,10 @@ BOOK: dict[str, BookTool] = {
             "add_transaction",
             'record a trade the book is missing: "ticker", "trade" (buy, '
             'sell, dividend…), "quantity", "price", optional "date", '
-            '"currency", "fee", "broker".',
+            '"currency", "fee", "broker". A holding the user states ("tengo '
+            '10 NVDA a 120, compradas el…", "I hold 112 X at 18") is this too, '
+            'with "trade" buy. Always fill "name" with the company as the '
+            "user wrote it.",
             needs_ticker=True,
         ),
         BookTool(
@@ -707,8 +794,16 @@ def is_book(kind: str) -> bool:
     return kind in BOOK
 
 
+# Not offered to the router. A position written on the watchlist reaches no
+# screen but the watchlist: readers typed theirs, approved "position saved" and
+# found an empty portfolio (prod 2026-12-22). A stated holding is a buy in the
+# book (`add_transaction`); the tool stays for cards already in a thread.
+_UNROUTED = frozenset({"set_position"})
+
+
 def _catalog() -> str:
-    lines = [f'- "{t.name}": {t.summary}' for t in TOOLS.values()]
+    lines = [f'- "{t.name}": {t.summary}' for t in TOOLS.values()
+             if t.name not in _UNROUTED]
     lines += [f'- "{t.name}": {t.summary}' for t in BOOK.values()]
     return "\n".join(lines)
 
@@ -725,9 +820,10 @@ Actions:
 Rules:
 - "action" is null when the message is a question, opinion or analysis
   request rather than a request to change the app. When in doubt, null.
-- "ticker": the symbol the action targets. Resolve "this"/"it" ("esto") from
-  the context's ticker in focus; resolve company names against the watchlist
-  listing and reuse the symbol exactly as listed there.
+- "ticker": the symbol the action targets, never a company name.
+  Resolve "this"/"it" ("esto") from the context's ticker in focus; resolve
+  company names against the watchlist listing and reuse the symbol exactly as
+  listed there.
 - Several symbols for one action ("añade AAOI NBIS", "add them" / "añádelas"
   after a list of companies): the first in "ticker", every one in "tickers".
   "Them" means the symbols the earlier turn named, all of them. Only
@@ -784,11 +880,17 @@ def _action_from(data: dict) -> Action | None:
     ticker = symbols[0] if symbols else ""
     book = BOOK.get(data.get("action"))
     if book is not None:
+        args = _book_args(data)
+        if book.name == "add_transaction" and not _TICKER_RE.match(ticker):
+            # A company the model named and could not give a symbol for
+            # ("STERLING INFRASTRUCTURE"): the book looks it up or asks.
+            name = args.get("name") or ticker[:60]
+            return Action(book.name, "", {**args, "name": name}) if name else None
         if ticker and not _TICKER_RE.match(ticker):
             return None
         if book.needs_ticker and not ticker:
             return None
-        return Action(book.name, ticker, _book_args(data))
+        return Action(book.name, ticker, args)
 
     tool = TOOLS.get(data.get("action"))
     if tool is None:
@@ -880,9 +982,8 @@ def detect(
                      error_type=type(exc).__name__, error=str(exc)[:300])
             continue
         act = _action_from(call.model_dump())
-        if (act is not None and act.kind == "add_transaction"
-                and "trade" not in act.args and (side := trade_said(message))):
-            act = Action(act.kind, act.ticker, {**act.args, "trade": side})
+        if act is not None and act.kind == "add_transaction":
+            act = _as_said(act, message)
         return percent_alerts(act, message, price)
     return None
 

@@ -834,3 +834,16 @@ def test_the_journal_buttons_ask_for_rules_in_every_language(lang, key):
     words = json.loads((Path(__file__).parents[1] / "src/stocks/web/locales"
                         / lang / "journal.json").read_text())[key]
     assert toolbox.asks_rules(words.format(ticker="NVDA"))
+
+
+def test_a_bare_order_is_never_searched_as_typed(monkeypatch):
+    """"Calcúlalo" after an unfinished answer brought back online calculators."""
+    from stocks.chat import websearch
+
+    asked: list = []
+    monkeypatch.setattr(websearch, "collect", lambda q, **k: asked.append(q) or [])
+    out = _run("search_web", {"query": "Calculalo 2026"}, Context(asked=("Calculalo",)))
+    assert "not a search" in out and not asked
+    _run("search_web", {"query": "EURUSD 2025"}, Context(asked=("Calculalo",)))
+    _run("search_web", {"query": "NVDA 2026"}, Context(asked=("NVDA",)))
+    assert asked == [["EURUSD 2025"], ["NVDA 2026"]]
