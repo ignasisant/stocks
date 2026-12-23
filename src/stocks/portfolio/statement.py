@@ -30,9 +30,12 @@ from __future__ import annotations
 
 import csv
 import io
+import re
+import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from stocks.fuzzy import fuzzy_ratio
 from stocks.portfolio import consistency
 from stocks.portfolio.ledger import Transaction
 
@@ -51,6 +54,16 @@ class ParseResult:
     # code -> shares the statement itself says are held at its end (a holdings
     # table). What the trades must add up to: validate() warns when they do not.
     holdings: dict[str, float] = field(default_factory=dict)
+    # Logical key -> the header it was linked to by likeness, not by name.
+    linked: dict[str, str] = field(default_factory=dict)
+    # Logical key -> the header expected for it, where a file that is otherwise
+    # this broker's (`nearly`) has none: its export changed.
+    missing: dict[str, str] = field(default_factory=dict)
+    # The headers that same file does have, each already some key's.
+    used: frozenset[str] = frozenset()
+    # Currencies in which no trade's shares × price is the total printed beside
+    # it. Nothing in the file says which one is off: validate() asks.
+    unsettled: set[str] = field(default_factory=set)
 
     @property
     def summary(self) -> str:
@@ -127,7 +140,97 @@ def resolve_columns(
             if alias in lower:
                 resolved[key] = lower[alias]
                 break
+    # What is left, by the name without its trimmings: "Time (UTC)" is "Time".
+    # Two headers that come down to one name are told apart by neither.
+    claimed = set(resolved.values())
+    plain: dict[str, list[str]] = {}
+    for name in fieldnames:
+        if name and name not in claimed:
+            plain.setdefault(plain_header(name), []).append(name)
+    for key, names in aliases.items():
+        if key in resolved:
+            continue
+        for alias in names:
+            found = plain.get(plain_header(alias), [])
+            if len(found) == 1 and found[0] not in claimed:
+                resolved[key] = found[0]
+                claimed.add(found[0])
+                break
     return resolved
+
+
+# A timezone after a header's name. Nothing else in brackets is a trimming:
+# "Currency (Total)" and "Currency (Result)" are two columns.
+_ZONE = re.compile(
+    r"\s*[(\[]\s*(?:utc|gmt|cet|cest|bst|wet|west|e[sd]?t|local(?: time)?)"
+    r"(?:\s*[+-]\s*\d{1,2}(?::?\d{2})?)?\s*[)\]]\s*$"
+)
+
+
+def plain_header(name: str) -> str:
+    """A header's name without case, accents, timezone or stray punctuation."""
+    text = unicodedata.normalize("NFKD", name.replace("\ufeff", "").lower())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return " ".join(_ZONE.sub("", text).replace("_", " ").split()).strip(" .:*")
+
+
+# How alike a header has to be to stand in for a missing column, and by how
+# much it has to beat the next one. Text alone does not decide it: "Ticker" is
+# closer to "Time" than "Time (UTC)" is, letter by letter.
+LINK_SCORE = 0.75
+LINK_LEAD = 0.15
+_LINK_ROWS = 50
+
+
+def link_columns(
+    fieldnames: Sequence[str],
+    rows: Sequence[dict],
+    aliases: Mapping[str, tuple[str, ...]],
+    looks: Mapping[str, Callable[[str], bool]],
+    resolved: Mapping[str, str],
+) -> dict[str, str]:
+    """Columns for the keys still unresolved, by likeness of name *and* cells.
+
+    Only a key in `looks` is tried, the test its cells have to pass (a date
+    column holds dates). Money and currency columns never belong there: any
+    number looks like a price, and the wrong one books silently.
+    """
+    free = [n for n in fieldnames if n and n not in set(resolved.values())]
+    found: dict[str, str] = {}
+    for key, fits in looks.items():
+        if key in resolved:
+            continue
+        scores = []
+        for name in free:
+            cells = [c for r in rows[:_LINK_ROWS] if (c := (r.get(name) or "").strip())]
+            if cells and sum(map(fits, cells)) >= 0.9 * len(cells):
+                words = plain_header(name)
+                scores.append((max(fuzzy_ratio(plain_header(a), words)
+                                   for a in aliases[key]), name))
+        scores.sort(reverse=True)
+        if not scores or scores[0][0] < LINK_SCORE:
+            continue
+        if len(scores) > 1 and scores[0][0] - scores[1][0] < LINK_LEAD:
+            continue
+        found[key] = scores[0][1]
+        free.remove(scores[0][1])
+    return found
+
+
+def nearly(missing: Sequence[str], required: Sequence[str]) -> bool:
+    """Whether a file short of `missing` is still this broker's, renamed."""
+    return 0 < len(missing) <= len(required) / 3
+
+
+def is_date(text: str) -> bool:
+    try:
+        return bool(parse_date(text))
+    except ValueError:
+        return False
+
+
+def is_isin(text: str) -> bool:
+    return bool(re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", text))
 
 
 class Row:
@@ -230,6 +333,9 @@ class CsvFormat:
     # Logical keys that are all blank on a padding line worth ignoring
     # silently, rather than reporting as a skipped row.
     blank_when_empty: tuple[str, ...] = ()
+    # Logical key -> what its cells look like, for the columns that may be
+    # found under a new name (`link_columns`). Never a money column.
+    looks: Mapping[str, Callable[[str], bool]] = field(default_factory=dict)
 
 
 def skip_entry(fmt: CsvFormat, row: Row, rtype: str) -> dict:
@@ -313,13 +419,36 @@ def parse_csv(text: str, fmt: CsvFormat) -> ParseResult:
     if reader.fieldnames is None:
         return ParseResult()
     col = resolve_columns(reader.fieldnames, fmt.columns)
-    missing = [fmt.columns[k][0] for k in fmt.required if k not in col]
-    if missing:
+    rows = list(reader)
+    lacks = [k for k in fmt.required if k not in col]
+    linked: dict[str, str] = {}
+    if nearly(lacks, fmt.required):
+        looks = {k: test for k, test in fmt.looks.items() if k in lacks}
+        linked = link_columns(reader.fieldnames, rows, fmt.columns, looks, col)
+        col = {**col, **linked}
+        lacks = [k for k in lacks if k not in linked]
+    if lacks:
         return ParseResult(
             skipped=[{
                 "row": 1,
                 "type": "header",
-                "reason": fmt.refusal + ", ".join(missing),
-            }]
+                "reason": fmt.refusal + ", ".join(fmt.columns[k][0] for k in lacks),
+            }],
+            missing=({k: fmt.columns[k][0] for k in lacks}
+                     if nearly(lacks, fmt.required) else {}),
+            used=frozenset(col.values()),
         )
-    return parse_rows(list(reader), fmt, col)
+    result = parse_rows(rows, fmt, col)
+    result.linked = linked
+    return result
+
+
+def renamed(text: str, headers: Mapping[str, str]) -> str:
+    """The statement with some of its header cells given another name."""
+    head, _, body = text.partition("\n")
+    delimiter = max(DELIMITERS, key=head.count)
+    cells = next(csv.reader(io.StringIO(head), delimiter=delimiter), [])
+    out = io.StringIO()
+    csv.writer(out, delimiter=delimiter, lineterminator="\n").writerow(
+        [headers.get(c, c) for c in cells])
+    return out.getvalue() + body

@@ -41,6 +41,7 @@ import io
 import re
 import time
 import zipfile
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -1402,6 +1403,10 @@ def apply_mapping(grid: list[list[str]], mapping: dict) -> ParseResult:
         dayfirst = _day_order([r[i] for r in grid[mapping["header_row"] + 1:]
                                if i < len(r)])
 
+    numbers = _number_column(grid, mapping["header_row"])
+    # Trades whose total is in the price's currency too, as (row in
+    # `transactions`, line, `_against_total`).
+    totals: dict[str, list[tuple[int, int, str]]] = {}
     own = {f: _own_currency(header, cols.get(f)) for f in ("price", "amount", "fee")}
 
     def cell(row: list[str], field: str | int | None) -> str:
@@ -1545,11 +1550,106 @@ def apply_mapping(grid: list[list[str]], mapping: dict) -> ParseResult:
                 # negative quantity must not import as a negative position.
                 quantity=abs(quantity), price=abs(price), currency=currency,
                 fee=abs(fee), note=platforms.clean_note(cell(row, "note")),
+                ref=cell(row, numbers).strip(),
             ))
         except ValueError as exc:
             result.skipped.append({
                 "row": lineno, "type": raw_action, "reason": str(exc)})
+            continue
+        named = cell(row, own["amount"]).strip()
+        if (action in ("buy", "sell") and booked == "price" and amount and quantity
+                and (not named or _row_currency(named, currency)[0] == currency)):
+            totals.setdefault(currency, []).append((
+                len(result.transactions) - 1, lineno,
+                _against_total(result.transactions[-1], abs(amount))))
+    _settle(result, totals)
     return result
+
+
+# Below this many trades of one currency, or this share of them, agreeing with
+# their total, the total says nothing about the rest.
+_AGREE_MIN = 3
+_AGREE_SHARE = 0.2
+
+
+# Impossible rows that make it the file's doing rather than one odd row's.
+_SYSTEMIC_MIN = 3
+_SYSTEMIC_SHARE = 0.05
+_COMMISSION_MAX = 15.0
+
+_SAME, _COMMISSION, _WRONG = "same", "commission", "wrong"
+
+
+def _against_total(tx: Transaction, amount: float) -> str:
+    """What the total says of shares × price: the same money, the same with a
+    commission nobody listed, or neither.
+
+    A commission makes a purchase dearer and a sale smaller, never the reverse.
+    That is what tells it from a currency on trades too small for the size of
+    the gap to say anything.
+    """
+    gross = tx.quantity * tx.price
+    noise = max(0.01 * amount, tx.quantity * 0.005 + 0.01)
+    if min(abs(gross - amount), abs(gross + tx.fee - amount),
+           abs(gross - tx.fee - amount)) <= noise:
+        return _SAME
+    cost = amount - gross if tx.action == "buy" else gross - amount
+    return _COMMISSION if 0 < cost <= _COMMISSION_MAX else _WRONG
+
+
+def _settle(result: ParseResult, totals: dict[str, list[tuple[int, int, str]]]) -> None:
+    """Hold each trade's price to the total the file prints beside it.
+
+    Where some of a currency's trades agree with their total, the ones that do
+    not were read under the wrong currency or column: a dollar price booked as
+    euros. They are left out with the reason, and once there are enough of them
+    so is every row that only a commission would explain. Where none agree, the
+    total may simply be in the account's currency, so the rows stay and
+    validate() asks.
+    """
+    wrong: dict[int, int] = {}
+    for currency, seen in totals.items():
+        count = Counter(said for *_, said in seen)
+        agree = count[_SAME]
+        if agree >= _AGREE_MIN and agree >= _AGREE_SHARE * len(seen):
+            systemic = count[_WRONG] >= max(_SYSTEMIC_MIN, _SYSTEMIC_SHARE * len(seen))
+            out = {_WRONG, _COMMISSION} if systemic else {_WRONG}
+            wrong.update({i: line for i, line, said in seen if said in out})
+        elif not agree and count[_WRONG] >= _AGREE_MIN:
+            result.unsettled.add(currency)
+    for i, line in wrong.items():
+        tx = result.transactions[i]
+        result.skipped.append({
+            "row": line, "type": tx.action, "reason": NOT_THE_TOTAL,
+            "date": tx.date, "ticker": tx.ticker, "quantity": tx.quantity,
+            "currency": tx.currency,
+        })
+    if wrong:
+        obs.warn("import.llm_map.not_the_total", rows=len(wrong),
+                 of=len(result.transactions))
+        result.transactions = [t for i, t in enumerate(result.transactions)
+                               if i not in wrong]
+
+
+NOT_THE_TOTAL = "shares × price is not the total — price in another currency?"
+
+_NUMBER_HEADERS = {"id", "transaction id", "trade id", "execution id", "exec id"}
+
+
+def _number_column(grid: list[list[str]], header_row: int) -> int | None:
+    """The column that numbers each movement, when no number repeats in it.
+
+    An order's id is not one: two fills of one order share it.
+    """
+    if header_row >= len(grid):
+        return None
+    for i, name in enumerate(grid[header_row]):
+        if name.strip().lower() in _NUMBER_HEADERS:
+            cells = [r[i].strip() for r in grid[header_row + 1:]
+                     if i < len(r) and r[i].strip()]
+            if cells and len(set(cells)) == len(cells):
+                return i
+    return None
 
 
 # ------------------------------------------------------------ pdf extraction

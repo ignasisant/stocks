@@ -11,7 +11,7 @@ from __future__ import annotations
 import csv
 import sqlite3
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from stocks import storage
@@ -155,6 +155,9 @@ class Transaction:
     fee: float = 0.0
     note: str = ""
     id: int | None = None
+    # The statement's own number for this movement, while it is being imported:
+    # two rows alike in all but this are two trades. Never stored.
+    ref: str = field(default="", compare=False, repr=False)
 
     def __post_init__(self) -> None:
         self.ticker = self.ticker.upper()

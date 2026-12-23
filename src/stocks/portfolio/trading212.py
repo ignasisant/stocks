@@ -14,6 +14,10 @@ Shape notes this parser absorbs:
   amounts and converts to EUR at the trade date downstream (stocks.data.fx).
 * London lines are quoted in pence (`GBX`): booked in pounds, a hundredth of
   the printed figure.
+* `Total` is `No. of shares` × `Price / share` over `Exchange rate`. A trade
+  where that does not hold was read under the wrong currency or column, and is
+  left out with the reason (`statement.check_consistency`).
+* `ID` is one per movement, so two equal fills with two IDs are two trades.
 * Trading 212 charges no commission; the currency-conversion fee column is in
   the account currency and is NOT folded into `fee` (wrong currency for the
   transaction). Fees import as 0.
@@ -41,14 +45,22 @@ from __future__ import annotations
 from stocks.data.listing import quote_unit
 from stocks.portfolio import statement
 from stocks.portfolio.ledger import RETURN_OF_CAPITAL, Transaction
-from stocks.portfolio.statement import CsvFormat, ParseResult, Row, parse_date
+from stocks.portfolio.statement import (
+    CsvFormat,
+    ParseResult,
+    Row,
+    check_consistency,
+    is_date,
+    is_isin,
+    parse_date,
+)
 
 # Logical key -> exact Trading 212 header, lowercased (matching is
-# case-insensitive and whitespace-tolerant only). Their December 2026 exports
-# renamed `Time` to `Time (UTC)`; files saved before still say `Time`.
+# case-insensitive, and blind to a timezone: their December 2026 exports
+# renamed `Time` to `Time (UTC)`).
 _COLS = {
     "action": ("action",),
-    "time": ("time", "time (utc)"),
+    "time": ("time",),
     "isin": ("isin",),
     "ticker": ("ticker",),
     "shares": ("no. of shares",),
@@ -56,6 +68,8 @@ _COLS = {
     "price_ccy": ("currency (price / share)",),
     "total": ("total",),
     "total_ccy": ("currency (total)",),
+    "rate": ("exchange rate",),
+    "id": ("id",),
     "wht": ("withholding tax",),
     "wht_ccy": ("currency (withholding tax)",),
 }
@@ -126,6 +140,11 @@ def _build_tx(row: Row, action: str) -> Transaction:
         raise ValueError(f"{action} row has no quantity")
     if price <= 0:
         raise ValueError(f"{action} row has no per-share price")
+    if not row.text("price_ccy") and row.money("rate") not in (0, 1):
+        # Converted, so the price is not in the total's currency, and nothing
+        # says which one it is in.
+        raise ValueError(f"{action} row does not say its price's currency")
+    _check_total(row, action, ticker, qty, currency)
     return Transaction(
         date=date,
         ticker=ticker,
@@ -134,7 +153,21 @@ def _build_tx(row: Row, action: str) -> Transaction:
         price=price,
         currency=currency or "USD",
         note="trading212",
+        ref=row.text("id"),
     )
+
+
+def _check_total(row: Row, action: str, ticker: str, qty: float,
+                 currency: str | None) -> None:
+    """Raise when the trade's shares × price is not its total."""
+    total_ccy, total_unit = quote_unit(row.text("total_ccy"))
+    rate = row.money("rate")
+    if total_ccy == currency:
+        rate = total_unit / quote_unit(row.text("price_ccy"))[1]
+    elif rate <= 0:
+        return  # two currencies and no rate between them: nothing to check
+    check_consistency(action, qty, row.money("price") / rate, row.money("total"),
+                      ticker)
 
 
 def _build_dividend(row: Row, date: str, ticker: str, action: str) -> Transaction:
@@ -155,6 +188,7 @@ def _build_dividend(row: Row, date: str, ticker: str, action: str) -> Transactio
             currency=inst_ccy,
             fee=wht if wht > 0 and wht_ccy == inst_ccy else 0.0,
             note="trading212",
+            ref=row.text("id"),
         )
 
     total = row.money("total")
@@ -169,6 +203,7 @@ def _build_dividend(row: Row, date: str, ticker: str, action: str) -> Transactio
         currency=total_ccy,
         fee=wht if wht > 0 and wht_ccy == total_ccy.upper() else 0.0,
         note="trading212",
+        ref=row.text("id"),
     )
 
 
@@ -182,6 +217,12 @@ FORMAT = CsvFormat(
     required=_REQUIRED,
     refusal="not a Trading 212 export — missing column(s): ",
     blank_when_empty=("action", "time"),
+    looks={
+        "action": lambda cell: (_map_action(cell) is not None
+                                or not _skip_reason(cell).startswith("unrecognised")),
+        "time": is_date,
+        "isin": is_isin,
+    },
 )
 
 

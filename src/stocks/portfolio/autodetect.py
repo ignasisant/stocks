@@ -61,7 +61,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from stocks import obs
-from stocks.portfolio import llm_map, platforms
+from stocks.portfolio import llm_map, platforms, statement
 from stocks.portfolio.statement import ParseResult
 
 if TYPE_CHECKING:
@@ -110,6 +110,9 @@ class Detected:
     # A holdings snapshot's lines (`llm_map.holdings_rows`): what the file
     # says is held, undated — the reader dates each one before it is a buy.
     holdings: tuple[dict, ...] = ()
+    # A known broker's export whose columns changed: `platform`, and as header
+    # names what was `missing` and what was `linked` in its place.
+    drift: dict[str, str] | None = None
 
     @property
     def recognised(self) -> bool:
@@ -167,6 +170,7 @@ def _order(prefer: str | None) -> list:
 
 
 def _parsers(filename: str, data: bytes, prefer: str | None = None,
+             drifted: dict[str, ParseResult] | None = None,
              ) -> tuple[Detected | None, Detected | None, dict[str, str]]:
     """The first parser that yields transactions, if any.
 
@@ -205,6 +209,9 @@ def _parsers(filename: str, data: bytes, prefer: str | None = None,
                     "reason": f"{platform.label} could not read this file: {exc}"[:300],
                 }]), platform.key, platform.label)
             continue
+        if drifted is not None and platform.key not in _LOOSE and (
+                result.missing or result.linked):
+            drifted[platform.key] = result
         if foreign:
             # The named parser, on a file without its headers: run for its own
             # account of what is missing ("no date column"), never for rows.
@@ -225,6 +232,50 @@ def _parsers(filename: str, data: bytes, prefer: str | None = None,
             }]), platform.key, platform.label)
         declined[platform.key] = "no rows"
     return None, quiet, declined
+
+
+# Which field of a model's mapping answers for a parser's missing column.
+_FIELD_OF = {"time": "date", "datetime": "date", "action": "action",
+             "type": "action", "ticker": "ticker", "symbol": "ticker",
+             "shares": "quantity", "price": "price", "amount": "amount",
+             "currency": "currency"}
+
+
+def _completed(filename: str, data: bytes, key: str, refused: ParseResult,
+               mapping: dict | None) -> Detected | None:
+    """The broker's own parser, given the columns it missed by the model.
+
+    The model names the columns that moved and nothing else: the parser keeps
+    its broker's rules on fees, currencies and splits, and its check of every
+    trade against its total, which is what a wrongly named column fails.
+    """
+    if not mapping or mapping.get("header_row") or _extension(filename) != "csv":
+        return None
+    grid = llm_map.read_grid(filename, data)
+    names: dict[str, str] = {}
+    used = {h.strip() for h in refused.used}
+    for column, expected in refused.missing.items():
+        i = mapping["columns"].get(_FIELD_OF.get(column, ""))
+        if i is None or i >= len(grid[0]) or grid[0][i].strip() in used:
+            return None  # unnamed, or a column the parser already reads
+        names[grid[0][i].strip()] = expected
+    if len(names) < len(refused.missing):
+        return None  # one column cannot stand in for two
+    platform = platforms.by_key(key)
+    text = statement.renamed(statement.decode(data), names)
+    try:
+        result = platform.parse(filename, text.encode())
+    except Exception:  # noqa: BLE001 — the model's own read still stands
+        return None
+    if not result.transactions:
+        return None
+    result.linked = {k: n for k, n in zip(refused.missing, names, strict=True)}
+    return Detected(result, key, platform.label, llm_map.KIND_TRADES)
+
+
+def _drift(key: str, refused: ParseResult, found: ParseResult) -> dict[str, str]:
+    return {"platform": key, "missing": ", ".join(refused.missing.values()),
+            "linked": ", ".join(f"{k}:{h}" for k, h in found.linked.items())}
 
 
 def _mapped(found: llm_map.Extraction) -> Detected:
@@ -415,7 +466,8 @@ def read(filename: str, data: bytes, provider: Provider | None = None,
     if mapping is not None:
         return _mapped(llm_map.extract(filename, data, provider, api_key,
                                        mapping=mapping))
-    parsed, quiet, declined = _parsers(filename, data, prefer)
+    drifted: dict[str, ParseResult] = {}
+    parsed, quiet, declined = _parsers(filename, data, prefer, drifted)
     complete = parsed is not None and _every_line(filename, data, parsed)
     model_read = "done"
     if complete:
@@ -428,6 +480,13 @@ def read(filename: str, data: bytes, provider: Provider | None = None,
     else:
         model = _model_read(filename, data, provider, api_key, scope, fiat,
                             guess=parsed is None)
+    if parsed is None and model is not None:
+        for key, refused in drifted.items():
+            if refused.missing and (
+                    done := _completed(filename, data, key, refused, model.mapping)):
+                parsed = done
+                complete = _every_line(filename, data, done)
+                break
     by_model = len(model.result.transactions) if model is not None else 0
     by_parser = len(parsed.result.transactions) if parsed is not None else 0
 
@@ -459,6 +518,11 @@ def read(filename: str, data: bytes, provider: Provider | None = None,
         winner = replace(winner, result=replace(
             winner.result, isins={**parsed.result.isins, **winner.result.isins},
         ))
+
+    for key, refused in drifted.items():
+        if parsed is None or parsed.platform == key:
+            winner = replace(winner, drift=_drift(
+                key, refused, parsed.result if parsed else refused))
 
     fields: dict[str, Any] = {
         "winner": winner.platform if winner.recognised else None,
