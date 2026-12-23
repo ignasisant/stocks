@@ -10,7 +10,7 @@ voice:
     rate: '+4%'
   local:
     python: ~/.cache/release-video/tts-venv/bin/python   # env with mlx-audio, mlx-whisper, soundfile, num2words
-    ref: ~/Documents/stocks/.claude/skills/release-video/assets/voices/gancho_vcB_referencia.mp3
+    ref: ~/Documents/stocks/.claude/skills/release-video/assets/voices/narrador_elevenlabs_ref.mp3
 language: es-ES
 languages:
   es-ES:

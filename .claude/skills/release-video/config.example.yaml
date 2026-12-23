@@ -98,6 +98,7 @@ reglas:
   voz_desde: 0.15                  # the first word starts this early
   textos_primer_segundo: 1         # written texts in the first second, captions apart
   frase_corta: 2                   # warn on phrases this short
+  solape_personajes: 130           # px of half-width per unit of scale; closer characters overlap
   cola_bocadillo: 100              # px a bubble's tail tip may sit from the nearest character
 
 audio:

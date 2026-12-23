@@ -267,6 +267,52 @@ def effects_under_voice(parts: list[dict], cfg: dict) -> tuple[float, float, lis
     return v90, top, over
 
 
+def mix_in_pauses(video: Path, spans: list[tuple[float, float]]) -> list[float]:
+    """
+    :return: list[float], levels only (see `mix_in_pauses_at`)
+    """
+    return [db for _, db in mix_in_pauses_at(video, spans)]
+
+
+def mix_in_pauses_at(video: Path, spans: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """
+    Level of the final mix where nobody speaks. The stems cannot show an effect mixed outside the pipeline,
+    but such an effect that falls in a pause is in the mix with nothing to hide behind.
+
+    :param video: Path, the finished mp4
+    :param spans: list[tuple[float, float]], seconds where the narration is
+    :return: list[tuple[float, float]], (second, RMS in dB) of each 100 ms window with no voice within 0.15 s
+    """
+    import subprocess
+    import tempfile
+
+    import numpy as np
+
+    with tempfile.TemporaryDirectory() as d:
+        wav = Path(d) / 'mix.wav'
+        subprocess.run([ffmpeg(), '-v', 'error', '-y', '-i', str(video), '-vn', '-ac', '1', '-ar', '16000', str(wav)], check=True)
+        win = levels_all(wav)
+    return [(i * 0.1, db) for i, db in enumerate(win) if db > -60 and not any(a - 0.15 < i * 0.1 + 0.1 and i * 0.1 < b + 0.15 for a, b in spans)]
+
+
+def levels_all(wav: Path) -> list[float]:
+    """
+    :param wav: Path, PCM wav
+    :return: list[float], RMS in dB of every 100 ms window (silence included, as -90)
+    """
+    import wave
+
+    import numpy as np
+
+    with wave.open(str(wav)) as w:
+        sr, ch = w.getframerate(), w.getnchannels()
+        a = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(float) / 32768
+    if ch > 1:
+        a = a.reshape(-1, ch).mean(1)
+    k, m = int(sr * 0.1), len(a) // int(sr * 0.1)
+    return [float(x) for x in 20 * np.log10(np.maximum(np.sqrt((a[: m * k].reshape(m, k) ** 2).mean(1)), 1e-9))] if m else []
+
+
 def qa(work: Path, build: Path, board: dict, cfg: dict, timings: dict) -> dict:
     """
     Run every check, write qa/report.json and return it; `ok` is False on any hard failure.
@@ -325,6 +371,14 @@ def qa(work: Path, build: Path, board: dict, cfg: dict, timings: dict) -> dict:
     v90, top, over = effects_under_voice(layout, cfg)
     if over:
         fails.append(f'sound effects too close to the voice (limit {cfg.get("sfx", {}).get("bajo_voz_db", 8)} dB under it): ' + '; '.join(over[:4]))
+    # What the stems cannot show: a sound mixed outside the pipeline. Only where nobody speaks (a warning, not
+    # a verdict: calibrated on 6 finished videos, where pauses sit 11-23 dB under the voice; one older
+    # master of banco-inflacion-anime has its scene-change whooshes at -1.5 dB).
+    if v90:
+        loud = [(i, db) for i, db in mix_in_pauses_at(video, spans) if db > v90 - float((cfg.get('sfx') or {}).get('bajo_voz_db', 8))]
+        if loud:
+            warns.append('sound in the final mix with no voice over it, as loud as the voice allows: '
+                         + ', '.join(f'{t:.1f}s ({db - v90:+.0f} dB)' for t, db in loud[:4]) + ' (an effect mixed outside the pipeline?)')
     for (a0, a1), (b0, _) in zip(spans, spans[1:]):
         if b0 - a1 > 2.6:
             warns.append(f'{b0 - a1:.1f}s without narration at {a1:.1f}s')

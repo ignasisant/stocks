@@ -290,26 +290,26 @@ function drawFx(t, shot, tl) {
   }
   for (const f of shot.fx ?? []) {
     const box = shot.box === false ? DEFAULT_BOX : { ...DEFAULT_BOX, ...(shot.box || {}) };
-    const x0 = f.x ?? box.x, y0 = f.y ?? box.y, w = f.w ?? box.w, h = f.h ?? box.h, n = f.n ?? 28, color = f.color ?? B.accent, at = f.at ?? 0;
+    const x0 = f.x ?? box.x, y0 = f.y ?? box.y, w = f.w ?? box.w, h = f.h ?? box.h, n = f.n ?? (f.type === 'orbit' ? 16 : 24), color = f.color ?? B.accent, at = f.at ?? 0;
     const rr = rng(1234 + n), lt = tl - at;
     if (lt < 0) continue;
     for (let i = 0; i < n; i++) {
-      const px = x0 + rr() * w, py0 = rr(), sp = .18 + rr() * .3, sz = 3 + rr() * 6, ph = rr() * 6;
+      const px = x0 + rr() * w, py0 = rr(), sp = .18 + rr() * .3, sz = 2.5 + rr() * 2.5, ph = rr() * 6;
       let x = px, y, a = 1;
       if (f.type === 'burst') {
         const ang = rr() * 6.283, d = 60 + rr() * 380, k = eOut(P(lt, 0, 1.1));
         x = (f.cx ?? 540) + Math.cos(ang) * d * k; y = (f.cy ?? 875) + Math.sin(ang) * d * k; a = 1 - P(lt, .5, .8);
       } else if (f.type === 'orbit') {
-        const ang = lt * (.6 + sp) + ph, rad = (f.r ?? 330) * (.8 + .3 * py0);
-        x = (f.cx ?? 540) + Math.cos(ang) * rad; y = (f.cy ?? 875) + Math.sin(ang) * rad * .45; a = .85;
+        const ang = lt * (.35 + sp * .6) + ph, rad = (f.r ?? 380) * (.9 + .25 * py0);
+        x = (f.cx ?? 540) + Math.cos(ang) * rad; y = (f.cy ?? 875) + Math.sin(ang) * rad * .42; a = .35 + .65 * (.5 + .5 * Math.sin(ang * 2));
       } else {
         y = y0 + h - ((py0 + lt * sp) % 1) * h; x = px + Math.sin(lt * 1.5 + ph) * 18; a = Math.sin(((y0 + h - y) / h) * Math.PI);
       }
       c.globalAlpha = Math.max(0, a) * .95;
-      const g = c.createRadialGradient(x, y, 0, x, y, sz * 4);
-      g.addColorStop(0, color); g.addColorStop(.25, color + 'aa'); g.addColorStop(1, color + '00');
-      c.fillStyle = g; c.beginPath(); c.arc(x, y, sz * 4, 0, 7); c.fill();
-      c.globalAlpha = Math.max(0, a); c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, sz * .55, 0, 7); c.fill();
+      const g = c.createRadialGradient(x, y, 0, x, y, sz * 2.6);
+      g.addColorStop(0, color + 'cc'); g.addColorStop(.4, color + '55'); g.addColorStop(1, color + '00');
+      c.fillStyle = g; c.beginPath(); c.arc(x, y, sz * 2.6, 0, 7); c.fill();
+      c.globalAlpha = Math.max(0, a); c.fillStyle = B.soft; c.beginPath(); c.arc(x, y, sz * .9, 0, 7); c.fill();
     }
   }
   for (const f of shot.flash ?? []) { // white hit flash: shot.flash [{at, dur, color}]
@@ -361,6 +361,8 @@ const CLEAN_CSS = `#stage.clean{color:#18161C}
 #stage.clean #sub,#stage.clean #wm{color:#4A4858}
 #stage.clean #badge div{background:#fff;color:#18161C;border:1.5px solid #DADCE8;box-shadow:0 6px 24px rgba(24,22,28,.08)}
 #stage.clean #badge small{color:#6B6980}
+#stage.clean #badge strong{color:var(--bink)}
+#stage.clean #badge div{border:3px solid var(--bcol)}
 #stage.clean #svg [fill]:not([fill="none"])[stroke="#1D2233"],#stage.clean #svg [fill]:not([fill="none"])[stroke="#E0A67C"],#stage.clean #svg [fill]:not([fill="none"])[stroke="#C48A1A"],#stage.clean #svg [fill]:not([fill="none"])[stroke="#2A8A7E"],#stage.clean #svg [fill]:not([fill="none"])[stroke="#7A1F2B"]{stroke:none}`;
 
 
@@ -377,6 +379,7 @@ function renderAt(t) {
   const { shot, tl, len, idx } = pickShot(t, scene);
   const tint = shot.tint ?? scene.tint, canal = (shot.theme ?? scene.theme) === 'canal' || !!tint;
   const anime = SPEC.style === 'anime', vector = SPEC.style === 'vector', brk = SPEC.style === 'breakdown', clean = SPEC.style === 'clean';
+  B.clean = clean;
   if (vector && !$('vstyle')) { const st = document.createElement('style'); st.id = 'vstyle'; st.textContent = VECTOR_CSS; document.head.appendChild(st); }
   if (clean && !$('cstyle')) { const st = document.createElement('style'); st.id = 'cstyle'; st.textContent = CLEAN_CSS; document.head.appendChild(st); }
   $('stage').classList.toggle('clean', clean);
@@ -418,7 +421,19 @@ function renderAt(t) {
   svg += `<g transform="translate(${540 + shx} ${875 + shy}) scale(${zoom}) translate(-540 -875)">`;
   if (box) svg += `<g opacity="${boxK}" transform="translate(0 ${(1 - boxK) * 40})">${glassBox(box, B, t)}</g>`;
   const tlp = anime ? Math.floor(tl * 10) / 10 : tl; // cels held on threes
+  // backdrop: a full-bleed illustrated scene (1080x1920 PNG) under everything, slow push-in and drift, no pop, no shadow
   for (const p of shot.props ?? []) {
+    if (p.type !== 'backdrop' || p.front) continue;
+    const k = 1 + (p.push ?? .06) * eOut(P(tl, 0, p.dur ?? 8)), dx = (p.pan ?? 0) * eOut(P(tl, 0, p.dur ?? 8));
+    svg += `<g transform="translate(${540 + dx} ${(p.cy ?? 960)}) scale(${k}) translate(-540 -960)"><image href="${p.href}" x="0" y="0" width="1080" height="1920" preserveAspectRatio="xMidYMid slice"/></g>`;
+  }
+  for (const p of shot.props ?? []) {
+    if (p.type === 'backdrop') { // a front layer is drawn where it sits in the list: what comes after it stands in front of it
+      if (!p.front) continue;
+      const k = 1 + (p.push ?? .06) * eOut(P(tl, 0, p.dur ?? 8)), dx = (p.pan ?? 0) * eOut(P(tl, 0, p.dur ?? 8));
+      svg += `<g transform="translate(${540 + dx} ${(p.cy ?? 960)}) scale(${k}) translate(-540 -960)"><image href="${p.href}" x="0" y="0" width="1080" height="1920"/></g>`;
+      continue;
+    }
     const here = pre && (p.at ?? 0.15) <= 0.2; // on screen from frame 0
     const ptl = here ? tlp + 0.6 : tlp - (p.at ?? 0.15);
     if (ptl < 0 || (p.until != null && tl > p.until)) continue;
@@ -442,6 +457,8 @@ function renderAt(t) {
     const col = bd.color ?? 'accent';
     $('badge').style.top = (bd.y ?? 1150) + 'px';
     $('badge').firstElementChild.style.setProperty('--bcol', { accent: B.accent, up: B.up, info: B.info, gold: '#FFD84D' }[col] ?? col);
+    // clean = white card: the light brand colours fail 3:1 there, so the number takes a dark shade of the same hue
+    $('badge').firstElementChild.style.setProperty('--bink', { accent: '#6A2EBF', up: '#178554', info: '#2D5BD6', gold: '#B45309' }[col] ?? 'var(--bcol)');
     $('badge').firstElementChild.style.transform = `scale(${Math.max(.001, pop)})`;
     $('blabel').textContent = bd.label ?? '';
     $('blabel').style.display = bd.label ? 'block' : 'none';

@@ -32,7 +32,7 @@ import soundfile as sf
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import alinear  # noqa: E402
-from frases import agreed_doubt, judge  # noqa: E402
+from frases import agreed_doubt, judge, weak_stretches  # noqa: E402
 from voxcpm_tts import _liveliness  # noqa: E402
 
 VOICE_MODEL = 'mlx-community/VoxCPM2-bf16'
@@ -115,7 +115,7 @@ def breath_after(spoken: str) -> list[bool]:
     return out
 
 
-def broken_pauses(a: np.ndarray, sr: int, words: list[dict], spoken: str, inner: float, comma: float) -> list[str]:
+def broken_pauses(a: np.ndarray, sr: int, words: list[dict], spoken: str, inner: float, comma: float, weak: float = 0.0, frac: float = 0.25) -> list[str]:
     """
     Dips that break the phrase: inside a word, between two words the text runs together, or a breath at a
     comma that lasts too long.
@@ -126,10 +126,13 @@ def broken_pauses(a: np.ndarray, sr: int, words: list[dict], spoken: str, inner:
     :param spoken: str, text sent to the voice
     :param inner: float, longest dip allowed where the text has no punctuation, seconds
     :param comma: float, longest breath allowed at punctuation, seconds
+    :param weak: float, longest faint stretch (voice trailing off, not silent) allowed where the text has no punctuation; 0 = not checked
+    :param frac: float, share of the median speech level under which a frame is faint
     :return: list[str], reasons in Spanish
     """
     why, breath = [], breath_after(spoken)
-    for s, e in dips(a, sr, inner):
+    silent = dips(a, sr, inner)
+    for s, e in silent:
         mid = (s + e) / 2
         i = max((k for k, w in enumerate(words) if w['start'] <= mid), default=0)
         if mid < words[i]['end'] - 0.03:
@@ -138,6 +141,18 @@ def broken_pauses(a: np.ndarray, sr: int, words: list[dict], spoken: str, inner:
             why.append(f'silencio de {e - s:.2f} s tras «{words[i]["spoken"]}», sin coma')
         elif e - s > comma:
             why.append(f'pausa de {e - s:.2f} s tras «{words[i]["spoken"]}»')
+    end = len(a) / sr
+    for s, e in weak_stretches(a, sr, frac, weak) if weak else []:
+        if any(s - 0.05 < ds < e + 0.05 for ds, _ in silent) or e > end - 0.05:
+            continue  # already a dip above, or the phrase's own closing fade
+        mid = (s + e) / 2
+        i = max((k for k, w in enumerate(words) if w['start'] <= mid), default=0)
+        if not breath[i] and mid < words[i]['end'] - 0.03:
+            why.append(f'hueco flojo de {e - s:.2f} s en «{words[i]["spoken"]}» (la voz se apaga, parece una pausa sin coma)')
+        elif not breath[i]:
+            why.append(f'hueco flojo de {e - s:.2f} s tras «{words[i]["spoken"]}», sin coma')
+        elif e - s > comma:
+            why.append(f'pausa floja de {e - s:.2f} s tras «{words[i]["spoken"]}»')
     return why
 
 
@@ -247,7 +262,8 @@ class Voice:
         words = []
         if not why:  # the words are all there: see where each one falls
             words = alinear.align(a16, spoken, self.lang)
-            why += broken_pauses(a, self.sr, words, spoken, self.opt['silencio_max'], self.opt['pausa_coma_max'])
+            why += broken_pauses(a, self.sr, words, spoken, self.opt['silencio_max'], self.opt['pausa_coma_max'],
+                                  self.opt['hueco_flojo'], self.opt['hueco_frac'])
             for i0, i1 in joined:
                 seg = a[int(words[i0]['start'] * self.sr) : int(words[i1 - 1]['end'] * self.sr)]
                 cut = longest_dip(seg, self.sr)

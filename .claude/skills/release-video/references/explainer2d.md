@@ -66,7 +66,7 @@ Every prop takes `x, y, s` (offset, scale), `at` and `until` (seconds in the sce
 | shield | `icon` check or lock, `color`, `delay` |
 | ribbon | `points`, `points2` (0-1 coordinates), `w`, `h`, `marks: [{at, label}]`, `color`, `color2`, `delay`, `dur` |
 | growth | `points` (real part, 0-1), `proj` (dotted projection from its last point), `labels: {start, end, proj}`, `w`, `h`, `color`, `delay`, `dur`; use for a portfolio value over time |
-| calendar | `kind` calendar or clock, `month`, `marks` (count), `from`, `to`, `delay`, `dur` |
+| calendar | `kind` calendar or clock, `month`, `marks` (count), `days` (default 31), `from`, `to`, `delay`, `dur` |
 | percent | `text`, `color`, `r` |
 | juan | `pose` (hi, shrug, meh, shock, facepalm, happy, think, sleep, calm), `who` (juan, lucia, clerk), `shirt`, `hair`, `from` (left, right, none), `flip`. Juan is the account's main character; Lucía (his sister) and the bank clerk are variants of the same drawing |
 | bank | `label`, `pulse` |

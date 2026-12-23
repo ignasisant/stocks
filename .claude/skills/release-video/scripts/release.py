@@ -33,11 +33,11 @@ KINDS = {'ui', 'card', 'title', 'outro', 'diagram', 'video', 'explainer2d', 'ani
 CARD_KINDS = {'card', 'title', 'outro', 'diagram'}
 
 
-EXPLAINER2D_PROPS = {'coin', 'stack', 'bars', 'balance', 'jar', 'piggy', 'shield', 'checklist', 'taxyears', 'ribbon', 'growth', 'calendar', 'window', 'percent', 'persona', 'image', 'juan', 'bank', 'coinflow', 'pile', 'yearflip', 'moneybars', 'stamp', 'bubble', 'tags', 'ficha', 'cash', 'counter', 'globe', 'split', 'cart', 'pricetag', 'shrinkcoin', 'monster', 'hpbar', 'impact', 'compare', 'person', 'clock', 'device', 'sketch'}
+EXPLAINER2D_PROPS = {'coin', 'stack', 'bars', 'balance', 'jar', 'piggy', 'shield', 'checklist', 'taxyears', 'ribbon', 'growth', 'calendar', 'window', 'percent', 'persona', 'image', 'juan', 'bank', 'coinflow', 'pile', 'yearflip', 'moneybars', 'stamp', 'bubble', 'tags', 'ficha', 'cash', 'counter', 'globe', 'split', 'cart', 'pricetag', 'shrinkcoin', 'monster', 'hpbar', 'impact', 'compare', 'person', 'clock', 'device', 'sketch', 'appui'}
 
 
 def _known_prop(name) -> bool:
-    return name in EXPLAINER2D_PROPS
+    return name in EXPLAINER2D_PROPS or name == 'backdrop'  # backdrop is drawn by the engine itself, not by props.js
 
 
 def build_dir(work: Path) -> Path:
@@ -370,6 +370,40 @@ def cmd_frases(a: argparse.Namespace, cfg: dict) -> None:
     scenes = [s for s in board['scenes'] if not a.scenes or s['id'] in a.scenes]
     lines = report(scenes, build_dir(a.work) / 'audio')
     print('\n'.join(lines) if lines else 'no scene voiced phrase by phrase yet (write `frases:` and run tts)')
+
+
+def cmd_oido(a: argparse.Namespace, cfg: dict) -> None:
+    """
+    What Whisper cannot hear: is it still the same voice, and is the accent Castilian? Per scene wav of the build.
+    Needs the voice env (phoneme model) and `~/.cache/release-video/sim-venv` (Resemblyzer); both are one-off downloads.
+
+    :param a: argparse.Namespace, CLI args (work)
+    :param cfg: dict, config
+    :return: None
+    """
+    import subprocess
+
+    board = load_storyboard(a.work)
+    audio = CACHE / 'builds' / a.work.name / 'audio'
+    wavs = [audio / f'{sc["id"]}.wav' for sc in board['scenes'] if (audio / f'{sc["id"]}.wav').exists()]
+    ref = Path(str(((cfg.get('voice') or {}).get('local') or {}).get('ref', ''))).expanduser()
+    sim = {}
+    if wavs and ref.exists() and (CACHE / 'sim-venv' / 'bin' / 'python').exists():
+        out = subprocess.run([str(CACHE / 'sim-venv' / 'bin' / 'python'), str(Path(__file__).parent / 'parecido.py'), str(ref), *map(str, wavs)], capture_output=True, text=True)
+        sim = json.loads(out.stdout.strip().splitlines()[-1]) if out.returncode == 0 and out.stdout.strip() else {}
+    import fonemas
+
+    texts = {sc['id']: ' '.join(str(f['texto'] if isinstance(f, dict) else (f[0] if isinstance(f, list) else f)) for f in sc.get('frases', [])) or sc.get('narration', '') for sc in board['scenes']}
+    print(f'{"escena":12} {"parecido":>9} {"θ oídas":>8}')
+    for w in wavs:
+        r = fonemas.accent(w, texts.get(w.stem, ''))
+        s = sim.get(str(w))
+        flags = []
+        if s is not None and s < 0.85:
+            flags.append('¿otra voz? (aprobadas: 0,89-0,97)')
+        if r['theta_esperadas'] >= 4 and r['theta'] is not None and r['theta'] <= 0.6:
+            flags.append('¿seseo? (castellano: ~1,0; mexicana 0,6; argentina 0,4)')
+        print(f'{w.stem:12} {("%.2f" % s) if s is not None else "—":>9} {r["theta_oidas"]}/{r["theta_esperadas"]:<6} {" ".join(flags)}')
 
 
 def cmd_banco(a: argparse.Namespace, cfg: dict) -> None:
@@ -761,6 +795,8 @@ def main() -> None:
     s.add_argument('--semilla', type=int, default=0, help='scenes with `frases:`: new takes for every phrase voiced in this run')
     s.add_argument('--tomas', type=int, help='scenes with `frases:`: takes per phrase (default voice.frases.tomas, 4)')
     sub.add_parser('frases', parents=[work, scenes], help='per-phrase table of the voice: pace, pitch, takes, what to listen to')
+    s = sub.add_parser('oido', help='same voice? castellano? (phoneme model + Resemblyzer, per scene wav)')
+    s.add_argument('--work', required=True, type=Path)
     s = sub.add_parser('banco', help='bank of hard words: each spelling voiced N times and heard by three listeners')
     s.add_argument('--tomas', type=int, default=5)
     s.add_argument('--palabras', nargs='*', help='only these entries of references/banco_fonetico.yaml')
@@ -804,6 +840,7 @@ def main() -> None:
         'record': cmd_record,
         'build': cmd_build,
         'banco': cmd_banco,
+        'oido': cmd_oido,
         'frases': cmd_frases,
         'borrador': cmd_borrador,
         'qa': cmd_qa,

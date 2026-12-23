@@ -280,7 +280,7 @@ def inline_images(node):
     :return: None
     """
     if isinstance(node, dict):
-        if node.get('type') == 'image' and 'src' in node:
+        if node.get('type') in ('image', 'backdrop') and 'src' in node:
             data = Path(node.pop('src')).read_bytes()
             node['href'] = 'data:image/png;base64,' + base64.b64encode(data).decode()
         for v in node.values():

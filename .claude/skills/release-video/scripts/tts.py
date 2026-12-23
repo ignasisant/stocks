@@ -343,9 +343,16 @@ def synth_scene(scene: dict, cfg: dict, lexicon: dict, out_dir: Path) -> dict:
                 words = _elevenlabs(spoken, cfg['voice']['elevenlabs'], mp3)
             elif provider == 'local':
                 words = _local(spoken, cfg['voice']['local'], mp3)
+            elif provider == 'files':
+                # Audio voiced elsewhere (ElevenLabs studio, a recording): <dir>/<scene id>.mp3|wav, words aligned below
+                src = next((Path(cfg['voice']['files']['dir']).expanduser() / f'{scene["id"]}{ext}' for ext in ('.mp3', '.wav') if (Path(cfg['voice']['files']['dir']).expanduser() / f'{scene["id"]}{ext}').exists()), None)
+                if src is None:
+                    sys.exit(f'voice.files: no audio for scene {scene["id"]} in {cfg["voice"]["files"]["dir"]}')
+                run([ffmpeg(), '-y', '-v', 'error', '-i', str(src), str(mp3)])
+                words = []
             else:
                 sys.exit(
-                    f'Unknown voice provider {provider!r} (edge | elevenlabs | local)'
+                    f'Unknown voice provider {provider!r} (edge | elevenlabs | local | files)'
                 )
             break
         except Exception as e:  # noqa: BLE001 - network providers fail in many ways

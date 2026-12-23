@@ -22,6 +22,7 @@ DEFAULTS = {
     'plano_max': 5.0,  # seconds without a cut before it is flagged
     'voz_desde': 0.15,  # the first word starts this early (s)
     'textos_primer_segundo': 1,  # written texts on screen in the first second, captions apart
+    'solape_personajes': 130,  # px of half-width per unit of scale; two characters closer than k*(s1+s2) overlap (2026-12-10: none may overlap another)
     'cola_bocadillo': 100,  # px a bubble's tail tip may sit from the nearest character's axis (2026-12-10: the tail points at who speaks)
     'frase_corta': 2,  # a phrase of this many words or fewer passes about one take in ten
 }
@@ -208,6 +209,27 @@ def loose_tails(scene: dict, limit: float) -> list[tuple[str, int]]:
     return out
 
 
+def overlapping_cast(scene: dict, k: float) -> list[tuple[int, int]]:
+    """
+    Characters of one shot drawn so close that their bodies overlap. A character is about 2*k*scale px wide
+    with its arms up; the default k was set on the boards approved after the overlap complaint (their
+    tightest pair sits at 340 px against 292 here).
+
+    :param scene: dict, storyboard scene
+    :param k: float, half-width in px per unit of scale
+    :return: list[tuple[int, int]], (shot index, px apart) per overlapping pair
+    """
+    block, out = scene.get('explainer2d') or {}, []
+    for i, shot in enumerate(block.get('shots') or [block]):
+        cast = [p for p in shot.get('props') or [] if isinstance(p, dict) and p.get('type') in CAST]
+        for a in range(len(cast)):
+            for b in range(a + 1, len(cast)):
+                gap = abs(float(cast[a].get('x', 0)) - float(cast[b].get('x', 0)))
+                if gap < k * (float(cast[a].get('s', 1)) + float(cast[b].get('s', 1))):
+                    out.append((i, round(gap)))
+    return out
+
+
 def first_second_texts(scene: dict) -> list[str]:
     """
     Written texts a story's first scene shows during its first second (captions apart).
@@ -294,6 +316,9 @@ def check(board: dict, cfg: dict, timings: dict | None = None, calendar: Path | 
         for sc in scenes:
             for text, off in loose_tails(sc, opt['cola_bocadillo']):
                 warns.append(f'{sc["id"]}: the tail of «{text[:24]}» ends {off} px from the nearest character; point it at who speaks (tip x = x ± (w/2 − 10))')
+        for sc in scenes:
+            for shot, gap in overlapping_cast(sc, opt['solape_personajes']):
+                warns.append(f'{sc["id"]}: two characters overlap in shot {shot} ({gap} px apart); move them apart or shrink them (none may overlap another)')
         for sc in told:
             lead = float((sc.get('explainer2d') or {}).get('lead', base))
             for at, length in shot_gaps(sc, (timings or {}).get(sc['id']), wps, lead):
@@ -398,6 +423,10 @@ def _selftest() -> None:
     assert loose_tails(talk, 100) == [('Hola', 180)], loose_tails(talk, 100)
     talk['explainer2d']['shots'][0]['props'][1]['x'] = 90
     assert loose_tails(talk, 100) == []
+    pair = {'explainer2d': {'shots': [{'props': [{'type': 'person', 'x': -100, 's': 0.9}, {'type': 'person', 'x': 120, 's': 0.9}]}]}}
+    assert overlapping_cast(pair, 130) == [(0, 220)], overlapping_cast(pair, 130)
+    pair['explainer2d']['shots'][0]['props'][1]['x'] = 300
+    assert overlapping_cast(pair, 130) == []
     assert shot_gaps({'narration': 'a b c d e f', 'explainer2d': {'shots': [{'at': 0}, {'on': 'd'}]}}, None, 2.0, 0.0) == [(0.0, 1.5), (1.5, 1.5)]
     print('reglas selftest OK')
 
