@@ -198,6 +198,9 @@ def test_structured_data_is_valid_and_points_at_this_page(variant, path):
     assert all(i.startswith(f"{BASE}{path}#") for i in ids)
     site = next(n for n in data["@graph"] if n["@type"] == "WebSite")
     assert site["inLanguage"] == code
+    assert site["alternateName"] == ["My Brain Stock", BASE.split("://")[1]]
+    app = next(n for n in data["@graph"] if n["@type"] == "SoftwareApplication")
+    assert app["sameAs"] == list(landing.SOCIALS.values())
     for n in data["@graph"]:
         for key in ("url", "image", "codeRepository", "contentUrl", "thumbnailUrl"):
             if key in n:
