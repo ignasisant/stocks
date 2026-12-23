@@ -41,6 +41,7 @@
   "ticker.history_failed": "Couldn't load the price history for this ticker — try again in a moment.",
   "ticker.history_empty": "No price history available for this ticker — it may be delisted or very thinly traded.",
   "ticker.price": "Price",
+  "ticker.range_start": "Price at the start of the range",
   "ticker.span_change": "Change",
   "ticker.span_sessions_one": "1 session",
   "ticker.span_sessions_n": "{n} sessions",

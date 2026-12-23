@@ -41,6 +41,7 @@
   "ticker.history_failed": "No se pudo cargar el histórico de precios de este valor — vuelve a intentarlo en un momento.",
   "ticker.history_empty": "No hay histórico de precios para este valor — puede estar excluido de cotización o negociarse muy poco.",
   "ticker.price": "Precio",
+  "ticker.range_start": "Precio al inicio del periodo",
   "ticker.span_change": "Variación",
   "ticker.span_sessions_one": "1 sesión",
   "ticker.span_sessions_n": "{n} sesiones",

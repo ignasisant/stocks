@@ -41,6 +41,7 @@
   "ticker.history_failed": "Impossibile caricare lo storico dei prezzi di questo ticker — riprova tra un momento.",
   "ticker.history_empty": "Nessuno storico dei prezzi disponibile per questo ticker — potrebbe essere stato delistato o avere scambi molto scarsi.",
   "ticker.price": "Prezzo",
+  "ticker.range_start": "Prezzo all'inizio del periodo",
   "ticker.span_change": "Variazione",
   "ticker.span_sessions_one": "1 seduta",
   "ticker.span_sessions_n": "{n} sedute",
