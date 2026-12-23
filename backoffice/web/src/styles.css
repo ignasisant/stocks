@@ -795,15 +795,75 @@ td.bo-num {
   padding: 14px 16px;
 }
 
-/* "3 altas · 40 % · 120 vistas" is wider than the 48px count column the other
-   meter lists use: let this card size its count to the text, on one line. */
-.bo-origins .bo-meter-list li {
-  grid-template-columns: 120px 1fr auto;
+.bo-origins {
+  gap: 10px;
 }
 
-.bo-origins .bo-num {
+.bo-stack {
+  position: relative;
+}
+
+.bo-stack svg {
+  display: block;
+  width: 100%;
+  height: 180px;
+  touch-action: pan-y;
+}
+
+.bo-stack-tip {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 150px;
+  padding: 8px 10px;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-sm);
+  background: var(--ag-surface-raised);
+  box-shadow: var(--ag-shadow-hover);
+  font-size: var(--ag-fs-sm);
+  pointer-events: none;
+}
+
+.bo-stack-tip > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bo-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 2px;
+}
+
+.bo-origins table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.bo-origins th,
+.bo-origins td {
+  padding: 6px 0 6px 12px;
+  border-bottom: 1px solid var(--ag-rule-soft);
+  font-weight: 400;
   text-align: right;
-  white-space: nowrap;
+}
+
+.bo-origins thead th {
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+}
+
+.bo-origins :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .bo-funnel h2,
@@ -1013,21 +1073,4 @@ td.bo-num {
 /* A figure worth a look: the card keeps its shape, only the number changes. */
 .bo-kpi-bad .bo-kpi-value {
   color: var(--ag-down);
-}
-
-.bo-tiktok {
-  display: grid;
-  align-content: start;
-  gap: 10px;
-  padding: 14px 16px;
-}
-
-.bo-tiktok h2 {
-  font-size: var(--ag-fs-md);
-}
-
-.bo-tiktok .bo-bars {
-  padding: 0;
-  border: 0;
-  background: none;
 }

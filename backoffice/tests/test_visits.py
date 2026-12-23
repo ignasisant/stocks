@@ -31,7 +31,6 @@ def test_people_and_automated_fetches_are_counted_apart():
         "day": "2026-12-03",
         "human": 1,
         "automated": 1,
-        "tiktok": 0,
     }
     assert by_day["2026-12-02"]["human"] == 1
 
@@ -211,5 +210,24 @@ def test_tiktok_views_count_by_tag_or_referrer_host():
     ]
     v = collect.visits(lines, today=TODAY, days=30)
     assert (v["tiktok"], v["tiktok_tagged"]) == (3, 2)
-    by_day = {d["day"]: d for d in v["daily"]}
-    assert (by_day["2026-12-03"]["tiktok"], by_day["2026-12-02"]["tiktok"]) == (2, 1)
+
+
+def test_the_views_per_source_and_day_add_up_both_ways():
+    lines = [
+        view("2026-12-03", src="instagram"),
+        view("2026-12-03"),
+        view("2026-12-03", src="instagram", bot=True),
+        view("2026-12-03", src="instagram", ref="mybrainstock.com"),
+        view("2026-12-01", src="instagram"),
+        view("2026-10-01", src="rankia"),
+    ]
+    v = collect.visits(lines, today=TODAY, days=30)
+    series = v["by_source_daily"]
+    assert set(series) == {"instagram", ""}
+    assert series["instagram"][-3:] == [1, 0, 1]
+    assert [sum(day) for day in zip(*series.values(), strict=True)] == [
+        d["human"] for d in v["daily"]
+    ]
+    assert {s: sum(n) for s, n in series.items()} == {
+        r["source"]: r["views"] for r in v["by_source"]
+    }
