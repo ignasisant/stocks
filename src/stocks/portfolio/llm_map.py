@@ -1345,6 +1345,21 @@ def _row_currency(text: str, default: str) -> tuple[str, bool]:
     return (lexicon.currency_of(raw) or default)[:3], False
 
 
+def _own_currency(header: list[str], index: int | None) -> int | None:
+    """The column that names the currency of the money column at `index`.
+
+    An export with two currencies says whose each one is in its headers:
+    "Price / share" beside "Currency (Price / share)", "Total" beside
+    "Currency (Total)". A mapping has room for one currency column, and the
+    other's money read under it books a dollar price as euros.
+    """
+    if index is None or index >= len(header) or not header[index]:
+        return None
+    name = header[index]
+    wanted = {f"currency ({name})", f"{name} currency"}
+    return next((i for i, h in enumerate(header) if h in wanted), None)
+
+
 # A fee charged in the coin itself ("0.00005BTC"): the exchange kept part of
 # what was bought, so the holding is that much smaller and no cash was paid.
 _COIN_FEE = re.compile(r"^\s*[\d.,]+\s*([A-Za-z]{2,10})\s*$")
@@ -1386,6 +1401,8 @@ def apply_mapping(grid: list[list[str]], mapping: dict) -> ParseResult:
         i = cols["date"]
         dayfirst = _day_order([r[i] for r in grid[mapping["header_row"] + 1:]
                                if i < len(r)])
+
+    own = {f: _own_currency(header, cols.get(f)) for f in ("price", "amount", "fee")}
 
     def cell(row: list[str], field: str | int | None) -> str:
         i = cols.get(field) if isinstance(field, str) else field
@@ -1453,6 +1470,16 @@ def apply_mapping(grid: list[list[str]], mapping: dict) -> ParseResult:
             })
             continue
 
+        # The row is worth its price, or its total when that is what gets
+        # booked below: the currency is that column's own, if it names one.
+        payout = action in ("dividend", "fee", RETURN_OF_CAPITAL)
+        booked = "amount" if amount and (payout or not price) else "price"
+        if named := cell(row, own[booked]).strip():
+            currency, minor = _row_currency(named, currency)
+        if (charged := cell(row, own["fee"]).strip()) and (
+                _row_currency(charged, currency)[0] != currency):
+            fee = 0.0  # in another currency: it cannot be added to this one
+
         day = _date(cell(row, "date"), mapping["date_format"], dayfirst)
         if day is None:
             result.skipped.append({
@@ -1501,7 +1528,7 @@ def apply_mapping(grid: list[list[str]], mapping: dict) -> ParseResult:
             if minor:
                 amount /= 100
                 fee /= 100
-        if action in ("dividend", "fee", RETURN_OF_CAPITAL) and amount:
+        if payout and amount:
             # A payout's value is the money that arrived. One column index
             # has to serve every row, so the per-share column of a dividend
             # row says the rate and only the total says what was paid.
