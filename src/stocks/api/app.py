@@ -28,7 +28,7 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 from yfinance.exceptions import YFRateLimitError
 
-from stocks import accounts, cache, courtesy, cpu_hold, loadtest, memstat, obs
+from stocks import accounts, cache, courtesy, cpu_hold, loadtest, memstat, obs, storage
 from stocks.api import (
     errors,
     guest,
@@ -475,6 +475,13 @@ def _throttled(request: Request, exc: YFRateLimitError) -> JSONResponse:
 @app.exception_handler(URLError)
 def _unreachable(request: Request, exc: URLError) -> JSONResponse:
     return _unavailable(request, "offline")
+
+
+@app.exception_handler(storage.Conflict)
+def _changed_outside(request: Request, exc: storage.Conflict) -> JSONResponse:
+    """The write was not saved: the account's file had been changed from
+    outside (a repair, a job), and that version is on disk now."""
+    return errors.respond(409, "common.storage_conflict", reason="conflict")
 
 
 def _dropped_offline(request: Request, exc: Exception) -> JSONResponse:

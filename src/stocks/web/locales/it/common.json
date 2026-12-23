@@ -27,6 +27,7 @@
   "common.save": "Salva",
   "common.sign_in": "Accedi per vedere il tuo portafoglio.",
   "common.sign_in_google": "Accedi con Google",
+  "common.storage_conflict": "I tuoi dati sono appena stati aggiornati e questa modifica non è stata salvata. Riprova.",
   "common.storage_restore_failed": "L'archiviazione cloud non è raggiungibile, quindi l'accesso è stato interrotto per proteggere i tuoi dati. Riprova tra qualche minuto.",
   "common.sync_failed": "Sincronizzazione cloud non riuscita — la modifica resta per ora su questo dispositivo.",
   "common.toast_offline": "Nessuna connessione al fornitore dei dati — mancano alcune cifre.",

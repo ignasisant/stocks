@@ -31,6 +31,15 @@ Consistency model: single app container. On the first touch of an account
 per process the bucket copy wins (the local checkout only has git-seeded or
 no files); from then on the local file is authoritative and every write
 pushes, so the bucket is always current for the next boot.
+
+Two things reach in from outside that container, an operator's repair and the
+scheduled jobs, and each has its answer:
+
+* `ask_refresh(root)` leaves a mark the running app looks for (`REFRESH_S`), and
+  the account's next visit after it pulls the bucket's files again.
+* The files in `_GUARDED` are pushed only over the version this process last
+  saw. When the bucket's is another one, it is kept, brought down, and the
+  write fails with `Conflict`: the reader repeats it on the current book.
 """
 
 from __future__ import annotations
@@ -66,8 +75,37 @@ MAX_POOL = 32
 CONNECT_TIMEOUT_S = 3
 READ_TIMEOUT_S = 20
 MAX_ATTEMPTS = 2
+# The reader's own record, where writing over someone else's change loses money
+# facts. The rest (prefs, push log, alert edges…) is written by the app and the
+# jobs alike and stays last-writer-wins: refusing those would fail requests
+# that lose nothing worth a failure.
+_GUARDED = frozenset({"portfolio.db", "watchlist.yaml"})
+# The bucket's version of each guarded key as this process last read or wrote
+# it: its ETag, "" when the bucket had none. A key not here was never read.
+_seen: dict[str, str] = {}
+# When each group came down, against the marks `ask_refresh` leaves, and the
+# last mark each has answered.
+_restored_at: dict[str, float] = {}
+_answered: dict[str, float] = {}
+REFRESH_PREFIX = "refresh/"
+# How often the marks are looked at: one listing, and only on a visit. It is
+# also how long a repair can take to show.
+REFRESH_S = 60.0
+# A mark this much older than the restore still counts: two clocks.
+_SKEW_S = 5.0
+_marks: dict[str, float] = {}
+_marks_at = 0.0
+_marks_lock = threading.Lock()
 # Per-process bucket listings of flat file pools (restore_stem).
 _listings: dict[str, frozenset[str]] = {}
+
+
+class Conflict(RuntimeError):
+    """The bucket's copy of a guarded file changed since this process read it.
+
+    Raised by `persist` once the bucket's version is back on disk: what was
+    being written is not saved, and doing it again starts from the current one.
+    """
 
 
 def _secrets_section() -> dict:
@@ -159,6 +197,7 @@ def persist(path: Path) -> None:
     Call after the local write has fully committed (file closed / connection
     committed). No-op when storage is unconfigured. Errors propagate: a
     silent persist failure would look saved and still vanish on restart.
+    A guarded file changed from outside raises `Conflict`.
     """
     if not enabled():
         return
@@ -166,6 +205,16 @@ def persist(path: Path) -> None:
     if key is None:
         return
     cfg = _config() or {}
+    if path.name in _GUARDED:
+        # Pushes of one file queue, so each is held to the version the one
+        # before it left, not to its own neighbour's.
+        with _group_lock(f"push:{key}"):
+            _mirror(path, key, cfg, guarded=True)
+    else:
+        _mirror(path, key, cfg)
+
+
+def _mirror(path: Path, key: str, cfg: dict, *, guarded: bool = False) -> None:
     # A queued mirror can lose its file to the memo trimmer while it reads it
     # (bytes read, then the stat finds nothing): a file gone mid-mirror is a
     # delete, not a bucket failure.
@@ -175,18 +224,63 @@ def persist(path: Path) -> None:
         except FileNotFoundError:
             body = mtime = None
         if body is not None:
-            _client().put_object(
-                Bucket=cfg["bucket"],
-                Key=key,
-                Body=body,
-                Metadata={_MTIME: repr(mtime)},
-            )
+            put = {"Bucket": cfg["bucket"], "Key": key, "Body": body,
+                   "Metadata": {_MTIME: repr(mtime)}}
+            seen = _seen.get(key) if guarded else None
+            if seen is not None:
+                put |= {"IfMatch": seen} if seen else {"IfNoneMatch": "*"}
+            try:
+                done = _client().put_object(**put)
+            except Exception as exc:
+                if seen is None or not _refused(exc):
+                    raise
+                _yield(path, key, body)
+            else:
+                if guarded:
+                    _saw(key, done)
         else:
             _client().delete_object(Bucket=cfg["bucket"], Key=key)
+            if guarded:
+                _seen[key] = ""
+    except Conflict:
+        raise
     except Exception as exc:
         _failed(key, exc)
         raise
     _saves["ok_at"] = time.time()
+
+
+def _saw(key: str, answer: dict | None) -> None:
+    """Remember the version `answer` names; one without an ETag is unknown."""
+    etag = (answer or {}).get("ETag")
+    if etag:
+        _seen[key] = etag
+    else:
+        _seen.pop(key, None)
+
+
+def _refused(exc: Exception) -> bool:
+    """Whether the bucket turned a conditional write down: not the version it
+    has (412), or another write to the key under way (409)."""
+    answer = getattr(exc, "response", None) or {}
+    return (answer.get("ResponseMetadata") or {}).get("HTTPStatusCode") in (409, 412)
+
+
+def _yield(path: Path, key: str, body: bytes) -> None:
+    """The bucket holds another version than the one `body` was made from:
+    bring it down and raise `Conflict`.
+
+    Unless it is `body` itself: a push whose answer was lost is sent again by
+    the client, and the second try meets the first.
+    """
+    _seen.pop(key, None)
+    found = restore(path)
+    if found and path.read_bytes() == body:
+        return
+    parts = key.split("/")
+    obs.warn("storage.conflict", file=path.name, found=found,
+             **({"account": parts[2]} if parts[:2] == ["data", "users"] else {}))
+    raise Conflict(f"{path.name} changed in the bucket")
 
 
 # Last mirror outcomes in this process, for /status (wall-clock seconds).
@@ -233,11 +327,15 @@ def restore(path: Path) -> bool:
     try:
         obj = client.get_object(Bucket=cfg["bucket"], Key=key)
     except client.exceptions.NoSuchKey:
+        if path.name in _GUARDED:
+            _seen[key] = ""
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
     body = obj["Body"].read()
     atomic.write_bytes(path, body)
     _stamp(path, obj)
+    if path.name in _GUARDED:
+        _saw(key, obj)
     _log_restore(key, body)
     return True
 
@@ -455,15 +553,23 @@ def restore_once(group: Path, files: tuple[Path, ...]) -> None:
     file is down. A failure leaves it unmarked, so the next touch retries
     instead of caching a half-restore. The files come down RESTORE_WORKERS
     at a time.
+
+    Again, too, when an operator asked for it since (`ask_refresh`).
     """
     if not enabled():
         return
     tag = str(group.resolve())
+    if tag in _restored and _outdated(group, tag):
+        with _lock:
+            _restored.discard(tag)
     if tag in _restored:
         return
     with _group_lock(tag):
         if tag in _restored:
             return
+        # Before the first byte: a mark left while the files come down asks
+        # for another round rather than being taken as already seen.
+        started = time.time()
         if len(files) > 1:
             # The map re-raises the first failure, so a half-restore is
             # never marked as done.
@@ -483,3 +589,53 @@ def restore_once(group: Path, files: tuple[Path, ...]) -> None:
                 restore(f)
         with _lock:
             _restored.add(tag)
+            _restored_at[tag] = started
+
+
+def _mark(group: Path) -> str:
+    """The mark's key for an account's folder. The owner's book is the repo
+    root itself, whose name is the checkout's and not the account's."""
+    root = group.resolve()
+    name = "owner" if root == PROJECT_ROOT.resolve() else root.name
+    return f"{REFRESH_PREFIX}{name}"
+
+
+def ask_refresh(group: Path) -> None:
+    """Have the running app pull this account's files again, within `REFRESH_S`.
+
+    For after a change made straight to the bucket. The file's own version
+    says nothing here: the app only learns of the change by asking, and it
+    does not ask for what it already holds.
+    """
+    write_key(_mark(group), str(time.time()).encode())
+
+
+def _outdated(group: Path, tag: str) -> bool:
+    """Whether a refresh was asked for since `group` came down.
+
+    One caller at a time looks at the bucket; the others go by the last look.
+    A bucket that does not answer leaves things as they are until the next.
+    """
+    global _marks, _marks_at
+    if time.monotonic() - _marks_at >= REFRESH_S and _marks_lock.acquire(
+            blocking=False):
+        try:
+            _marks_at = time.monotonic()
+            _marks = _asked()
+        except Exception as exc:  # noqa: BLE001 — a repair waits, a visit does not
+            obs.warn("storage.refresh_unread", error_type=type(exc).__name__)
+        finally:
+            _marks_lock.release()
+    asked = _marks.get(_mark(group))
+    if asked is None or asked == _answered.get(tag):
+        return False
+    _answered[tag] = asked
+    return asked + _SKEW_S > _restored_at.get(tag, 0.0)
+
+
+def _asked() -> dict[str, float]:
+    """Every mark's key and when it was left, by the bucket's clock."""
+    pages = _client().get_paginator("list_objects_v2").paginate(
+        Bucket=bucket(), Prefix=REFRESH_PREFIX)
+    return {obj["Key"]: obj["LastModified"].timestamp()
+            for page in pages for obj in page.get("Contents", [])}

@@ -1062,3 +1062,20 @@ def test_a_symbol_that_is_another_companys_now_is_asked_about(tmp_path):
     act = replace(act, ticker="GOOGL", args={**act.args, "name": "google"})
     assert booked(act, tmp_path, find=lambda n: [("GOOG", "Alphabet Inc.")]
                   ).ticker == "GOOGL"
+
+
+def test_a_trade_on_a_book_changed_outside_stays_pending(
+    account, signed_in, hears, monkeypatch
+):
+    from stocks import storage
+
+    _, end = ask(signed_in, hears, Action("add_transaction", "GRF.MC", {
+        "trade": "buy", "quantity": 1, "price": 10, "date": "2026-01-05"}))
+    offer = end["result"]["proposal"]
+
+    def changed(*a, **k):
+        raise storage.Conflict("portfolio.db")
+
+    monkeypatch.setattr(book, "apply", changed)
+    said = json.dumps(answer(signed_in, offer["id"]))
+    assert "common.storage_conflict" in said
