@@ -33,12 +33,12 @@ def test_the_example_statement_goes_in_and_comes_back_out(page: Page, sign_in):
     imported = int(re.search(r"Imported (\d+)", receipt.inner_text()).group(1))
     assert imported > 0
 
-    # The book the portfolio draws is the one just committed: its tabs, and no
-    # demo strip, because these rows are real to the ledger.
+    # The book the portfolio draws is the one just committed, and it says the
+    # rows are an example: they must never pass for the reader's own.
     page.goto("/portfolio")
     expect(page.get_by_role("tab", name="Positions")).to_be_visible()
     expect(page.get_by_role("button", name="Use demo transactions")).to_have_count(0)
-    expect(page.get_by_text("These are demo transactions")).to_have_count(0)
+    expect(page.get_by_text("These are demo transactions")).to_be_visible()
 
     # The undo removes exactly the batch the commit wrote, and nothing is left.
     page.goto("/import")

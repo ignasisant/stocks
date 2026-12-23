@@ -256,6 +256,8 @@ export type Staged = {
   content: string;
   bytes: number;
   surface?: "import" | "paste";
+  /** The shipped example, so the review can say these rows are not the reader's. */
+  example?: boolean;
 };
 
 /**
@@ -383,6 +385,7 @@ export const written = (preview: Preview, keep: boolean): Row[] =>
  * reader looked at. The server validates them again against the ledger as it
  * is now, so its answer — not the preview's — is what actually happened.
  * `platform` is what read the file, which is what the last-import note keeps.
+ * `expect` is the file's digest: how the server knows its own example statement.
  */
 export const commit = (
   preview: Preview,
@@ -395,6 +398,7 @@ export const commit = (
     send<Result>("POST", "/import/commit", {
       platform: preview.platform,
       filename: file.filename,
+      expect: preview.digest,
       rows: written(preview, keep).map((row) => ({
         date: row.date,
         ticker: row.ticker,

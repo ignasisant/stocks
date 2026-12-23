@@ -168,3 +168,67 @@ def test_skipping_the_guide_ends_it_and_catches_the_account_up(
     page.goto("/home")
     page.wait_for_load_state("networkidle")
     expect(page.get_by_role("dialog", name="What's new")).to_have_count(0)
+
+
+def _answer_to_the_notes(page: Page) -> None:
+    """Walk the first-run wizard to its last question, answering the profile."""
+    wizard = page.get_by_role("dialog", name="Welcome")
+    wizard.get_by_role("button", name="English").click()
+    for question in ("name", "residence", "source"):
+        before = wizard.get_by_role("heading", level=2).inner_text()
+        wizard.get_by_role("button", name="Skip", exact=True).click()
+        expect(
+            wizard.get_by_role("heading", level=2), f"stuck on {question}"
+        ).not_to_have_text(before)
+    wizard.get_by_role("button", name=re.compile(r"^No\b")).click()
+    wizard.get_by_role("button", name="Conservative").click()
+    wizard.get_by_role("button", name="Under 1 year").click()
+    wizard.get_by_role("button", name="Beginner").click()
+    wizard.get_by_role("button", name="Tech / growth").click()
+    wizard.get_by_role("button", name="Next").click()
+    wizard.get_by_role("button", name="EUR base currency").click()
+    wizard.get_by_role("button", name="Next").click()
+    expect(wizard.get_by_role("heading", level=2)).to_have_text(
+        "Anything else it should know?"
+    )
+
+
+def test_skipping_the_last_question_keeps_the_answers_before_it(
+    page: Page, offline, sign_in
+):
+    """Skip on the notes leaves out the note, not the profile already picked."""
+    root = sign_in(fresh=True)
+    page.goto("/home")
+    _answer_to_the_notes(page)
+    page.get_by_role("textbox", name="Anything else it should know?").fill("typed")
+    page.get_by_role("button", name="Skip", exact=True).click()
+    expect(page.get_by_role("heading", name="You're set")).to_be_visible()
+
+    stored = _prefs(root)["investor_profile"]
+    assert stored["risk"] == "conservative"
+    assert stored["horizon"] == "under_1y"
+    assert stored["knowledge"] == "beginner"
+    assert stored["focus"] == ["tech"]
+    assert stored["constraints"] == ["eur"]
+    assert not stored.get("notes")
+
+
+def test_a_failed_save_on_skip_stays_and_says_so(page: Page, offline, sign_in):
+    """The answers are not lost behind a "you're set" that stored nothing."""
+    root = sign_in(fresh=True)
+    page.route(
+        "**/api/v1/profile",
+        lambda route: route.fulfill(status=503)
+        if route.request.method == "PUT"
+        else route.continue_(),
+    )
+    page.goto("/home")
+    _answer_to_the_notes(page)
+    page.get_by_role("button", name="Skip", exact=True).click()
+    expect(page.get_by_role("alert")).to_have_text("Couldn't save. Try again.")
+    expect(page.get_by_role("heading", name="You're set")).to_have_count(0)
+
+    page.unroute("**/api/v1/profile")
+    page.get_by_role("button", name="Skip", exact=True).click()
+    expect(page.get_by_role("heading", name="You're set")).to_be_visible()
+    assert _prefs(root)["investor_profile"]["risk"] == "conservative"

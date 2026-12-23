@@ -290,6 +290,7 @@ function Importer({
     name: string,
     blob: Blob,
     surface: "import" | "paste" = "import",
+    example = false,
   ) => {
     setResult(null);
     if (blob.size > MAX_BYTES) {
@@ -319,7 +320,7 @@ function Importer({
       miss();
       return;
     }
-    setStaged({ filename: name, content, bytes: blob.size, surface });
+    setStaged({ filename: name, content, bytes: blob.size, surface, example });
   };
 
   const onPick = (event: ChangeEvent<HTMLInputElement>) => {
@@ -461,7 +462,14 @@ function Importer({
               open={connecting}
             />
           }
-          assistant={<ToAssistant accepts={kinds} onHanded={clear} staged={staged} />}
+          assistant={
+            <ToAssistant
+              accepts={kinds}
+              onHanded={clear}
+              // The chat would write the example's rows as the reader's own.
+              staged={staged?.example ? null : staged}
+            />
+          }
           // Before the preview and not beside the commit: the wipe decides
           // what the validation is run against.
           wipe={
@@ -567,6 +575,9 @@ function Importer({
                 );
               return (
                 <>
+                  {staged?.example && (
+                    <p className="im-fine">{t("portfolio.demo_banner")}</p>
+                  )}
                   <ReadAs
                     onChange={choose}
                     onReplace={() => file.current?.click()}
@@ -600,7 +611,7 @@ function Importer({
             empty book and a trap in a real one. */}
         {empty && (
           <Sample
-            onPicked={(name, blob) => void stage(name, blob)}
+            onPicked={(name, blob) => void stage(name, blob, "import", true)}
             platform={platform}
           />
         )}
@@ -742,6 +753,9 @@ function Committed({
               </Refreshable>
             )}
           </Loaded>
+          {result.broker === "demo" && (
+            <p className="im-fine">{t("portfolio.demo_banner")}</p>
+          )}
           <p className="im-fine">
             {t("import.done_rejected", { n: vocab.num(result.rejected.length, 0) })}
           </p>

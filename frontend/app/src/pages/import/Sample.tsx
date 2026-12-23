@@ -3,8 +3,8 @@
  *
  * It is drawn on the empty path only. An account that already holds a real
  * ledger has no use for the example, and a button that adds somebody else's
- * trades to a real book is a trap rather than a tour — the server cannot tell
- * those apart, says so, and leaves the rule here.
+ * trades to a real book is a trap rather than a tour. The server marks the
+ * example's rows as demo ones, so the first real import takes them out.
  *
  * The bytes go into the same staging slot a file picker fills, so the example
  * rides the identical path: parse, validate, tiered preview, commit,

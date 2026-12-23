@@ -216,6 +216,87 @@ def test_the_demo_rows_are_not_the_baseline_a_statement_is_checked_against(
     assert preview["importable"] == []
 
 
+# ------------------------------------------------------- the shipped example
+
+
+def _example_commit(signed_in, *, rows=True):
+    sample = signed_in.get("/v1/import/sample", params={"platform": "revolut"})
+    body = {
+        "platform": "revolut",
+        "filename": "whatever-they-call-it.csv",
+        "content": base64.b64encode(sample.content).decode(),
+    }
+    seen = signed_in.post("/v1/import/preview", json=body).json()
+    if rows:  # what the page sends: the previewed rows, not the file
+        keys = ("date", "ticker", "action", "quantity", "price", "currency",
+                "fee", "note")
+        body["rows"] = [{k: r[k] for k in keys} for r in seen["importable"]]
+        del body["content"]
+    return signed_in.post("/v1/import/commit", json=body | {"expect": seen["digest"]})
+
+
+def _real_commit(signed_in):
+    return signed_in.post("/v1/import/commit", json={
+        "platform": "generic",
+        "filename": "ledger.csv",
+        "content": base64.b64encode(LEDGER_CSV.encode()).decode(),
+    })
+
+
+@pytest.mark.parametrize("rows", [True, False])
+def test_the_example_statement_goes_in_as_demo_rows(client, account, signed_in, rows):
+    """Said on every page that reads the book, and never counted as the
+    account's first import."""
+    done = _example_commit(signed_in, rows=rows)
+    assert done.status_code == 200, done.text
+    assert done.json()["broker"] == demo.BROKER
+
+    rows = all_transactions(account.db)
+    assert rows and all(demo.is_demo(t) for t in rows)
+    assert not demo.has_real(account.db)
+    assert signed_in.get("/v1/portfolio/transactions").json()["demo"] is True
+    assert set(json.loads(account.prefs.read_text())) == {"currency"}
+
+
+def test_a_real_import_replaces_the_example_and_keeps_only_its_own_rows(
+    client, account, signed_in
+):
+    """The 2026-12-22 report: the example's rows stayed beside the reader's."""
+    _example_commit(signed_in)
+    assert _real_commit(signed_in).json()["imported"] == 1
+    assert [(t.ticker, t.quantity) for t in all_transactions(account.db)] == [
+        ("AAPL", 10.0)
+    ]
+
+
+def test_a_typed_trade_replaces_the_demo_book(client, account, signed_in):
+    """The banner's promise, for the ticker page's form: planned over the empty
+    book it leaves, and the demo rows go with the write."""
+    _example_commit(signed_in)
+    row = {"date": "2026-02-02", "ticker": "AAPL", "action": "buy", "quantity": 1,
+           "price": 200.0, "currency": "USD", "fee": 0, "note": ""}
+    ops = [{"op": "add", "row": row}]
+    plan = signed_in.post("/v1/portfolio/changes/plan", json={"ops": ops}).json()
+    assert plan["problems"] == []
+    done = signed_in.post(
+        "/v1/portfolio/changes", json={"ops": ops, "token": plan["token"]}
+    )
+    assert done.status_code == 201, done.text
+    assert [(t.ticker, t.quantity) for t in all_transactions(account.db)] == [
+        ("AAPL", 1.0)
+    ]
+
+
+def test_a_typed_sale_cannot_sell_the_demo_books_shares(client, account, signed_in):
+    _example_commit(signed_in)
+    row = {"date": "2026-07-02", "ticker": "AAPL", "action": "sell", "quantity": 1,
+           "price": 200.0, "currency": "USD", "fee": 0, "note": ""}
+    plan = signed_in.post(
+        "/v1/portfolio/changes/plan", json={"ops": [{"op": "add", "row": row}]}
+    ).json()
+    assert plan["problems"]
+
+
 # --------------------------------------------------------------------- gate
 
 
