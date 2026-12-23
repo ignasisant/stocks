@@ -357,12 +357,13 @@ def _tax_year_net(paths, prefs: dict, ccy: str, day: date):
 
     Replayed under the jurisdiction's own matching rule and the same
     repurchase-rule netting the Tax tab shows, so "gains this year" on the card
-    is the figure the user finds there. None when the book is in another
+    is the one that tab taxes: earlier years' losses already taken off it, the
+    dividends left out. None when the book is in another
     currency than the jurisdiction's (the card's amounts are in the book's) or
     the engine cannot say.
     """
     try:
-        from stocks.portfolio import tax
+        from stocks.portfolio import dividends, tax
         from stocks.portfolio.tax import prefs as tax_prefs
 
         jurisdiction = tax.get(tax_prefs.resolve(prefs)[0])
@@ -377,8 +378,15 @@ def _tax_year_net(paths, prefs: dict, ccy: str, day: date):
             return 0.0
         settings = tax_prefs.with_funds(tax_prefs.settings(prefs), tax.labels(txs))
         year = jurisdiction.tax_year_of(day.isoformat())
-        period = jurisdiction.fiscal_year(sales, year, tax.buy_dates(txs), settings)
-        return float(period.net_taxable)
+        paid = (
+            dividends.payments(txs, base=jurisdiction.currency)
+            if jurisdiction.dividends_in_base
+            else []
+        )
+        period = jurisdiction.fiscal_year(
+            sales, year, tax.buy_dates(txs), settings, paid
+        )
+        return float(period.open_gains)
     except Exception:  # noqa: BLE001 — the plain realised sum still stands
         return None
 

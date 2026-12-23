@@ -842,7 +842,7 @@ def cmd_tax(args: argparse.Namespace) -> None:
     from stocks.analysis.portfolio import market_values
     from stocks.data.funds import is_fund
     from stocks.data.fx import rate_on
-    from stocks.portfolio import tax
+    from stocks.portfolio import dividends, tax
     from stocks.portfolio.ledger import all_transactions
     from stocks.portfolio.positions import build
 
@@ -867,7 +867,8 @@ def cmd_tax(args: argparse.Namespace) -> None:
                                 switches=jur.defers_fund_switches)
     buy_dates = tax.buy_dates(txs)
 
-    ty = jur.fiscal_year(realized, args.year, buy_dates, settings)
+    paid = dividends.payments(txs, base=ccy) if jur.dividends_in_base else []
+    ty = jur.fiscal_year(realized, args.year, buy_dates, settings, paid)
     print(f"=== {jur.code} realized result — FY {jur.year_label(ty.year)} ===")
     print(f"realized gains:        {ty.realized_gain:>12,.0f} {ccy}")
     print(f"realized losses:       {ty.realized_loss:>12,.0f} {ccy}")

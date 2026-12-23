@@ -141,8 +141,8 @@ class Harvest:
             net = self.carry + self.offset
             if net > 0 and self.carry_years != 0:
                 rows.append(
-                    f"- net loss after those sales {n(net, 2)} {c} (losses less "
-                    "gains this year)"
+                    f"- unused losses after those sales {n(net, 2)} {c} (losses "
+                    "less gains, with whatever earlier years left open)"
                     + (f"; {n(self.offset, 2)} {c} of it offsets 25 % of this "
                        "year's dividends" if self.offset > 0 else "")
                     + f"; {n(self.carry, 2)} {c} carries forward {years} — quote "

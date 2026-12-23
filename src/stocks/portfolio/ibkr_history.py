@@ -28,11 +28,16 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 import unicodedata
 
 from stocks.portfolio.ledger import Transaction
 from stocks.portfolio.statement import ParseResult, parse_date
 from stocks.portfolio.statement import money as _money
+
+# "PDD(722304102) Tarifa ADR USD 0.02 por acción": the depositary's charge,
+# the one "Other Fee" a tax base reads (`dividends.payments`).
+_ADR = re.compile(r"\bADR\b")
 
 SECTIONS = ("transaction history", "historial de transacciones")
 
@@ -205,7 +210,8 @@ def _row(
                 raise ValueError(f"cannot read a fee from {desc!r}")
             result.transactions.append(Transaction(
                 date=date, ticker=ticker, action="fee", price=abs(net),
-                currency=base or "USD", note="ibkr",
+                currency=base or "USD",
+                note="ibkr ADR custody" if _ADR.search(desc) else "ibkr",
             ))
         else:
             reason = _NOT_POSITIONS.get(kind, f"{kind or '?'} — not auto-imported")

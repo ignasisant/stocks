@@ -138,7 +138,7 @@ def test_the_carry_names_what_the_dividends_absorbed(book, tbl):
     found = harvest.build(book, tbl)
     paid = harvest.Harvest(**{**found.__dict__, "carry": 1250.0, "offset": 250.0})
     line = paid.line()
-    assert "net loss after those sales 1,500.00 EUR" in line
+    assert "unused losses after those sales 1,500.00 EUR" in line
     assert "250.00 EUR of it offsets 25 % of this year's dividends" in line
     assert "1,250.00 EUR carries forward" in line
 

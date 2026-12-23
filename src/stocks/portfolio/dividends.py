@@ -14,11 +14,13 @@ reclaimable from the source country, not creditable in Spain.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date as _date
 from datetime import timedelta as _timedelta
 from math import prod
 
+from stocks.data.crypto import is_crypto
 from stocks.data.dividends import DividendHistory
 from stocks.data.fx import ToBase, converter, prefetch
 from stocks.portfolio import mergers
@@ -89,17 +91,54 @@ def by_year(
 def payments(
     transactions: list[Transaction], base: str = "EUR", to_base: ToBase | None = None
 ) -> list[Payment]:
-    """Every booked dividend, gross, in `base` at its pay date — the tax feed.
+    """Every booked dividend, gross, in `base` at its pay date — the tax feed,
+    with the foreign tax the treaty lets through and the custody charges.
 
     One row per payment rather than a year's sum, so a jurisdiction can bucket
     them under its own calendar (a UK year opens on 6 April) and by month.
     Returns of capital are no income and stay out.
     """
-    paid = [t for t in transactions if t.action == "dividend"]
+    paid = [t for t in transactions if t.action == "dividend" or _custody(t)]
     if to_base is None:
         prefetch((t.date, t.currency) for t in paid)
         to_base = converter(base)
-    return [Payment(t.date, to_base(t.price, t.currency, t.date)) for t in paid]
+    return [_payment(t, to_base) for t in paid]
+
+
+def _payment(t: Transaction, to_base: ToBase) -> Payment:
+    amount = to_base(t.price, t.currency, t.date)
+    if t.action == "fee":
+        # The convention is the amount in `fee`; importers use `price` as well.
+        charged = to_base(t.fee or t.price, t.currency, t.date)
+        return Payment(t.date, 0.0, cost=charged)
+    withheld = 0.0 if _spanish(t) else to_base(t.fee, t.currency, t.date)
+    return Payment(
+        t.date, amount, foreign_tax=min(withheld, TREATY_WHT_CAP * amount)
+    )
+
+
+# What a charge has to call itself to come off the dividends: the deposit and
+# administration of securities (art. 26.1.a LIRPF). A connectivity, market data
+# or portfolio management fee is none of that, and an unnamed one is not
+# assumed to be. An ADR's fee is its depositary bank's.
+_CUSTODY = re.compile(r"custod|depositar|\bADR\b|administraci[oó]n de valores", re.I)
+
+
+def _custody(t: Transaction) -> bool:
+    return (
+        t.action == "fee" and not is_crypto(t.ticker) and bool(_CUSTODY.search(t.note))
+    )
+
+
+def _spanish(t: Transaction) -> bool:
+    """A Spanish payer: what it withholds prepays the IRPF in full."""
+    words = (t.ticker.upper(), *t.note.upper().split())
+    return t.ticker.upper().endswith(".MC") or any(
+        _ES_ISIN.fullmatch(word) for word in words
+    )
+
+
+_ES_ISIN = re.compile(r"ES[A-Z0-9]{9}[0-9]")
 
 
 # How many of a name's latest booked withholdings its rate is read from: a

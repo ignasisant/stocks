@@ -305,6 +305,165 @@ def test_a_month_adds_its_dividends_without_the_yearly_cap():
     assert month.net_taxable == pytest.approx(-800)
 
 
+def _year(realized, year: int, *paid):
+    from stocks.portfolio import tax
+
+    return tax.get("ES").fiscal_year(realized, year, {}, None, list(paid))
+
+
+def test_an_earlier_loss_comes_off_a_later_gain():
+    book = [
+        sale("AAA", "2023-01-02", "2025-03-01", 4_000, 1_000),
+        sale("BBB", "2023-01-02", "2026-03-01", 1_000, 3_000),
+        sale("CCC", "2023-01-02", "2027-03-01", 1_000, 3_000),
+    ]
+    assert _year(book, 2025).carryforward_loss == pytest.approx(3_000)
+    second = _year(book, 2026)
+    assert second.brought_forward == pytest.approx(2_000)
+    assert (second.net_taxable, second.estimated_tax) == (0, 0)
+    assert second.carryforward_loss == pytest.approx(1_000)
+    third = _year(book, 2027)
+    assert third.net_taxable == pytest.approx(1_000)
+    assert third.estimated_tax == pytest.approx(190)
+    assert third.carryforward_loss == 0
+    assert "brought_note" in [n.key for n in third.notes()]
+
+
+@pytest.mark.parametrize(("year", "used", "left"), [(2029, 500, 0), (2030, 0, 0)])
+def test_a_loss_lives_four_years(year, used, left):
+    book = [
+        sale("AAA", "2023-01-02", "2025-03-01", 2_000, 1_000),
+        sale("BBB", "2023-01-02", f"{year}-03-01", 1_000, 1_500),
+    ]
+    ty = _year(book, year)
+    assert ty.brought_forward == pytest.approx(used)
+    assert ty.carryforward_loss == pytest.approx(left)
+
+
+def test_the_oldest_loss_goes_first():
+    from stocks.portfolio.tax.es import settle_year
+
+    out = settle_year(2027, 500, 0, ((2024, 400.0), (2025, 400.0)), ())
+    assert out.gains_left == ((2025, pytest.approx(300)),)
+
+
+def test_the_quarter_is_one_cap_for_new_and_old_losses():
+    """AEAT, manual de Renta 2025: 4,000 positive gives a cap of 1,000; the
+    year's own 800 leaves 200 of it for earlier years."""
+    from stocks.portfolio.tax.es import settle_year
+
+    out = settle_year(2025, 4_000, -800, (), ((2022, 1_500.0),))
+    assert out.gains_base == pytest.approx(3_000)
+    assert out.brought == pytest.approx(200)
+    assert out.income_left == ((2022, pytest.approx(1_300)),)
+
+
+def test_an_earlier_loss_meets_gains_before_dividends():
+    from stocks.portfolio.tax.es import settle_year
+
+    out = settle_year(2026, 1_000, 2_000, ((2025, 3_000.0),), ())
+    assert (out.gains_base, out.income_base) == (0, pytest.approx(1_500))
+    assert out.gains_left == ((2025, pytest.approx(1_500)),)
+
+
+def test_all_years_report_the_last_balance_not_a_sum():
+    from stocks.portfolio import tax
+
+    book = [
+        sale("AAA", "2023-01-02", "2025-03-01", 4_000, 1_000),
+        sale("BBB", "2023-01-02", "2026-03-01", 1_000, 2_000),
+    ]
+    total = tax.total_of([_year(book, 2025), _year(book, 2026)])
+    kpis = {k.key: k.value for k in total.kpis()}
+    assert kpis["carryforward_loss"] == pytest.approx(2_000)
+    # 2026 is wiped out by 2025's loss, which must not come off a second time.
+    assert kpis["net_taxable"] == 0
+
+
+def test_the_balance_carried_is_the_one_the_year_before_reports():
+    """With a loss the two-month rule blocks in one year and frees in the next."""
+    from stocks.portfolio import tax
+    from stocks.portfolio.ledger import Transaction
+    from stocks.portfolio.positions import build
+    from stocks.portfolio.tax import Payment
+
+    def row(n, day, ticker, action, quantity, price):
+        return Transaction(id=n, date=day, ticker=ticker, action=action,
+                           quantity=quantity, price=price, currency="EUR")
+
+    txs = [
+        row(1, "2023-01-10", "AAA", "buy", 100, 50),
+        row(2, "2023-01-10", "BBB", "buy", 100, 50),
+        row(3, "2024-06-03", "AAA", "sell", 100, 30),  # -2,000, blocked in part
+        row(4, "2024-06-20", "AAA", "buy", 40, 30),  # 40 of 100: 800 deferred
+        row(5, "2025-03-03", "AAA", "sell", 40, 30),  # frees the 800
+        row(6, "2026-03-03", "BBB", "sell", 100, 80),  # +3,000
+    ]
+    _, realized = build(txs, base="EUR", matching="fifo")
+    paid = [Payment("2024-05-02", 400.0), Payment("2025-05-02", 400.0)]
+    years = [
+        tax.get("ES").fiscal_year(realized, y, tax.buy_dates(txs), None, paid)
+        for y in (2024, 2025, 2026)
+    ]
+    # 1,200 less a quarter of 400; then 800 more, less another quarter.
+    assert [y.carryforward_loss for y in years] == pytest.approx([1_100, 1_800, 0])
+    for before, after in zip(years, years[1:], strict=False):
+        reached = sum(left for _, left in (*after.gains_in, *after.income_in))
+        assert reached == pytest.approx(before.carryforward_loss)
+    assert years[2].net_taxable == pytest.approx(1_200)
+
+
+def test_foreign_tax_comes_off_the_bill():
+    from stocks.portfolio.tax import Payment
+
+    ty = _year([], 2025, Payment("2025-06-10", 1_000.0, foreign_tax=150.0))
+    assert ty.net_taxable == pytest.approx(1_000)
+    assert ty.estimated_tax == pytest.approx(190 - 150)
+    assert "foreign_credit" in [k.key for k in ty.kpis()]
+
+
+def test_the_credit_never_passes_the_spanish_tax_on_it():
+    from stocks.portfolio.tax import Payment
+
+    # The loss takes 250 of the 1,000: 750 taxed at 19 % is 142.50, under 150.
+    ty = _year(
+        [sale("AAA", "2024-01-02", "2025-03-01", 1_500, 500)],
+        2025,
+        Payment("2025-06-10", 1_000.0, foreign_tax=150.0),
+    )
+    assert ty.foreign_credit == pytest.approx(142.5)
+    assert ty.estimated_tax == pytest.approx(0)
+
+
+def test_custody_comes_off_the_dividends_only():
+    from stocks.portfolio.tax import Payment
+
+    ty = _year(
+        [], 2025, Payment("2025-06-10", 100.0), Payment("2025-07-01", 0.0, cost=30.0)
+    )
+    assert (ty.dividends, ty.net_taxable) == (100, pytest.approx(70))
+
+
+def test_the_feed_reads_custody_and_foreign_tax_off_the_ledger():
+    from stocks.portfolio import dividends
+    from stocks.portfolio.ledger import Transaction
+
+    def row(ticker, action, price, fee=0.0, note=""):
+        return Transaction(date="2025-06-10", ticker=ticker, action=action,
+                           price=price, fee=fee, currency="EUR", note=note)
+
+    paid = dividends.payments([
+        row("KO", "dividend", 100, 30),  # no W-8BEN: 15 is Spain's to credit
+        row("SAN.MC", "dividend", 100, 19),  # a prepayment, not a foreign tax
+        row("PDD", "fee", 2, note="ibkr ADR custody"),
+        row("KO", "fee", 0, 3, note="Comisión de custodia"),
+        row("KO", "fee", 5, note="market data"),
+        row("KO", "fee", 9),
+    ], to_base=lambda amount, *_: amount)
+    assert [p.foreign_tax for p in paid] == [15, 0, 0, 0]
+    assert [p.cost for p in paid] == [0, 0, 2, 3]
+
+
 def test_other_jurisdictions_ignore_dividends():
     from stocks.portfolio import tax
     from stocks.portfolio.tax import Payment

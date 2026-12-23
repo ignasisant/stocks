@@ -30,7 +30,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import NamedTuple
+from typing import ClassVar, NamedTuple
 
 from stocks.data.crypto import is_crypto
 from stocks.portfolio.positions import MATCH_FIFO, MATCH_LIFO, RealizedSale
@@ -112,10 +112,16 @@ class ReportingFlag:
 
 @dataclass(frozen=True)
 class Payment:
-    """One dividend received, gross, in the jurisdiction's currency."""
+    """One dividend received, or one charge for holding the shares that pay
+    them, in the jurisdiction's currency."""
 
     date: str
     gross: float
+    # Foreign tax on it the treaty lets a resident credit at home; 0 for a
+    # domestic payer, whose withholding is a prepayment and not a credit.
+    foreign_tax: float = 0.0
+    # Custody or administration charged by the broker, on a row of its own.
+    cost: float = 0.0
 
 
 @dataclass
@@ -142,6 +148,11 @@ class TaxPeriod:
     # and then nothing below moves. Only a country module reads it.
     dividends: float = 0.0
 
+    # Whether `carryforward_loss` is the balance still open at the year's end,
+    # earlier years' losses included, rather than what this year alone lost.
+    # Balances do not add up: `total_of` then reports the last one.
+    carries_balance: ClassVar[bool] = False
+
     def __post_init__(self) -> None:
         self.period = self.period or f"{self.year:04d}"
 
@@ -154,6 +165,11 @@ class TaxPeriod:
     def net_taxable(self) -> float:
         """Net taxable result (may be negative -> carryforward)."""
         return self.realized_gain - self.deductible_loss - self.recovered_loss
+
+    @property
+    def open_gains(self) -> float:
+        """The gains on sales a further loss could still cancel."""
+        return self.net_taxable
 
     @property
     def estimated_tax(self) -> float:  # overridden per jurisdiction
@@ -227,8 +243,10 @@ def total_of(periods: Iterable[TaxPeriod]) -> TaxTotal:
 
     The KPI tiles are summed by key — total net base, total estimated tax,
     total carryforward — taking each year's figure as that year's engine
-    already computed it. A key only some years carry still lands, at the sum
-    of the years that had it, in first-seen order.
+    already computed it, except a carryforward that is a running balance
+    (`TaxPeriod.carries_balance`), where the last year's is the answer. A key
+    only some years carry still lands, at the sum of the years that had it, in
+    first-seen order.
     """
     items = list(periods)
     if not items:
@@ -249,9 +267,14 @@ def total_of(periods: Iterable[TaxPeriod]) -> TaxTotal:
         out.sales.extend(p.sales)
         for k in p.kpis():
             prev = summed.get(k.key)
-            summed[k.key] = Kpi(
-                k.key, (prev.value if prev else 0.0) + k.value, k.help_key
-            )
+            balance = p.carries_balance and k.key == "carryforward_loss"
+            before = prev.value if prev and not balance else 0.0
+            value = k.value
+            if p.carries_balance and k.key == "net_taxable":
+                # A losing year taxed nothing, and the years after it already
+                # take its loss off their own base: once is enough.
+                value = max(0.0, value)
+            summed[k.key] = Kpi(k.key, before + value, k.help_key)
     out.totals = list(summed.values())
     return out
 
