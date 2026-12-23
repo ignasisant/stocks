@@ -852,6 +852,7 @@ def _attribution(request: Request) -> dict:
         referer=request.headers.get("referer"),
         user_agent=request.headers.get("user-agent"),
         headers=request.headers,
+        ip=client_ip(request),
     )
 
 
@@ -1385,7 +1386,9 @@ def _with_share_card(request: Request, document: bytes) -> bytes:
     share = shares.load(request.query_params.get(seo.SHARE_PARAM, ""))
     if share is None:
         return document
-    if not attribution.is_bot(request.headers.get("user-agent"), request.headers):
+    if not attribution.is_bot(
+        request.headers.get("user-agent"), request.headers, client_ip(request)
+    ):
         obs.event("share.opened", share=share["id"], **_attribution(request))
     title, tags = seo.share_head(share, base_url(request), _shell_lang(request))
     html = document.decode("utf-8")
