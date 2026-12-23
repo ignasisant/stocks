@@ -269,6 +269,13 @@ def test_a_real_import_replaces_the_example_and_keeps_only_its_own_rows(
     ]
 
 
+def test_the_example_twice_is_still_one_example(client, account, signed_in):
+    _example_commit(signed_in)
+    held = len(all_transactions(account.db))
+    assert _example_commit(signed_in).status_code == 200
+    assert len(all_transactions(account.db)) == held
+
+
 def test_a_typed_trade_replaces_the_demo_book(client, account, signed_in):
     """The banner's promise, for the ticker page's form: planned over the empty
     book it leaves, and the demo rows go with the write."""
