@@ -250,6 +250,8 @@ def window_stats(
                 "premium": now / mean - 1 if mean else float("nan"),
             }
         )
+    if not rows:  # a line that ended before the longest window opens
+        return pd.DataFrame()
     return pd.DataFrame(rows).set_index("window")
 
 
