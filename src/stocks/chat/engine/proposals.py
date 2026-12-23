@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from stocks import obs, userstore
+from stocks import obs, storage, userstore
 from stocks.chat import (
     agent,
     journal,
@@ -188,6 +188,8 @@ def _apply(offer: dict, approve: bool, *, watchlist: Path, lang: str,
             obs.warn("chat.engine.book_refused", action=offer.get("kind"),
                      code=exc.code, error=exc.detail[:300])
             raise ProposalError(exc.code) from exc
+        except storage.Conflict as exc:
+            raise ProposalError("common.storage_conflict") from exc
         offer["state"] = "done"
         obs.event("chat.action_approved", action=offer.get("kind"), edited=False)
         return note

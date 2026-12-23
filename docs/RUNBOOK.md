@@ -145,9 +145,22 @@ uv run stocks backup restore <stamp> --only data/users/<slug>/   # one account
 uv run stocks backup restore <stamp>                             # everything
 ```
 
-Then **redeploy or restart the service** — a running container's local files
-win over the bucket and would re-push the bad copies. Verify before and after
-with the account's timeline: `uv run stocks logs tail --user <slug>`.
+A running container keeps its own copy of every account it has served, so
+tell it to look again:
+
+```bash
+uv run stocks account refresh <email or slug>   # one account, no deploy
+```
+
+Their next visit, 60 s later at most, reads the bucket's copy. After restoring
+**everything**, redeploy instead. Verify with the account's timeline:
+`uv run stocks logs tail --user <slug>` shows a `storage.restore` per file.
+
+To repair one file by hand: write it to the bucket, then refresh. Until the
+refresh lands the app cannot overwrite `portfolio.db` or `watchlist.yaml` with
+its older copy: that write is refused (`storage.conflict`), the bucket's
+version comes down, and the reader is asked to try again. The other files
+(prefs, chat…) have no such guard, so refresh right after writing them.
 
 ## Secrets rotation
 

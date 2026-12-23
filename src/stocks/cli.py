@@ -1446,6 +1446,30 @@ def cmd_indexnow(args: argparse.Namespace) -> None:
             print(f"IndexNow: HTTP {reply.status_code}, {len(body['urlList'])} URL(s)")
 
 
+def cmd_account_refresh(args: argparse.Namespace) -> None:
+    """Show an account the bucket's copy of its files without a deploy.
+
+    The running app keeps its own copy of every account it has served, so a
+    repair made in the bucket is otherwise invisible until a restart.
+    """
+    from stocks import accounts, storage
+    from stocks.config import DATA_DIR
+
+    if not storage.enabled():
+        raise SystemExit("storage is not configured here: set STOCKS_STORAGE_*")
+    if args.account == "owner":
+        paths = accounts.owner_paths()
+    elif "@" in args.account:
+        paths = accounts.paths_for(args.account, accounts.configured_owner())
+    else:
+        paths = accounts.paths_in(DATA_DIR / "users" / args.account)
+    if storage.read(paths.prefs) is None and storage.read(paths.watchlist) is None:
+        raise SystemExit(f"no such account in the bucket: {args.account}")
+    storage.ask_refresh(paths.root)
+    print(f"asked: their next visit after {storage.REFRESH_S:.0f} s at most "
+          "reads the bucket's copy")
+
+
 def cmd_users(args: argparse.Namespace) -> None:
     """Account roster with signup dates (notify.fanout.iter_accounts).
 
@@ -2099,6 +2123,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_users = sub.add_parser(
         "users", help="account roster: signup + last-seen dates per account")
+    p_account = sub.add_parser("account", help="act on one account's stored data")
+    account_sub = p_account.add_subparsers(dest="account_cmd", required=True)
+    p_refresh = account_sub.add_parser(
+        "refresh", help="have the running app reload it from the bucket (no deploy)")
+    p_refresh.add_argument("account", help="its email, its folder name, or `owner`")
+    p_refresh.set_defaults(func=cmd_account_refresh)
+
     p_users.add_argument("--days", type=int, default=30,
                          help="window for the new/active tallies (default 30)")
     p_users.add_argument("--json", action="store_true", help="raw rows as JSON")

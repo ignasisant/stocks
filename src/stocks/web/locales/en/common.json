@@ -27,6 +27,7 @@
   "common.save": "Save",
   "common.sign_in": "Sign in to see your own book.",
   "common.sign_in_google": "Sign in with Google",
+  "common.storage_conflict": "Your data was just updated and this change was not saved. Try again.",
   "common.storage_restore_failed": "Cloud storage is unreachable, so sign-in was halted to protect your data. Retry in a few minutes.",
   "common.sync_failed": "Cloud sync failed — change kept on this device for now.",
   "common.toast_offline": "No connection to the data provider — some figures are missing.",

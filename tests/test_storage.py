@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
+from datetime import UTC, datetime
 
 import pytest
 
@@ -12,6 +14,10 @@ from stocks.portfolio import last_import, ledger
 
 class NoSuchKey(Exception):
     pass
+
+
+class Refused(Exception):
+    response = {"ResponseMetadata": {"HTTPStatusCode": 412}}
 
 
 class FakeExceptions:
@@ -26,12 +32,23 @@ class FakeClient:
     def __init__(self):
         self.objects: dict[str, bytes] = {}
         self.metadata: dict[str, dict[str, str]] = {}
+        self.changed: dict[str, datetime] = {}
         self.calls: list[tuple[str, str]] = []
 
-    def put_object(self, Bucket, Key, Body, Metadata=None):
+    def etag(self, key):
+        return f'"{hashlib.md5(self.objects[key]).hexdigest()}"'
+
+    def put_object(self, Bucket, Key, Body, Metadata=None, IfMatch=None,
+                   IfNoneMatch=None):
         self.calls.append(("put", Key))
+        there = Key in self.objects
+        if (IfNoneMatch and there) or (
+                IfMatch and not (there and self.etag(Key) == IfMatch)):
+            raise Refused
         self.objects[Key] = Body
+        self.changed[Key] = datetime.now(UTC)
         self.metadata[Key] = dict(Metadata or {})
+        return {"ETag": self.etag(Key)}
 
     def get_object(self, Bucket, Key):
         self.calls.append(("get", Key))
@@ -40,6 +57,7 @@ class FakeClient:
         return {
             "Body": io.BytesIO(self.objects[Key]),
             "Metadata": self.metadata.get(Key, {}),
+            "ETag": self.etag(Key),
         }
 
     def delete_object(self, Bucket, Key):
@@ -54,7 +72,9 @@ class FakeClient:
             def paginate(self, Bucket, Prefix):
                 client.calls.append(("list", Prefix))
                 keys = sorted(k for k in client.objects if k.startswith(Prefix))
-                yield {"Contents": [{"Key": k} for k in keys]} if keys else {}
+                yield {"Contents": [
+                    {"Key": k, "LastModified": client.changed.get(k)}
+                    for k in keys]} if keys else {}
 
         return Paginator()
 
@@ -80,6 +100,9 @@ def bucket(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(storage, "_restored", set())
     monkeypatch.setattr(storage, "_listings", {})
+    for name in ("_seen", "_restored_at", "_answered", "_marks"):
+        monkeypatch.setattr(storage, name, {})
+    monkeypatch.setattr(storage, "_marks_at", 0.0)
     return client
 
 
@@ -634,3 +657,137 @@ def test_restore_of_a_repo_file_names_no_account(bucket, tmp_path, monkeypatch):
     [(_, fields)] = events
     assert "account" not in fields
     assert fields["file"] == "watchlist.yaml"
+
+
+# ------------------------------------------------ changes made from outside
+
+
+@pytest.fixture
+def jane(bucket, tmp_path):
+    """An account this process has served: its files down, its version known."""
+    root = tmp_path / "data" / "users" / "jane"
+    bucket.put_object("b", "data/users/jane/portfolio.db", b"v1")
+    bucket.put_object("b", "data/users/jane/prefs.json", b"{}")
+    files = (root / "portfolio.db", root / "prefs.json")
+    storage.restore_once(root, files)
+    bucket.calls.clear()
+    return root, files
+
+
+def test_a_refresh_brings_the_files_down_again_once(jane, bucket, monkeypatch):
+    root, files = jane
+    bucket.put_object("b", "data/users/jane/portfolio.db", b"repaired")
+    storage.ask_refresh(root)
+    monkeypatch.setattr(storage, "_marks_at", 0.0)
+    storage.restore_once(root, files)
+    assert files[0].read_bytes() == b"repaired"
+    bucket.calls.clear()
+    monkeypatch.setattr(storage, "_marks_at", 0.0)
+    storage.restore_once(root, files)
+    assert not [c for c in bucket.calls if c[0] == "get"]
+
+
+def test_the_marks_are_looked_at_once_a_minute(jane, bucket):
+    root, files = jane
+    for _ in range(5):
+        storage.restore_once(root, files)
+    assert [c for c in bucket.calls if c[0] == "list"] == [("list", "refresh/")]
+
+
+def test_a_refresh_of_another_account_leaves_this_one(jane, bucket, tmp_path):
+    root, files = jane
+    storage.ask_refresh(tmp_path / "data" / "users" / "john")
+    storage.restore_once(root, files)
+    assert not [c for c in bucket.calls if c[0] == "get"]
+
+
+def test_marks_that_cannot_be_read_do_not_stop_a_visit(jane, monkeypatch):
+    root, files = jane
+
+    def down():
+        raise OSError
+
+    monkeypatch.setattr(storage, "_asked", down)
+    storage.restore_once(root, files)
+    assert files[0].read_bytes() == b"v1"
+
+
+def test_a_save_never_covers_a_book_changed_in_the_bucket(jane, bucket):
+    _, (db, _prefs) = jane
+    bucket.put_object("b", "data/users/jane/portfolio.db", b"repaired")
+    db.write_bytes(b"v1 and a trade")
+    with pytest.raises(storage.Conflict):
+        storage.persist(db)
+    assert bucket.objects["data/users/jane/portfolio.db"] == b"repaired"
+    assert db.read_bytes() == b"repaired"
+    db.write_bytes(b"repaired and a trade")  # done again, on the current book
+    storage.persist(db)
+    assert bucket.objects["data/users/jane/portfolio.db"] == b"repaired and a trade"
+
+
+def test_a_book_added_to_an_account_that_had_none_is_not_covered(bucket, tmp_path):
+    db = tmp_path / "data" / "users" / "new" / "portfolio.db"
+    db.parent.mkdir(parents=True)
+    storage.restore_once(db.parent, (db,))
+    bucket.put_object("b", "data/users/new/portfolio.db", b"repaired")
+    db.write_bytes(b"empty")
+    with pytest.raises(storage.Conflict):
+        storage.persist(db)
+    assert db.read_bytes() == b"repaired"
+
+
+def test_the_apps_own_saves_follow_one_another(jane, bucket):
+    _, (db, _prefs) = jane
+    for body in (b"v2", b"v3"):
+        db.write_bytes(body)
+        storage.persist(db)
+    db.unlink()
+    storage.persist(db)
+    db.write_bytes(b"v4")
+    storage.persist(db)
+    assert bucket.objects["data/users/jane/portfolio.db"] == b"v4"
+
+
+def test_a_push_sent_twice_is_not_a_conflict(jane, bucket):
+    """The client retries a push whose answer was lost; the first one landed."""
+    _, (db, _prefs) = jane
+    db.write_bytes(b"v2")
+    bucket.put_object("b", "data/users/jane/portfolio.db", b"v2")
+    storage.persist(db)
+    db.write_bytes(b"v3")
+    storage.persist(db)
+    assert bucket.objects["data/users/jane/portfolio.db"] == b"v3"
+
+
+def test_files_the_jobs_write_too_stay_last_writer_wins(jane, bucket):
+    _, (_db, prefs) = jane
+    bucket.put_object("b", "data/users/jane/prefs.json", b'{"by": "job"}')
+    prefs.write_bytes(b'{"by": "app"}')
+    storage.persist(prefs)
+    assert bucket.objects["data/users/jane/prefs.json"] == b'{"by": "app"}'
+
+
+def test_the_command_marks_a_known_account_only(bucket, tmp_path, monkeypatch):
+    import argparse
+
+    from stocks import cli, config
+
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
+    bucket.objects["data/users/jane/prefs.json"] = b"{}"
+    cli.cmd_account_refresh(argparse.Namespace(account="jane"))
+    assert "refresh/jane" in bucket.objects
+    with pytest.raises(SystemExit):
+        cli.cmd_account_refresh(argparse.Namespace(account="nobody"))
+    assert "refresh/nobody" not in bucket.objects
+
+
+def test_a_refused_save_tells_the_reader_to_try_again():
+    from starlette.requests import Request
+
+    from stocks.api.app import app
+
+    answer = app.exception_handlers[storage.Conflict](
+        Request({"type": "http", "headers": [], "path": "/", "method": "POST"}),
+        storage.Conflict("x"))
+    assert answer.status_code == 409
+    assert b"common.storage_conflict" in answer.body
