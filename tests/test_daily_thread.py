@@ -66,7 +66,7 @@ def test_a_card_is_filed_as_its_own_thread_titled_with_its_day(chat):
         "never takes the active slot"
     )
     meta = next(c for c in conversations.list_conversations(chat) if c["id"] == cid)
-    assert meta["title"] == "Daily action · Oct 3"
+    assert meta["title"] == "Daily summary · Oct 3"
     assert meta["daily"] == DAY and not meta["title_auto"]
     (turn,) = thread_of(chat, cid)["messages"]
     assert turn["role"] == "assistant" and turn["daily"] == DAY
@@ -77,8 +77,8 @@ def test_a_card_is_filed_as_its_own_thread_titled_with_its_day(chat):
 
 
 def test_the_title_is_in_the_cards_language(chat):
-    assert daily.thread_title(DAY, "es") == "Acción diaria · 3 oct"
-    assert daily.thread_title(DAY, "en") == "Daily action · Oct 3"
+    assert daily.thread_title(DAY, "es") == "Resumen diario · 3 oct"
+    assert daily.thread_title(DAY, "en") == "Daily summary · Oct 3"
 
 
 def test_a_card_on_an_account_that_never_chatted_starts_the_book(chat):
@@ -286,3 +286,64 @@ def test_the_other_surfaces_do_not_read_old_cards_back_as_the_user(chat, monkeyp
         "NVDA me", "NVDA chat"]
     assert [h.text for h in engine.user_memory({}, chat, ["NVDA"])[1]] == [
         "NVDA me", "NVDA chat"]
+
+
+def test_a_pushed_summary_is_unread_until_opened_and_the_only_one(chat):
+    first = daily.record(chat, card())
+    conversations.mark_scheduled(first, "briefing", DAY, chat, "Daily summary · Oct 3")
+    assert conversations.latest_unread(chat)["id"] == first
+    second = conversations.save_card_thread(
+        "2026-10-04", "Daily summary · Oct 4", "x", chat)
+    conversations.mark_scheduled(second, "briefing", "2026-10-04", chat)
+    unread = [c["id"] for c in conversations.list_conversations(chat) if c["unread"]]
+    assert unread == [second]
+    found = conversations.latest_unread(chat)
+    assert found["summary"] and found["title"] == "Daily summary · Oct 4"
+
+    conversations.set_active_conversation(second, chat)
+    assert conversations.latest_unread(chat) is None
+
+
+def test_an_answer_the_reader_was_told_about_waits_a_day(chat):
+    from datetime import UTC, datetime, timedelta
+
+    conversations.save_chat([{"role": "user", "content": "hola"}], chat)
+    cid = conversations.active_conversation(chat)["id"]
+    conversations.mark_unread(cid, chat)
+    found = conversations.latest_unread(chat)
+    assert found["id"] == cid and not found["summary"]
+    later = datetime.now(UTC) + timedelta(hours=25)
+    assert conversations.latest_unread(chat, later) is None
+    conversations.mark_read(cid, chat)
+    assert conversations.latest_unread(chat) is None
+
+
+def test_a_thread_filed_under_the_old_name_reads_with_the_new_one(chat):
+    cid = conversations.save_card_thread(DAY, "Acción diaria · 3 oct", "x", chat)
+    meta = next(c for c in conversations.list_conversations(chat) if c["id"] == cid)
+    assert meta["title"] == "Resumen diario · 3 oct"
+
+
+def test_a_renamed_card_keeps_the_readers_name(chat):
+    cid = daily.record(chat, card())
+    conversations.rename_conversation(cid, "My Friday", chat)
+    conversations.mark_scheduled(cid, "briefing", DAY, chat, "Daily summary · Oct 2")
+    conversations.save_card_thread(DAY, "Resumen diario · 3 oct", "y", chat)
+    meta = next(c for c in conversations.list_conversations(chat) if c["id"] == cid)
+    assert meta["title"] == "My Friday"
+
+
+def test_a_name_from_before_is_the_apps_only_if_it_reads_like_one(chat):
+    """Threads filed before `named` was kept: ours follows, the reader's stays."""
+    import json
+
+    for title, after in (("Daily action · Oct 3", "Daily summary · Oct 2"),
+                         ("My Friday", "My Friday")):
+        chat.write_text(json.dumps({"version": 2, "active": None, "conversations": [
+            {"id": "c_old", "title": title, "title_auto": False, "daily": DAY,
+             "messages": [{"role": "assistant", "content": "x", "daily": DAY}]}]}))
+        conversations.save_card_thread(DAY, "Daily summary · Oct 3", "y", chat)
+        conversations.mark_scheduled("c_old", "briefing", DAY, chat,
+                                     "Daily summary · Oct 2")
+        (meta,) = conversations.list_conversations(chat)
+        assert meta["title"] == after

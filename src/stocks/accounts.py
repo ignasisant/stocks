@@ -412,6 +412,24 @@ def stamp_login(
     return kind
 
 
+def stamp_visit(
+    paths: UserPaths, persist: Callable[[Path], None] | None = None
+) -> bool:
+    """Date a visit: `last_seen` is today. True when that was news.
+
+    The session outlives the sign-in by weeks, so a reader who opens the app
+    every morning signs in once a month; dating only the sign-in made them
+    look gone after three days, and their daily summary stopped. The shell
+    says each opening (`POST /visit`); the file is written once a day."""
+    from datetime import UTC, datetime
+
+    today = datetime.now(UTC).date().isoformat()
+    if str(stored_prefs(paths.prefs).get("last_seen") or "") >= today:
+        return False
+    update_prefs(paths.prefs, {"last_seen": today}, persist)
+    return True
+
+
 # ------------------------------------------------------------------- invites
 # An invite is a link with a source token of its own, `?src=inv-<code>`: the
 # landing, the sign-in round trip and the signup already carry a source

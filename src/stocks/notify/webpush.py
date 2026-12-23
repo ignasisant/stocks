@@ -340,18 +340,27 @@ def subscribe(path: Path, *, endpoint: str, p256dh: str, auth: str,
     return True
 
 
-def claim(path: Path, endpoint: str) -> bool:
+def claim(path: Path, endpoint: str, lang: str | None = None) -> bool:
     """The device at `endpoint` is signed in to this account now: it is this
     account's to notify and nobody else's. Whether this account has it
     switched on — claiming a device subscribes nothing.
 
     Knowing an endpoint is what it takes, as for `unsubscribe`: it is the
     push service's own secret URL, which only the device and the accounts it
-    subscribed to have seen."""
+    subscribed to have seen.
+
+    `lang` is the language the app is read in there now, which is the one its
+    notifications are written in: it may have changed since it subscribed."""
     if not _valid_endpoint(endpoint):
         return False
     _hand(endpoint, _account(path))
-    return _row_id(endpoint) in _read(path)
+    key = _row_id(endpoint)
+    with userstore.lock(path):
+        rows = _read(path)
+        if key in rows and lang and rows[key].get("lang") != lang:
+            rows[key]["lang"] = lang
+            _write(path, rows)
+    return key in rows
 
 
 def release(path: Path, endpoint: str) -> None:
@@ -425,20 +434,30 @@ def declarative(message: dict, origin: str) -> dict:
     without our worker's `notificationclick` ever running (prod 2026-11-27: no
     `push.opened`, no `?thread=` load). With `navigate` in the payload iOS
     opens that page itself. The flat fields stay: the service worker (every
-    other browser) reads those.
+    other browser) reads those. The tag and the buttons go in both forms, or
+    an iPhone would pile up a summary a day and offer no way to its settings.
     """
     url = message.get("url") or ""
     if not origin.startswith("https://") or not url.startswith("/"):
         return message
-    return {
-        **message,
-        "web_push": 8030,
-        "notification": {
-            "title": message.get("title") or "MyBrainStock",
-            "body": message.get("body") or "",
-            "navigate": origin.rstrip("/") + url,
-        },
+    base = origin.rstrip("/")
+    shown = {
+        "title": message.get("title") or "MyBrainStock",
+        "body": message.get("body") or "",
+        "navigate": base + url,
     }
+    if message.get("tag"):
+        shown["tag"] = message["tag"]
+        # Or today's would take yesterday's place without a sound.
+        shown["renotify"] = True
+    actions = [
+        {"action": a["action"], "title": a["title"], "navigate": base + a["url"]}
+        for a in message.get("actions") or []
+        if str(a.get("url") or "").startswith("/")
+    ]
+    if actions:
+        shown["actions"] = actions
+    return {**message, "web_push": 8030, "notification": shown}
 
 
 def send(path: Path, row: dict, message: dict, *, topic: str = "") -> int:
@@ -558,8 +577,12 @@ def send_all(path: Path, message: dict, *, topic: str = "") -> int:
     return took
 
 
-def answer_ready(path: Path, owner: str, *, thread: str, question: str) -> int:
-    """After a run: push "your answer is ready" unless the reader is looking."""
+def answer_ready(path: Path, owner: str, *, thread: str, question: str,
+                 lang: str | None = None, ok: bool = True) -> int:
+    """After a run: push "your answer is ready" unless the reader is looking —
+    or, not `ok`, that the question could not be answered.
+
+    In `lang`, the account's language; on "auto" (None), each device's."""
     if not configured() or present(owner):
         return 0
     from stocks.i18n import translate
@@ -568,9 +591,10 @@ def answer_ready(path: Path, owner: str, *, thread: str, question: str) -> int:
     message: dict = {}
     rows = list(_live(path).values())
     for row in rows:
-        lang = row.get("lang") or "en"
+        said = lang or row.get("lang") or "en"
         message = {
-            "title": translate("notify.push_answer_title", lang),
+            "title": translate("notify.push_answer_title" if ok
+                               else "notify.push_unanswered_title", said),
             "body": _snippet(question),
             "url": f"/?thread={quote(thread, safe='')}",
             "tag": f"answer-{thread}",

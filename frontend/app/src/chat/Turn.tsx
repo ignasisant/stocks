@@ -127,10 +127,11 @@ function Countdown({
     lastAuto = now;
     onRetry();
   }, [auto, left, onRetry]);
-  // No try coming: a wall that names one ("I'll try again in…") says the
-  // reader's way instead, rather than a number that never moves.
+  // No try coming: a wall that names one ("I'll try again in…") says when the
+  // reader can instead, rather than a number that never moves.
   const later = `${error}_later`;
-  if (!auto && t.has(later)) return <>{t(later)}</>;
+  if (!auto && t.has(later))
+    return <>{t(later, { minutes: Math.max(1, Math.ceil(wait / 60)) })}</>;
   return <>{t(error, { seconds: Math.max(left, 0) })}</>;
 }
 

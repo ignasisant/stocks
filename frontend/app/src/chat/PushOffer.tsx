@@ -26,7 +26,7 @@ import {
 const DELAY_MS = 5_000;
 const DISMISSED = "ts.push_offer_dismissed";
 
-type Phase = "idle" | "asking" | "done";
+type Phase = "idle" | "asking" | "failed" | "done";
 
 function dismissed(): boolean {
   try {
@@ -90,11 +90,16 @@ export function PushOffer({ busy }: { busy: boolean }) {
         setPhase("done");
         return;
       }
+      // Turned down at the browser's own question: not now, but not for good
+      // either. One refused outright never asks again by itself (`eligible`).
+      if (permission() !== "granted") {
+        setGone(true);
+        return;
+      }
     } catch {
-      /* the Profile's switch says why; here the offer just steps aside */
+      /* said below: they wanted it, so it stays to be tried again */
     }
-    dismiss();
-    setGone(true);
+    setPhase("failed");
   };
 
   const decline = () => {
@@ -104,7 +109,9 @@ export function PushOffer({ busy }: { busy: boolean }) {
 
   return (
     <div className="ag-chat-push">
-      <span>{t("chat.push_offer")}</span>
+      <span role={phase === "failed" ? "alert" : undefined}>
+        {t(phase === "failed" ? "chat.push_offer_failed" : "chat.push_offer")}
+      </span>
       <div className="ag-guide-acts">
         <button
           type="button"
@@ -112,7 +119,7 @@ export function PushOffer({ busy }: { busy: boolean }) {
           disabled={phase === "asking"}
           onClick={() => void accept()}
         >
-          {t("chat.push_offer_yes")}
+          {t(phase === "failed" ? "common.retry" : "chat.push_offer_yes")}
         </button>
         <button
           type="button"

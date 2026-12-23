@@ -269,7 +269,7 @@ def test_the_chat_says_it_went_on_the_daily_card(tmp_path, monkeypatch):
     note, [change] = engine.remember(order, prefs={}, chat_path=chat,
                                      watchlist=tmp_path / "watchlist.yaml",
                                      lang="es")
-    assert "acción diaria" in note and "contra el S&P" in note
+    assert "resumen diario" in note and "contra el S&P" in note
     assert change["kind"] == "routine" and change["op"] == "added"
 
 

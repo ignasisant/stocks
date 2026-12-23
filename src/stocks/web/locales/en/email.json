@@ -49,7 +49,7 @@
   "email.gap_plan_cta": "Set plan",
   "email.gap_rules": "Positions without an exit rule: {n} of {total}.",
   "email.gap_rules_cta": "Add rules",
-  "email.gap_push": "Turn on notifications for price alerts and the daily briefing.",
+  "email.gap_push": "Turn on notifications for price alerts and the daily summary.",
   "email.gap_push_cta": "Turn on",
   "email.gap_tax": "Set your tax residence to get your tax report on realized gains.",
   "email.gap_tax_cta": "Set residence",

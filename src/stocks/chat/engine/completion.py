@@ -62,9 +62,19 @@ def _patiently(complete, *args):
 # round (`slow=`) is passed over for the rest of that round: the night's
 # thesis pass spent its 120 s on six 20 s Gemini timeouts while the free chain
 # answered each in under a second (prod 2026-11-28 → 12-03, 25 of 40 unread).
-# Per round, not process-wide like QUOTA_REST_S: a slow night says nothing
-# about a caller with a longer deadline.
 SLOW_GIVE_UP = 2
+
+# And past the round too, for callers that would wait no longer than the ones
+# it kept waiting: the night runs three rounds, and each paid the same two
+# timeouts again before giving up (prod 2026-12-13 → 12-21). A slow night
+# says nothing about a caller with a longer deadline, which still asks.
+SLOW_REST_S = 1800.0
+_key_slow: dict[tuple[str, int], tuple[float, float]] = {}  # -> (lifts at, deadline)
+
+
+def _too_slow(slot: tuple[str, int], timeout_s: float) -> bool:
+    lifts, deadline = _key_slow.get(slot, (0.0, 0.0))
+    return lifts > time.monotonic() and timeout_s <= deadline
 
 
 def _timed_out(exc: Exception) -> bool:
@@ -121,7 +131,8 @@ def complete_attempts(
     providers that can be told: a judge's yes/no on a few passages does not
     need the model's default minute. `slow` is a round's own tally of
     timeouts in a row per key, shared by the round's calls: a key at
-    SLOW_GIVE_UP sits out the rest of the round.
+    SLOW_GIVE_UP sits out the rest of the round, and SLOW_REST_S of any later
+    round no more patient than this one.
 
     The executor is deliberately unwrapped: `with` would block on shutdown
     waiting for a hung worker and defeat the timeout the call exists for.
@@ -146,7 +157,9 @@ def complete_attempts(
         if not free and _key_resting.get(slot, 0.0) > time.monotonic():
             missed.append(f"{getattr(provider, 'id', '')}:resting")
             continue  # its quota is spent; the next candidate answers
-        if not free and slow is not None and slow.get(slot, 0) >= SLOW_GIVE_UP:
+        if not free and slow is not None and (
+            slow.get(slot, 0) >= SLOW_GIVE_UP or _too_slow(slot, timeout_s)
+        ):
             missed.append(f"{getattr(provider, 'id', '')}:slow")
             continue  # timed out all round; the next candidate answers
         queued = patient and free
@@ -185,6 +198,8 @@ def complete_attempts(
             if not free and slow is not None:
                 if _timed_out(exc):
                     slow[slot] = slow.get(slot, 0) + 1
+                    if slow[slot] >= SLOW_GIVE_UP:
+                        _key_slow[slot] = (time.monotonic() + SLOW_REST_S, timeout_s)
                 else:
                     slow.pop(slot, None)
             continue  # timeout, bad key, rate limit, unparseable — next one

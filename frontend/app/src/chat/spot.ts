@@ -59,6 +59,14 @@ export function recall(id: string, turns: number, now = Date.now()): number | nu
   return spot.top;
 }
 
+/**
+ * Whether a thread is only what the app said — a daily summary nobody has
+ * asked about yet. It opens on its headline, not its last line.
+ */
+export function toldOnly(turns: readonly { role: string; at?: string | null }[]) {
+  return turns.length > 0 && turns.every((turn) => turn.role !== "user" && !!turn.at);
+}
+
 /** Forget thread `id`'s spot: it was opened to show something at its end. */
 export function forget(id: string): void {
   spots.delete(id);

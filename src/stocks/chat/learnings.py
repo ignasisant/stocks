@@ -917,8 +917,8 @@ def take_unseen(path: Path) -> list[dict]:
 # Something to be shown every day, matched on folded text. Before every other
 # kind: "cada mañana dime si me acerco a mi objetivo" is a routine, not a goal.
 _DAILY = (r"cada (?:dia|manana)|todos los dias|todas las mananas|a diario|"
-          r"diariamente|accion diaria|every (?:day|morning)|each (?:day|morning)|"
-          r"daily")
+          r"diariamente|accion diaria|resumen diario|every (?:day|morning)|"
+          r"each (?:day|morning)|daily")
 _DAILY_RE = re.compile(rf"\b(?:{_DAILY})\b")
 # "No me digas cada día…" is the opposite of a routine.
 _NOT_DAILY_RE = re.compile(

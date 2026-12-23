@@ -403,6 +403,8 @@ def test_a_push_reaches_the_device_readable_and_signed(tmp_path, vapid, outbox):
             "title": "Tu respuesta está lista",
             "body": "¿Cómo va NVDA?",
             "navigate": "https://mybrainstock.example/?thread=t-1",
+            "tag": "answer-t-1",
+            "renotify": True,
         },
     }
 
@@ -677,3 +679,28 @@ def test_a_push_carries_webkits_declarative_form_beside_the_flat_fields():
     assert webpush.declarative(flat, "") == flat
     foreign = {**flat, "url": "https://evil.example/"}
     assert webpush.declarative(foreign, "https://mybrainstock.com") == foreign
+
+
+def test_an_iphone_gets_the_tag_and_the_buttons_too():
+    """Only the title, body and address went in WebKit's form: yesterday's
+    summary was never replaced and "Change time" was never offered."""
+    said = webpush.declarative(
+        {"title": "T", "body": "B", "url": "/?thread=1", "tag": "briefing",
+         "actions": [{"action": "schedule", "title": "Change", "url": "/profile"}]},
+        "https://mybrainstock.example",
+    )["notification"]
+    assert said["tag"] == "briefing" and said["renotify"] is True
+    assert said["actions"] == [{
+        "action": "schedule", "title": "Change",
+        "navigate": "https://mybrainstock.example/profile"}]
+
+
+def test_a_push_speaks_the_accounts_language(tmp_path, vapid, outbox):
+    path = tmp_path / "push.json"
+    browser = Browser()
+    keep(path, browser, lang="es")
+    webpush.answer_ready(path, "owner", thread="t", question="q", lang="it")
+    webpush.claim(path, ENDPOINT, "en")
+    webpush.answer_ready(path, "owner", thread="t", question="q")
+    titles = [browser.read(body)["title"] for _, body, _ in outbox]
+    assert titles == ["La tua risposta è pronta", "Your answer is ready"]

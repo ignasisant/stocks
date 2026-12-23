@@ -10,6 +10,7 @@
   "notify.nudge_last": "Último aviso de este tipo; el resumen diario sigue como siempre.",
   "notify.test_message": "👋 Mensaje de prueba de MyBrainStock — las notificaciones funcionan.",
   "notify.push_answer_title": "Tu respuesta está lista",
+  "notify.push_unanswered_title": "Tu pregunta se quedó sin respuesta",
   "notify.push_test_title": "Las notificaciones de MyBrainStock funcionan",
   "notify.push_test_body": "Este dispositivo recibirá el resumen diario, las alertas de precio y las respuestas listas.",
   "notify.briefing_change": "Cambiar hora"

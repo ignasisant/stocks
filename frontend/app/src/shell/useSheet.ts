@@ -223,6 +223,32 @@ export function useSwipeDismiss(
   }, [sheet, axis, handle, enabled]);
 }
 
+/**
+ * Keep the field being typed in on screen when the keyboard takes its half.
+ *
+ * Safari scrolls to a field that was tapped, but not to one that opened with
+ * the focus (rename, a new memory): the keys came up over it.
+ */
+export function useFieldInView(
+  panel: RefObject<HTMLElement | null>,
+  enabled: boolean,
+): void {
+  useEffect(() => {
+    const el = panel.current;
+    if (!el || !enabled || typeof ResizeObserver === "undefined") return;
+    // The panel's own height, not the window's `resize`: that one comes before
+    // the panel has shrunk, while the field still fits.
+    const watch = new ResizeObserver(() => {
+      const field = document.activeElement;
+      if (!field?.matches("input, textarea") || !el.contains(field)) return;
+      if (field.closest(".ag-chat-composer")) return;
+      field.scrollIntoView({ block: "nearest" });
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [panel, enabled]);
+}
+
 /** Less of the window than this hidden (px) is toolbars moving, not a keyboard. */
 const KEYBOARD_MIN = 120;
 

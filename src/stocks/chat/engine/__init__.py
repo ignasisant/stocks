@@ -393,6 +393,13 @@ def answerable(prefs: dict, atts: list[tuple[Provider, str, str]],
     return [a for a in atts if a[0].id != "free"]
 
 
+def without_exchange(history: list[dict], at: int) -> list[dict]:
+    """`history` less the question and answer at `at`, if that is what is
+    there."""
+    pair = [m.get("role") for m in history[at:at + 2]]
+    return history[:at] + history[at + 2:] if pair == ["user", "assistant"] else history
+
+
 def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
             db: Path, message: str, lang: str = "en",
             context: str = "",
@@ -415,6 +422,7 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
             brief: str = "",
             screenshots: Sequence[str] = (),
             documents: Sequence[dict] = (),
+            replace_at: int = -1,
             ) -> tuple[Turn | None, Reply | None]:
     """Everything before the model: history, provider chain, prompt, evidence.
 
@@ -474,11 +482,18 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
     `message`, never in it, and `recent` puts them on the copy the model gets
     — this turn's and every later one's. `documents` ride the same way: a
     PDF's text or a long paste, as `{name, text, cut}` (`chat/document.py`).
+
+    `replace_at` is where the exchange this question takes the place of
+    starts (a regenerate, an edited question). It is left out of the history
+    here and so goes from disk with the save that files the new answer, not
+    before: a turn that fails leaves the old one where it was.
     """
     from stocks import llm, userprefs
     from stocks.chat import conversations, tools
 
     history = conversations.load_chat(chat_path, thread)
+    if replace_at >= 0:
+        history = without_exchange(history, replace_at)
     history.append({"role": "user", "content": message,
                     **({"screenshots": list(screenshots)} if screenshots else {}),
                     **({"documents": list(documents)} if documents else {})})
@@ -1429,7 +1444,9 @@ def _exhausted(prefs: dict, atts: list[tuple[Provider, str, str]],
     obs.warn("chat.failed", reason=reason,
              providers=[p.id for p, _k, _m in atts],
              own=f"{own[0]}:{own[1]}" if own else None)
-    if isinstance(dry, llm.FreeTierBusy) and not capped:
+    # Minutes away, a reader's own key that failed is the better thing to name.
+    if (isinstance(dry, llm.FreeTierBusy) and not capped
+            and (own is None or dry.wait <= llm._BUSY_WAIT_S)):
         return Reply(error="chat.free_busy", learned=learned,
                      wait=max(1, math.ceil(dry.wait)))
     if own is not None:
@@ -1592,6 +1609,7 @@ def answer_stream(*, prefs: dict, prefs_path: Path, chat_path: Path,
                   brief: str = "",
                   screenshots: Sequence[str] = (),
                   documents: Sequence[dict] = (),
+                  replace_at: int = -1,
                   ) -> Iterator[tuple[str, object]]:
     """The same turn, handed over as the model writes it.
 
@@ -1640,6 +1658,7 @@ def answer_stream(*, prefs: dict, prefs_path: Path, chat_path: Path,
             draws=draws, thread=thread, depth=depth, built=built,
             turn_id=turn_id, halt=halt, checkpoint=checkpoint, brief=brief,
             screenshots=screenshots, documents=documents,
+            replace_at=replace_at,
         ), meter=meter, fields={"turn": turn_id})
     finally:
         halt.set()
@@ -1660,6 +1679,7 @@ def _answer_stream(*, prefs: dict, prefs_path: Path, chat_path: Path,
                    brief: str = "",
                    screenshots: Sequence[str] = (),
                    documents: Sequence[dict] = (),
+                   replace_at: int = -1,
                    ) -> Iterator[tuple[str, object]]:
     """`answer_stream`'s body; the turn it builds goes in `built`."""
     # In the stream's own context, which the prepare worker below copies.
@@ -1689,6 +1709,7 @@ def _answer_stream(*, prefs: dict, prefs_path: Path, chat_path: Path,
                 confirm_actions=confirm_actions, draws=draws, thread=thread,
                 depth=depth, turn_id=turn_id, checkpoint=checkpoint,
                 brief=brief, screenshots=screenshots, documents=documents,
+                replace_at=replace_at,
             )
         except BaseException as exc:  # noqa: BLE001 — re-raised just below
             box["exc"] = exc
@@ -1874,6 +1895,15 @@ def _answer_stream(*, prefs: dict, prefs_path: Path, chat_path: Path,
             parts.append(held)
             yield ("text", held)
         text = "".join(parts).strip()
+        if text and cut and replace_at >= 0:
+            # A half answer beats a refusal, not the whole one it would take
+            # the place of.
+            missed.append(f"{provider.id}:cut")
+            _refund(prefs, prefs_path, provider, turn.units)
+            if checkpoint is not None:
+                checkpoint.charged("")
+            yield ("restart", None)
+            continue
         if text and cut:
             closed = close_markdown(text) + "\n\n" + translate(
                 "chat.cut_off", turn.lang or "en")
@@ -1889,7 +1919,7 @@ def _answer_stream(*, prefs: dict, prefs_path: Path, chat_path: Path,
                                    chat_path=chat_path, polish=polish))
             return
 
-    if stub is not None:
+    if stub is not None and replace_at < 0:
         # Nobody wrote it again: the half answer beats a refusal, as before.
         provider, key, model, text = stub
         yield ("restart", None)

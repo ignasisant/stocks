@@ -8,7 +8,7 @@
  * dialog over a list of threads hides the very titles the reader is deciding
  * between.
  *
- * What the scheduled runs filed sits apart, in its own block on top
+ * The daily summaries sit apart, in its own block on top
  * (`Scheduled.tsx`): a briefing every weekday would otherwise bury the
  * conversations the reader started under the ones the app did.
  */
@@ -72,6 +72,7 @@ function Row({
         <input
           className="ag-chat-input"
           value={draft}
+          maxLength={80}
           aria-label={t("chat.rename")}
           autoFocus
           onChange={(event) => {
@@ -106,10 +107,13 @@ function Row({
       <div className="ag-chat-card ag-chat-editing">
         <div className="ag-chat-confirm">
           <Markdown
-            text={t("chat.delete_confirm", {
-              title: label(conv, t, 24),
-              n: conv.messages,
-            })}
+            text={t(
+              conv.messages === 1 ? "chat.delete_confirm_one" : "chat.delete_confirm",
+              {
+                title: label(conv, t, 24),
+                n: conv.messages,
+              },
+            )}
           />
         </div>
         <div className="ag-chat-confirm-row">
@@ -137,9 +141,11 @@ function Row({
   const answering = !conv.active && !!conv.answering;
   const status = answering
     ? t("chat.thread_answering")
-    : unread
-      ? t("chat.thread_unread")
-      : null;
+    : conv.unanswered
+      ? t("chat.thread_unanswered")
+      : unread
+        ? t("chat.thread_unread")
+        : null;
   return (
     <div className={`ag-chat-card${conv.active ? " ag-chat-card-on" : ""}`}>
       <button
@@ -164,11 +170,12 @@ function Row({
               {status} ·{" "}
             </span>
           ) : null}
-          {t("chat.thread_meta", {
+          {t(conv.messages === 1 ? "chat.thread_meta_one" : "chat.thread_meta", {
             // A run is found by when it went out, not by when it was last read.
-            when: conv.scheduled
-              ? filed(conv.created, lang)
-              : stamp(conv.updated, lang),
+            when:
+              conv.scheduled || conv.daily
+                ? filed(conv.created, lang)
+                : stamp(conv.updated, lang),
             n: conv.messages,
           })}
         </span>
@@ -223,13 +230,14 @@ export function Threads({
   // A thread nobody wrote in is no conversation to go back to — the blank one
   // on screen included: its place is the header. Unless its first question is
   // being answered, which is not on disk until the answer lands.
-  const said = threads.filter((c) => c.messages > 0 || c.answering);
+  const said = threads.filter((c) => c.messages > 0 || c.answering || c.unanswered);
   const query = needle.trim().toLowerCase();
   const shown = query
     ? said.filter((c) => (c.title || "").toLowerCase().includes(query))
     : said;
-  const runs = shown.filter((c) => c.scheduled);
-  const rest = shown.filter((c) => !c.scheduled);
+  // Every summary in one place, sent as a notification or only read on Today.
+  const runs = shown.filter((c) => c.scheduled || c.daily);
+  const rest = shown.filter((c) => !c.scheduled && !c.daily);
   const row = (conv: Conversation) => (
     <Row
       conv={conv}

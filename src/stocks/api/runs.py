@@ -75,6 +75,9 @@ class Run:
     frames: list[str] = field(default_factory=list)
     started: float = field(default_factory=time.monotonic)
     ended: float | None = None
+    #: The question takes the place of the thread's last exchange, which stays
+    #: on disk until this run has an answer (`engine.prepare`).
+    replaces: bool = False
     failed: bool = False
     seen: bool = False
     stop: threading.Event = field(default_factory=threading.Event)
@@ -118,16 +121,22 @@ class Busy(Exception):
 def start(*, owner: str, rid: str, thread: str, question: str,
           events: Callable[[Run], Generator[str]], stopped: str,
           failed: Callable[[str], bool],
-          done: Callable[[Run], object] | None = None) -> Run:
+          done: Callable[[Run], object] | None = None,
+          lost: Callable[[Run], Callable[[], object] | None] | None = None,
+          replaces: bool = False) -> Run:
     """Register run `rid` and start answering it on a worker thread.
 
     `events` is the turn's frame stream; the worker drives it to the end,
     keeping every frame. `stopped` is the frame a stop ends the log with, so a
     second window tailing the same run is told why it ended. `failed` says
     whether a frame is the run's refusal (`Run.failed`). `done` runs once an
-    answer was written to the end — not after a stop or a refusal.
+    answer was written to the end — not after a stop or a refusal. `lost` runs
+    on a refusal, while the run still counts as live so nothing sweeps its
+    thread: it keeps the question, and what it returns is called once the run
+    is over.
     """
-    run = Run(id=rid, owner=owner, thread=thread, question=question)
+    run = Run(id=rid, owner=owner, thread=thread, question=question,
+              replaces=replaces)
     with _lock:
         _prune(time.monotonic())
         mine = [r for r in _runs.values() if r.owner == owner]
@@ -146,7 +155,7 @@ def start(*, owner: str, rid: str, thread: str, question: str,
     # A new thread starts with an empty context: without the request's log
     # fields every chat.* event the turn writes would be logged `user="-"`.
     threading.Thread(target=_work,
-                     args=(run, events, stopped, failed, done, obs.current()),
+                     args=(run, events, stopped, failed, done, lost, obs.current()),
                      name=f"chat-run-{rid[:8]}", daemon=True).start()
     return run
 
@@ -154,14 +163,16 @@ def start(*, owner: str, rid: str, thread: str, question: str,
 def _work(run: Run, events: Callable[[Run], Generator[str]], stopped: str,
           failed: Callable[[str], bool],
           done: Callable[[Run], object] | None = None,
+          lost: Callable[[Run], Callable[[], object] | None] | None = None,
           fields: dict | None = None) -> None:
     with obs.context(**(fields or {})):
-        _drive(run, events, stopped, failed, done)
+        _drive(run, events, stopped, failed, done, lost)
 
 
 def _drive(run: Run, events: Callable[[Run], Generator[str]], stopped: str,
            failed: Callable[[str], bool],
-           done: Callable[[Run], object] | None) -> None:
+           done: Callable[[Run], object] | None,
+           lost: Callable[[Run], Callable[[], object] | None] | None = None) -> None:
     stream = events(run)
     refused = False
     try:
@@ -181,6 +192,10 @@ def _drive(run: Run, events: Callable[[Run], Generator[str]], stopped: str,
         stream.close()
         if run.stop.is_set():
             run.push(stopped)
+        after = None
+        if lost is not None and refused and not run.stop.is_set():
+            with obs.swallow("chat.run_lost"):
+                after = lost(run)
         run.finish(failed=refused)
         obs.event("chat.run_ended", stopped=run.stop.is_set(), failed=refused,
                   seconds=round(time.monotonic() - run.started, 1),
@@ -188,6 +203,9 @@ def _drive(run: Run, events: Callable[[Run], Generator[str]], stopped: str,
         if done is not None and not run.stop.is_set() and not refused:
             with obs.swallow("chat.run_done"):
                 done(run)
+        if after is not None:
+            with obs.swallow("chat.run_lost"):
+                after()
 
 
 def find(owner: str, rid: str) -> Run | None:
@@ -206,6 +224,24 @@ def on_thread(owner: str, thread: str) -> Run | None:
         if run.live or (run.failed and not run.seen and not run.stop.is_set()):
             return run
     return None
+
+
+def stop_thread(owner: str, thread: str) -> None:
+    """Stop whatever is being answered on `thread`: the reader deleted it."""
+    with _lock:
+        mine = [r for r in _runs.values()
+                if r.owner == owner and r.thread == thread and r.live]
+    for run in mine:
+        stop(run)
+
+
+def unwatched(run: Run, grace: float = 2.0) -> bool:
+    """Whether `run` ended with nobody reading it. A reader's tail marks it
+    seen a moment after the last frame, so that moment is given."""
+    deadline = time.monotonic() + grace
+    while not run.seen and time.monotonic() < deadline:
+        time.sleep(0.05)
+    return not run.seen
 
 
 def live_threads(owner: str) -> set[str]:

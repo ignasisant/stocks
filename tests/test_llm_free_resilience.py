@@ -545,6 +545,19 @@ def test_a_chain_dry_on_minute_limits_says_how_long_until_one_is_back(
     assert dry.value.wait == pytest.approx(21)
 
 
+def test_a_chain_back_in_minutes_says_how_many(monkeypatch):
+    # prod 2026-12-22: 329 s away, told to the reader as a plain error.
+    now = [1000.0]
+    monkeypatch.setattr(llm.time, "monotonic", lambda: now[0])
+    backend = _dead("groq", _HttpError(500, "upstream broke"))
+    monkeypatch.setattr(llm, "_free_backends", lambda: [backend])
+    monkeypatch.setattr(llm, "_free_slow",
+                        {(backend.id, backend.model): now[0] + 329})
+    with pytest.raises(llm.FreeTierBusy) as dry:
+        list(llm._free_stream("", "auto", "sys", []))
+    assert dry.value.wait == pytest.approx(329)
+
+
 def test_a_chain_dry_for_other_reasons_is_neither_busy_nor_spent(monkeypatch):
     monkeypatch.setattr(llm, "_free_backends", lambda: [
         _dead("groq", _HttpError(500, "upstream broke"))])

@@ -324,6 +324,11 @@ export type Turn = Message & {
    * still has them to read.
    */
   documents?: Doc[];
+  /**
+   * An edited question that got no answer: asked again, it still takes the
+   * place of the exchange above it, which the server kept.
+   */
+  replaces?: boolean;
 };
 
 export type Conversation = {
@@ -336,12 +341,16 @@ export type Conversation = {
   active: boolean;
   /** The day of a daily card's thread, "" for any other conversation. */
   daily?: string;
+  /** The reader was notified of it and has not opened it since. */
+  unread?: boolean;
   /** The job a scheduled run's thread came from, "" for any other. */
   scheduled?: string;
   /** What it is about, as pages name it: "ticker:NVDA", "plan"… (`fresh.onTopic`). */
   topics?: string[];
   /** An answer is still being written on it (`landed.ts` watches for it). */
   answering?: boolean;
+  /** Its last question got no answer. */
+  unanswered?: boolean;
   /** The reader's verdict on the thread ("good", "fine", "bad", "dismissed"), "" if never asked. */
   rated?: string;
 };
@@ -350,13 +359,29 @@ export type Conversation = {
  * A turn on a thread that is not in its `messages`: still being answered, or
  * refused while nobody was reading. `rejoin(run_id)` replays it.
  */
-type Running = { run_id: string; question: string; live: boolean };
+type Running = {
+  run_id: string;
+  question: string;
+  live: boolean;
+  /** It takes the place of the last exchange in `messages` once answered. */
+  replaces?: boolean;
+};
+
+/** The thread's last question when it got no answer: asked again or dropped. */
+type Unanswered = {
+  question: string;
+  error: string;
+  replaces?: boolean;
+  screenshots?: string[];
+  documents?: Doc[];
+};
 
 export type Thread = {
   id: string;
   title: string;
   messages: Message[];
   running?: Running | null;
+  unanswered?: Unanswered | null;
 };
 
 export type SkillInfo = { id: string; name: string; description: string };

@@ -42,7 +42,7 @@ import { PushOffer } from "./PushOffer";
 import { Settings } from "./Settings";
 import { Setup, needsSetup } from "./Setup";
 import { Tabs } from "./Tabs";
-import { END_PX, forget, left, note, recall } from "./spot";
+import { END_PX, forget, left, note, recall, toldOnly } from "./spot";
 import { close as closeTab, fit, readTabs, same, saveTabs } from "./strip";
 import { Threads } from "./Threads";
 import { ThreadRate } from "./ThreadRate";
@@ -291,6 +291,10 @@ export default function Panel({
   onPark?: () => void;
 }) {
   const t = useT();
+  // A press that writes says so when it could not (`key`), rather than leave
+  // the screen as if it had.
+  const tried = (work: Promise<unknown>, key = "chat.save_failed") =>
+    void work.catch(() => toast.bad(t(key)));
   const [view, setView] = useState<
     "thread" | "threads" | "settings" | "memory" | "shared"
   >(() =>
@@ -426,6 +430,8 @@ export default function Panel({
   const turnCount = chat.turns.length;
   const turnsNow = useRef(turnCount);
   turnsNow.current = turnCount;
+  const told = useRef(false);
+  told.current = toldOnly(chat.turns);
   const drawn = turnCount > 0 && !thread;
   // The thread put back, and with how many turns: one more since is the
   // reader's own question, and that is followed to the bottom again.
@@ -433,7 +439,7 @@ export default function Panel({
   const release = useRef(() => {});
   useLayoutEffect(() => {
     if (!region || !activeId || !drawn) return;
-    const top = recall(activeId, turnsNow.current);
+    const top = recall(activeId, turnsNow.current) ?? (told.current ? 0 : null);
     if (top !== null) {
       stopScroll();
       release.current = holdScroll(region, top);
@@ -579,7 +585,7 @@ export default function Panel({
           aria-label={t("chat.new")}
           onClick={() => {
             setView("thread");
-            void chat.create();
+            tried(chat.create(), "chat.create_failed");
           }}
         >
           <Glyph name="add" size={18} />
@@ -655,7 +661,14 @@ export default function Panel({
         </div>
       )}
 
-      {chat.failed && <p className="ag-chat-note">{t("chat.api_error")}</p>}
+      {chat.failed && (
+        <div className="ag-chat-note ag-chat-broken" role="alert">
+          <p>{t("chat.api_error")}</p>
+          <button type="button" className="ag-chat-btn" onClick={chat.reload}>
+            {t("common.retry")}
+          </button>
+        </div>
+      )}
 
       {!state && !early && !chat.failed && view !== "shared" && (
         <div className="ag-chat-body">
@@ -670,8 +683,8 @@ export default function Panel({
           scheduledOpen={scheduledOpen}
           onBack={() => setView("thread")}
           onOpen={openThread}
-          onRename={(cid, title) => void chat.rename(cid, title)}
-          onDelete={(cid) => void chat.remove(cid)}
+          onRename={(cid, title) => tried(chat.rename(cid, title))}
+          onDelete={(cid) => tried(chat.remove(cid), "chat.delete_failed")}
         />
       )}
 
@@ -683,9 +696,9 @@ export default function Panel({
             open ? { id: open.id, title: open.title, messages: open.messages } : null
           }
           onBack={() => setView("thread")}
-          onSave={(patch) => void chat.settings(patch)}
+          onSave={(patch) => tried(chat.settings(patch))}
           onState={chat.apply}
-          onDeleteThread={(cid) => void chat.remove(cid)}
+          onDeleteThread={(cid) => tried(chat.remove(cid), "chat.delete_failed")}
           connect={connect}
           onConnectTaken={onConnectTaken}
           onMemory={() => openMemory("settings")}
@@ -714,7 +727,7 @@ export default function Panel({
           from={memoryFrom}
           on={state.memory ?? true}
           busy={chat.busy}
-          onSwitch={(next) => void chat.settings({ memory: next })}
+          onSwitch={(next) => tried(chat.settings({ memory: next }))}
           onBack={() => setView(memoryFrom)}
           onOpen={openThread}
         />
@@ -786,7 +799,7 @@ export default function Panel({
                           ? {
                               state: chat.guide,
                               onNext: chat.guideAdvance,
-                              onSkip: () => void chat.guideFinish("skipped"),
+                              onSkip: () => tried(chat.guideFinish("skipped")),
                               onLeave: onPark ?? onClose,
                             }
                           : null
@@ -807,7 +820,7 @@ export default function Panel({
                             ? p.has_key
                             : !state.free_out && (state.free_left ?? 0) > 0),
                       )}
-                      onSwitch={(provider) => void chat.retryWith(provider)}
+                      onSwitch={(provider) => tried(chat.retryWith(provider))}
                       onPickAi={() => setView("settings")}
                       // A table wider than the column it landed in: one press
                       // to the next width that holds it.
@@ -849,14 +862,14 @@ export default function Panel({
                       }
                     />
                   ))
-                ) : chat.opening ? (
+                ) : chat.opening || !chat.ready ? (
                   // Not the starters: they are an empty thread's, and this one
                   // is only empty until its turns arrive.
                   <Status label={t("common.loading")} />
                 ) : !state || dropped ? null : needsSetup(state) ? (
                   <Setup
                     state={state}
-                    onSave={(patch) => void chat.settings(patch)}
+                    onSave={(patch) => tried(chat.settings(patch))}
                     onSettings={() => setView("settings")}
                   />
                 ) : (
@@ -889,7 +902,7 @@ export default function Panel({
                 {chat.preview && (
                   <Attachment
                     preview={chat.preview}
-                    busy={chat.reading}
+                    busy={chat.reading || chat.busy}
                     importing={chat.work?.kind === "importing"}
                     wide={dropWide}
                     onImport={(broker, fresh, dupes) =>
@@ -937,11 +950,12 @@ export default function Panel({
               state={state}
               busy={chat.busy}
               reading={chat.reading}
+              settling={chat.opening || !chat.ready}
               onSend={(text, spoken, deep, shots, docs) =>
                 void chat.send(text, spoken, false, deep, undefined, shots, false, docs)
               }
               onStop={chat.stop}
-              onSave={(patch) => void chat.settings(patch)}
+              onSave={(patch) => tried(chat.settings(patch))}
               onAttach={(file) => void chat.attach(file)}
               onSettings={() => setView("settings")}
               drops={drops}

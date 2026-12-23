@@ -24,7 +24,7 @@
  */
 
 import { useEffect } from "react";
-import type { Subscription } from "../api.gen";
+import type { Claim, Subscription } from "../api.gen";
 import { BASE, get, send } from "./api";
 import { inAppPath } from "./inApp";
 import { appleMobile } from "./install";
@@ -140,11 +140,14 @@ export async function testPush(): Promise<void> {
 
 /* ------------------------------------------------------ whose device */
 
-/** This device is the signed-in account's to notify, and nobody else's. */
-export async function claimPush(): Promise<void> {
+/**
+ * This device is the signed-in account's to notify, and nobody else's — in
+ * `lang`, the language the app is read in on it now.
+ */
+export async function claimPush(lang?: Claim["lang"]): Promise<void> {
   const sub = await current();
   if (!sub) return;
-  await send("POST", "/push/claim", { endpoint: sub.endpoint }, TOUCHES);
+  await send("POST", "/push/claim", { endpoint: sub.endpoint, lang }, TOUCHES);
 }
 
 /**
@@ -169,11 +172,11 @@ export async function releasePush(): Promise<void> {
  * and release it on the way out. A refusal changes nothing on screen, and the
  * next opening says it again.
  */
-export function useDeviceClaim(): void {
+export function useDeviceClaim(lang: Claim["lang"]): void {
   useEffect(() => {
-    claimPush().catch(() => undefined);
-    return onSignOut(releasePush);
-  }, []);
+    claimPush(lang).catch(() => undefined);
+  }, [lang]);
+  useEffect(() => onSignOut(releasePush), []);
 }
 
 /* ------------------------------------------------------------- the beat */
@@ -200,7 +203,12 @@ function beat(visible: boolean): void {
 export function useOnScreenBeat(active: boolean): void {
   useEffect(() => {
     if (!active || typeof document === "undefined") return;
-    const tick = () => beat(!document.hidden);
+    // Visible is not looked at: an app left on a laptop's screen while its
+    // reader is on the phone must not keep the answer from reaching them.
+    // A phone shows one app at a time, and an iPhone's may be in front without
+    // the page holding the focus.
+    const phone = window.matchMedia?.("(pointer: coarse)").matches;
+    const tick = () => beat(!document.hidden && (phone || document.hasFocus()));
     tick();
     const timer = window.setInterval(() => {
       if (!document.hidden) tick();
