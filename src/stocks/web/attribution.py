@@ -36,6 +36,7 @@ The chain a click travels, in order:
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from collections.abc import Mapping
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -142,7 +143,38 @@ _FETCH_METADATA = re.compile(r"\b(chrome|firefox)/(\d+)")
 _FETCH_METADATA_SINCE = {"chrome": 80, "firefox": 90}
 
 
-def is_bot(user_agent: str | None, headers: Mapping[str, str] | None = None) -> bool:
+# Meta's own network (AS32934). When a link is shared or sits in an Instagram
+# bio, Meta loads it from here with an ordinary browser's User-Agent and
+# headers, so only the address tells it apart. A reader who taps the link in
+# Instagram arrives from their own connection. The routes, to refresh the list:
+# `whois -h whois.radb.net -- '-i origin AS32934'`.
+_META_NETWORKS = tuple(
+    ipaddress.ip_network(net)
+    for net in (
+        "31.13.24.0/21", "31.13.64.0/18", "45.64.40.0/22", "57.141.0.0/19",
+        "57.141.32.0/22", "57.144.0.0/14", "66.220.144.0/20", "69.63.176.0/20",
+        "69.171.224.0/19", "74.119.76.0/22", "102.132.96.0/20", "103.4.96.0/22",
+        "129.134.0.0/16", "157.240.0.0/16", "163.70.128.0/17", "163.77.128.0/17",
+        "173.252.64.0/18", "179.60.192.0/22", "185.60.216.0/22", "185.89.216.0/22",
+        "204.15.20.0/22", "2401:db00::/32", "2620:0:1c00::/40", "2a03:2880::/32",
+    )
+)
+
+
+def from_meta(ip: str | None) -> bool:
+    """Whether this address belongs to Meta, i.e. is its link checker."""
+    try:
+        address = ipaddress.ip_address((ip or "").strip())
+    except ValueError:
+        return False
+    return any(address in net for net in _META_NETWORKS)
+
+
+def is_bot(
+    user_agent: str | None,
+    headers: Mapping[str, str] | None = None,
+    ip: str | None = None,
+) -> bool:
     """Whether this request is a crawler, a probe or a script.
 
     An empty User-Agent counts as one: browsers always send it, and a funnel
@@ -153,7 +185,12 @@ def is_bot(user_agent: str | None, headers: Mapping[str, str] | None = None) -> 
     what that browser sends on a page load — an Accept-Language, and fetch
     metadata from the engines that have it. Scanners on datacenter addresses
     copy the User-Agent and little else.
+
+    With the client's `ip`, Meta's link checker counts too (`from_meta`). The
+    address is only compared, never logged.
     """
+    if from_meta(ip):
+        return True
     agent = (user_agent or "").strip().lower()
     if not agent:
         return True
@@ -178,6 +215,7 @@ def fields(
     referer: str | None = None,
     user_agent: str | None = None,
     headers: Mapping[str, str] | None = None,
+    ip: str | None = None,
 ) -> dict:
     """The attribution fields for one request, ready to splat into `obs.event`.
 
@@ -193,7 +231,7 @@ def fields(
         out["campaign"] = camp
     if host := ref_host(referer):
         out["ref"] = host
-    if is_bot(user_agent, headers):
+    if is_bot(user_agent, headers, ip):
         out["bot"] = True
     return out
 

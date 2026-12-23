@@ -503,3 +503,35 @@ def test_the_readout_rates_activation_against_signups():
         _entry("2026-09-21", "import.committed", user="ann", first=True),
     ]))
     assert "-> 1 first imports (50.0%)" in text
+
+
+@pytest.mark.parametrize("ip", ["2a03:2880:f800:1::", "173.252.83.4", " 31.13.127.9 "])
+def test_metas_link_checker_is_a_bot_whatever_browser_it_claims(ip):
+    assert attribution.is_bot(CHROME, BROWSER_HEADERS, ip) is True
+    fields = attribution.fields(
+        {"utm_source": "instagram"}, user_agent=CHROME, headers=BROWSER_HEADERS, ip=ip
+    )
+    assert fields == {"src": "instagram", "bot": True}
+
+
+@pytest.mark.parametrize("ip", ["83.44.1.2", "2a02:9130::1", "", None, "testclient"])
+def test_a_reader_from_instagram_on_their_own_connection_is_not(ip):
+    assert attribution.is_bot(CHROME, BROWSER_HEADERS, ip) is False
+
+
+def test_the_landing_view_reads_the_client_address():
+    """Through the server: the forwarded address reaches the log's `bot`."""
+    from starlette.requests import Request
+
+    from stocks.web import server
+
+    def seen(ip: str) -> dict:
+        headers = {**BROWSER_HEADERS, "user-agent": CHROME, "x-forwarded-for": ip}
+        return server._attribution(Request({
+            "type": "http", "method": "GET", "path": "/",
+            "query_string": b"utm_source=instagram", "client": ("169.254.1.1", 1),
+            "headers": [(k.encode(), v.encode()) for k, v in headers.items()],
+        }))
+
+    assert seen("2a03:2880:f800:1::").get("bot") is True
+    assert "bot" not in seen("83.44.1.2")
