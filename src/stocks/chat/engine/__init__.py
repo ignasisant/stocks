@@ -361,6 +361,11 @@ __all__ = [
 ]
 
 
+def _listed(value: object) -> list:
+    """A tool argument the model sends as a list or as the one thing in it."""
+    return value if isinstance(value, list) else [value] if value else []
+
+
 def answerable(prefs: dict, atts: list[tuple[Provider, str, str]],
                ) -> list[tuple[Provider, str, str]]:
     """The attempts that could still answer today: the free chain drops out
@@ -668,6 +673,11 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
                   skills=",".join(asked_for.skills) or "-",
                   dossier="kept" if asked_for.dossier else
                   "draft" if asked_for.needs_dossier else "-")
+    # Companies typed in lower case, or beside a misspelt word: resolved before
+    # the research, which otherwise looks them up as it read them.
+    named = ({} if asked_for is not None or pasted_report(message)
+             else market.companies(message, market.watchlist_names(watchlist)))
+    msgs[-1]["content"] += market.companies_block(named)
     say("gathering")
     # A question that is research gets the deep gather: more rounds, the
     # answering model choosing what to read, the app's engines as tools. It
@@ -700,7 +710,7 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
     # A short question about a symbol nobody lists has nothing to research:
     # the gather would search for two minutes and find nothing (ZXQW took
     # 1 m 58 s). One search says so, and the answer goes out on that alone.
-    nowhere = ({} if focus or asked_for is not None
+    nowhere = ({} if focus or named or asked_for is not None
                or len(message.split()) > UNLISTED_WORDS
                else market.unlisted(message, known, book))
     if nowhere:
@@ -780,7 +790,7 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
                     prefs, scout, scout_key, history, view,
                     market.watchlist_names(watchlist) if watchlist else {}),
                 lambda: market.lookup_for(message, watchlist, focus=focus,
-                                          lang=lang, earlier=above),
+                                          lang=lang, earlier=above, also=named),
                 # The app's own documents: with no tool loop the model never
                 # reached them, and "how do I undo an import?" was answered
                 # with a delete button that does not exist (prod eval
@@ -804,7 +814,7 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
             for n, line in enumerate(trace(evidence, hits, quotes, lang)):
                 told({"id": f"tool_pre{n}", **line, "args": {}})
             pages = _pages(message, quotes, watchlist, db, prefs, lang, told,
-                           timeout_s, watching)
+                           timeout_s, watching, also=named, asked=bool(named))
         else:
             # Searching is the default, and the model's own lookup skipped it.
             # Keywords decide instead — no second planner call — so small talk,
@@ -827,7 +837,8 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
                     lambda: (chat_web.collect(queries, message, day=False)
                              if queries else []),
                     lambda: (market.lookup_for(message, watchlist, focus=focus,
-                                               lang=lang, earlier=above)
+                                               lang=lang, earlier=above,
+                                               also=named)
                              if quoting else []),
                     timeout=timeout_s, tick=watching)
                 hits, quotes = hits or [], quotes or []
@@ -835,6 +846,20 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
                                             market.move_since(quotes))
                 for n, line in enumerate(trace(None, hits, quotes, lang)):
                     told({"id": f"tool_pre{n}", **line, "args": {}})
+            # And so are a company's own figures: asked to weigh three, the
+            # research searched the web and the answer took their multiples
+            # from memory, years old (prod 2026-12-22).
+            if not own and asked_for is None:
+                read = {str(c.args.get("ticker") or focus).upper()
+                        for c in evidence.calls if c.name == "ticker_data"}
+                about = [*named, *market.mentioned(
+                    message, known, lookup=lambda _name: ""), *(
+                    str(t).upper() for c in evidence.calls if c.name == "get_quotes"
+                    for t in _listed(c.args.get("tickers")))]
+                pages = _pages(
+                    message, [q for q in quotes if q.ticker not in read],
+                    watchlist, db, prefs, lang, told, timeout_s, watching,
+                    also=[t for t in about if t not in read], asked=bool(named))
         if vetting is not None and (said := vetting.refusal()):
             raise guard.Blocked(said)
     except guard.Blocked as refused:
@@ -1219,6 +1244,9 @@ def _record(turn: Turn, text: str, provider: Provider, model: str, key: str, *,
         model=model, skills=turn.skills, route=turn.route, profile=turn.profile,
         answer_id=entry["id"])
     if review.wanted(prefs):
+        review.shadow_check(text, system=turn.system, messages=turn.messages,
+                            provider=provider.id, model=model,
+                            skills=turn.skills, answer_id=entry["id"])
         gaps.report(gap, answer_id=entry["id"], provider=provider.id,
                     model=model, skills=turn.skills, route=turn.route,
                     steps=turn.steps)

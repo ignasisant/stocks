@@ -1269,6 +1269,42 @@ def test_a_gather_that_quoted_nothing_still_gets_the_live_quotes(
     assert any(s["tool"] == "get_quotes" for s in reply.steps)
 
 
+@pytest.fixture
+def three_companies(monkeypatch):
+    """"sea ltd, byd y sandisk" resolved, and what each ticker page was asked."""
+    from stocks.chat import toolbox
+
+    read = []
+    monkeypatch.setattr(engine.market, "companies", lambda *_a, **_k: {
+        "SE": "Sea Limited", "BYDDY": "BYD Company Limited",
+        "SNDK": "Sandisk Corporation"})
+    monkeypatch.setattr(toolbox, "executor", lambda _ctx: lambda _name, args: (
+        read.append(args["ticker"]) or f"PAGE OF {args['ticker']}"))
+    return read
+
+
+@pytest.mark.parametrize("gathered, pages", [
+    ([], ["BYDDY", "SE", "SNDK"]),
+    ([("ticker_data", {"ticker": "SE"})], ["BYDDY", "SNDK"]),
+])
+def test_a_gather_that_skipped_the_pages_still_gets_them(
+        providers, paths, monkeypatch, three_companies, gathered, pages):
+    # Prod 2026-12-22: the research searched the web for three companies and
+    # the answer took their multiples from memory, years old.
+    from stocks import llm
+
+    monkeypatch.setattr(engine.market, "unlisted", lambda *_a, **_k: (
+        pytest.fail("a named company is not an unlisted one")))
+    patch_engine(monkeypatch, "gather_evidence", lambda *a, **k: engine.agent.Evidence(
+        [llm.ToolCall(name, args, "already read") for name, args in gathered]))
+    engine.answer(prefs=dict(BASE_PREFS),
+                  message="Abaliza sea ltd, byd, y sandisk", **paths)
+    sent = providers["free"].calls[0][3][-1]["content"]
+    assert sorted(three_companies) == pages
+    assert all(f"PAGE OF {code}" in sent for code in pages)
+    assert "SNDK" in sent and "Sandisk Corporation" in sent
+
+
 def test_the_book_snapshot_names_what_is_held():
     from stocks.chat.engine.book import held_in
 

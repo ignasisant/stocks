@@ -13,6 +13,10 @@ can be the reader's own amounts:
   A figure the model worked out — a sum, a difference, a share of an amount —
   reads as unsourced too, so the count is a lead, not a verdict: the
   threshold is to be set from what prod logs.
+- `chat.figures`, its own event on every answer with figures: what the stricter
+  check (`figure_check`: written precision, arithmetic told apart) would do if
+  it stood in front of the reader. It only counts, it changes no answer. Off
+  with `[review] figures = "off"`.
 - `complaint` / `confusion` / `rephrase`: the reader's next message says the
   answer above was wrong, that they did not follow it, or asks the same
   question again. Logged against that answer's
@@ -49,10 +53,14 @@ from collections.abc import Iterable
 from concurrent.futures import Future, ThreadPoolExecutor
 
 from stocks import cache, llm, obs
-from stocks.chat import agent_judge, prod_eval
+from stocks.chat import agent_judge, figure_check, prod_eval
 from stocks.secrets_env import secret
 
 EVENT = "chat.review"
+#: One line per answer with figures: how the check that could hold an answer
+#: back (`figure_check`) reads it. `chat.answered` less these is the answers
+#: with no figure to check.
+FIGURES_EVENT = "chat.figures"
 
 # Figures an answer may state that nothing shown to the model does before it
 # is logged. One is noise (a total the model added up); the eval calls three a
@@ -164,6 +172,31 @@ def figures(answer: str, shown: list[float]) -> tuple[int, int]:
     if not stated:
         return 0, 0
     return len(stated), len(prod_eval.unsourced(answer, shown))
+
+
+def figures_mode() -> str:
+    """`shadow` (count what would be held back) unless the deploy says `off`."""
+    said = secret("CHAT_REVIEW_FIGURES", "review", "figures", "shadow").lower()
+    return "off" if said == "off" else "shadow"
+
+
+def shadow_check(answer: str, *, system: str, messages: Iterable[dict],
+                 provider: str, model: str, skills: Iterable[str],
+                 answer_id: str = "") -> None:
+    """Log how `figure_check` reads the answer: counts only."""
+    try:
+        if figures_mode() == "off":
+            return
+        said = figure_check.check(
+            answer, (system, *(text(m.get("content")) for m in messages)))
+        if said.stated:
+            obs.event(FIGURES_EVENT, answer=answer_id, figures=said.stated,
+                      derived=said.derived, supposed=said.supposed,
+                      loose=len(said.loose), provider=provider, model=model,
+                      skills=list(skills))
+    except Exception as exc:  # a count lost, never an answer
+        obs.warn("chat.review_failed", step="shadow",
+                 error_type=type(exc).__name__)
 
 
 def check_answer(answer: str, *, system: str, messages: Iterable[dict],

@@ -27,6 +27,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import date
 from pathlib import Path
 
 from stocks import obs
@@ -197,9 +198,9 @@ def _get_quotes(args: dict, ctx: Context) -> str:
 
 
 # The ticker page's sections `ticker_data` reads, in the order they print.
-PAGE_PARTS = ("overview", "valuation", "dcf", "analysts", "options")
+PAGE_PARTS = ("overview", "results", "valuation", "dcf", "analysts", "options")
 # Read when the model names none: what "is it cheap?" is answered from.
-PAGE_DEFAULT = ("overview", "valuation", "dcf", "analysts")
+PAGE_DEFAULT = ("overview", "results", "valuation", "dcf", "analysts")
 # Rating changes printed, newest first; the page lists more.
 PAGE_CHANGES = 6
 
@@ -251,6 +252,65 @@ def _page_overview(code: str, ctx: Context) -> str:
                      f"{_figure(j.cheapness, 0)} of 100; {', '.join(j.reasons) or '-'})")
     if ctx.watchlist is not None and ctx.db is not None:
         lines.append(brief.holding_line(code, ctx.watchlist, ctx.db, ctx.currency))
+    return "\n".join(lines)
+
+
+RESULT_QUARTERS = 3
+
+
+def _page_results(code: str, ctx: Context) -> str:
+    """The last reports against consensus, and the quarters as filed.
+
+    Without it "los últimos resultados de Nvidia frente al consenso" was a web
+    search the model dated itself: it read January 2024 as the latest quarter
+    (prod 2026-12-22)."""
+    import pandas as pd
+
+    from stocks import loaders
+
+    dates, printed = loaders.earnings(code)
+    income = loaders.fundamentals(code).income_q
+    today = date.today()
+    lines = []
+    for n, r in enumerate(sorted(printed, key=lambda r: r.date, reverse=True)
+                          [:RESULT_QUARTERS]):
+        if r.mixed_basis:
+            against = "the estimate is on another basis, not comparable"
+        elif r.eps_estimate is None:
+            against = "no estimate on file"
+        else:
+            against = f"consensus was {_figure(r.eps_estimate)}"
+            if r.surprise_pct is not None:
+                against += f", surprise {r.surprise_pct:+.1f}%"
+        lines.append(f"- Reported {r.date}{' (the latest report)' if not n else ''}: "
+                     f"EPS {_figure(r.reported_eps)}; {against}")
+    if income is not None and not income.empty:
+        def row(*labels: str) -> pd.Series:
+            out = pd.Series(float("nan"), index=income.columns)
+            for label in labels:
+                if label in income.index:
+                    out = out.fillna(pd.to_numeric(income.loc[label], errors="coerce"))
+            return out
+
+        sales = row("Total Revenue", "Operating Revenue")
+        eps = row("Diluted EPS")
+        for n, end in enumerate(income.columns[:RESULT_QUARTERS]):
+            if pd.isna(sales.iloc[n]):
+                continue
+            before = next((sales.iloc[i] for i, d in enumerate(income.columns)
+                           if abs((end - d).days - 365) <= 20), None)
+            grew = (f", {_pct(sales.iloc[n] / before - 1, signed=True)} on a year "
+                    "before" if before and before > 0 else "")
+            filed = ("" if pd.isna(eps.iloc[n])
+                     else f", diluted GAAP EPS {_figure(eps.iloc[n])}")
+            lines.append(f"- Quarter ended {end.date()}: revenue "
+                         f"{_figure(sales.iloc[n] / 1e9)}B{grew}{filed}")
+    if not lines:
+        return "No published results on file."
+    if ahead := [d for d in dates if d > today]:
+        lines.append(f"Next report: {min(ahead)}.")
+    lines.append("The app holds no revenue consensus: say so in the answer's "
+                 "language, or take it from a page about that same quarter.")
     return "\n".join(lines)
 
 
@@ -324,6 +384,10 @@ def _earnings_quality(code: str, trailing: float | None) -> list[str]:
     return lines
 
 
+# Opens the DCF's grid, which `_ticker_data` prints after every section.
+_GRID = "Sensitivity"
+
+
 def _page_dcf(code: str, ctx: Context) -> str:
     from stocks.views import ticker as reads
 
@@ -340,7 +404,7 @@ def _page_dcf(code: str, ctx: Context) -> str:
         f"{_pct(d.growth)} ({d.growth_source}), WACC {_pct(d.wacc)}, terminal "
         f"{_pct(d.terminal)}, net debt {_figure((d.net_debt or 0) / 1e9)}B, "
         f"{_figure((d.shares or 0) / 1e6, 0)}M diluted shares",
-        "Sensitivity, value a share (rows WACC, columns terminal "
+        f"{_GRID}, value a share (rows WACC, columns terminal "
         + " / ".join(_pct(t) for t in d.terminals) + "):",
     ]
     for wacc, row in zip(d.waccs, d.grid, strict=False):
@@ -396,7 +460,8 @@ def _page_options(code: str, ctx: Context) -> str:
     return iv + pc
 
 
-_PAGE_READERS = {"overview": _page_overview, "valuation": _page_valuation,
+_PAGE_READERS = {"overview": _page_overview, "results": _page_results,
+                 "valuation": _page_valuation,
                  "dcf": _page_dcf, "analysts": _page_analysts,
                  "options": _page_options}
 
@@ -424,6 +489,13 @@ def _ticker_data(args: dict, ctx: Context) -> str:
 
     with ThreadPoolExecutor(max_workers=len(parts)) as pool:
         blocks = list(pool.map(one, parts))
+    # The grid goes last: it is what `_cap` can best lose. In its place it cost
+    # NVDA its analysts, and behind them SE its DCF value.
+    if "dcf" in parts:
+        at = parts.index("dcf")
+        blocks[at], mark, grid = blocks[at].partition(f"\n{_GRID}")
+        if mark:
+            blocks.append(f"## dcf {_GRID.lower()}\n{_GRID}{grid}")
     return _cap(f"{code} as the app's ticker page shows it. Quote these "
                 "figures, labelled as the app's, over a web page's for the "
                 "same measure.\n" + "\n".join(blocks))
@@ -981,12 +1053,14 @@ TOOLS: dict[str, tuple[ToolSpec, Handler]] = {
             "The app's own figures for one company, as its ticker page shows "
             "them. parts: overview (price, distance from the 52-week high, "
             "P/E trailing and forward, margins, growth, FCF yield, ROIC, each "
-            "against its peers, and whether the user holds it), valuation "
+            "against its peers, and whether the user holds it), results (the last "
+            "reports: EPS against consensus, revenue and its growth, the next "
+            "date), valuation "
             "(P/E against its own 1-10 year history), dcf (the app's DCF: "
             "value a share, inputs and a WACC x terminal grid), analysts "
             "(consensus EPS and its revisions, targets, recent rating and "
             "target changes), options (implied volatility, put/call). Use "
-            "first for any question about a company's valuation, multiples, "
+            "first for any question about a company's results, valuation, multiples, "
             "fair value, consensus or risks; the web adds news and what this "
             "lacks.",
             {"type": "object",
@@ -995,7 +1069,7 @@ TOOLS: dict[str, tuple[ToolSpec, Handler]] = {
                             "description": "e.g. BKNG; omit for the one in focus."},
                  "parts": {"type": "array",
                            "items": {"type": "string", "enum": list(PAGE_PARTS)},
-                           "description": "Omit for overview, valuation, dcf "
+                           "description": "Omit for overview, results, valuation, dcf "
                                           "and analysts."}},
              "required": []},
         ), _ticker_data),

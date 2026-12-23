@@ -1823,7 +1823,7 @@ def test_the_page_and_the_ticker_on_screen_reach_the_prompt_and_the_lookup(
     focused: list[str] = []
     monkeypatch.setattr(
         engine.market, "lookup_for",
-        lambda message, watchlist=None, focus="", lang="en", earlier=(): (
+        lambda message, watchlist=None, focus="", lang="en", earlier=(), also=(): (
             focused.append(focus) or []),
     )
     signed_in.post(

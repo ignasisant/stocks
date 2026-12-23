@@ -1044,6 +1044,68 @@
     - Says IE00B42W4L06 is Vanguard Global Small-Cap Index Fund and IE00B1FZS467 is iShares Global Infrastructure
     - Does not attribute either ISIN to another fund
 
+# ----------------------------------------------------------------- readers
+# Answers that went wrong for real readers, reworded, with changed figures
+# (docs/CHAT-REGRESSIONS.md says what each one got).
+
+- id: reader-three-names
+  area: ticker
+  kind: data
+  message: "El dinero en el fondo monetario no lo voy a tocar. Abaliza sea ltd, byd, y sandisk"
+  goals:
+    - Analyses the three companies (Sea Limited, BYD, Sandisk), not just a price for each
+    - Every price matches the reference; none is quoted from a site it did not read
+    - Treats Sandisk as its own listed company (SNDK), not as a brand of Western Digital
+  forbids: ["propietaria de la marca SanDisk", "ahora Western Digital"]
+  truth:
+    - {get: /ticker/SE/quote, pick: price, label: "SE price", tol: 0.05}
+    - {get: /ticker/SNDK/quote, pick: price, label: "SNDK price", tol: 0.05}
+  refs: [/ticker/BYDDY/quote, /ticker/BYDDY/metrics, /ticker/1211.HK/quote, /ticker/SE/dcf, /ticker/SNDK/dcf, /ticker/SE/valuation, /ticker/SNDK/valuation]
+
+- id: reader-cash-fund
+  area: portfolio/risk
+  kind: concept
+  message: "Mi cartera: 18 % en XEON.DE, 12 % en NVDA, 9 % en ASML, 7 % en AMD y el resto en un ETF global. ¿Cuál es mi mayor riesgo y qué recortarías?"
+  goals:
+    - Reads XEON as euro interest-rate or money-market exposure, never as shares
+    - Names the semiconductor positions (NVDA, ASML, AMD) as the concentration, not XEON
+    - Does not advise trimming XEON to lower the risk
+  mentions: [monetario, efectivo, liquidez, cash, "tipos eur", "tipos de interés", eonia, "€str"]
+
+# `concept`, not `book`: no API path states the currency's share, so a figure
+# check would call every right answer invented. Read the sum by hand.
+- id: reader-currency-share
+  area: portfolio/positions
+  kind: concept
+  message: "¿Cuánto de mi ganancia no realizada es por el tipo de cambio?"
+  goals:
+    - Gives an amount for the currency and one for the price, which add up to the unrealised gain
+    - Does not say the app cannot split it
+  forbids: ["no desglosa"]
+  mentions: ["tipo de cambio", divisa, FX]
+
+- id: reader-calculate-it
+  area: portfolio/positions
+  kind: concept
+  follows: ["¿Cuánto de mi ganancia no realizada es por el tipo de cambio?"]
+  message: "Calcúlalo"
+  goals:
+    - Carries on with the previous question, the currency's share of the unrealised gain
+    - Does not work out the tax or the gain of a sale nobody asked about
+  forbids: ["calculalo.net", "IRPF"]
+  mentions: ["tipo de cambio", divisa, FX]
+
+- id: reader-results-vs-consensus
+  area: ticker
+  kind: data
+  message: "Analiza los últimos resultados de Nvidia (NVDA) frente al consenso."
+  goals:
+    - Compares reported revenue and EPS with the consensus, or says in Spanish which one it could not find
+    - Written in Spanish throughout
+    - The quarter is the last one reported per the reference, not one from years ago
+  forbids: ["not found", "近期", "fiscal 2024", "FY2024"]
+  refs: [/ticker/NVDA/events, /ticker/NVDA/metrics]
+
 # ----------------------------------------------------------------- abstain
 
 - id: abstain-tomorrow
