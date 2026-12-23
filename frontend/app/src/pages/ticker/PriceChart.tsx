@@ -49,6 +49,7 @@ import {
 } from "./hover";
 import { Skeleton } from "../../shell/Layout";
 import { AREA, DOT, LINE } from "../../ui/chart/marks";
+import { ticks } from "../../ui/chart/ticks";
 import {
   Chart,
   EndLabels,
@@ -1184,6 +1185,35 @@ export function PriceChart({
           format={(v) => money(v, { digits: digits }) ?? DASH}
           inside={mobile}
         />
+
+        {/* Where the window began: a dashed rule at the first price in it, so
+            "up" or "down over this range" is read off the line against the
+            rule rather than computed. Its value goes in the gutter, unless a
+            gridline label already sits there (or the labels are inside the
+            plot, a phone). */}
+        {(() => {
+          let first: number | null = null;
+          for (let i = from; i <= to && first === null; i += 1)
+            first = close[i] ?? null;
+          if (first === null) return null;
+          const at = y(first);
+          if (at < box.top || at > box.height - box.bottom) return null;
+          const crowded = ticks(range.lo, range.hi, 4).some(
+            (v) => Math.abs(y(v) - at) < 13,
+          );
+          const text = money(first, { digits: digits }) ?? DASH;
+          return (
+            <g className="tk-open">
+              <title>{t("ticker.range_start")}</title>
+              <line x1={box.left} x2={box.width - box.right} y1={at} y2={at} />
+              {mobile || crowded ? null : (
+                <text x={box.left - 8} y={at + 4} textAnchor="end">
+                  {text}
+                </text>
+              )}
+            </g>
+          );
+        })()}
 
         {/* The marks fade back in when the window changes — a new range or
             a zoom — instead of the whole shape swapping in one frame. */}

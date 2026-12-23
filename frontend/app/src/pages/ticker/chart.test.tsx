@@ -70,6 +70,35 @@ describe("PriceChart", () => {
     expect(render(false)).not.toContain("tk-grid-in");
   });
 
+  it("marks where the window began with a dashed rule, its value in the desktop gutter", () => {
+    const rule = (html: string) =>
+      html.match(/<g class="tk-open">(.*?)<\/g>/)?.[1] ?? "";
+    // Starts at 100, which is a gridline: the gutter already prints it.
+    expect(rule(render(false))).toContain("ticker.range_start");
+    expect(rule(render(false))).not.toContain("<text");
+    // Starts between gridlines: the rule says its own value.
+    const off = {
+      ...bars,
+      series: { ...bars.series, Close: close.map((v) => v + 9) },
+    } as Bars;
+    const html = renderToStaticMarkup(
+      <PriceChart
+        bars={off}
+        events={[]}
+        trades={[]}
+        avgCost={null}
+        candles={false}
+        mobile={false}
+        t={(key) => key}
+      />,
+    );
+    expect(rule(html)).toContain("<text");
+    expect(rule(html)).toContain(">109<");
+    // A phone has no gutter to put it in.
+    expect(rule(render(true))).not.toContain("<text");
+    expect(rule(render(true))).toContain("<line");
+  });
+
   it("draws three date labels on a phone and more on a desktop", () => {
     const labels = (html: string) =>
       (html.match(/<g class="tk-xlabels">(.*?)<\/g>/)?.[1] ?? "").split("<text")
