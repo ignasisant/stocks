@@ -12,6 +12,8 @@ Shape notes this parser absorbs:
   (`Currency (Price / share)`) while `Total` is in the account currency.
   Trades are recorded in the *instrument* currency — the ledger stores native
   amounts and converts to EUR at the trade date downstream (stocks.data.fx).
+* London lines are quoted in pence (`GBX`): booked in pounds, a hundredth of
+  the printed figure.
 * Trading 212 charges no commission; the currency-conversion fee column is in
   the account currency and is NOT folded into `fee` (wrong currency for the
   transaction). Fees import as 0.
@@ -23,26 +25,30 @@ Shape notes this parser absorbs:
 * "Dividend (Return of capital)" and its "non us" twin are read the same way
   but book as a return of capital: no income, a lower cost on the position
   (see positions.build).
-* Deposits, withdrawals, interest, currency conversions and result
-  adjustments are skipped with a reason, never silently dropped. Stock-split
-  rows keep the shared skipped-entry shape so validate.resolve_splits can
-  derive the ratio.
+* Deposits, withdrawals, card payments and cashback, interest, currency
+  conversions and result adjustments are skipped with a reason, never silently
+  dropped.
+* A split is two rows of one moment: "Stock split close" takes the old shares
+  out and "Stock split open" puts the new ones in, so the ratio is one over
+  the other. Any other split row keeps the shared skipped-entry shape, for
+  validate.resolve_splits to derive the ratio.
 
 Nothing here writes to the ledger; the Import page previews and commits.
 """
 
 from __future__ import annotations
 
+from stocks.data.listing import quote_unit
 from stocks.portfolio import statement
 from stocks.portfolio.ledger import RETURN_OF_CAPITAL, Transaction
 from stocks.portfolio.statement import CsvFormat, ParseResult, Row, parse_date
 
-# Logical key -> exact Trading 212 header, lowercased (their export is stable,
-# so each key has a single spelling; matching is case-insensitive and
-# whitespace-tolerant only).
+# Logical key -> exact Trading 212 header, lowercased (matching is
+# case-insensitive and whitespace-tolerant only). Their December 2026 exports
+# renamed `Time` to `Time (UTC)`; files saved before still say `Time`.
 _COLS = {
     "action": ("action",),
-    "time": ("time",),
+    "time": ("time", "time (utc)"),
     "isin": ("isin",),
     "ticker": ("ticker",),
     "shares": ("no. of shares",),
@@ -76,7 +82,10 @@ def _skip_reason(rtype: str) -> str:
     t = rtype.lower()
     if "split" in t:
         return "stock split — ratio derived at validation, or add manually"
-    if "deposit" in t or "withdrawal" in t:
+    # The Trading 212 card spends the same cash: "Card debit", "Card credit",
+    # "Spending cashback".
+    if ("deposit" in t or "withdrawal" in t or "cashback" in t
+            or t.startswith("card ")):
         return "cash movement — not position-affecting"
     if "interest" in t:
         return "interest — cash credit, not position-affecting"
@@ -109,8 +118,10 @@ def _build_tx(row: Row, action: str) -> Transaction:
         return _build_dividend(row, date, ticker, action)
 
     qty = row.money("shares")
-    price = row.money("price")
-    currency = row.text("price_ccy") or row.text("total_ccy") or "USD"
+    currency, unit = quote_unit(
+        row.text("price_ccy") or row.text("total_ccy") or "USD"
+    )
+    price = round(row.money("price") * unit, 10)
     if qty <= 0:
         raise ValueError(f"{action} row has no quantity")
     if price <= 0:
@@ -121,17 +132,17 @@ def _build_tx(row: Row, action: str) -> Transaction:
         action=action,
         quantity=qty,
         price=price,
-        currency=currency,
+        currency=currency or "USD",
         note="trading212",
     )
 
 
 def _build_dividend(row: Row, date: str, ticker: str, action: str) -> Transaction:
     qty = row.money("shares")
-    per_share = row.money("price")
-    inst_ccy = row.upper("price_ccy")
-    wht = row.money("wht")
-    wht_ccy = row.upper("wht_ccy")
+    inst_ccy, unit = quote_unit(row.text("price_ccy"))
+    per_share = row.money("price") * unit
+    wht_ccy, wht_unit = quote_unit(row.text("wht_ccy"))
+    wht = round(row.money("wht") * wht_unit, 10)
 
     if qty > 0 and per_share > 0 and inst_ccy:
         # Gross in the instrument currency; withholding as fee when it is
@@ -176,4 +187,29 @@ FORMAT = CsvFormat(
 
 def parse_csv(text: str) -> ParseResult:
     """Parse Trading 212 export CSV text into a ParseResult (no side effects)."""
-    return statement.parse_csv(text, FORMAT)
+    return _pair_splits(statement.parse_csv(text, FORMAT))
+
+
+def _pair_splits(result: ParseResult) -> ParseResult:
+    """Book each "Stock split close" / "open" pair as one split."""
+    closed: dict[tuple[str, str], dict] = {}
+    opened: dict[tuple[str, str], dict] = {}
+    for entry in result.skipped:
+        side = {"stock split close": closed, "stock split open": opened}.get(
+            str(entry.get("type") or "").strip().lower()
+        )
+        if side is not None and entry.get("ticker") and entry.get("quantity"):
+            side[entry["ticker"], entry["date"]] = entry
+    paired = []
+    for key in closed.keys() & opened.keys():
+        old, new = closed[key], opened[key]
+        result.transactions.append(Transaction(
+            date=parse_date(old["date"]),
+            ticker=old["ticker"],
+            action="split",
+            quantity=round(new["quantity"] / old["quantity"], 6),
+            note="trading212",
+        ))
+        paired += [id(old), id(new)]
+    result.skipped = [e for e in result.skipped if id(e) not in paired]
+    return result

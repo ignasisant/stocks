@@ -79,3 +79,45 @@ def test_corrupt_row_skipped_not_imported():
 
 def test_empty_input():
     assert trading212.parse_csv("").transactions == []
+
+
+def test_the_renamed_time_column_and_card_rows():
+    """December 2026 exports say `Time (UTC)` and list the card's payments."""
+    text = T212_CSV.replace("Action,Time,", "Action,Time (UTC),") + (
+        "Card debit,2024-05-01 09:00:00,,,,,,,,-12.00,EUR,,,,EOF6\n"
+        "Card credit,2024-05-02 09:00:00,,,,,,,,3.00,EUR,,,,EOF7\n"
+        "Spending cashback,2024-05-03 09:00:00,,,,,,,,0.12,EUR,,,,EOF8\n"
+    )
+    result = trading212.parse_csv(text)
+    assert result.transactions == trading212.parse_csv(T212_CSV).transactions
+    assert all("cash movement" in s["reason"] for s in result.skipped[-3:])
+    assert result.skipped[-1]["date"].startswith("2024-05-03")
+
+
+def test_pence_are_booked_as_pounds():
+    text = HEADER + (
+        "Market buy,2024-01-03 14:30:15,GB0002634946,BA,BAE Systems,"
+        "10,1250.50,GBX,86.1,145.30,EUR,,,,EOF1\n"
+        "Dividend (Dividend),2024-06-03 12:00:00,GB0002634946,BA,BAE Systems,"
+        "10,18.50,GBX,,2.15,EUR,0.00,GBX,,EOF2\n"
+    )
+    buy, div = trading212.parse_csv(text).transactions
+    assert (buy.price, buy.currency) == (12.505, "GBP")
+    assert (div.price, div.currency, div.fee) == (1.85, "GBP", 0.0)
+
+
+def test_a_split_is_the_ratio_of_its_two_rows():
+    text = HEADER + (
+        "Stock split close,2024-10-09 06:51:13,US0378331005,AAPL,Apple Inc,"
+        "47.31505132,45.33,USD,,,,,,,EOF1\n"
+        "Stock split open,2024-10-09 06:51:13,US0378331005,AAPL,Apple Inc,"
+        "141.94515396,15.11,USD,,,,,,,EOF2\n"
+        "Stock split open,2024-11-09 06:51:13,US5949181045,MSFT,Microsoft,"
+        "20,15.11,USD,,,,,,,EOF3\n"
+    )
+    result = trading212.parse_csv(text)
+    (split,) = result.transactions
+    assert (split.action, split.ticker, split.quantity) == ("split", "AAPL", 3.0)
+    assert split.date == "2024-10-09"
+    # Half a pair says no ratio: left to the validation, as before.
+    assert [s["ticker"] for s in result.skipped] == ["MSFT"]

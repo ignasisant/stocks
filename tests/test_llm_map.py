@@ -1492,3 +1492,34 @@ def test_a_fund_named_in_words_is_placed_by_its_printed_price(monkeypatch):
         "FONDO ALFA RV FI", None, None], "the printed name stays beside its match"
     assert all(set(h) <= {"row", "ticker", "isin", "name", "quantity", "currency",
                           "cost"} for h in found.holdings)
+
+
+@pytest.mark.parametrize("mapped", ["Currency (Total)", "Currency (Price / share)"])
+def test_each_money_column_is_read_in_the_currency_its_header_names(mapped):
+    """Whichever of the two currency columns the model picked, a dollar price
+    is not booked as euros, nor a euro payout as dollars."""
+    header = ["Action", "When", "Ticker", "No. of shares", "Price / share",
+              "Currency (Price / share)", "Total", "Currency (Total)",
+              "Fee", "Currency (Fee)"]
+    grid = [
+        header,
+        ["Buy", "2026-10-01", "AAPL", "2", "150.00", "USD", "273.00", "EUR",
+         "0.27", "EUR"],
+        ["Sell", "2026-10-05", "BA", "10", "1800.00", "GBX", "209.30", "EUR", "", ""],
+        ["Dividend", "2026-10-06", "AAPL", "2", "0.25", "USD", "0.39", "EUR", "", ""],
+        ["Buy", "2026-10-07", "MSFT", "2", "", "", "800.00", "EUR", "1.00", "EUR"],
+    ]
+    at = header.index
+    mapping = {
+        **MAPPING, "header_row": 0, "date_format": "%Y-%m-%d",
+        "decimal": ".", "thousands": "",
+        "columns": {"date": at("When"), "ticker": at("Ticker"), "action": 0,
+                    "quantity": at("No. of shares"), "price": at("Price / share"),
+                    "amount": at("Total"), "currency": at(mapped),
+                    "fee": at("Fee"), "note": None},
+        "action_map": {"buy": "buy", "sell": "sell", "dividend": "dividend"},
+    }
+    got = [(t.ticker, t.price, t.currency, t.fee)
+           for t in llm_map.apply_mapping(grid, mapping).transactions]
+    assert got == [("AAPL", 150.0, "USD", 0.0), ("BA", 18.0, "GBP", 0.0),
+                   ("AAPL", 0.39, "EUR", 0.0), ("MSFT", 400.0, "EUR", 1.0)]
