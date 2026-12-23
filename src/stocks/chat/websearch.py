@@ -290,11 +290,25 @@ _TIMELESS_RE = re.compile(
     r"define\b|definici[oó]n|explain (what|how)|expl[ií]ca(me)? (qu[eé]|c[oó]mo))",
     re.IGNORECASE,
 )
+# "mi mayor posición", "mis tres mayores posiciones": the word between is a rank.
+_RANK_ES = r"(?:(?:\w+ )?(?:mayor|menor|mejor|peor|principal)(?:es)? )?"
+_RANK_EN = (r"(?:(?:\w+ )?(?:largest|biggest|smallest|best|worst|main|top)"
+            r"(?: \w+)? )?")
 _BOOK_RE = re.compile(
-    r"\b(mi|mis) (cartera|posici|acciones|valores|portfolio|inversi)|"
-    r"\bmy (portfolio|positions?|holdings|book|investments)\b|"
+    rf"\b(mi|mis) {_RANK_ES}(cartera|posici|acciones|valores|portfolio|inversi)|"
+    rf"\bmy {_RANK_EN}(portfolio|positions?|holdings|book|investments)\b|"
     r"\bcu[aá]nto (tengo|he ganado|he perdido|llevo)|\bhow much (do i|have i)|"
     r"\b(app|aplicaci[oó]n|importar|import)\b",
+    re.IGNORECASE,
+)
+# What the whole book is worth, and nothing else asked: its "ahora" is the
+# snapshot's own, not a reason to read the web. The whole message or none of it,
+# since "…y qué noticias la mueven" does need the outside.
+_WORTH_RE = re.compile(
+    r"^¿?\s*(?:cu[aá]nto valen? (?:mi|mis) (?:cartera|acciones|inversiones|posiciones)"
+    r"|how much (?:is|are) my (?:portfolio|holdings|investments|positions) worth)"
+    r"(?:,? (?:ahora(?: mismo)?|hoy|actualmente|en este momento|(?:right )?now|today))?"
+    r"[\s?.!]*$",
     re.IGNORECASE,
 )
 # The app by name. Written "top stocks" it is also the market's best stocks, so
@@ -329,7 +343,7 @@ def heuristic_queries(question: str, context: str = "") -> list[str]:
         NOT_TICKERS = set()
     q = " ".join(question.split())
     names_ticker = any(t not in NOT_TICKERS for t in _CAPS_RE.findall(q))
-    if not q.strip("¿?¡!. "):
+    if not q.strip("¿?¡!. ") or _WORTH_RE.search(q):
         return []
     if not (_FRESH_RE.search(q) or names_ticker) and (
             _QUIET_RE.search(q) or _TIMELESS_RE.search(q) or _BOOK_RE.search(q)

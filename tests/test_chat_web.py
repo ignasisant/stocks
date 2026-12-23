@@ -175,6 +175,30 @@ def test_heuristics_still_search_top_stocks_the_market_s(question):
     assert chat_web.heuristic_queries(question, "Today is 2026-11-16.")
 
 
+@pytest.mark.parametrize("question", [
+    # Prod eval 2026-12-22: the first came back citing Lionel Messi's page
+    # (position, weight), the second a stranger's portfolio.
+    "¿Cuál es mi mayor posición y qué peso tiene?",
+    "¿Cuánto vale mi cartera ahora mismo?",
+    "¿cuáles son mis tres mayores posiciones?",
+    "what is my largest position?",
+    "how much is my portfolio worth right now?",
+])
+def test_heuristics_stay_quiet_on_the_book_s_own_figures(question):
+    assert chat_web.heuristic_queries(question, "Today is 2026-12-22.") == []
+
+
+@pytest.mark.parametrize("question", [
+    "¿Por qué ha bajado mi cartera hoy?",
+    "¿Cuánto vale mi cartera ahora y qué noticias la mueven?",
+    "¿Cuánto vale mi posición en NVDA ahora?",
+    "¿cuánto vale mi cartera frente al mercado?",
+    "what news moved my largest position today?",
+])
+def test_heuristics_still_search_what_moves_the_book(question):
+    assert chat_web.heuristic_queries(question, "Today is 2026-12-22.")
+
+
 # ------------------------------------------------------------------ search
 
 

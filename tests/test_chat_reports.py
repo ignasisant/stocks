@@ -299,3 +299,36 @@ def test_dividend_years_carry_the_spanish_credit(tmp_path, monkeypatch):
     line = found.line()
     assert "net received 120.00 EUR" in line and "art. 80 LIRPF" in line
     assert "statement did not report it" in line
+
+
+def test_every_year_booked_is_in_the_income_and_its_total(tmp_path, monkeypatch):
+    """Prod eval 2026-12-22: "¿Cuántos dividendos he cobrado?" was answered
+    41,24 €, the last two years, over a ledger that holds three and 54,50 €."""
+    from stocks.portfolio import dividends, ledger
+
+    db = tmp_path / "prices.db"
+    db.touch()
+
+    def paid(day, ticker, gross, fee=0.0):
+        return Transaction(date=day, ticker=ticker, action="dividend", quantity=0,
+                           price=gross, fee=fee, currency="USD")
+
+    rows = [paid("2024-08-15", "OLD", 13.26), paid("2025-02-13", "AAPL", 25.62, 2.0),
+            paid("2026-03-12", "MSFT", 15.62)]
+    monkeypatch.setattr(ledger, "all_transactions", lambda _db: rows)
+    monkeypatch.setattr(dividends, "prefetch", lambda _pairs: None)
+    monkeypatch.setattr(dividends, "converter", lambda _base: (lambda a, c, d: a))
+    found = income.build(db, None, today=TODAY)
+    assert [y.year for y in found.years] == [2026, 2025, 2024]
+    line = found.line()
+    assert "- 2024: 1 payments, gross 13.26 EUR" in line
+    assert ("- all years, 2024-2026: 3 payments, gross 54.50 EUR, withheld at "
+            "source 2.00 EUR, net received 52.50 EUR") in line
+    # Who paid is told for the newest years only: a long ledger stays short.
+    assert "MSFT 15.62" in line and "OLD" not in line
+
+
+def test_one_year_of_dividends_needs_no_total():
+    year = income.Year(2026, 10.0, 0.0, 0.0, 0.0, 1, 0, ())
+    line = income.Income(currency="EUR", spanish=False, years=(year,)).line()
+    assert "all years" not in line
