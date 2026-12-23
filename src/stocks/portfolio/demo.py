@@ -4,7 +4,8 @@ Everything on the Portfolio page derives from the ledger, so an account that
 has not imported yet finds positions, P/L, allocation, risk, dividends, fees
 and the tax report all blank at once. The Import page answers that with a real
 broker statement (`platforms.Platform.sample`), which is the honest path and
-the one to take when the reader is ready to import. This module answers the
+the one to take when the reader is ready to import. The example's rows are written under
+this module's mark too (`example.is_example`). This module answers the
 other half of it: a reader who has not decided yet, and wants to *look* first.
 
 Three rules keep a fabricated book from becoming a liability in an app that
@@ -14,8 +15,9 @@ also files tax reports:
   what `fees.broker_of` reads a row's origin from, so demo rows are one SQL
   `LIKE` away everywhere and show up under their own name in the Fees and
   Custody views rather than posing as a broker.
-* **The first real import wipes them.** Both commit paths (the Import page and
-  the assistant) call `clear()` before writing, so a real book never has
+* **The first real rows wipe them.** Both commit paths (the Import page and
+  the assistant) call `clear()` before writing, and a typed row takes them out
+  in its own transaction (`edits.commit`), so a real book never has
   invented lots mixed into its cost basis. They are also excluded from the
   duplicate/oversell baseline the incoming batch is validated against, since
   they are about to be gone.
@@ -189,6 +191,13 @@ def stale(path: Path = DB_PATH) -> bool:
     book = [(t.date, t.ticker, t.action, t.quantity, t.price, t.fee)
             for t in transactions()]
     return _shape(held) != _shape(book)
+
+
+def drop(conn: sqlite3.Connection) -> None:
+    """`clear` inside a transaction the caller holds open."""
+    conn.executemany(
+        "DELETE FROM transactions WHERE id = ?", [(i,) for i in _demo_ids(conn)]
+    )
 
 
 def clear(path: Path = DB_PATH) -> int:

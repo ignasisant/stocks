@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { acceptOf, nameOf, reportUnreadable, written } from "./api";
+import { acceptOf, commit, nameOf, reportUnreadable, written } from "./api";
 import type { Preview, Row } from "./api";
 
 const KINDS = ["csv", "pdf", "xlsx"];
@@ -64,6 +64,23 @@ describe("reportUnreadable", () => {
       error: "NotReadableError",
       message: "could not be read",
     });
+  });
+});
+
+describe("commit", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("names the file its rows came from, so the example is known as one", async () => {
+    const fetch = vi.fn().mockRejectedValue(new TypeError("offline"));
+    vi.stubGlobal("fetch", fetch);
+    const preview = { platform: "revolut", digest: "d1g3st", importable: [] };
+    const file = { filename: "a.csv", content: "", bytes: 0 };
+    await commit(preview as unknown as Preview, file, "", {
+      on: false,
+      confirm: "",
+    }).catch(() => undefined);
+    const [, init] = fetch.mock.calls[0]!;
+    expect(JSON.parse(init.body).expect).toBe("d1g3st");
   });
 });
 

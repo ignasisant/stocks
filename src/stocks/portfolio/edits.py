@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from stocks import storage
-from stocks.portfolio import mergers, positions, transfers, traspasos
+from stocks.portfolio import demo, mergers, positions, transfers, traspasos
 from stocks.portfolio.fees import broker_of
 from stocks.portfolio.ledger import ACTIONS, DB_PATH, Transaction, connect
 from stocks.portfolio.ledger import _row_to_tx as _from_sql
@@ -167,7 +167,19 @@ class Changeset:
 def plan(ops: list[dict], path: Path = DB_PATH) -> Plan:
     """What `ops` would do to the book at `path`. Writes nothing."""
     with closing(connect(path)) as conn:
-        return _plan(_rows(conn), ops)
+        return _plan(_basis(_rows(conn), ops), ops)
+
+
+def _adds_only(ops: Any) -> bool:
+    return isinstance(ops, list) and all(
+        isinstance(op, dict) and op.get("op") == "add" for op in ops
+    )
+
+
+def _basis(rows: list[Transaction], ops: Any) -> list[Transaction]:
+    """The rows an edit is planned over: without the demo book when all it does
+    is add rows, because `commit` takes the demo rows out with them."""
+    return demo.without(rows) if _adds_only(ops) else rows
 
 
 def _plan(rows: list[Transaction], ops: list[dict]) -> Plan:
@@ -491,7 +503,7 @@ def commit(
     with closing(connect(path)) as conn:
         conn.execute("BEGIN IMMEDIATE")
         try:
-            rows = _rows(conn)
+            rows = _basis(_rows(conn), ops)
             planned = _plan(rows, ops)
             if planned.token != token:
                 raise Stale("the book changed since this edit was shown; plan it again")
@@ -500,6 +512,9 @@ def commit(
             if planned.problems:
                 raise EditError("; ".join(planned.problems))
             final = _write(conn, planned.changes)
+            if _adds_only(ops):
+                # A row the reader typed ends the demo book, as an import does.
+                demo.drop(conn)
             at = _now()
             cur = conn.execute(
                 "INSERT INTO changes (at, source, summary, rows) VALUES (?,?,?,?)",

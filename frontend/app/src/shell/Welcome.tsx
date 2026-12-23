@@ -529,13 +529,16 @@ export function Welcome({
   const anyProfile = () =>
     risk || horizon || knowledge || focus.length || constraints.length || notes.trim();
 
-  function finish() {
-    if (notes.trim()) answered("text");
+  /** The last question's two buttons: both store the questions before it.
+   *  Skipping leaves out the note alone, not the answers already given. */
+  function finish(text: string) {
+    if (text.trim()) answered("text");
     else skipped();
-    if (!anyProfile()) return move("done");
+    const picked = risk || horizon || knowledge || focus.length || constraints.length;
+    if (!picked && !text.trim()) return move("done");
     setBusy(true);
     setFailed(false);
-    saveProfile({ risk, horizon, knowledge, focus, constraints, notes })
+    saveProfile({ risk, horizon, knowledge, focus, constraints, notes: text })
       .then(() => setAt("done"))
       .catch(() => setFailed(true))
       .finally(() => setBusy(false));
@@ -1051,14 +1054,11 @@ export function Welcome({
           type="button"
           className="ag-tour-quiet"
           disabled={busy}
-          onClick={() => {
-            skipped();
-            move("done");
-          }}
+          onClick={() => finish("")}
         >
           {t("tour.wz_skip")}
         </button>
-        {cta(t("tour.wz_finish"), finish)}
+        {cta(t("tour.wz_finish"), () => finish(notes))}
       </>
     );
   } else {

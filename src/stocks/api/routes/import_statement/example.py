@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
+from functools import cache
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
 
 from stocks.api.routes.import_statement.upload import _platform
+from stocks.portfolio import platforms
 
 router = APIRouter(prefix="/import", tags=["import"])
 
@@ -22,6 +25,25 @@ _SAMPLE_MEDIA = {
     "pdf": "application/pdf",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
+
+
+@cache
+def _digests() -> frozenset[str]:
+    files = (_ASSETS / p.sample for p in platforms.PLATFORMS if p.sample)
+    return frozenset(
+        hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in files
+        if path.is_file()
+    )
+
+
+def is_example(digest: str) -> bool:
+    """Whether these bytes are a statement shipped here, not the reader's own.
+
+    Its rows are written as demo rows (`portfolio.demo`): labelled everywhere,
+    and gone with the first real import.
+    """
+    return digest in _digests()
 
 
 @router.get(
@@ -61,8 +83,9 @@ def sample(
 
     When to offer it is the client's to get right, and the page's rule is
     worth copying: only to an account with nothing to lose. Committing someone
-    else's trades into a real book is a trap rather than a tour, and nothing
-    here can tell the two apart. For a reader who has not decided to import
+    else's trades into a real book is a trap rather than a tour. A commit knows
+    these bytes (`is_example`) and marks their rows as demo ones, so the first
+    real import removes them. For a reader who has not decided to import
     anything yet, `POST /v1/portfolio/demo` is the other answer.
     """
     chosen = _platform(platform)

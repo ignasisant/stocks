@@ -314,7 +314,7 @@
   "import.dismiss_short": "Descartar la nota",
   "import.last_help_short": "Borrar deshace exactamente esa importación. Descartar oculta esta nota y conserva las filas.",
   "import.empty_title": "Todavía no hay transacciones",
-  "import.sample_short": "¿Sin extracto a mano? Prueba el flujo con uno de ejemplo: se lee, se revisa y se confirma igual que el tuyo, y se deshace con «Borrar la última importación».",
+  "import.sample_short": "¿Sin extracto a mano? Prueba el flujo con uno de ejemplo: se lee, se revisa y se confirma igual que el tuyo. Se borra al importar el tuyo.",
   "import.work_reading": "Leyendo el extracto",
   "import.venue_none": "No encontramos ningún mercado en {currency} para este código.",
   "import.venue_choose": "Elegir su mercado",

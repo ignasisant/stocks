@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from stocks import accounts, loaders, obs
 from stocks.api.deps import Account, ImportWrite, Writer
-from stocks.api.routes.import_statement import doubts
+from stocks.api.routes.import_statement import doubts, example
 from stocks.api.routes.import_statement.lookups import _within
 from stocks.api.routes.import_statement.upload import (
     BOOK_KEY,
@@ -431,9 +431,15 @@ def commit(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail
         )
 
+    # The shipped example goes in as the demo book does: under its own name, and
+    # out with the first real import instead of mixed into it.
+    sample = example.is_example(digest)
+    if sample:
+        origin = demo.BROKER
     # Activation, read before anything is written: the account's first real
-    # import is the one the funnel counts, and a wipe-and-reimport is not it.
-    first = not demo.has_real(account.db)
+    # import is the one the funnel counts; a wipe-and-reimport is not it, and
+    # neither is the example.
+    first = not sample and not demo.has_real(account.db)
     if body.wipe:
         # Past the last refusal: the statement is going in, so the book it
         # replaces can go. `clear` takes the demo rows with it.
@@ -451,8 +457,9 @@ def commit(
     # A sale refused only for want of shares is usually waiting on a split or a
     # transfer that has not landed yet: kept, Import offers it back once the
     # book can carry it (`GET /import/checkup`).
-    held.seen_broker(origin, account.db)
-    held.keep(checked.rejected, origin, account.db)
+    if not sample:
+        held.seen_broker(origin, account.db)
+        held.keep(checked.rejected, origin, account.db)
     stamped = datetime.now(UTC).isoformat(timespec="seconds")
     last_import.save(
         last_import.ImportRecord(

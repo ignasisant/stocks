@@ -76,12 +76,15 @@ def test_a_file_that_is_not_a_statement_is_refused_in_words(page: Page, sign_in)
 def test_the_same_file_twice_is_all_duplicates(page: Page, sign_in):
     sign_in()
     page.goto("/import")
-    _drop(page, "revolut.csv", SAMPLE)
+    # The shipped example is known by its bytes and replaces itself; one byte
+    # more and it is a statement like any other.
+    statement = SAMPLE.read_bytes() + b"\n"
+    _drop(page, "revolut.csv", statement)
     commit = page.get_by_role("button", name="Confirm into the portfolio")
     expect(commit).to_be_enabled(timeout=20_000)
     commit.click()
     expect(page.get_by_text(re.compile(r"^Imported \d+;"))).to_be_visible()
-    _drop(page, "revolut.csv", SAMPLE)
+    _drop(page, "revolut.csv", statement)
     expect(page.get_by_text(re.compile("already in your portfolio", re.I)).first).to_be_visible(timeout=20_000)
     expect(page.get_by_role("button", name="Confirm into the portfolio")).to_be_disabled()
 
