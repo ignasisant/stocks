@@ -1115,14 +1115,18 @@ def visits(
     is the external human views whose referrer is a results page: the organic
     share. `by_source` is the external human views per campaign token, the same
     key the signups use (`first_source`), so the two can sit side by side.
+    `by_source_daily` is those same views per day, one list per token aligned to
+    `daily`.
     `tiktok` is the external human views from TikTok, by tag or by referrer
     host; `tiktok_tagged` is the part that carried the tag (the rest came with
     no link tag, only a TikTok referrer).
     """
     today = today or datetime.now(UTC).date()
     window = [(today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
-    daily = {d: {"day": d, "human": 0, "automated": 0, "tiktok": 0} for d in window}
+    daily = {d: {"day": d, "human": 0, "automated": 0} for d in window}
+    at = {d: i for i, d in enumerate(window)}
     sources: Counter = Counter()
+    per_day: dict[str, list[int]] = {}
     tiktok = tiktok_tagged = 0
     human = automated = from_app = search = 0
     for line in lines:
@@ -1139,11 +1143,11 @@ def visits(
         human += 1
         daily[day]["human"] += 1
         sources[line["src"]] += 1
+        per_day.setdefault(line["src"], [0] * days)[at[day]] += 1
         search += _is_search(line["ref"])
         if _is_tiktok(line["src"], line["ref"]):
             tiktok += 1
             tiktok_tagged += line["src"].startswith("tiktok")
-            daily[day]["tiktok"] += 1
     return {
         "status": "ok",
         "error": "",
@@ -1159,6 +1163,7 @@ def visits(
             {"source": s, "views": n}
             for s, n in sorted(sources.items(), key=lambda kv: (-kv[1], kv[0]))
         ],
+        "by_source_daily": per_day,
     }
 
 

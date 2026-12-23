@@ -198,9 +198,11 @@ export type Visits = {
   tiktok?: number;
   /** The part of `tiktok` that carried the tag (the rest has only the referrer). */
   tiktok_tagged?: number;
-  daily?: { day: string; human: number; automated: number; tiktok?: number }[];
+  daily?: { day: string; human: number; automated: number }[];
   /** Human views per campaign token: the key the signups carry too. */
   by_source?: { source: string; views: number }[];
+  /** The same views per day, aligned to `daily`. Absent on older snapshots. */
+  by_source_daily?: Record<string, number[]>;
 };
 
 /** How the app held up: what browsers and the server reported, aggregated. */
