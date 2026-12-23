@@ -1,12 +1,13 @@
 /**
- * The scheduled runs, at the top of the thread list.
+ * The daily summaries, at the top of the thread list.
  *
  * One job — the AI briefing, the one summary a day — going out at the
  * reader's own time and days, or after the US close (`notify/schedule.py`),
  * and each run filed as a thread of its own. So the block is the job first
  * (when, and a switch), then the runs it filed: a push notification lands on
  * one of those threads, and the reader looking for it later finds it here
- * rather than buried among the conversations they started.
+ * rather than buried among the conversations they started. Folded, the block
+ * still shows the latest one, with its dot while it is unread.
  *
  * Folded state is the browser's (a screen's layout, not the account's): read
  * once, and a storage that throws only means it opens folded.
@@ -303,7 +304,12 @@ export function Scheduled({
   if (searching && !runs.length) return null;
 
   const shown = open || searching;
-  const visible = all || searching ? runs : runs.slice(0, FIRST_RUNS);
+  const visible = all || searching ? runs : runs.slice(0, shown ? FIRST_RUNS : 1);
+  const list = visible.map((conv) => (
+    <div key={conv.id} className="ag-sched-run">
+      {renderRun(conv)}
+    </div>
+  ));
   const save = (job: string) => (next: Schedule) =>
     send<Prefs>("PUT", `/schedules/${job}`, next).then((fresh) => {
       if (fresh.schedules) setSlots(fresh.schedules);
@@ -327,6 +333,7 @@ export function Scheduled({
           <Glyph name="back" size={15} />
         </span>
       </button>
+      {!shown && list}
       {shown && (
         <div className="ag-sched-body">
           {!searching &&
@@ -346,11 +353,7 @@ export function Scheduled({
           {!searching && !runs.length && (
             <p className="ag-chat-note">{t("chat.sched_none")}</p>
           )}
-          {visible.map((conv) => (
-            <div key={conv.id} className="ag-sched-run">
-              {renderRun(conv)}
-            </div>
-          ))}
+          {list}
           {!all && !searching && runs.length > FIRST_RUNS && (
             <button
               type="button"

@@ -203,6 +203,14 @@ def test_a_trade_missing_a_figure_opens_a_form_then_the_trade_to_confirm(
     assert diff["messageId"] == f"diff_{offer['id']}"
     assert len(all_transactions(account.db)) == 3
 
+    # Review pressed again because its answer was lost: the trade it became
+    # has not been seen, so nothing is booked.
+    review = {"interruptId": offer["id"], "status": "resolved", "payload": {
+        "approved": True, "form": {**data["form"], "quantity": "50"}}}
+    again = signed_in.post("/v1/chat/runs", json=run(resume=[review]))
+    assert again.status_code == 409
+    assert len(all_transactions(account.db)) == 3
+
     done = answer(signed_in, offer["id"])
     assert done[-1]["result"]["proposal"]["state"] == "done"
     added = all_transactions(account.db)[-1]

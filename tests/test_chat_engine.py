@@ -710,6 +710,7 @@ def test_a_key_that_times_out_twice_sits_out_the_rest_of_the_round(
     from stocks.chat.engine import completion
 
     monkeypatch.setattr(completion, "_key_resting", {})
+    monkeypatch.setattr(completion, "_key_slow", {})
     calls = []
 
     def hung(*_a, **_k):
@@ -720,20 +721,28 @@ def test_a_key_that_times_out_twice_sits_out_the_rest_of_the_round(
     monkeypatch.setattr(providers["gemini"], "complete", hung)
     prefs = enc("gemini")
 
-    def ask(slow):
+    def ask(slow, timeout_s=0.05):
         return engine.complete_attempts(
-            prefs, "sys", [{"role": "user", "content": "x"}], 0.05,
+            prefs, "sys", [{"role": "user", "content": "x"}], timeout_s,
             spend_free=lambda _p: True, slow=slow)
 
     round_ = {}
     assert [ask(round_) for _ in range(4)] == ["Free answer."] * 4
     assert len(calls) == 2
-    # The next round tries the key again, and a caller with no round never
-    # sets it aside.
+    # The night's next round, no more patient, does not pay for it again...
     ask({})
+    assert len(calls) == 2
+    # ...one with a longer deadline still asks, and so does a caller with no
+    # round, which never sets it aside.
+    ask({}, 0.1)
     ask(None)
     ask(None)
     assert len(calls) == 5
+    # The rest lifts by itself.
+    slot, (_at, deadline) = next(iter(completion._key_slow.items()))
+    completion._key_slow[slot] = (time.monotonic() - 1, deadline)
+    ask({})
+    assert len(calls) == 6
 
 
 def test_a_key_that_answers_between_timeouts_stays_in_the_round(
@@ -741,6 +750,7 @@ def test_a_key_that_answers_between_timeouts_stays_in_the_round(
     from stocks.chat.engine import completion
 
     monkeypatch.setattr(completion, "_key_resting", {})
+    monkeypatch.setattr(completion, "_key_slow", {})
     answers = iter(["slow", "fast", "slow", "fast"])
     calls = []
 
@@ -2391,6 +2401,20 @@ def test_a_queue_past_its_minute_hands_back_the_wait_to_count_down(
     # the wait the panel counts down before asking again by itself.
     assert len(free.tries) == 2
     assert (done.error, done.wait) == ("chat.free_busy", 46)
+
+
+def test_a_free_chain_minutes_away_says_so_at_once(
+        providers, paths, monkeypatch):
+    from stocks import llm
+
+    free = Busy("free", busy=99, wait=329.2)
+    monkeypatch.setattr(llm, "PROVIDERS", {**providers, "free": free})
+    seen = list(engine.answer_stream(prefs=dict(BASE_PREFS), message="hola",
+                                     **paths))
+    done = next(v for k, v in seen if k == "done")
+    # Not worth queueing for, but the reader learns when to come back.
+    assert len(free.tries) == 1
+    assert (done.error, done.wait) == ("chat.free_busy", 330)
 
 
 def test_a_free_chain_spent_for_the_day_says_so(providers, paths, monkeypatch):

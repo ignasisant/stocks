@@ -414,7 +414,7 @@ def card_path(chat_path: Path) -> Path:
 
 
 def thread_title(day: str, lang: str) -> str:
-    """"Daily action · 3 Oct" — the card's day, in the card's language."""
+    """"Daily summary · 3 Oct" — the card's day, in the card's language."""
     from stocks.i18n import translate
 
     when = date.fromisoformat(day)

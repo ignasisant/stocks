@@ -123,6 +123,8 @@ import {
 } from "./docs";
 import { pastedShot, pastedStatement, sorted, withheldFile } from "./pasted";
 import { queueStep } from "./queue";
+import { useKept, useKeptRef } from "./kept";
+import { report } from "../shell/errors";
 import { encoded, keepPicture, MAX_SHOTS, refused, wordsOf, type Way } from "./shots";
 import { Model } from "./Settings";
 
@@ -274,6 +276,7 @@ export function Composer({
   state,
   busy,
   reading,
+  settling = false,
   onSend,
   onStop,
   onSave,
@@ -287,6 +290,8 @@ export function Composer({
   busy: boolean;
   /** A statement is being read, or written. The clip and Send both wait. */
   reading: boolean;
+  /** The conversation is still being fetched: Send waits for it. */
+  settling?: boolean;
   onSend: (
     text: string,
     spoken?: boolean,
@@ -316,12 +321,12 @@ export function Composer({
   useEffect(() => writeDraft(COMPOSER_DRAFT, text), [text]);
   const [picking, setPicking] = useState(false);
   const byok = state.providers.some((p) => p.id === state.answering && p.needs_key);
-  const [deep, setDeep] = useState(() => byok && keptDeep());
+  const [deep, setDeep] = useKept("deep", () => byok && keptDeep());
   const file = useRef<HTMLInputElement | null>(null);
   const field = useRef<HTMLTextAreaElement | null>(null);
   // The field holds a transcript, so the turn it becomes is badged as spoken.
   // Cleared with the field: a reader who deletes it all and types has typed.
-  const spoken = useRef(false);
+  const spoken = useKeptRef("spoken", () => false);
   const clip = useRef<Dictation | null>(null);
   // What the field held when the recording started: the words being said are
   // drawn after it, and the transcript replaces them there.
@@ -333,27 +338,32 @@ export function Composer({
     key: string;
     slots: Record<string, number>;
   } | null>(null);
+  // What rides with the next question outlives this component (`kept.ts`): a
+  // look at the list or at the settings must not cost the reader their files.
   // Pasted pictures, oldest first. No `url` yet is one still being decoded;
   // no `text` yet is one still being read.
-  const [shots, setShots] = useState<{ id: number; url?: string; text?: string }[]>([]);
-  const [shotError, setShotError] = useState<{
+  const [shots, setShots] = useKept<{ id: number; url?: string; text?: string }[]>(
+    "shots",
+    () => [],
+  );
+  const [shotError, setShotError] = useKept<{
     key: string;
     slots: Record<string, number>;
-  } | null>(null);
+  } | null>("shotError", () => null);
   // The pictures still wanted: one taken back mid-reading must neither come
   // back when its reading lands nor apologise when it fails.
-  const wanted = useRef(new Set<number>());
+  const wanted = useKeptRef("wanted", () => new Set<number>());
   // Send was pressed while something riding with the question was still
   // being read, or while an answer was still being written: the question
   // goes by itself once that is done.
-  const [queued, setQueued] = useState(false);
+  const [queued, setQueued] = useKept("queued", () => false);
   // The thread it was queued in. Leaving a thread mid-answer ends `busy`
   // there, and that must not read as the answer being in.
-  const queuedIn = useRef<string | null | undefined>(undefined);
-  const shotId = useRef(0);
+  const queuedIn = useKeptRef<string | null | undefined>("queuedIn", () => undefined);
+  const shotId = useKeptRef("shotId", () => 0);
   // The documents for the next question, oldest first. No `text` yet is a
   // PDF still being read.
-  const [docs, setDocs] = useState<
+  const [docs, setDocs] = useKept<
     {
       id: number;
       name: string;
@@ -362,15 +372,15 @@ export function Composer({
       pages?: number;
       read?: number;
     }[]
-  >([]);
-  const [docError, setDocError] = useState<{
+  >("docs", () => []);
+  const [docError, setDocError] = useKept<{
     key: string;
     slots: Record<string, number>;
-  } | null>(null);
-  const docsWanted = useRef(new Set<number>());
-  const docId = useRef(0);
+  } | null>("docError", () => null);
+  const docsWanted = useKeptRef("docsWanted", () => new Set<number>());
+  const docId = useKeptRef("docId", () => 0);
   // A PDF that has arrived and has not been told what it is for.
-  const [pdf, setPdf] = useState<{ file: File; via: Way } | null>(null);
+  const [pdf, setPdf] = useKept<{ file: File; via: Way } | null>("pdf", () => null);
   // A file was pasted and the browser kept it back (an iPhone does): the clip
   // is offered in its place.
   const [withheld, setWithheld] = useState(false);
@@ -438,11 +448,18 @@ export function Composer({
           setText(join(before.current, words)),
         );
         setTaping(true);
-      } catch {
-        // Denying the microphone is an answer, not a failure: nothing is
-        // drawn, and the button goes back to where it was.
+      } catch (failure) {
+        // A phone that once said no never asks again, so a refusal is said
+        // too: a button that does nothing reads as broken.
         clip.current = null;
         setText(before.current);
+        const why = failure instanceof Error ? failure.name : "";
+        const denied = why === "NotAllowedError";
+        setVoiceError({
+          key: denied ? "chat.voice_denied" : "chat.voice_no_mic",
+          slots: {},
+        });
+        if (!denied) report("rejection", failure, "chat.voice");
       }
       return;
     }
@@ -640,6 +657,8 @@ export function Composer({
   const unread = shots.length > read.length;
   // What Send waits for: everything that rides with the question is in.
   const waiting = unread || unstudied;
+  // Or for the thread it goes to: still being fetched, or taking a statement.
+  const held = busy || reading || settling;
   // Said once each: two long pastes are one sentence, not the same one twice.
   const cuts = [
     ...new Set(
@@ -657,7 +676,7 @@ export function Composer({
     if (live) return;
     // Pressed before the reading or the answer is in: held, and sent by the
     // effect below.
-    if (busy || waiting) {
+    if (held || waiting) {
       if (text.trim() || shots.length || docs.length) {
         queuedIn.current = thread;
         setQueued(true);
@@ -700,7 +719,13 @@ export function Composer({
   // went to another thread, where it was never asked (`queueStep`).
   useEffect(() => {
     if (!queued) return;
-    const step = queueStep({ from: queuedIn.current, thread, busy, waiting, live });
+    const step = queueStep({
+      from: queuedIn.current,
+      thread,
+      busy: held,
+      waiting,
+      live,
+    });
     if (step === "drop") {
       setQueued(false);
       return;
@@ -710,9 +735,18 @@ export function Composer({
     // Fires when the wait ends only: `submit` is new every render, and
     // re-running on it could send the queued question twice.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [queued, waiting, busy, live, thread]);
+  }, [queued, waiting, held, live, thread]);
 
-  // Pressed while typing, Stop and the queue's ✕ leave the focus in the field.
+  // Queued before its thread had an id, and the composer goes: whichever thread
+  // is drawn next is not known to be its own. The words stay in the draft.
+  useEffect(
+    () => () => {
+      if (queuedIn.current == null) setQueued(false);
+    },
+    [queuedIn, setQueued],
+  );
+
+  // Pressed while typing, Send, Stop and the queue's ✕ leave the focus in the field.
   // On a phone a field losing focus brings the tab bar back (`data-kbd`,
   // Layout) and the keyboard down, the composer jumps, and the click that
   // ends the tap lands where the button was, on nothing.
@@ -902,9 +936,9 @@ export function Composer({
         />
       )}
       {/* Waiting on the answer only: a reading says it in its own line. */}
-      {queued && busy && !waiting && (
+      {queued && held && !waiting && (
         <div className="ag-chat-queue" role="status">
-          <span>{t("chat.queued")}</span>
+          <span>{t(busy ? "chat.queued" : "chat.queued_soon")}</span>
           <button
             type="button"
             className="ag-chat-doc-x"
@@ -1090,6 +1124,12 @@ export function Composer({
             className="ag-chat-send"
             disabled={busy || live || (!text.trim() && !shots.length && !docs.length)}
             aria-label={t("chat.send")}
+            onMouseDown={keepField}
+            // Then the keyboard goes, on a phone: the answer needs the room.
+            onClick={() => {
+              if (window.matchMedia("(pointer: coarse)").matches)
+                (document.activeElement as HTMLElement | null)?.blur();
+            }}
           >
             <Glyph name="send" size={18} />
           </button>

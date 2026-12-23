@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import time
 from typing import Literal
@@ -275,18 +276,17 @@ def _topics(topic: str, message: str) -> list[str]:
     return [f"ticker:{n}" for n in typed]
 
 
-def _rewind(paths: UserPaths) -> tuple[str, dict, list[str], list[dict]]:
-    """Take the last answer and its question off the thread; return the
+def _last_exchange(paths: UserPaths) -> tuple[str, dict, list[str], list[dict], int]:
+    """The exchange a regenerate or an edit takes the place of: the
     question, the ticker brief it was asked with ({} for a typed one —
     `engine.prepare` files it on the turn, so regenerating "Analyse with AI"
     asks the same analysis again, not its one-line label), what its pasted
-    screenshots showed and the documents attached to it, which a second
-    answer needs as much as the first did.
+    screenshots showed, the documents attached to it — which a second answer
+    needs as much as the first did — and where in the thread it starts.
 
-    Both, not just the answer: the engine appends the question it is given, so
-    leaving the old one in place would file it twice with two answers under it.
-    Asking the same question again is what regenerating *is* — the thread ends
-    up holding one pair, the new one.
+    The pair stays on the thread until the new answer is there to replace it
+    (`engine.prepare`, `replace_at`): a run that fails, or is stopped, leaves
+    the reader the answer they had.
     """
     from stocks.chat import conversations
 
@@ -302,14 +302,13 @@ def _rewind(paths: UserPaths) -> tuple[str, dict, list[str], list[dict]]:
             status_code=status.HTTP_409_CONFLICT,
             detail="the answer on this thread has no question above it",
         )
-    conversations.save_chat(history[:-2], paths.chat)
     # The same prompt again, to get another answer: not the one kept for it.
     engine.forget_answers(paths.chat)
     briefed = asked.get("brief")
     return (str(asked["content"]).strip(),
             briefed if isinstance(briefed, dict) else {},
             screenshot.kept(asked.get("screenshots")),
-            document.kept(asked.get("documents")))
+            document.kept(asked.get("documents")), len(history) - 2)
 
 
 def _answer(entry: ResumeEntry) -> Verdict:
@@ -410,7 +409,7 @@ def ask(
             reply = engine.settle_proposal(
                 chat_path=paths.chat, watchlist=paths.watchlist,
                 proposal_id=entry.interrupt_id, approve=said.approved, lang=lang,
-                ticker=said.ticker, args=said.args, form=said.form,
+                thread=thread, ticker=said.ticker, args=said.args, form=said.form,
                 db=paths.db,
             )
         except LookupError as exc:
@@ -438,11 +437,12 @@ def ask(
     guided = guide_ai.owns(conversations.active_conversation(paths.chat)["id"], prefs)
     answering = runs.on_thread(str(paths.chat), thread)
     if (props.regenerate or props.edit) and answering is not None and answering.live:
-        # Checked before the rewind, which would otherwise take the pair off
-        # the thread for a run that is then refused.
+        # Checked before the last exchange is read: the one being written is
+        # about to be it.
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                             detail="this thread is still being answered")
     angle = props.brief
+    replace_at = -1
     shots = props.screenshots
     if shots and not props.regenerate and not props.edit:
         # The paste was logged when it was read (`shot.ok`); this is the half
@@ -458,14 +458,14 @@ def ask(
                   pasted=sum(1 for doc in docs if not doc["name"]),
                   cut=sum(1 for doc in docs if doc["cut"]), depth=props.depth)
     if props.regenerate:
-        message, briefed, shots, docs = _rewind(paths)
+        message, briefed, shots, docs, replace_at = _last_exchange(paths)
         if briefed.get("ticker") == focus:
             angle = str(briefed.get("angle") or "")
     elif props.edit:
         # The words are new, so the brief the old ones stood for is not asked
         # again; the pictures and the documents are the same ones, as the
         # server kept them.
-        _, _, shots, docs = _rewind(paths)
+        _, _, shots, docs, replace_at = _last_exchange(paths)
     if message and not props.regenerate:
         conversations.add_topics(thread, _topics(props.topic, message), paths.chat)
     held = session_keys(x_chat_provider, x_chat_key)
@@ -477,6 +477,7 @@ def ask(
         "brief": angle,
         "screenshots": shots,
         "documents": docs,
+        "replace": replace_at,
     }
     try:
         run = _launch(paths, request, rid=body.run_id, thread=thread,
@@ -491,6 +492,64 @@ def ask(
     )
 
 
+def _tell(paths: UserPaths, run: runs.Run, prefs: dict) -> None:
+    """Push that the run is over, and leave its thread unread when a device
+    took it or nobody was reading: a tap that lands somewhere else, or a
+    reader back tomorrow, still finds it marked."""
+    from stocks.chat import conversations
+
+    took = webpush.answer_ready(paths.push, str(paths.chat), thread=run.thread,
+                                question=run.question, lang=prefs.get("language"),
+                                ok=not run.failed)
+    if took or runs.unwatched(run):
+        conversations.mark_unread(run.thread, paths.chat)
+
+
+def _refusal(run: runs.Run) -> tuple[str, float | None]:
+    """The locale key run `run` was refused with, and the wait it named."""
+    for frame in reversed(run.frames):
+        if '"type":"RUN_ERROR"' not in frame:
+            continue
+        with contextlib.suppress(ValueError):
+            said = json.loads(frame.partition("data:")[2])
+            wait = (said.get("metadata") or {}).get("wait")
+            return str(said.get("code") or "chat.api_error"), wait
+    return "chat.api_error", None
+
+
+def _keep_question(paths: UserPaths, thread: str, question: str, how: dict,
+                   error: str) -> None:
+    """File a question that got no answer on its thread, to be asked again
+    (`conversations.mark_unanswered`). Not a regenerate's: that question is on
+    the thread already, with the answer it had."""
+    from stocks.chat import conversations
+
+    at = int(how.get("replace", -1))
+    if at >= 0:
+        turns = conversations.load_chat(paths.chat, thread)
+        if at < len(turns) and str(turns[at].get("content", "")).strip() == question:
+            return
+    conversations.mark_unanswered(thread, {
+        "question": question, "error": error, "replaces": at >= 0,
+        "screenshots": screenshot.kept(how.get("screenshots")),
+        "documents": document.kept(how.get("documents")),
+    }, paths.chat)
+
+
+def _abandoned(paths: UserPaths, gone: dict) -> None:
+    """Keep the question of a checkpoint nobody will finish — unless the
+    process died after filing its answer and before closing the checkpoint."""
+    from stocks.chat import conversations
+
+    thread, question = str(gone["thread"]), str(gone["question"])
+    last = conversations.load_chat(paths.chat, thread)[-2:]
+    if (len(last) == 2 and last[1].get("role") == "assistant"
+            and str(last[0].get("content", "")).strip() == question.strip()):
+        return
+    _keep_question(paths, thread, question, dict(gone.get("props") or {}),
+                   "chat.api_error")
+
+
 def _launch(paths: UserPaths, request: Request, *, rid: str, thread: str,
             question: str, prefs: dict, how: dict,
             held: dict[str, str] | None = None,
@@ -501,6 +560,38 @@ def _launch(paths: UserPaths, request: Request, *, rid: str, thread: str,
     The run keeps a checkpoint (`chat/checkpoint.py`) — `resumed`, the one a
     process before this one left, or a new one — unless it is on a key held
     for the session only, which may never be written down."""
+    from stocks.chat import conversations
+
+    def lost(run: runs.Run):
+        _keep_question(paths, thread, question, how, _refusal(run)[0])
+        return lambda: _tell(paths, run, prefs)
+
+    def answering(run: runs.Run):
+        # Asked again, or something else asked instead: this run keeps it now.
+        # On the run's own thread, before anything it could be refused by.
+        with obs.swallow("chat.unanswered_clear"):
+            conversations.clear_unanswered(thread, paths.chat)
+        return _events(
+            thread=thread,
+            run=rid,
+            prefs=prefs,
+            paths=paths,
+            message=question,
+            lang=str(how.get("lang") or "en"),
+            staged_import=str(how.get("staged_import") or ""),
+            view=str(how.get("view") or ""),
+            focus=str(how.get("focus") or ""),
+            guided=bool(how.get("guided")),
+            linked=bool(how.get("linked")),
+            held=held,
+            depth=str(how.get("depth") or ""),
+            checkpoint=point,
+            angle=str(how.get("brief") or ""),
+            screenshots=screenshot.kept(how.get("screenshots")),
+            documents=document.kept(how.get("documents")),
+            replace_at=int(how.get("replace", -1)),
+        )
+
     point = None
     if resumed is not None:
         point = Checkpoint.resume(paths.chat, resumed)
@@ -513,32 +604,14 @@ def _launch(paths: UserPaths, request: Request, *, rid: str, thread: str,
             rid=rid,
             thread=thread,
             question=question,
-            events=lambda _run: _events(
-                thread=thread,
-                run=rid,
-                prefs=prefs,
-                paths=paths,
-                message=question,
-                lang=str(how.get("lang") or "en"),
-                staged_import=str(how.get("staged_import") or ""),
-                view=str(how.get("view") or ""),
-                focus=str(how.get("focus") or ""),
-                guided=bool(how.get("guided")),
-                linked=bool(how.get("linked")),
-                held=held,
-                depth=str(how.get("depth") or ""),
-                checkpoint=point,
-                angle=str(how.get("brief") or ""),
-                screenshots=screenshot.kept(how.get("screenshots")),
-                documents=document.kept(how.get("documents")),
-            ),
+            events=answering,
             stopped=_frame(RunErrorEvent(message=STOPPED, code=STOPPED)),
             failed=lambda frame: '"type":"RUN_ERROR"' in frame,
             # The reader may have put the phone away: tell the devices that
             # asked to be told, unless the app is on screen somewhere.
-            done=lambda _run: webpush.answer_ready(
-                paths.push, str(paths.chat), thread=thread, question=question
-            ),
+            done=lambda run: _tell(paths, run, prefs),
+            lost=lost,
+            replaces=int(how.get("replace", -1)) >= 0,
         )
     except runs.Busy:
         # Refused before it ran: a new checkpoint goes, and a resumed one is
@@ -560,7 +633,9 @@ def _resumed(paths: UserPaths, request: Request, *, thread: str = "",
 
     Run from a read (opening the thread, following the run): the turn was
     asked, and paid for, by the write that started it."""
-    record = checkpoints.orphan(paths.chat, thread=thread, rid=rid)
+    record = checkpoints.orphan(
+        paths.chat, thread=thread, rid=rid,
+        lost=lambda gone: _abandoned(paths, gone))
     if record is None:
         return None
     obs.event("chat.run_resumed", age=round(time.time() - float(record["started"])),

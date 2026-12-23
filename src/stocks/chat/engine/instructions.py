@@ -275,7 +275,7 @@ def system_prompt(profile: dict, context: str,
 # What a daily card's thread opens with, as far as the model is concerned. The
 # thread starts with the card — an assistant turn nobody asked for — and a
 # conversation sent to a model has to open with the user.
-CARD_OPENER = "My daily action card on Home, for {day}."
+CARD_OPENER = "My daily summary card on Home, for {day}."
 # The same for the runs `notify/schedule.py` filed before the evening numbers
 # and the weekly review were retired (2026-11-10): what each one was, said as
 # the reader would have asked for it. Their threads stay in readers' books and

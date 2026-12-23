@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { KEEP_MS } from "../shell/router";
-import { forget, left, note, recall } from "./spot";
+import { forget, left, note, recall, toldOnly } from "./spot";
 
 describe("thread spot", () => {
   it("puts a thread back where the reader was, with the same turns", () => {
@@ -34,5 +34,15 @@ describe("thread spot", () => {
     note("e", 300, 4, false, 0);
     forget("e");
     expect(recall("e", 4, 10)).toBeNull();
+  });
+});
+
+describe("toldOnly", () => {
+  const card = { role: "assistant", at: "2026-12-23T02:15:00+00:00" };
+  it("is a summary nobody asked about yet", () => {
+    expect(toldOnly([card])).toBe(true);
+    expect(toldOnly([])).toBe(false);
+    expect(toldOnly([{ role: "assistant", at: "" }])).toBe(false);
+    expect(toldOnly([card, { role: "user" }, { role: "assistant" }])).toBe(false);
   });
 });

@@ -35,6 +35,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from stocks import atomic, obs, storage
@@ -50,7 +51,7 @@ MAX_RESUMES = 2
 #: How a run was asked, beyond the question — what `_events` needs to build
 #: it again. Never a key.
 PROPS = ("lang", "staged_import", "view", "focus", "guided", "linked", "depth",
-         "brief", "screenshots", "documents")
+         "brief", "screenshots", "documents", "replace")
 
 
 def folder(chat_path: Path) -> Path:
@@ -285,13 +286,14 @@ def _dropped(path: Path, record: dict, why: str) -> None:
         pass
 
 
-def orphan(chat_path: Path, *, thread: str = "", rid: str = "") -> dict | None:
+def orphan(chat_path: Path, *, thread: str = "", rid: str = "",
+           lost: Callable[[dict], object] | None = None) -> dict | None:
     """The checkpoint of a run nobody is answering any more, on `thread` or
     with id `rid`; None when there is none, or it is still beating.
 
     The caller has already checked this process has no such run. One too old
     to be worth finishing, or already picked up too often, is deleted on the
-    way."""
+    way, and `lost` is handed its record: that question will not be answered."""
     _restore(chat_path)
     if thread:
         paths = [_path(chat_path, thread)]
@@ -304,13 +306,26 @@ def orphan(chat_path: Path, *, thread: str = "", rid: str = "") -> dict | None:
         now = time.time()
         if now - float(record.get("started") or 0) > MAX_AGE_S:
             _dropped(path, record, "old")
+            if lost is not None:
+                lost(record)
         elif now - _last_beat(path) < STALE_S:
             continue
         elif int(record.get("resumes") or 0) >= MAX_RESUMES:
             _dropped(path, record, "resumed")
+            if lost is not None:
+                lost(record)
         else:
             return record
     return None
+
+
+def discard_thread(chat_path: Path, thread: str) -> None:
+    """Delete `thread`'s checkpoint: the reader deleted the conversation."""
+    _restore(chat_path)
+    path = _path(chat_path, thread)
+    record = _read(path)
+    if record is not None:
+        _dropped(path, record, "deleted")
 
 
 def discard(chat_path: Path, rid: str) -> bool:

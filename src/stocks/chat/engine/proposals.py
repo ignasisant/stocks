@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from stocks import obs
+from stocks import obs, userstore
 from stocks.chat import (
     agent,
     journal,
@@ -174,6 +174,11 @@ def _apply(offer: dict, approve: bool, *, watchlist: Path, lang: str,
         return _fill(offer, form, db=db, lang=lang, asked=asked,
                      watchlist=watchlist)
     if isinstance(offer.get("book"), dict):
+        if form is not None:
+            # Review pressed on a form that already became this trade: that
+            # press's answer was lost. Never a confirmation of figures the
+            # reader has not been shown; the thread is read again instead.
+            raise ProposalError("chat.action_gone")
         if db is None:
             raise ProposalError("chat.action_failed")
         try:
@@ -271,7 +276,7 @@ def _journal(offer: dict, chat_path: Path, asked: str) -> None:
 def settle_proposal(*, chat_path: Path, watchlist: Path, proposal_id: str,
                     approve: bool, lang: str = "en", ticker: str | None = None,
                     args: dict | None = None, form: dict | None = None,
-                    db: Path | None = None) -> Reply:
+                    db: Path | None = None, thread: str | None = None) -> Reply:
     """The reader pressed Approve or Cancel on a proposal card.
 
     The asking turn is rewritten in place — its words become the confirmation
@@ -281,10 +286,24 @@ def settle_proposal(*, chat_path: Path, watchlist: Path, proposal_id: str,
 
     Raises LookupError for an id this thread does not hold, and ProposalError
     for one already settled or an edit that does not parse.
+
+    One press at a time per book: a second one, sent because the first one's
+    answer was lost on the way, waits and is told it is already settled, never
+    carried out again. On `thread`, wherever the reader is by the time it is
+    saved.
     """
+    # Not the chat file's own lock: carrying it out may read a price.
+    with userstore.lock(chat_path.with_name(f"{chat_path.name}.settle")):
+        return _settle(chat_path, watchlist, proposal_id, approve, lang, ticker,
+                       args, form, db, thread)
+
+
+def _settle(chat_path: Path, watchlist: Path, proposal_id: str, approve: bool,
+            lang: str, ticker: str | None, args: dict | None, form: dict | None,
+            db: Path | None, thread: str | None) -> Reply:
     from stocks.chat import conversations
 
-    history = conversations.load_chat(chat_path)
+    history = conversations.load_chat(chat_path, thread)
     for entry in reversed(history):
         offer = entry.get("proposal")
         if isinstance(offer, dict) and offer.get("id") == proposal_id:
@@ -309,7 +328,7 @@ def settle_proposal(*, chat_path: Path, watchlist: Path, proposal_id: str,
     entry["content"] = note
     if offer["state"] == "done":
         entry["action"] = offer["kind"]
-    conversations.save_chat(history, chat_path)
+    conversations.save_chat(history, chat_path, thread)
     return Reply(text=note, proposal=dict(offer))
 
 
@@ -355,7 +374,8 @@ def undo_proposal(*, chat_path: Path, db: Path, proposal_id: str,
     """
     from stocks.chat import book, conversations
 
-    history = conversations.load_chat(chat_path)
+    thread = conversations.thread_of_proposal(proposal_id, chat_path)
+    history = conversations.load_chat(chat_path, thread)
     for entry in reversed(history):
         offer = entry.get("proposal")
         if isinstance(offer, dict) and offer.get("id") == proposal_id:
@@ -370,7 +390,7 @@ def undo_proposal(*, chat_path: Path, db: Path, proposal_id: str,
         raise ProposalError(exc.code) from exc
     offer["state"] = "undone"
     history.append({"role": "assistant", "content": note, "action": "undo_change"})
-    conversations.save_chat(history, chat_path)
+    conversations.save_chat(history, chat_path, thread)
     obs.event("chat.action_undone", action=offer.get("kind"))
     return Reply(text=note, proposal=dict(offer))
 

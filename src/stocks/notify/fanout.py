@@ -51,7 +51,10 @@ class NotifyUser:
 
     @property
     def lang(self) -> str:
-        return self.prefs.get("language") or "en"
+        """The account's language; on "auto", its newest device's."""
+        from stocks.notify import webpush
+
+        return self.prefs.get("language") or webpush.lang_of(self.paths.push) or "en"
 
     @property
     def watchlist(self) -> Path:

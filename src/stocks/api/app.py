@@ -82,6 +82,7 @@ from stocks.api.routes import (
     sector,
     ticker,
     today,
+    visit,
     vitals,
     watchlist,
     watchlist_edit,
@@ -580,6 +581,7 @@ _private.include_router(client_error.router)
 _private.include_router(client_health.router)
 _private.include_router(vitals.router)
 _private.include_router(launch.router)
+_private.include_router(visit.router)
 _private.include_router(account.router)
 _private.include_router(invite.router)
 _private.include_router(connections.router)

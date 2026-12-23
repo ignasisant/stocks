@@ -18,7 +18,8 @@ import { ApiError } from "../shell/api";
 export type Opened = "opened" | "gone" | "failed";
 
 export type Opening<T> = {
-  /** Make `cid` the active thread on the server. */
+  /** Make `cid` the active thread on the server. Not waited for: a phone took
+   *  41 s over it once with the thread's own turns still to ask for. */
   activate: (cid: string) => Promise<unknown>;
   read: (cid: string) => Promise<T>;
   /** Put the panel on thread `cid` (none: null), empty until `show`. */
@@ -33,8 +34,10 @@ export async function openOrBack<T>(
   io: Opening<T>,
 ): Promise<Opened> {
   io.select(cid);
+  // Side by side. A failure here costs nothing on screen: the next question
+  // names its thread, which makes it the active one.
+  io.activate(cid).catch(() => undefined);
   try {
-    await io.activate(cid);
     io.show(await io.read(cid));
     return "opened";
   } catch (error) {

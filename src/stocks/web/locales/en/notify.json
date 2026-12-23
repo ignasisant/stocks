@@ -7,10 +7,11 @@
   "notify.nudge_book": "Portfolio {value} · week {change}.",
   "notify.nudge_mover": "Biggest move: {ticker} {pct}.",
   "notify.nudge_empty": "Your book is still empty — import a statement and the assistant takes it from there.",
-  "notify.nudge_last": "Last reminder of this kind; the daily briefing goes on as usual.",
+  "notify.nudge_last": "Last reminder of this kind; the daily summary goes on as usual.",
   "notify.test_message": "👋 Test message from MyBrainStock — notifications are working.",
   "notify.push_answer_title": "Your answer is ready",
+  "notify.push_unanswered_title": "Your question got no answer",
   "notify.push_test_title": "MyBrainStock notifications work",
-  "notify.push_test_body": "This device will get your daily briefing, price alerts and finished answers.",
+  "notify.push_test_body": "This device will get your daily summary, price alerts and finished answers.",
   "notify.briefing_change": "Change time"
 }

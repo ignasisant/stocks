@@ -44,7 +44,10 @@ how an account that has not come back hears from its book, so it goes to
 every account with an address and an import. The test accounts (`synthetic`:
 the e2e suite's and the prod eval's) get nothing — nobody reads them.
 
-A lapsed account (`lapsed`: no sign-in for a week, or never) gets no card and no
+"Seen" is the last day the app was opened (`accounts.stamp_visit`), not the
+last sign-in: a session lasts weeks.
+
+A lapsed account (`lapsed`: not opened for a week, or never) gets no card and no
 briefing, even one with a device: the push would announce a day nobody reads.
 The Friday email and the dormant nudge still go.
 
@@ -95,6 +98,12 @@ DEFAULTS: dict[str, dict] = {
 }
 PREFS_KEY = "schedules"
 LAST_KEY = "schedule_last"
+# A briefing that did not get out — no card, nothing filed, no device took it,
+# an exception — is left due for the next ticks, this many goes in all. Each
+# may cost a model call, so not until the catch-up window closes.
+TRIES_KEY = "schedule_tries"
+MAX_TRIES = 3
+FAILED = "failed: "
 ZONE_KEY = "timezone"
 DEFAULT_ZONE = "Europe/Madrid"
 # How late a run may still go out after its time.
@@ -266,7 +275,7 @@ def eligible(prefs: dict, devices: int, today: date) -> bool:
 
 
 def lapsed(prefs: dict, today: date) -> bool:
-    """Not signed in for `nudge.AWAY_DAYS` or more: no daily card or briefing
+    """Not opened for `nudge.AWAY_DAYS` or more: no daily card or briefing
     is written for it until it comes back (Home writes the card then). No
     `last_seen` at all counts as lapsed too: an account that never came back
     through the web is an old one, not one to write for."""
@@ -300,6 +309,22 @@ def email_due(prefs: dict, paths, now: datetime, last: object) -> date | None:
         return day if demo.has_real(paths.db) else None
     except Exception:  # noqa: BLE001 — unreadable ledger: nothing to report
         return None
+
+
+def close_owed(prefs: dict, now: datetime, last: dict) -> date | None:
+    """The session whose evening briefing is still owed, its card run done:
+    the tick ran out of time between the two, or the briefing failed. Within
+    `CATCH_UP` of the turnover, like any other late run."""
+    from stocks.chat import daily
+
+    try:
+        session = date.fromisoformat(str(last.get(CARD) or ""))
+    except ValueError:
+        return None
+    turned = datetime.combine(session, turnover(prefs), tzinfo=daily.CLOSE_ZONE)
+    if not turned <= now <= turned + CATCH_UP:
+        return None
+    return close_due(prefs, session, last.get("briefing"))
 
 
 # ------------------------------------------------------------------ the tick
@@ -373,6 +398,8 @@ def plan(now: datetime) -> list[Account]:
                 runs.insert(0, (CARD, session))
                 if (after := close_due(prefs, session, last.get("briefing"))) is not None:
                     runs.insert(1, ("briefing", after))
+            elif (owed := close_owed(prefs, now, last)) is not None:
+                runs.append(("briefing", owed))
         if (friday := email_due(prefs, paths, now, last.get(EMAIL))) is not None:
             runs.append((EMAIL, friday))
         if runs:
@@ -406,6 +433,7 @@ def tick(now: datetime | None = None, budget_s: float = TICK_BUDGET_S) -> dict:
 
     def done(account: Account, job: str, status: object) -> None:
         ran.append(f"{account.label}:{job}")
+        # Not `FAILED`: a phone that went away is no fault of the tick's.
         if str(status).startswith("error"):
             failed.append(f"{account.label}:{job}")
 
@@ -514,7 +542,8 @@ def run(account: Account, job: str, day: date) -> str:
 
     Marked run whatever came of it, a failure included: the next tick would
     otherwise pay a model call every quarter of an hour until the catch-up
-    window closed, for the same failure.
+    window closed, for the same failure. The briefing, the one run a reader
+    waits for, gets `MAX_TRIES` goes before that.
     """
     from stocks import accounts
 
@@ -532,9 +561,14 @@ def run(account: Account, job: str, day: date) -> str:
     try:
         last = account.prefs.get(LAST_KEY)
         last = dict(last) if isinstance(last, dict) else {}
-        last[job] = day.isoformat()
-        account.prefs[LAST_KEY] = last
-        accounts.update_prefs(account.paths.prefs, {LAST_KEY: last})
+        tries = _tries(account.prefs, job, day) + 1
+        if job in JOBS and tries < MAX_TRIES and status.startswith(("error", FAILED)):
+            changes = {TRIES_KEY: {job: [day.isoformat(), tries]}}
+        else:
+            last[job] = day.isoformat()
+            changes = {LAST_KEY: last}
+        account.prefs.update(changes)
+        accounts.update_prefs(account.paths.prefs, changes)
     except Exception as exc:  # noqa: BLE001
         obs.warn("schedule.mark_failed", account=account.label, job=job,
                  error_type=type(exc).__name__)
@@ -552,6 +586,15 @@ def run(account: Account, job: str, day: date) -> str:
               peak_delta_mb=round(memstat.peak_mb() - peak_before, 1),
               **grew)  # ty: ignore[invalid-argument-type]
     return status
+
+
+def _tries(prefs: dict, job: str, day: date) -> int:
+    """How many times `job` already failed for `day`."""
+    stored = prefs.get(TRIES_KEY)
+    held = stored.get(job) if isinstance(stored, dict) else None
+    if isinstance(held, list) and len(held) == 2 and held[0] == day.isoformat():
+        return int(held[1]) if isinstance(held[1], int) else 0
+    return 0
 
 
 # ------------------------------------------------------------------ the jobs
@@ -586,10 +629,16 @@ def _push(account: Account, message: dict, job: str) -> int:
     return webpush.send_all(account.paths.push, message, topic=job)
 
 
-def _status(filed: str, took: int) -> str:
-    if not filed:
-        return "not filed"
-    return f"filed, pushed {took}" if took else "filed"
+def _missed(account: Account, why: str) -> str:
+    """Nothing to deliver. Worth another go only where somebody is notified:
+    an account with no device has the next evening's card on Today anyway."""
+    return (FAILED if account.devices else "skipped: ") + why
+
+
+def _status(took: int, devices: int) -> str:
+    if took:
+        return f"filed, pushed {took}"
+    return FAILED + "no device took it" if devices else "filed"
 
 
 def _current_card(account: Account, *, stand_in: bool = False):
@@ -642,7 +691,7 @@ def _briefing(account: Account, day: date) -> str:
 
     card = _current_card(account, stand_in=True)
     if card is None:
-        return "skipped: no card"
+        return _missed(account, "no card")
     cid = card.thread or daily.record(account.paths.chat, card)
     if not card.thread:
         # The stand-in was filed just now. A generation that landed while it
@@ -651,10 +700,14 @@ def _briefing(account: Account, day: date) -> str:
         written = _written(account, card.day)
         if written is not None:
             card, cid = written, daily.record(account.paths.chat, written) or cid
+    # Named by the run's day: the reader's own date in the morning, the
+    # session's in the evening. The card's is the day it stands for, which in
+    # the evening is already tomorrow's (Friday's, a Saturday).
+    title = daily.thread_title(day.isoformat(), card.lang)
     if not cid or not conversations.mark_scheduled(
-        cid, "briefing", card.day, account.paths.chat
+        cid, "briefing", card.day, account.paths.chat, title
     ):
-        return "not filed"
+        return _missed(account, "not filed")
     lines = [i.get("line") for i in card.items] or [e.get("line") for e in card.entries]
     # What the card could not check rides near the top, after the first
     # line (a rule met beats it): a push that reads all clear while a
@@ -667,11 +720,14 @@ def _briefing(account: Account, day: date) -> str:
     change = {"action": "schedule", "url": SETTINGS_URL,
               "title": translate("notify.briefing_change", card.lang)}
     message = render.message(
-        daily.thread_title(card.day, card.lang),
+        title,
         [card.headline, *lines], thread_url(cid, _landing(account)), "briefing",
         [change],
     )
-    return _status(cid, _push(account, message, "briefing"))
+    from stocks.notify import webpush
+
+    devices = account.devices if webpush.configured() else 0
+    return _status(_push(account, message, "briefing"), devices)
 
 
 def _weekly_email(account: Account, day: date) -> str:

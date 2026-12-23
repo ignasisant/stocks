@@ -9,9 +9,10 @@ from pydantic import BaseModel, Field
 
 from stocks.api import runs
 from stocks.api.deps import Account, Writer
-from stocks.api.routes.chat.messages import Message, _turn
+from stocks.api.routes.chat.messages import AttachedDocument, Message, _turn
 from stocks.api.routes.chat.preferences import _prefs
 from stocks.api.routes.chat.turns import _resumed
+from stocks.chat import checkpoint as checkpoints
 from stocks.config import PROJECT_ROOT
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -32,6 +33,10 @@ class Conversation(BaseModel):
     # The job a scheduled run's thread came from (`notify/schedule.py`):
     # "briefing", "digest" or "weekly"; "" for any other thread.
     scheduled: str = ""
+    # The reader was sent a notification about it and has not opened it since.
+    unread: bool = False
+    # Its last question got no answer (`Thread.unanswered`).
+    unanswered: bool = False
     # What it is about (`conversations.add_topics`): "ticker:NVDA", "plan"…
     topics: list[str] = Field(default_factory=list)
     # An answer is still being written on it (`runs.live_threads`). The panel
@@ -54,6 +59,22 @@ class Running(BaseModel):
     run_id: str
     question: str
     live: bool
+    # It takes the place of the thread's last exchange (regenerate, edit),
+    # still in `messages` until the new answer is there.
+    replaces: bool = False
+
+
+class Unanswered(BaseModel):
+    """The last question on this thread, which got no answer: not in
+    `messages`, shown under them to be asked again or discarded."""
+
+    question: str
+    # Locale key of the refusal.
+    error: str = "chat.api_error"
+    # It was to take the place of the last exchange (an edited question).
+    replaces: bool = False
+    screenshots: list[str] = []
+    documents: list[AttachedDocument] = []
 
 
 class Thread(BaseModel):
@@ -61,6 +82,8 @@ class Thread(BaseModel):
     title: str
     messages: list[Message]
     running: Running | None = None
+    # None while `running` is set: that run is the newer story.
+    unanswered: Unanswered | None = None
 
 
 class NewThread(BaseModel):
@@ -74,12 +97,15 @@ class NewThread(BaseModel):
 
 
 class EditThread(BaseModel):
-    """Rename a thread, make it the active one, or both."""
+    """Rename a thread, make it the active one, mark it unread (an answer
+    landed on it with the drawer shut), or discard its unanswered question."""
 
     model_config = {"extra": "forbid"}
 
     title: str | None = Field(default=None, max_length=80)
     active: bool | None = None
+    unread: Literal[True] | None = None
+    unanswered: Literal[False] | None = None
 
 
 @router.get(
@@ -127,11 +153,16 @@ def thread(cid: str, paths: Account, request: Request) -> Thread:
     from stocks.web import shares
 
     lang = str(_prefs(paths).get("language") or "en")
-    book = conversations.load_book(paths.chat)
-    for conv in book["conversations"]:
-        if conv["id"] == cid:
-            run = runs.on_thread(str(paths.chat), cid) or _resumed(
-                paths, request, thread=cid)
+    def held() -> dict | None:
+        book = conversations.load_book(paths.chat)
+        return next((c for c in book["conversations"] if c["id"] == cid), None)
+
+    if held() is not None:
+        run = runs.on_thread(str(paths.chat), cid) or _resumed(
+            paths, request, thread=cid)
+        # Read after it: a run given up on leaves its question on the thread.
+        conv = held()
+        if conv is not None:
             # Links expire (`web/shares.py` TTL_S): read which still work
             # only when an answer here was shared.
             up = (shares.live_ids(paths)
@@ -141,8 +172,15 @@ def thread(cid: str, paths: Account, request: Request) -> Thread:
                 title=conv["title"],
                 messages=[_turn(m, lang, up) for m in conv["messages"]],
                 running=(
-                    Running(run_id=run.id, question=run.question, live=run.live)
+                    Running(run_id=run.id, question=run.question, live=run.live,
+                            replaces=run.replaces)
                     if run is not None
+                    else None
+                ),
+                unanswered=(
+                    Unanswered(**{k: v for k, v in conv["unanswered"].items()
+                                  if k in Unanswered.model_fields})
+                    if run is None and conv.get("unanswered")
                     else None
                 ),
             )
@@ -206,6 +244,10 @@ def edit(cid: str, body: EditThread, paths: Writer) -> Conversation:
     if body.active:
         conversations.set_active_conversation(
             cid, paths.chat, busy=runs.live_threads(str(paths.chat)))
+    if body.unread:
+        conversations.mark_unread(cid, paths.chat)
+    if body.unanswered is False:
+        conversations.clear_unanswered(cid, paths.chat)
     return next(
         Conversation(**c)
         for c in conversations.list_conversations(paths.chat)
@@ -219,7 +261,8 @@ def edit(cid: str, body: EditThread, paths: Writer) -> Conversation:
     summary="Delete a thread",
 )
 def drop(cid: str, paths: Writer) -> None:
-    """Drop a thread and forget it from the long-term index.
+    """Drop a thread and forget it from the long-term index. An answer still
+    being written on it is stopped, and stored nowhere.
 
     404 on an unknown id rather than a silent 204: a client that deleted the
     wrong thing and a client that deleted nothing look identical otherwise.
@@ -231,6 +274,8 @@ def drop(cid: str, paths: Writer) -> None:
             status_code=status.HTTP_404_NOT_FOUND, detail=f"no conversation {cid}"
         )
     conversations.delete_conversation(cid, paths.chat)
+    runs.stop_thread(str(paths.chat), cid)
+    checkpoints.discard_thread(paths.chat, cid)
 
 
 class Rating(BaseModel):

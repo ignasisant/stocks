@@ -940,6 +940,9 @@ WRITES = {
     # the phone's real owner, or take over its notifications.
     ("/v1/push/claim", "post"),
     ("/v1/push/release", "post"),
+    # The app was opened: dates the visit and says what is unread. A token
+    # visits nothing, and one that could would keep a dormant account "active".
+    ("/v1/visit", "post"),
     # Feedback. A write because it stores a file. The one a guest may make too —
     # see `guest.OPEN_WRITES`.
     ("/v1/feedback", "post"),

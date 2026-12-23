@@ -594,6 +594,11 @@ export type Checkup = {
   "prices": PriceMismatch[];
 };
 
+export type Claim = {
+  "endpoint": string;
+  "lang"?: "en" | "es" | "it" | null;
+};
+
 export type ClientError = {
   "kind"?: "error" | "rejection" | "render";
   "name"?: string;
@@ -811,6 +816,8 @@ export type Conversation = {
   "active": boolean;
   "daily": string;
   "scheduled": string;
+  "unread": boolean;
+  "unanswered": boolean;
   "topics": string[];
   "answering": boolean;
   "rated": string;
@@ -1359,6 +1366,8 @@ export type EditPlan = {
 export type EditThread = {
   "title"?: string | null;
   "active"?: boolean | null;
+  "unread"?: true | null;
+  "unanswered"?: false | null;
 };
 
 export type Ended = {
@@ -3624,6 +3633,7 @@ export type Running = {
   "run_id": string;
   "question": string;
   "live": boolean;
+  "replaces": boolean;
 };
 
 export type SavedMemory = {
@@ -4195,6 +4205,7 @@ export type Thread = {
   "title": string;
   "messages": Message[];
   "running": Running | null;
+  "unanswered": Unanswered | null;
 };
 
 export type ThreadRated = {
@@ -4529,6 +4540,14 @@ export type UiEvent = {
   "digest"?: string;
 };
 
+export type Unanswered = {
+  "question": string;
+  "error": string;
+  "replaces": boolean;
+  "screenshots": string[];
+  "documents": AttachedDocument[];
+};
+
 export type UnbookedDividend = {
   "ticker": string;
   "ex_date": string;
@@ -4551,6 +4570,14 @@ export type Undone = {
   "proposal": {
     [key: string]: unknown;
   };
+};
+
+export type Unread = {
+  "id": string;
+  "title": string;
+  "failed": boolean;
+  "summary": boolean;
+  "at": number;
 };
 
 export type Upload = {
@@ -4693,6 +4720,10 @@ export type ViewportStuck = {
   "healed": boolean;
 };
 
+export type Visit = {
+  "reading"?: string | null;
+};
+
 export type Vital = {
   "name": "LCP" | "INP" | "CLS" | "TTFB" | "FCP";
   "value": number;
@@ -4710,6 +4741,10 @@ export type VoiceNote = {
   "audio": string;
   "content_type"?: string;
   "lang"?: string | null;
+};
+
+export type Waiting = {
+  "unread": Unread | null;
 };
 
 export type Watchlist = {
@@ -5152,7 +5187,7 @@ export interface Writes {
     PUT: { body: ProfileWrite; answer: InvestorProfile };
   };
   "/push/claim": {
-    POST: { body: Endpoint; answer: void };
+    POST: { body: Claim; answer: void };
   };
   "/push/opened": {
     POST: { body: Opened; answer: void };
@@ -5198,6 +5233,9 @@ export interface Writes {
   };
   "/viewport-stuck": {
     POST: { body: ViewportStuck; answer: void };
+  };
+  "/visit": {
+    POST: { body: Visit; answer: Waiting };
   };
   "/vitals": {
     POST: { body: Vitals; answer: void };

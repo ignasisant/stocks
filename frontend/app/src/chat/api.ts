@@ -108,8 +108,10 @@ const CHAT = { touches: ["/chat"] };
 
 export const startThread = () => send("POST", "/chat/conversations", {}, CHAT);
 
-export const editThread = (cid: string, body: { title?: string; active?: boolean }) =>
-  send<Conversation>("PATCH", `/chat/conversations/${id(cid)}`, body, CHAT);
+export const editThread = (
+  cid: string,
+  body: { title?: string; active?: boolean; unread?: true; unanswered?: false },
+) => send<Conversation>("PATCH", `/chat/conversations/${id(cid)}`, body, CHAT);
 
 export const dropThread = (cid: string) =>
   send<void>("DELETE", `/chat/conversations/${id(cid)}`, undefined, CHAT);

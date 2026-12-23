@@ -288,8 +288,10 @@ def _file_at(paths: UserPaths, cid: str | None) -> None:
     conversations.set_active_conversation(cid, paths.chat)
 
 
-def _say(paths: UserPaths, content: str) -> FiledTurn:
-    """File one assistant turn on the active thread and hand it back."""
+def _say(paths: UserPaths, content: str, cid: str | None) -> FiledTurn:
+    """File one assistant turn on thread `cid` (none: the active one) and hand
+    it back. Named, because reading the file takes long enough for the reader
+    to have opened another."""
     from stocks.chat import conversations
 
     turn = {
@@ -298,9 +300,9 @@ def _say(paths: UserPaths, content: str) -> FiledTurn:
         "action": "import",
         "ts": time.time(),
     }
-    history = conversations.load_chat(paths.chat)
+    history = conversations.load_chat(paths.chat, cid)
     history.append(turn)
-    conversations.save_chat(history, paths.chat)
+    conversations.save_chat(history, paths.chat, cid)
     return FiledTurn(role="assistant", content=content, action="import")
 
 
@@ -553,8 +555,9 @@ def attach(
             for s in found.result.skipped
         ],
         note=note,
-        message=_say(paths, note),
-        conversation=conversations.active_conversation(paths.chat)["id"],
+        message=_say(paths, note, body.conversation),
+        conversation=conversations.active_conversation(
+            paths.chat, body.conversation)["id"],
         surface=(
             a2ui.column_mapping(found.mapping, list(found.columns),
                                 lambda key: i18n.translate(key, lang))
@@ -653,6 +656,6 @@ def commit(body: CommitRows, paths: Writer) -> Committed:
         total=total,
         broker=origin,
         imported_at=stamped,
-        message=_say(paths, note),
+        message=_say(paths, note, body.conversation),
         rejected=_issues(checked.rejected, lang),
     )

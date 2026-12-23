@@ -196,7 +196,8 @@ def test_the_morning_push_carries_the_gap_after_the_first_line(monkeypatch):
     monkeypatch.setattr(schedule, "_push",
                         lambda account, message, kind: sent.update(message) or 1)
     monkeypatch.setattr(schedule, "_landing", lambda account: "/")
-    account = SimpleNamespace(paths=SimpleNamespace(chat="chat.json"), label="x")
+    account = SimpleNamespace(paths=SimpleNamespace(chat="chat.json"), label="x",
+                              devices=1)
     schedule._briefing(account, TODAY)
     body = sent["body"].splitlines()
     assert body[:2] == ["Quiet day", "AMD hit its stop"]

@@ -111,6 +111,7 @@ def _events(
     held: dict[str, str] | None = None, depth: str = "",
     checkpoint: Checkpoint | None = None, angle: str = "",
     screenshots: Sequence[str] = (), documents: Sequence[dict] = (),
+    replace_at: int = -1,
 ) -> Generator[str]:
     """The turn, as AG-UI events. Never raises: a stream that dies mid-answer
     cannot be turned back into a status code, so every failure becomes a
@@ -291,6 +292,7 @@ def _events(
             brief=angle,
             screenshots=screenshots,
             documents=documents,
+            replace_at=replace_at,
         ):
             if kind == "phase":
                 yield from close_step()

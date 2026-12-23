@@ -201,7 +201,8 @@ def test_the_thread_names_the_run_it_is_being_answered_by(
     signed_in.post("/v1/chat/runs", json=run("hola", thread=cid))
     started(account)
     thread = signed_in.get(f"/v1/chat/conversations/{cid}").json()
-    assert thread["running"] == {"run_id": "run-1", "question": "hola", "live": True}
+    assert thread["running"] == {"run_id": "run-1", "question": "hola", "live": True,
+                                 "replaces": False}
     gate.set()
     ended(account)
     assert signed_in.get(f"/v1/chat/conversations/{cid}").json()["running"] is None
@@ -236,11 +237,184 @@ def test_a_refusal_nobody_saw_is_shown_once(
     signed_in.post("/v1/chat/runs", json=run("hola", thread=cid))
     assert ended(account).failed
     thread = signed_in.get(f"/v1/chat/conversations/{cid}").json()
-    assert thread["running"] == {"run_id": "run-1", "question": "hola", "live": False}
+    assert thread["running"] == {"run_id": "run-1", "question": "hola", "live": False,
+                                 "replaces": False}
     monkeypatch.setattr(runs, "tail", leaving)  # back, and reading to the end
     replay = events(signed_in.get("/v1/chat/runs/run-1").text)
     assert finished(replay)["code"] == "chat.free_exhausted"
     assert signed_in.get(f"/v1/chat/conversations/{cid}").json()["running"] is None
+
+
+# ---------------------------------------------------------------- unanswered
+
+
+def opened(client, cid: str) -> dict:
+    return client.get(f"/v1/chat/conversations/{cid}").json()
+
+
+def test_a_question_without_an_answer_outlives_its_run(
+    client, account, signed_in, monkeypatch, leaving
+):
+    """The run is forgotten ten minutes later; the question is not. It stays
+    until it is answered, and its thread is unread and never swept as blank."""
+    patch_engine(monkeypatch, "attempts", lambda prefs: [])
+    cid = fresh_thread(signed_in)
+    signed_in.post("/v1/chat/runs", json=run("hola", thread=cid,
+                                             screenshots=["AAPL | 10"]))
+    ended(account)
+    runs._reset()  # forgotten, or another process
+    assert opened(signed_in, cid)["unanswered"] == {
+        "question": "hola", "error": "chat.free_exhausted", "replaces": False,
+        "screenshots": ["AAPL | 10"], "documents": [],
+    }
+    assert opened(signed_in, cid)["messages"] == []
+    assert fresh_thread(signed_in) != cid
+    listed = {c["id"]: c for c in
+              signed_in.get("/v1/chat/conversations").json()["conversations"]}
+    assert cid in listed
+
+
+def test_an_unanswered_question_goes_once_discarded_or_answered(
+    client, account, signed_in, served
+):
+    cid = fresh_thread(signed_in)
+    conversations.mark_unanswered(cid, {"question": "hola"}, account.chat)
+    assert opened(signed_in, cid)["unanswered"]["question"] == "hola"
+    signed_in.patch(f"/v1/chat/conversations/{cid}", json={"unanswered": False})
+    assert opened(signed_in, cid)["unanswered"] is None
+
+    conversations.mark_unanswered(cid, {"question": "hola"}, account.chat)
+    served()
+    signed_in.post("/v1/chat/runs", json=run("hola", thread=cid))
+    assert opened(signed_in, cid)["unanswered"] is None
+    assert [m["content"] for m in turns(signed_in, cid)] == ["hola", "Hola mundo"]
+
+
+def test_an_answer_nobody_read_leaves_its_thread_unread(
+    client, account, signed_in, gated, gate, leaving, monkeypatch
+):
+    monkeypatch.setattr(runs, "unwatched", lambda r: not r.seen)
+    gated()
+    cid = fresh_thread(signed_in)
+    signed_in.post("/v1/chat/runs", json=run("hola", thread=cid))
+    started(account)
+    gate.set()
+    ended(account)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if conversations.latest_unread(account.chat):
+            break
+        time.sleep(0.01)
+    found = conversations.latest_unread(account.chat)
+    assert found["id"] == cid and found["failed"] is False
+
+
+@pytest.mark.parametrize("how", [{"regenerate": True}, {"message": "otra", "edit": True}])
+def test_a_second_answer_that_fails_leaves_the_first_one(
+    client, account, signed_in, served, monkeypatch, how
+):
+    served()
+    cid = fresh_thread(signed_in)
+    signed_in.post("/v1/chat/runs", json=run("hola", thread=cid))
+    before = turns(signed_in, cid)
+    patch_engine(monkeypatch, "attempts", lambda prefs: [])
+    again = run(thread=cid, **how)
+    again["runId"] = "run-2"
+    signed_in.post("/v1/chat/runs", json=again)
+    assert ended(account, "run-2").failed
+    assert turns(signed_in, cid) == before
+    left = opened(signed_in, cid)["unanswered"]
+    # The same question is on the thread already, answered; other words are not.
+    assert left is None if "regenerate" in how else (
+        left["question"] == "otra" and left["replaces"])
+
+
+def test_a_regenerate_cut_half_way_leaves_the_first_answer(
+    client, account, signed_in, served, monkeypatch
+):
+    served()
+    cid = fresh_thread(signed_in)
+    signed_in.post("/v1/chat/runs", json=run("hola", thread=cid))
+    before = turns(signed_in, cid)
+    half = FakeProvider(chunks=("Los dividendos", " se declaran"), fail_after=2)
+    mute = FakeProvider(chunks=("x",), fail_after=0, pid="mute")
+    for n, chain in enumerate(([half], [half, mute])):
+        patch_engine(monkeypatch, "attempts",
+                     lambda prefs, chain=chain: [(p, "k", "fake-1") for p in chain])
+        again = run(thread=cid, regenerate=True)
+        again["runId"] = f"run-cut-{n}"
+        signed_in.post("/v1/chat/runs", json=again)
+        assert ended(account, f"run-cut-{n}").failed
+        assert turns(signed_in, cid) == before
+
+
+def test_a_checkpoint_left_after_its_answer_was_filed_is_not_a_lost_question(
+    client, account, signed_in, served
+):
+    from stocks.api.routes.chat import turns as route
+
+    served()
+    cid = fresh_thread(signed_in)
+    signed_in.post("/v1/chat/runs", json=run("hola", thread=cid))
+    route._abandoned(account, {"thread": cid, "question": "hola"})
+    assert opened(signed_in, cid)["unanswered"] is None
+    route._abandoned(account, {"thread": cid, "question": "¿y hoy?"})
+    assert opened(signed_in, cid)["unanswered"]["question"] == "¿y hoy?"
+
+
+def test_a_stopped_regenerate_leaves_the_first_answer(
+    client, account, signed_in, served, gated, gate, leaving
+):
+    served()
+    cid = fresh_thread(signed_in)
+    signed_in.post("/v1/chat/runs", json=run("hola", thread=cid))
+    ended(account)
+    before = turns(signed_in, cid)
+    gated()
+    again = run(thread=cid, regenerate=True)
+    again["runId"] = "run-2"
+    signed_in.post("/v1/chat/runs", json=again)
+    started(account, "run-2")
+    assert opened(signed_in, cid)["running"]["replaces"] is True
+    signed_in.post("/v1/chat/runs/run-2/stop")
+    gate.set()
+    ended(account, "run-2")
+    assert turns(signed_in, cid) == before
+
+
+@pytest.mark.parametrize("talk", [0, 1])
+def test_deleting_a_thread_being_answered_keeps_it_deleted(
+    client, account, signed_in, served, gated, gate, leaving, talk
+):
+    """Its history used to come back inside the blank thread the reader was
+    left on: an empty thread matches the start of any history."""
+    cid = fresh_thread(signed_in)
+    for n in range(talk):
+        served()
+        body = run("antes", thread=cid)
+        body["runId"] = f"run-0{n}"
+        signed_in.post("/v1/chat/runs", json=body)
+        ended(account, f"run-0{n}")
+    gated()
+    signed_in.post("/v1/chat/runs", json=run("hola", thread=cid))
+    started(account)
+    blank = fresh_thread(signed_in)
+    assert signed_in.delete(f"/v1/chat/conversations/{cid}").status_code == 204
+    gate.set()
+    assert ended(account).stop.is_set()
+    assert turns(signed_in, blank) == []
+    assert signed_in.get("/v1/chat/runs/run-gone").status_code == 404
+
+
+def test_a_deleted_thread_is_not_saved_into_a_blank_one(account):
+    first = conversations.new_conversation(account.chat)
+    conversations.save_chat([{"role": "user", "content": "a"}], account.chat, first)
+    blank = conversations.new_conversation(account.chat)
+    conversations.delete_conversation(first, account.chat)
+    pair = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]
+    conversations.save_chat(pair, account.chat, first)
+    conversations.save_chat([*pair, *pair], account.chat, "c_other_process")
+    assert conversations.load_chat(account.chat, blank) == []
 
 
 # ---------------------------------------------------------------------- stop

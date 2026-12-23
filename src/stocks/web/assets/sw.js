@@ -26,6 +26,8 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(data.title || "MyBrainStock", {
       body: data.body || "",
       tag: data.tag || undefined,
+      // Or today's summary would take yesterday's place without a sound.
+      renotify: !!data.tag,
       icon: "/lp/icon-192.png",
       badge: "/lp/icon-192.png",
       actions: (data.actions || []).map((a) => ({ action: a.action, title: a.title })),

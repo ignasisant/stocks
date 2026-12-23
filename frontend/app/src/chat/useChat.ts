@@ -19,9 +19,10 @@
  * state it gets back to `apply`.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../shell/api";
-import { useLang } from "../shell/i18n";
+import { useLang, useT } from "../shell/i18n";
+import { toast } from "../ui/toast";
 import { announceChange, type Brief } from "../shell/assistant";
 import { useRoute } from "../shell/router";
 import {
@@ -186,8 +187,50 @@ export type Work =
   | { kind: "reading"; filename: string }
   | { kind: "importing"; filename: string; n: number };
 
+/** What a run is answering, for `track` to settle it by. */
+type Asked = {
+  question: string;
+  /** The answers on the thread before it: none of them is this one. */
+  known: Set<string>;
+  /** How many turns the server held before it: a few answers carry no id. */
+  filed: number;
+  /** The exchange it takes the place of, put back if it gets no answer. */
+  swap: Turn[];
+  /** The same question again (regenerate), not other words (edit). */
+  again: boolean;
+};
+
+const idsOf = (turns: readonly { id?: string }[]): Set<string> =>
+  new Set(turns.flatMap((turn) => (turn.id ? [turn.id] : [])));
+
+/**
+ * The turns when a run ended without an answer, refused or stopped. The
+ * exchange it was to replace is still on the server, so it comes back: alone
+ * for a regenerate, above the new words for an edit.
+ */
+export function unswapped(list: Turn[], asked: Asked): Turn[] {
+  if (!asked.swap.length) return list;
+  return [...list.slice(0, -2), ...asked.swap, ...(asked.again ? [] : list.slice(-2))];
+}
+
+/** Whether the thread's last exchange is the answer to `asked`, stored while
+ *  nobody could follow the run — and not the one that was there before it. */
+export function answers(stored: readonly Turn[], asked: Asked): boolean {
+  const last = stored[stored.length - 1];
+  const above = stored[stored.length - 2];
+  if (last?.role !== "assistant" || above?.role !== "user") return false;
+  if (above.content.trim() !== asked.question.trim()) return false;
+  if (last.id) return !asked.known.has(last.id);
+  return asked.swap.length
+    ? asked.swap[0]?.content.trim() !== asked.question.trim()
+    : stored.length > asked.filed;
+}
+
 export function useChat(live: boolean) {
   const lang = useLang();
+  const t = useT();
+  const say = useRef(t);
+  say.current = t;
   // Where the reader is, told to the model with every question
   // (`chat.engine.view_context`). The Ticker page's company is its
   // `?ticker=` (the page writes its default there when the URL has none), and
@@ -212,6 +255,11 @@ export function useChat(live: boolean) {
   }, [threads]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
+  // The turns as last drawn, for a send that takes the last exchange's place.
+  const turnsRef = useRef<Turn[]>([]);
+  useEffect(() => {
+    turnsRef.current = turns;
+  }, [turns]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [model, setModel] = useState<string | null>(null);
@@ -232,7 +280,9 @@ export function useChat(live: boolean) {
   // the thread is a question about the ledger, and the ledger just changed.
   const [imported, setImported] = useState(0);
   // The last assistant import's receipt, while it is still the one to undo.
+  // Both belong to the thread the import was made from (`receiptOn`).
   const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [receiptOn, setReceiptOn] = useState<string | null>(null);
   // Where the walkthrough is. The server owns it; this is the last answer.
   const [guide, setGuide] = useState<GuideState | null>(null);
 
@@ -285,7 +335,43 @@ export function useChat(live: boolean) {
   const poll = useCallback(() => {
     readThreads().then(setThreads, () => {});
   }, []);
-  const { unread, notice, dismiss: dismissNotice } = useLanded(threads, activeId, poll);
+  const onScreen = live ? activeId : null;
+  const {
+    unread: arrived,
+    notice,
+    dismiss: dismissNotice,
+    arrive,
+  } = useLanded(threads, activeId, poll, onScreen);
+  const liveRef = useRef(live);
+  useEffect(() => {
+    liveRef.current = live;
+  }, [live]);
+  // What landed while this tab watched, and what the reader was notified of
+  // and has not opened (the daily summary, mostly), which outlives a reload.
+  const unread = useMemo<ReadonlySet<string>>(() => {
+    const told = (threads ?? []).filter((c) => c.unread && c.id !== onScreen);
+    return told.length ? new Set([...arrived, ...told.map((c) => c.id)]) : arrived;
+  }, [arrived, threads, onScreen]);
+  // The thread in front of the reader is read, on the server too: it may have
+  // been marked while they were away from it.
+  const markedHere = !!threads?.some((c) => c.unread && c.id === onScreen);
+  useEffect(() => {
+    if (!onScreen || !markedHere) return;
+    setThreads((list) =>
+      (list ?? []).map((c) => (c.id === onScreen ? { ...c, unread: false } : c)),
+    );
+    editThread(onScreen, { active: true }).catch(() => {});
+  }, [onScreen, markedHere]);
+  // An answer that ended in here with the drawer shut: said, and kept for the
+  // next load, since nobody has read it.
+  const unseen = useCallback(
+    (cid: string | null | undefined, title: string, ok: boolean) => {
+      if (liveRef.current || !cid) return;
+      arrive({ id: cid, title, ok });
+      editThread(cid, { unread: true }).catch(() => {});
+    },
+    [arrive],
+  );
 
   // Where the walkthrough is, read once when the drawer first opens — it moves
   // only when the reader moves it, and every move answers with the new state.
@@ -324,6 +410,14 @@ export function useChat(live: boolean) {
   const held = useRef(false);
   const hold = useCallback(() => {
     held.current = true;
+  }, []);
+  // The drawer is being opened onto one thread: the opening read leaves the
+  // conversation to `open` rather than fetch the last one first, which the
+  // reader would wait for and never see.
+  const aimed = useRef(false);
+  const aim = useCallback(() => {
+    held.current = true;
+    aimed.current = true;
   }, []);
 
   /**
@@ -399,6 +493,7 @@ export function useChat(live: boolean) {
       first: Opener,
       started: number,
       chose: string | null,
+      asked: Asked,
       rejoined = false,
     ) => {
       const gen = generation.current;
@@ -456,7 +551,18 @@ export function useChat(live: boolean) {
           ts: Date.now(),
           took: (Date.now() - started) / 1000,
         }));
+        setTurns((list) => unswapped(list, asked));
         await refresh().catch(() => {});
+      };
+      // Refused: the exchange it was to replace comes back, and a regenerate,
+      // which leaves no question of its own to hang the refusal on, says so.
+      const refused = () => {
+        setTurns((list) => unswapped(list, asked));
+        if (asked.swap.length && asked.again)
+          toast.bad(say.current("chat.kept_answer"));
+        const cid = activeRef.current;
+        const name = threadsRef.current?.find((c) => c.id === cid)?.title;
+        unseen(cid, name ?? "", false);
       };
       const fail = (error: string, wait?: number) => {
         settle();
@@ -470,6 +576,7 @@ export function useChat(live: boolean) {
           error,
           ...(wait !== undefined ? { wait } : {}),
         }));
+        refused();
       };
       setBusy(true);
       runId.current = rid;
@@ -613,8 +720,12 @@ export function useChat(live: boolean) {
         if (!done.error) {
           const list = await refresh();
           const open = list.find((c) => c.active);
-          if (open && mine()) setActiveId(open.id);
+          if (open && mine()) {
+            setActiveId(open.id);
+            unseen(open.id, open.title, true);
+          }
         } else {
+          refused();
           // The refusal may have just found the free models spent for the
           // day: the header says so now, not "30/30" beside it.
           const next = await readState().catch(() => null);
@@ -628,13 +739,15 @@ export function useChat(live: boolean) {
         const thread = cid ? await readThread(cid).catch(() => null) : null;
         if (!mine()) return;
         const stored = thread?.messages ?? [];
-        if (stored[stored.length - 1]?.role === "assistant") {
+        // The answer to this question, not the one that was there before: a
+        // question that never reached the server has none, and stays.
+        if (answers(stored, asked)) {
           settle();
           setTurns(stored.map((m) => ({ ...m })));
-        } else fail("chat.api_error");
+        } else fail(thread?.unanswered?.error ?? "chat.api_error");
       }
     },
-    [flush, refresh, settle, write],
+    [flush, refresh, settle, unseen, write],
   );
 
   // A phone that slept, or a tab left in the background, can hold a stream
@@ -672,7 +785,9 @@ export function useChat(live: boolean) {
       const message = text.trim();
       // A second send while one is in flight is refused, not queued: one
       // thread takes one answer at a time, and the server says 409 anyway.
-      if ((!message && !again) || busy) return;
+      // Nor one while a file is read or imported: its note lands on this thread
+      // when it is done, which would be under the answer being written.
+      if ((!message && !again) || busy || reading) return;
       setModel(null);
       const started = Date.now();
       // Who was supposed to answer, read before the question goes out. The
@@ -680,10 +795,20 @@ export function useChat(live: boolean) {
       // `chat.fallback_note` — read afterwards it would name whoever the next
       // state refresh put at the head of the chain instead.
       const chose = state?.answering ?? null;
-      // Regenerating rewinds the thread server-side, so the question stays
-      // where it is on screen and only the answer under it is replaced.
+      // The question stays where it is on screen and only the answer under it
+      // is replaced; an edit takes the whole exchange's place. Either way the
+      // server keeps the old one until there is a new one (`unswapped`).
+      const before = turnsRef.current;
+      const swap = again || replace ? before.slice(-2) : [];
+      const asked: Asked = {
+        question: again ? (swap[0]?.content ?? "") : message,
+        known: idsOf(before),
+        filed: unfiled(before[before.length - 1]) ? before.length - 2 : before.length,
+        swap,
+        again,
+      };
       setTurns((list) => [
-        ...(again ? list.slice(0, -1) : list),
+        ...(again ? list.slice(0, -1) : replace ? list.slice(0, -2) : list),
         ...(again
           ? []
           : [
@@ -694,6 +819,7 @@ export function useChat(live: boolean) {
                 brief,
                 ...(shots?.length ? { screenshots: shots } : {}),
                 ...(docs?.length ? { documents: docs } : {}),
+                ...(replace ? { replaces: true } : {}),
               } as Turn,
             ]),
         { ...blank("assistant", ""), pending: true },
@@ -733,9 +859,10 @@ export function useChat(live: boolean) {
           ),
         started,
         chose,
+        asked,
       );
     },
-    [activeId, busy, focus, lang, preview, state, tab, track, view],
+    [activeId, busy, reading, focus, lang, preview, state, tab, track, view],
   );
 
   /**
@@ -746,12 +873,34 @@ export function useChat(live: boolean) {
     (thread: Thread) => {
       const stored = thread.messages.map((m) => ({ ...m }));
       const running = thread.running;
-      if (!running || flight.current) {
-        setTurns(stored);
+      if (flight.current) {
+        // Asked while this was being read: the question goes under it.
+        setTurns((list) => [...stored, ...list]);
         return;
       }
+      if (!running) {
+        const lost = thread.unanswered;
+        setTurns(
+          lost
+            ? [
+                ...stored,
+                {
+                  ...blank("user", lost.question),
+                  ...(lost.screenshots?.length
+                    ? { screenshots: lost.screenshots }
+                    : {}),
+                  ...(lost.documents?.length ? { documents: lost.documents } : {}),
+                  ...(lost.replaces ? { replaces: true } : {}),
+                },
+                { ...blank("assistant", ""), error: lost.error },
+              ]
+            : stored,
+        );
+        return;
+      }
+      const swap = running.replaces ? stored.slice(-2) : [];
       setTurns([
-        ...stored,
+        ...(swap.length ? stored.slice(0, -2) : stored),
         blank("user", running.question),
         { ...blank("assistant", ""), pending: true },
       ]);
@@ -774,6 +923,13 @@ export function useChat(live: boolean) {
           ),
         Date.now(),
         null,
+        {
+          question: running.question,
+          known: idsOf(stored),
+          filed: stored.length,
+          swap,
+          again: swap[0]?.content.trim() === running.question.trim(),
+        },
         true,
       );
     },
@@ -785,23 +941,60 @@ export function useChat(live: boolean) {
   // torn down by its own first write — `alive` went false before the thread
   // was read, so the drawer opened on the empty state over a thread that had
   // turns in it (the guide's welcome, most visibly).
+  // One that failed is read again on the next open of the drawer, or when the
+  // reader asks (`reload`).
   const opened = useRef(false);
+  const [reads, setReads] = useState(0);
+  const reload = useCallback(() => {
+    opened.current = false;
+    setReads((n) => n + 1);
+  }, []);
   useEffect(() => {
     if (!live || opened.current) return;
     opened.current = true;
+    setFailed(false);
+    setReady(false);
+    const broken = () => {
+      opened.current = false;
+      setFailed(true);
+    };
     let alive = true;
     let done = false;
+    let stated = false;
     // The state is read beside the thread, not in front of it: on a phone
     // behind a loading Home it was the slow one, and the conversation the
     // reader opened the drawer for waited on settings it does not draw.
     readState().then(
       (next) => {
+        stated = true;
         if (alive) setState(next);
       },
       () => {
-        if (alive) setFailed(true);
+        stated = true;
+        if (alive) broken();
       },
     );
+    if (aimed.current) {
+      readThreads().then(
+        (list) => {
+          if (!alive) return;
+          // Read before `open` made its thread the active one: anything that
+          // landed since knows better.
+          const on = activeRef.current;
+          setThreads(
+            (now) =>
+              now ?? (on ? list.map((c) => ({ ...c, active: c.id === on })) : list),
+          );
+        },
+        () => undefined,
+      );
+      done = true;
+      setReady(true);
+      return () => {
+        alive = false;
+        if (!stated) opened.current = false;
+      };
+    }
     (async () => {
       try {
         const list = await readThreads();
@@ -823,7 +1016,7 @@ export function useChat(live: boolean) {
           if (alive) show(thread);
         }
       } catch {
-        if (alive) setFailed(true);
+        if (alive) broken();
       } finally {
         // Whatever the opening read found — a thread, none, or a failure —
         // it is over, and nothing that switches threads may start before it
@@ -836,9 +1029,44 @@ export function useChat(live: boolean) {
       alive = false;
       // Closed (or unmounted) before the read landed: let the next open try
       // again rather than leave a drawer that never loaded.
-      if (!done) opened.current = false;
+      if (!done || !stated) opened.current = false;
     };
-  }, [leftLongAgo, live, show]);
+  }, [leftLongAgo, live, reads, show]);
+
+  /**
+   * How a press whose answer was lost on the way really ended: the thread
+   * holds the card, and the card says where it stands. Null once card `id` is
+   * past `from` — settled, or a trade's form turned into the trade to confirm
+   * and back, which stays pending — with the thread drawn as it is now; else the key of what to
+   * tell the reader — that nothing happened, or, when the thread cannot be
+   * read either, that it may have.
+   */
+  const outcome = useCallback(
+    async (cid: string | null, id: string, from: string): Promise<string | null> => {
+      const asks = (list: readonly Turn[]) => {
+        const card = list.flatMap((m) => m.tool_calls ?? []).find((c) => c.id === id);
+        return {
+          card,
+          form: !!(card?.args.book as { fill?: boolean } | undefined)?.fill,
+        };
+      };
+      const shown = asks(turnsRef.current).form;
+      let read = false;
+      for (const wait of cid ? [0, 1500] : []) {
+        if (wait) await new Promise((wake) => setTimeout(wake, wait));
+        const thread = await readThread(cid as string).catch(() => null);
+        if (!thread) continue;
+        read = true;
+        const { card, form } = asks(thread.messages as Turn[]);
+        if (!card || (card.state === from && form === shown)) continue;
+        if (card.state === "done") announceChange(String(card.args.kind ?? ""));
+        if (activeRef.current === cid) setTurns(thread.messages.map((m) => ({ ...m })));
+        return null;
+      }
+      return read ? "chat.api_error" : "chat.decide_unsure";
+    },
+    [],
+  );
 
   /**
    * Answer a proposal card: run the action (as edited) or drop it.
@@ -872,6 +1100,7 @@ export function useChat(live: boolean) {
           () => {},
           () => {},
         );
+        if (done.lost) return await outcome(activeId, id, "pending");
         if (done.error || !done.proposal) return done.error ?? "chat.api_error";
         const offer = done.proposal;
         if (offer.state === "done") announceChange(offer.kind);
@@ -898,16 +1127,19 @@ export function useChat(live: boolean) {
           // on disk knows how; read it back rather than guess.
           if (activeId) {
             const thread = await readThread(activeId).catch(() => null);
-            if (thread) setTurns(thread.messages.map((m) => ({ ...m })));
+            if (thread && activeRef.current === activeId)
+              setTurns(thread.messages.map((m) => ({ ...m })));
           }
           return null;
         }
-        return "chat.api_error";
+        return failure instanceof ApiError
+          ? "chat.api_error"
+          : await outcome(activeId, id, "pending");
       } finally {
         setBusy(false);
       }
     },
-    [activeId, busy, lang],
+    [activeId, busy, lang, outcome],
   );
 
   /**
@@ -932,14 +1164,14 @@ export function useChat(live: boolean) {
         ]);
         return null;
       } catch (failure) {
-        return failure instanceof ApiError && failure.status === 409
-          ? failure.detail
-          : "chat.api_error";
+        if (failure instanceof ApiError)
+          return failure.status === 409 ? failure.detail : "chat.api_error";
+        return await outcome(activeRef.current, id, "done");
       } finally {
         setBusy(false);
       }
     },
-    [busy, lang],
+    [busy, lang, outcome],
   );
 
   /**
@@ -1002,8 +1234,9 @@ export function useChat(live: boolean) {
   const retry = useCallback(() => {
     const answer = turns[turns.length - 1];
     const question = turns[turns.length - 2];
-    if (busy || !unfiled(answer) || question?.role !== "user") return;
-    setTurns((list) => list.slice(0, -2));
+    if (busy || reading || !unfiled(answer) || question?.role !== "user") return;
+    turnsRef.current = turns.slice(0, -2);
+    setTurns(turnsRef.current);
     void send(
       question.content,
       false,
@@ -1011,10 +1244,10 @@ export function useChat(live: boolean) {
       false,
       question.brief,
       question.screenshots,
-      false,
+      !!question.replaces,
       question.documents,
     );
-  }, [busy, send, turns]);
+  }, [busy, reading, send, turns]);
 
   /**
    * Ask the refused question again, of another provider.
@@ -1026,16 +1259,13 @@ export function useChat(live: boolean) {
   const switching = useRef(false);
   const retryWith = useCallback(
     async (provider: string) => {
-      if (busy) return;
-      try {
-        const next = await saveSettings({ provider });
-        switching.current = true;
-        setState(next);
-      } catch {
-        // The refusal stays where it is, Retry and all.
-      }
+      if (busy || reading) return;
+      // A failure is the caller's to say; the refusal stays, Retry and all.
+      const next = await saveSettings({ provider });
+      switching.current = true;
+      setState(next);
     },
-    [busy],
+    [busy, reading],
   );
   useEffect(() => {
     if (!switching.current) return;
@@ -1047,22 +1277,23 @@ export function useChat(live: boolean) {
    * Answer the last question again.
    *
    * Not `retry`: that one is for a question that was never answered, and it
-   * re-sends it. This one has an answer on the thread, and the server rewinds
-   * the pair before writing a new one — so the thread ends up holding one
-   * exchange, not the same question twice.
+   * re-sends it. This one has an answer on the thread, and the server puts the
+   * new exchange in its place — so the thread ends up holding one, not the
+   * same question twice.
    */
   const regenerate = useCallback(() => {
     const answer = turns[turns.length - 1];
-    if (busy || !answer || answer.role !== "assistant" || answer.pending) return;
+    if (busy || reading || !answer || answer.role !== "assistant" || answer.pending)
+      return;
     if (answer.error || answer.stopped) return; // `retry` owns those
     void send("", false, true);
-  }, [busy, send, turns]);
+  }, [busy, reading, send, turns]);
 
   /**
    * Ask the last question in other words, in place of the exchange it made.
    *
-   * An answered question is on the thread, so the server takes the pair off
-   * before the new wording is asked (`forwardedProps.edit`). A refused or
+   * An answered question is on the thread, so the server puts the new
+   * exchange in its place (`forwardedProps.edit`). A refused or
    * stopped one never was, and is asked like any other. Its pictures and
    * documents stay with it either way; the ticker brief does not, since the
    * words that
@@ -1075,7 +1306,11 @@ export function useChat(live: boolean) {
       if (busy || !text.trim()) return;
       if (question?.role !== "user" || answer?.role !== "assistant") return;
       if (answer.action === "import") return; // a file's note, not an answer
-      setTurns((list) => list.slice(0, -2));
+      const lost = unfiled(answer);
+      if (lost) {
+        turnsRef.current = turns.slice(0, -2);
+        setTurns(turnsRef.current);
+      }
       void send(
         text,
         false,
@@ -1083,7 +1318,7 @@ export function useChat(live: boolean) {
         false,
         undefined,
         question.screenshots,
-        !unfiled(answer),
+        !lost || !!question.replaces,
         question.documents,
       );
     },
@@ -1094,14 +1329,17 @@ export function useChat(live: boolean) {
    * Take the unanswered question off the thread, refusal and all — the
    * "Discard question" beside Retry.
    *
-   * Local only, and correctly so: a refused or stopped turn is never written
-   * (the engine saves the pair only once an answer exists), so the thread on
-   * disk already holds neither and there is nothing to delete there. A failed
+   * A refused or stopped turn is not among the thread's messages (the engine
+   * saves the pair only once an answer exists), but the server keeps a refused
+   * question to show it again, so it is told to let go of it. A failed
    * attachment is the exception to taking two: it has no question of its own
    * above it, and the user turn there belongs to an exchange that was filed.
    */
   const drop = useCallback(() => {
     if (busy) return;
+    const cid = activeRef.current;
+    if (cid && turnsRef.current[turnsRef.current.length - 1]?.action !== "import")
+      editThread(cid, { unanswered: false }).catch(() => {});
     setTurns((list) => {
       const last = list[list.length - 1];
       if (!unfiled(last)) return list;
@@ -1128,6 +1366,8 @@ export function useChat(live: boolean) {
     );
   }, []);
 
+  const presses = useRef(0);
+  const activating = useRef<Promise<unknown>>(Promise.resolve());
   const open = useCallback(
     async (cid: string): Promise<Opened> => {
       // Already on it, and an answer is being written into it: stay.
@@ -1135,46 +1375,91 @@ export function useChat(live: boolean) {
       const before = activeRef.current;
       detach();
       setOpening(true);
+      aimed.current = false;
+      // Two presses in a row: only the last one's thread may be drawn.
+      const press = ++presses.current;
+      const latest = () => press === presses.current;
+      let active: Promise<unknown> = Promise.resolve();
       try {
         // One this account does not hold (`chat/opening`) leaves the reader
         // on the thread they were on, and the panel says why.
         const opened = await openOrBack(cid, before, {
-          activate: (id) => editThread(id, { active: true }),
+          // One after another, and only for the thread still wanted: sent side
+          // by side, the first press could land last and be the active one.
+          activate: (id) =>
+            (active = activating.current =
+              activating.current
+                .catch(() => undefined)
+                .then(() => (latest() ? editThread(id, { active: true }) : undefined))),
           read: readThread,
           select: (id) => {
+            if (!latest()) return;
             setActiveId(id);
             setTurns([]);
           },
-          show,
+          show: (thread) => {
+            if (latest()) show(thread);
+          },
         });
-        if (opened !== "opened") return opened;
+        if (!latest()) return "opened";
+        if (opened !== "opened") {
+          // Opened straight onto a thread that is not there: the one the
+          // drawer would have shown.
+          if (!before) {
+            const list = await readThreads().catch(() => []);
+            const last = list.find((c) => c.active) ?? list[0];
+            const thread = last && (await readThread(last.id).catch(() => null));
+            if (last && thread && latest()) {
+              setThreads(list);
+              setActiveId(last.id);
+              show(thread);
+            }
+          }
+          return opened;
+        }
         // A daily card's thread is not listed until somebody opens it — Home's
         // "Ask" just did — so one the list does not know is read back from the
         // server, where it is the active thread now. The header names it.
         const known = (threadsRef.current ?? []).some((c) => c.id === cid);
         if (known) {
           setThreads((list) =>
-            (list ?? []).map((c) => ({ ...c, active: c.id === cid })),
+            (list ?? []).map((c) => ({
+              ...c,
+              active: c.id === cid,
+              unread: c.id === cid ? false : c.unread,
+            })),
           );
         } else {
-          setThreads(await readThreads());
+          // Listed once it is the active one; the turns are already up.
+          void active
+            .then(readThreads)
+            .then((list) => {
+              if (latest()) setThreads(list);
+            })
+            .catch(() => undefined);
         }
         return "opened";
       } finally {
-        setOpening(false);
+        if (latest()) setOpening(false);
       }
     },
     [detach, show],
   );
 
   const create = useCallback(async () => {
-    detach();
     // Pressing New twice cannot stack blanks: the API hands back the empty
-    // thread that already exists.
+    // thread that already exists. Asked for before leaving this one: when it
+    // cannot be had, the reader is still where they were.
+    const press = presses.current;
     const thread = await startThread();
+    if (press !== presses.current) return; // another thread was opened since
+    presses.current += 1;
+    detach();
+    setOpening(false);
+    activeRef.current = thread.id;
     setActiveId(thread.id);
     setTurns([]);
-    await refresh();
+    await refresh().catch(() => {});
   }, [detach, refresh]);
 
   /**
@@ -1236,26 +1521,34 @@ export function useChat(live: boolean) {
     };
   }, [live, freshen]);
 
-  const rename = useCallback(
-    async (cid: string, title: string) => {
-      await editThread(cid, { title });
-      await refresh();
-    },
-    [refresh],
-  );
+  const rename = useCallback(async (cid: string, title: string) => {
+    const named = await editThread(cid, { title });
+    setThreads((list) =>
+      (list ?? []).map((c) => (c.id === cid ? { ...c, title: named.title } : c)),
+    );
+  }, []);
 
   const remove = useCallback(
     async (cid: string) => {
       await dropThread(cid);
-      const list = await refresh();
-      if (cid !== activeId) return;
-      detach();
-      const open = list.find((c) => c.active) ?? list[0];
-      setActiveId(open?.id ?? null);
-      if (open) show(await readThread(open.id));
-      else setTurns([]);
+      // Gone from here on, whatever the reads below come back with.
+      const without = (list: Conversation[] | null) =>
+        (list ?? []).filter((c) => c.id !== cid);
+      const mine = cid === activeRef.current;
+      if (mine) {
+        detach();
+        activeRef.current = null;
+        setActiveId(null);
+        setTurns([]);
+      }
+      setThreads(without);
+      const list = without(await readThreads().catch(() => threadsRef.current));
+      setThreads(list);
+      if (!mine || activeRef.current) return;
+      const next = list.find((c) => c.active) ?? list[0];
+      if (next) await open(next.id);
     },
-    [activeId, detach, refresh, show],
+    [detach, open],
   );
 
   /**
@@ -1269,6 +1562,9 @@ export function useChat(live: boolean) {
   const attach = useCallback(
     async (file: File, mapping?: Record<string, unknown>) => {
       if (reading || busy) return;
+      const at = activeId;
+      // What went wrong is said on the thread the file was handed to.
+      const still = () => activeRef.current === at;
       staged.current = file;
       const name = nameOf(file, state?.upload_types ?? []);
       setWork({ kind: "reading", filename: name });
@@ -1284,10 +1580,15 @@ export function useChat(live: boolean) {
           // no broker: an empty platform is what tells this report apart from
           // the Import page's.
           reportUnreadable("", name, file, error);
-          setTurns((list) => [
-            ...list,
-            about(attachFailure("chat.unreadable"), { name, blob: file, platform: "" }),
-          ]);
+          if (still())
+            setTurns((list) => [
+              ...list,
+              about(attachFailure("chat.unreadable"), {
+                name,
+                blob: file,
+                platform: "",
+              }),
+            ]);
           return;
         }
         const found = await readAttachment({
@@ -1319,6 +1620,10 @@ export function useChat(live: boolean) {
         await refresh().catch(() => {});
       } catch (failure) {
         const walled = failure instanceof ApiError && failure.status === 429;
+        if (!still()) {
+          toast.bad(say.current("chat.api_error"));
+          return;
+        }
         setTurns((list) => [
           ...list,
           walled
@@ -1351,7 +1656,11 @@ export function useChat(live: boolean) {
   /** Write the rows on the card, plus whichever duplicates were opted in. */
   const commitImport = useCallback(
     async (broker: string, fresh: ImportRow[], duplicates: ImportRow[] = []) => {
-      if (!preview || reading) return;
+      // Not under an answer being written: the note would land in the middle
+      // of it, and the answer's save would then take the note off the thread.
+      if (!preview || reading || busy) return;
+      const at = activeId;
+      const here = () => activeRef.current === at;
       // The file goes from the card once written; the note under it keeps it,
       // for the import that only looks wrong once it is in the book.
       const statement: Statement | null = staged.current
@@ -1391,12 +1700,21 @@ export function useChat(live: boolean) {
           sells: kinds.sells,
           dividends: kinds.dividends,
         });
+        setReceiptOn(at);
         setPreview(null);
         staged.current = null;
         setImported((n) => n + 1);
-        setTurns((list) => [...list, noted({ ...done.message, skills: [], web: [] })]);
+        if (here())
+          setTurns((list) => [
+            ...list,
+            noted({ ...done.message, skills: [], web: [] }),
+          ]);
         await refresh().catch(() => {});
       } catch {
+        if (!here()) {
+          toast.bad(say.current("chat.api_error"));
+          return;
+        }
         setTurns((list) => [
           ...list,
           noted({
@@ -1413,12 +1731,14 @@ export function useChat(live: boolean) {
         setWork(null);
       }
     },
-    [about, activeId, lang, preview, reading, refresh],
+    [about, activeId, busy, lang, preview, reading, refresh],
   );
 
   /** Re-read one thread in place — no blank frame between the two versions. */
   const reread = useCallback(async (cid: string) => {
     const thread = await readThread(cid);
+    // Not over another thread opened meanwhile, nor an answer being written.
+    if (activeRef.current !== cid || flight.current) return;
     setTurns(thread.messages.map((m) => ({ ...m })));
   }, []);
 
@@ -1435,6 +1755,9 @@ export function useChat(live: boolean) {
       setGuide(next);
       if (next.thread) {
         if (next.thread !== activeRef.current) detach();
+        presses.current += 1;
+        setOpening(false);
+        activeRef.current = next.thread;
         setActiveId(next.thread);
         await reread(next.thread);
         await refresh().catch(() => {});
@@ -1489,6 +1812,7 @@ export function useChat(live: boolean) {
   const apply = useCallback((next: ChatState) => setState(next), []);
 
   return {
+    aim,
     hold,
     leftBehind,
     state,
@@ -1526,9 +1850,10 @@ export function useChat(live: boolean) {
     reading,
     work,
     opening,
-    imported,
-    receipt,
+    imported: receiptOn === activeId ? imported : 0,
+    receipt: receiptOn === activeId ? receipt : null,
     ready,
+    reload,
     guide,
     guideStart,
     guideSync,

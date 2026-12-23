@@ -77,6 +77,12 @@ class Endpoint(BaseModel):
     endpoint: str = Field(max_length=1000)
 
 
+class Claim(Endpoint):
+    """A device signed in, and the language the app is read in on it."""
+
+    lang: Literal["en", "es", "it"] | None = None
+
+
 class Presence(BaseModel):
     client: str = Field(min_length=1, max_length=64)
     visible: bool
@@ -135,12 +141,12 @@ def unsubscribe(body: Endpoint, paths: Writer) -> None:
 
 
 @router.post("/claim", status_code=status.HTTP_204_NO_CONTENT)
-def claim(body: Endpoint, paths: Writer) -> None:
+def claim(body: Claim, paths: Writer) -> None:
     """This device is signed in to this account: the app says so each time it
     opens. A browser has one subscription whoever is signed in, so without
     this the account that subscribed it last month keeps notifying a phone
     that now opens somebody else's book."""
-    webpush.claim(paths.push, body.endpoint)
+    webpush.claim(paths.push, body.endpoint, body.lang)
 
 
 @router.post("/release", status_code=status.HTTP_204_NO_CONTENT)

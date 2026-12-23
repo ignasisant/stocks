@@ -3109,7 +3109,7 @@ def test_asking_for_something_every_day_puts_it_on_the_daily_card(
     ).text
     done = finished(events(body))["result"]
     assert provider.systems == []
-    assert "acción diaria" in done["text"]
+    assert "resumen diario" in done["text"]
     [change] = done["learned"]
     assert change["kind"] == "routine" and not change.get("auto")
     [memory] = signed_in.get("/v1/chat/memories").json()["memories"]

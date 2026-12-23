@@ -240,16 +240,21 @@ def account(tmp_path, monkeypatch) -> schedule.Account:
     return schedule.Account("jane", paths, {"language": "en"})
 
 
-def test_a_run_that_fails_is_still_marked_run(account, monkeypatch):
-    """Otherwise every tick until the catch-up closed would pay for the same
-    failure again."""
+def test_a_briefing_that_fails_gets_three_goes_and_is_then_marked_run(
+        account, monkeypatch):
+    """A morning whose first try failed used to be a morning with no summary;
+    a try every tick until the catch-up closed would pay for the same failure
+    each time."""
 
     def broken(acc, day):
         raise RuntimeError("model down")
 
     monkeypatch.setitem(schedule.RUNNERS, "briefing", broken)
-    status = schedule.run(account, "briefing", date(2026, 11, 2))
-    assert status == "error: RuntimeError"
+    for _ in range(schedule.MAX_TRIES - 1):
+        status = schedule.run(account, "briefing", date(2026, 11, 2))
+        assert status == "error: RuntimeError"
+        assert "schedule_last" not in json.loads(account.paths.prefs.read_text())
+    schedule.run(account, "briefing", date(2026, 11, 2))
     stored = json.loads(account.paths.prefs.read_text())
     assert stored["schedule_last"] == {"briefing": "2026-11-02"}
     assert stored["language"] == "en"
@@ -875,15 +880,68 @@ def test_a_late_card_briefing_files_and_pushes_the_stand_in(account, monkeypatch
     assert message["url"] == f"/?thread={thread['id']}"
     assert "Book +0.4 % on Friday" in message["body"]
 
-    # The model's card, when it lands, is the same thread's turn — the one
-    # the notification opens, still in the list.
+    # The model's card, when it lands, goes under the one the notification
+    # said: the reader opens it on the words they pressed.
     written = daily.DailyAction(day="2026-11-16", headline="Trim NVDA into strength",
                                 bullets=["x"], lang="en", as_of="2026-11-13")
     assert daily.filed(None, written, chat) == thread["id"]
     (listed,) = _card_threads(chat)
     assert listed["id"] == thread["id"] and listed["scheduled"] == "briefing"
-    (turn,) = conversations.load_chat(chat, thread["id"])
-    assert "Trim NVDA into strength" in turn["content"]
+    told, better = conversations.load_chat(chat, thread["id"])
+    assert "Book +0.4 % on Friday" in told["content"]
+    assert "Trim NVDA into strength" in better["content"]
+    # A third version takes the second's place, never the pushed one's.
+    daily.filed(None, dataclasses.replace(written, headline="Hold"), chat)
+    told, better = conversations.load_chat(chat, thread["id"])
+    assert "Friday" in told["content"] and "Hold" in better["content"]
+
+
+def test_an_evening_summary_is_named_by_its_session(account, monkeypatch):
+    """Friday's, pushed on Friday evening, stands for Saturday's card: it was
+    titled with the Saturday."""
+    from stocks.views import briefing, daily_card
+
+    monkeypatch.setattr("stocks.storage.persist", lambda path: None)
+    card = daily.DailyAction(day="2026-11-14", headline="h", bullets=["x"],
+                             lang="es", as_of="2026-11-13")
+    monkeypatch.setattr(daily_card, "request", lambda paths, lang, force: None)
+    monkeypatch.setattr(daily_card, "stored", lambda paths: card)
+    monkeypatch.setattr(briefing, "running", lambda paths: None)
+    now = datetime(2026, 11, 13, 22, 35, tzinfo=MADRID)
+    monkeypatch.setattr(briefing, "now_day", lambda paths=None: (now, date(2026, 11, 14)))
+    sent: list[dict] = []
+    monkeypatch.setattr(
+        schedule, "_push", lambda acc, message, job: sent.append(message) or 1
+    )
+    schedule._briefing(account, date(2026, 11, 13))
+    assert sent[0]["title"] == "Resumen diario · 13 nov"
+    (thread,) = _card_threads(account.paths.chat)
+    assert thread["title"] == "Resumen diario · 13 nov"
+    assert thread["unread"]
+
+
+def test_an_evening_summary_the_tick_had_no_time_for_goes_out_on_the_next():
+    """The card's run ended past the tick's budget and its briefing was left
+    for a next tick that never looked: the card was marked run."""
+    prefs = {"schedules": {"briefing": {"close": True}}}
+    last = {"card": "2026-11-13"}
+    ny = daily.CLOSE_ZONE
+
+    def owed(hour, last=last, day=13):
+        return schedule.close_owed(
+            prefs, datetime(2026, 11, day, hour, 45, tzinfo=ny), last)
+
+    assert owed(16) == owed(21) == date(2026, 11, 13)
+    assert owed(23) is None, "past the catch-up"
+    assert owed(16, {**last, "briefing": "2026-11-13"}) is None, "it went out"
+    assert owed(16, {}) is None, "its card is still to be written"
+    assert schedule.close_owed({}, datetime(2026, 11, 13, 21, 0, tzinfo=ny), last) is None
+
+
+def test_a_push_no_device_took_is_tried_again(account, monkeypatch):
+    assert schedule._status(0, 2) == "failed: no device took it"
+    assert schedule._status(1, 2) == "filed, pushed 1"
+    assert schedule._status(0, 0) == "filed"
 
 
 def test_a_card_that_landed_while_the_stand_in_was_filed_is_the_one_pushed(
@@ -930,3 +988,9 @@ def test_a_stand_in_for_another_day_is_not_this_mornings(account, monkeypatch):
     monkeypatch.setattr(briefing, "now_day", lambda paths=None: (now, date(2026, 11, 17)))
     assert schedule._briefing(account, date(2026, 11, 17)) == "skipped: no card"
     assert sent == []
+
+
+def test_nothing_to_deliver_is_tried_again_only_where_somebody_is_notified(account):
+    assert schedule._missed(account, "no card") == "skipped: no card"
+    account.devices = 1
+    assert schedule._missed(account, "no card") == "failed: no card"

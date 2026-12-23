@@ -1223,7 +1223,9 @@ _LAST_FIRST_TEXT_S = 180.0
 # A model cut for that sits out this long, per backend and model — the shared
 # free pool that made it slow does not clear in a turn. Per process.
 _free_slow: dict[tuple[str, str], float] = {}  # (backend, model) -> lifts at
-_SLOW_REST_S = 600.0
+# Minutes, not ten: on 2026-12-22 three models resting at once left the chain
+# with nobody to ask for the next five minutes and a half.
+_SLOW_REST_S = 120.0
 
 
 # A free host is sent no max_tokens (some refuse any value above their own
@@ -1303,13 +1305,15 @@ def _free_wait(backends) -> float:
     return min(lifts) if lifts else 0.0 if alive else float("inf")
 
 
-# Past this, a dry chain is not a queue worth standing in: the turn fails.
+# Past this, a dry chain is not a queue worth standing in: an incident in the
+# log, and the reader is told how many minutes to come back in.
 _BUSY_WAIT_S = 60.0  # the panel counts down and asks again up to this (AUTO_MAX)
 
 
 def _dry(backends, why: str) -> FreeTierExhausted:
-    """What a chain that ran dry raises: busy for a short wait, spent when only
-    the day's allowance is left in the way, else a plain failure."""
+    """What a chain that ran dry raises: busy when a model comes back by itself
+    (minutes away or seconds, `wait` says), spent when only the day's allowance
+    is left in the way, else a plain failure."""
     wait = _free_wait(backends)
     # Busy is what the chat's queue absorbs: a warning, not an incident.
     log = obs.warn if 0 < wait <= _BUSY_WAIT_S else obs.error
@@ -1319,7 +1323,7 @@ def _dry(backends, why: str) -> FreeTierExhausted:
         if any(b.id not in _free_dead and _spent(b) for b in backends):
             return FreeTierSpent(why)
         return FreeTierExhausted(why)
-    if 0 < wait <= _BUSY_WAIT_S:
+    if wait > 0:
         return FreeTierBusy(wait)
     return FreeTierExhausted(why)
 

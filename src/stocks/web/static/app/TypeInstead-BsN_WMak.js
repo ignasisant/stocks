@@ -1,0 +1,1 @@
+import{$n as e,Mr as t,Rr as n}from"./app-BTn6OpZR.js";var r=n();function i({className:n=`ag-btn`}){let i=t();return r.jsx(`button`,{className:n,onClick:()=>e(i(`import.type_prompt`)),type:`button`,children:i(`import.type_button`)})}export{i as t};

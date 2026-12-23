@@ -14,8 +14,9 @@
  * notification: both need a setting to turn them off, and the drawer has none
  * yet.
  *
- * Session-only. A reload loses the dots, which is the right side to err on:
- * the thread itself has the answer.
+ * The one on screen counts as unseen too while the drawer is shut (`arrive`).
+ * A reload keeps the dots: the server marks an answer nobody was reading
+ * (`Conversation.unread`).
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -79,6 +80,8 @@ export function useLanded(
   threads: Conversation[] | null,
   active: string | null,
   poll: () => void,
+  /** The thread the reader has in front of them: none with the drawer shut. */
+  reading: string | null = active,
 ) {
   const watch = useRef(new Map<string, number>());
   const [unread, setUnread] = useState<ReadonlySet<string>>(() => new Set());
@@ -92,7 +95,7 @@ export function useLanded(
     const done = landed(watch.current, threads, active);
     const listed = new Set(threads.map((c) => c.id));
     setUnread((prev) => {
-      const next = new Set([...prev].filter((id) => listed.has(id) && id !== active));
+      const next = new Set([...prev].filter((id) => listed.has(id) && id !== reading));
       for (const { id } of done) next.add(id);
       return next.size === prev.size && [...next].every((id) => prev.has(id))
         ? prev
@@ -104,13 +107,23 @@ export function useLanded(
       away.current += done.length;
       document.title = counted(document.title, away.current);
     }
-  }, [threads, active]);
+  }, [threads, active, reading]);
 
   // The thread opened is read: its dot and its notice go.
   useEffect(() => {
-    if (!active) return;
-    setNotice((now) => (now?.id === active ? null : now));
-  }, [active]);
+    if (!reading) return;
+    setNotice((now) => (now?.id === reading ? null : now));
+  }, [reading]);
+
+  /** An answer this tab followed to its end with the drawer shut. */
+  const arrive = useCallback((done: Landed) => {
+    setUnread((prev) => new Set(prev).add(done.id));
+    setNotice(done);
+    if (document.hidden) {
+      away.current += 1;
+      document.title = counted(document.title, away.current);
+    }
+  }, []);
 
   useEffect(() => {
     const back = () => {
@@ -130,5 +143,5 @@ export function useLanded(
   }, [waiting, poll]);
 
   const dismiss = useCallback(() => setNotice(null), []);
-  return { unread, notice, dismiss };
+  return { unread, notice, dismiss, arrive };
 }

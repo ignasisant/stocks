@@ -596,6 +596,18 @@
   font-size: var(--ag-fs-sm);
 }
 
+.ag-chat-broken {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+}
+
+.ag-chat-broken p {
+  margin: 0;
+}
+
 /* ----------------------------------------------------------------- a turn */
 
 .ag-chat-turn {
@@ -2461,7 +2473,7 @@
 
 .ag-chat-check input {
   margin: 0;
-  accent-color: var(--ag-brand-cta);
+  accent-color: var(--ag-brand-accent);
 }
 
 .ag-chat-skipped {
@@ -3405,6 +3417,44 @@ a.ag-chat-btn {
   font-size: var(--ag-fs-sm);
 }
 
+/* Drawn here rather than by the system: iOS gives its own select a fixed
+   height, drops the padding and the 44px floor, and cut the model's name in
+   half. The arrow is two gradients so that it takes the theme's colour. */
+.ag-chat-panel select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 28px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ag-text-secondary) 50%),
+    linear-gradient(-45deg, transparent 50%, var(--ag-text-secondary) 50%);
+  background-position:
+    right 15px center,
+    right 10px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+}
+
+/* Safari's date field takes its intrinsic width, past the edge of a phone,
+   and centres its value. */
+.ag-chat-panel input[type="date"] {
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+}
+
+.ag-chat-panel input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+}
+
+/* What the keyboard leaves of a form shows the field and its buttons
+   (`useFieldInView`). The composer is pinned: it never scrolls. */
+.ag-chat-panel :is(input, textarea):not(.ag-chat-field) {
+  scroll-margin-block: 12px 64px;
+}
+
 .ag-chat-key {
   display: flex;
   flex-direction: column;
@@ -3489,6 +3539,13 @@ a.ag-chat-btn {
   border-radius: var(--ag-radius-sm);
   background: var(--ag-surface-card);
   color: var(--ag-text-muted);
+}
+
+/* The field inside is already a finger tall (styles.css). */
+@media (pointer: coarse) {
+  .ag-chat-search {
+    padding-block: 0;
+  }
 }
 
 .ag-chat-search:focus-within {
@@ -3629,6 +3686,7 @@ a.ag-chat-btn {
 .ag-chat-editing {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 6px;
   padding: 6px 8px;
 }
@@ -3911,6 +3969,11 @@ a.ag-chat-btn {
     box-shadow: none;
     padding-bottom: 0;
   }
+  /* A toast over the open assistant clears its composer. */
+  :root[data-chat] {
+    --toast-lift: 52px;
+  }
+
   /* A focused field hides the bar (`:root[data-kbd]`, shell.css): the panel
      takes its place, and `useKeyboardFit` pins it above the keys. */
   :root[data-kbd] .ag-chat-panel {
@@ -4110,6 +4173,11 @@ a.ag-chat-btn {
   gap: 4px;
   color: var(--ag-text-secondary);
   font-size: var(--ag-fs-2xs);
+}
+
+.ag-a2ui-field .ag-chat-select {
+  padding-left: 10px;
+  border-radius: var(--ag-radius-sm);
 }
 
 .ag-a2ui-slider input {

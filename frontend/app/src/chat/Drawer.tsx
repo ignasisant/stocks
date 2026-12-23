@@ -20,6 +20,9 @@ import { wantField } from "./fieldFocus";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { send } from "../shell/api";
 import { useOnScreenBeat } from "../shell/push";
+import { appleMobile } from "../shell/install";
+import { isStandalone } from "../shell/resume";
+import { markOffered, offer, offered, useWaiting } from "../shell/waiting";
 import { useT } from "../shell/i18n";
 import {
   type Brief,
@@ -34,7 +37,12 @@ import {
 import { useSession } from "../shell/session";
 import { Glyph } from "../ui/Glyph";
 import { useRoute } from "../shell/router";
-import { useKeyboardFit, usePresence, useSwipeDismiss } from "../shell/useSheet";
+import {
+  useFieldInView,
+  useKeyboardFit,
+  usePresence,
+  useSwipeDismiss,
+} from "../shell/useSheet";
 import { isPhone, usePhone } from "../shell/phone";
 import { ChatAurora } from "../shell/ambient";
 import { autoSeen, markAutoSeen, readGuide, type GuideState } from "./guide";
@@ -93,6 +101,8 @@ function GuideStrip({
 
 /** The one toast that says an answer landed elsewhere (`landed.ts`). */
 const LANDED_TOAST = "chat-landed";
+/** The one that says a notification is still unopened. */
+const WAITING_TOAST = "chat-waiting";
 
 /** Where the focus goes when the drawer's state settles: only a change moves
  *  it, so a load that restored the drawer leaves it on the document. */
@@ -110,8 +120,11 @@ export function Drawer() {
   // conversation, so a phone starts on the page. The explicit ways in below
   // (`?thread=`, `?chat=`, the guide, a draft) still open it.
   const [open, setOpen] = useState(() => !!prefs.chat_panel_open && !isPhone());
+  const { page, params, setParams } = useRoute();
   const chat = useChat(open);
-  const { hold, leftBehind } = chat;
+  const { aim, hold, leftBehind } = chat;
+  // What the reader was notified of and has not opened (`shell/waiting`).
+  const waiting = useWaiting(open ? chat.activeId : null);
   // The walkthrough sent the reader to a page and the drawer stepped aside
   // (phones only — see `GuideCard.useVisit`). Per tab and in memory; any open
   // of the drawer clears it.
@@ -147,6 +160,30 @@ export function Drawer() {
     topic?: string;
     placed?: boolean;
   } | null>(null);
+  // A page opened one conversation (the daily card's "Ask"): the panel
+  // switches to it once the drawer has finished its own opening read, the way
+  // `memory` below hands it a view.
+  const [thread, setThread] = useState<string | null>(null);
+  // Every thread this visit was sent to, so none of them is offered again.
+  const went = useRef(new Set<string>());
+  const onThread = useCallback(
+    (cid: string) => {
+      went.current.add(cid);
+      aim();
+      setThread(cid);
+      show(true);
+    },
+    [aim, show],
+  );
+  useAssistantThreads(onThread);
+  // Opened by hand with something unread: that is what the reader came for,
+  // far more often than a blank page. Unless they bring words of their own.
+  const unopened = waiting?.id;
+  const openUp = useCallback(() => {
+    if (!open && unopened && !hasDraft()) onThread(unopened);
+    else show(true);
+  }, [open, unopened, onThread, show]);
+
   const onAsk = useCallback(
     (prompt: string | null, fresh = false, brief?: Brief, topic?: string) => {
       // A null prompt is "show me the assistant" — the tour's stop and the
@@ -161,34 +198,20 @@ export function Drawer() {
           brief,
           topic,
         });
-      }
-      show(true);
+        show(true);
+      } else openUp();
     },
-    [hold, leftBehind, open, show],
+    [hold, leftBehind, open, openUp, show],
   );
   useAssistantAsks(onAsk);
   const onClose = useCallback(() => show(false), [show]);
   useAssistantCloses(onClose);
 
-  // A page opened one conversation (the daily card's "Ask"): the panel
-  // switches to it once the drawer has finished its own opening read, the way
-  // `memory` below hands it a view.
-  const [thread, setThread] = useState<string | null>(null);
-  const onThread = useCallback(
-    (cid: string) => {
-      hold();
-      setThread(cid);
-      show(true);
-    },
-    [hold, show],
-  );
-  useAssistantThreads(onThread);
-
-  const { state, ready, busy, send: ask, create, follow } = chat;
+  const { state, ready, busy, opening, reading, send: ask, create, follow } = chat;
   // At it on any thread — the one on screen, or one the reader left to be
   // answered while they moved to another.
   const working = busy || !!chat.threads?.some((c) => c.answering);
-  const unread = chat.unread.size > 0;
+  const unread = chat.unread.size > 0 || !!waiting;
   // The remembered width goes on the document with the drawer, not with the
   // panel's first open: whoever asks whether the panel would fit beside the
   // page (`shell/assistant.roomBeside`) asks before it has ever been opened.
@@ -206,11 +229,15 @@ export function Drawer() {
   // toast, replaced by the next landing rather than stacked, and gone once
   // that thread is opened some other way. The thread's dot outlives it.
   const { notice, dismissNotice } = chat;
+  // A toast keeps the words it was given: said before the catalog arrives, it
+  // stays on screen as bare keys. `t` changes when it does, and runs it again.
+  const worded = t.has("chat.landed_open");
   useEffect(() => {
     if (!notice) {
       toast.dismiss(LANDED_TOAST);
       return;
     }
+    if (!worded) return;
     const name = (notice.title || "").trim() || t("chat.untitled");
     const title = name.length <= 40 ? name : `${name.slice(0, 39)}…`;
     const say = notice.ok ? toast.ok : toast.warn;
@@ -224,7 +251,43 @@ export function Drawer() {
         },
       },
     });
-  }, [notice, dismissNotice, onThread, t]);
+  }, [notice, dismissNotice, onThread, worded, t]);
+
+  // Arrived with something unread and no address to it: a press an iPhone
+  // lost on the way opens it, anything else says it is there. Once each.
+  const pushed = params.get("thread");
+  useEffect(() => {
+    if (
+      !worded ||
+      !waiting ||
+      pushed ||
+      went.current.has(waiting.id) ||
+      offered(waiting)
+    )
+      return;
+    markOffered(waiting);
+    const iosApp = isStandalone() && appleMobile();
+    if (offer(waiting, Date.now(), { iosApp, open }) === "open") {
+      onThread(waiting.id);
+      return;
+    }
+    const say = waiting.failed ? toast.warn : toast.ok;
+    say(
+      waiting.summary
+        ? t("chat.waiting_summary")
+        : t(waiting.failed ? "chat.landed_failed" : "chat.landed", {
+            title: waiting.title || t("chat.untitled"),
+          }),
+      {
+        id: WAITING_TOAST,
+        duration: 15_000,
+        action: { label: t("chat.landed_open"), onClick: () => onThread(waiting.id) },
+      },
+    );
+  }, [waiting, pushed, open, onThread, worded, t]);
+  useEffect(() => {
+    if (!waiting) toast.dismiss(WAITING_TOAST);
+  }, [waiting]);
   useEffect(() => {
     // After the opening read: it sets the thread on screen when it lands,
     // and would take the drawer back off the one this question went to.
@@ -248,7 +311,7 @@ export function Drawer() {
         .finally(() => setQueued({ ...queued, fresh: false }));
       return;
     }
-    if (busy) return;
+    if (busy || opening || reading) return;
     setQueued(null);
     void ask(
       queued.text,
@@ -261,7 +324,7 @@ export function Drawer() {
       undefined,
       queued.topic,
     );
-  }, [queued, open, state, ready, busy, ask, create, follow]);
+  }, [queued, open, state, ready, busy, opening, reading, ask, create, follow]);
 
   // A page handed over a statement (Import's "Import with the assistant"):
   // read once the drawer is open and free, as the paperclip would. Queued for
@@ -277,10 +340,11 @@ export function Drawer() {
   );
   useAssistantAttach(onStatement);
   useEffect(() => {
-    if (!statement || !open || !state || busy || chat.reading) return;
+    if (!statement || !open || !state || !ready) return;
+    if (busy || opening || reading) return;
     setStatement(null);
     void chat.attach(statement);
-  }, [statement, open, state, busy, chat]);
+  }, [statement, open, state, ready, busy, opening, reading, chat]);
 
   // The walkthrough opens itself, in the drawer — once per tab, and only for
   // an account the server says is still owed an automatic open (the guide is
@@ -288,7 +352,6 @@ export function Drawer() {
   // `?guide=<step>` opens it on request, which spends nothing, and is read
   // once and taken off the URL so the next navigation does not reopen what
   // was just closed.
-  const { page, params, setParams } = useRoute();
   const [guideAsk, setGuideAsk] = useState<{ step?: string; auto: boolean } | null>(
     null,
   );
@@ -368,7 +431,6 @@ export function Drawer() {
   // `?thread=<id>` — a push notification's "your answer is ready" (`sw.js`)
   // lands here: the drawer opens on that conversation, and the parameter
   // comes off the URL like the others.
-  const pushed = params.get("thread");
   useEffect(() => {
     if (!pushed) return;
     setParams({ thread: undefined });
@@ -452,7 +514,10 @@ export function Drawer() {
   // closes it: navigating there again would be the "same page, back to the
   // top" press, and the reader is going back to where they were reading.
   const small = usePhone();
+  // Not when the address that changed the page also names what to show in the
+  // drawer: a notification pressed with the chat open used to shut it.
   const seenPage = useRef(page);
+  const summoned = !!(pushed || view || linked);
   useEffect(() => {
     if (!open || !small) return;
     const away = (event: MouseEvent) => {
@@ -467,8 +532,8 @@ export function Drawer() {
   useEffect(() => {
     if (seenPage.current === page) return;
     seenPage.current = page;
-    if (open && small) show(false);
-  }, [page, open, small, show]);
+    if (open && small && !summoned) show(false);
+  }, [page, open, small, summoned, show]);
 
   useEffect(() => {
     if (!open) return;
@@ -514,6 +579,7 @@ export function Drawer() {
     enabled: presence.mounted,
   });
   useKeyboardFit(panel, presence.mounted);
+  useFieldInView(panel, presence.mounted);
   useEffect(() => {
     const to = focusMove(was.current, open);
     was.current = open;
@@ -552,7 +618,7 @@ export function Drawer() {
           }
           onClick={() => {
             wantField();
-            show(true);
+            openUp();
           }}
         >
           <Glyph name="spark" size={22} />

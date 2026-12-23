@@ -28,7 +28,8 @@ import { createPortal } from "react-dom";
 import logoUrl from "../../../../src/stocks/web/assets/mybrainstock-icon.svg?url";
 import logoLightUrl from "../../../../src/stocks/web/assets/mybrainstock-icon-light.svg?url";
 import { Drawer } from "../chat/Drawer";
-import { useT } from "./i18n";
+import type { Claim } from "../api.gen";
+import { shippedLang, useLang, useT } from "./i18n";
 import { Feedback } from "./Feedback";
 import { openAssistant, useAssistantUnread, useAssistantWorking } from "./assistant";
 import { usePhone } from "./phone";
@@ -456,7 +457,8 @@ export function Layout({ children }: { children: ReactNode }) {
   // asks for today's figures, and so does its own pull (`shell/resume`).
   useReloadOnReturn();
   useWorkerOpen();
-  useDeviceClaim();
+  const lang = useLang();
+  useDeviceClaim(shippedLang(lang) as Claim["lang"]);
   useZoneSync();
   return (
     <div className="ag-shell">

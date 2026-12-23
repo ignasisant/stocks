@@ -57,6 +57,17 @@ KEEP_DAYS = 30
 # 2026-11-10, are the exception to "out of sight": they are listed in a section
 # of their own, which is how a pushed one is found again.
 MAX_CARD_THREADS = 60
+# How long a thread the reader was told about is still offered when the app
+# opens (`latest_unread`); its dot in the list stays until it is opened.
+UNREAD_FOR = timedelta(hours=24)
+# What a daily card's thread was called before the summary had one name
+# everywhere (2026-12-23): the threads filed until then are read with the new
+# one. Droppable once KEEP_DAYS have passed.
+_OLD_CARD_TITLES = {
+    "Acción diaria · ": "Resumen diario · ",
+    "Daily action · ": "Daily summary · ",
+    "Azione del giorno · ": "Riepilogo giornaliero · ",
+}
 _TITLE_MAX = 80
 # An unnamed thread's stand-in title: its first question, cut this short.
 _STAND_IN_MAX = 60
@@ -66,6 +77,11 @@ _STAND_IN_MAX = 60
 # process: a card filed while a chat turn is being saved. Each writer holds
 # its book's lock (`userstore.lock`, re-entrant so a writer may call another);
 # two accounts' books no longer queue behind each other.
+# Threads deleted by this process, as (book, id): a turn still being answered
+# on one must not be saved anywhere (`save_chat`).
+_deleted: set[tuple[str, str]] = set()
+
+
 def _locked(fn):
     signature = inspect.signature(fn)
 
@@ -135,6 +151,14 @@ def load_book(path: Path) -> dict:
         c.setdefault("title_auto", True)
         c.setdefault("created", _now())
         c.setdefault("updated", c["created"])
+        if c.get("daily"):
+            for old, new in _OLD_CARD_TITLES.items():
+                if str(c["title"]).startswith(old):
+                    c["title"] = c["named"] = new + c["title"][len(old):]
+            # Filed before `named` was kept: a title the app gives is its own,
+            # any other is the reader's and stays.
+            ours = str(c["title"]).startswith(tuple(_OLD_CARD_TITLES.values()))
+            c.setdefault("named", c["title"] if ours else "")
         c["messages"] = [m for m in (c.get("messages") or []) if isinstance(m, dict)]
         # A daily card or scheduled run filed before those turns had ids: one
         # derived from its place, the same on every read, so it can be rated.
@@ -241,6 +265,16 @@ def load_chat(path: Path, cid: str | None = None) -> list[dict]:
     return _pinned(load_book(path), cid)["messages"]
 
 
+def thread_of_proposal(pid: str, path: Path) -> str | None:
+    """The thread whose card is `pid`, wherever the reader is now."""
+    for c in load_book(path)["conversations"]:
+        for m in c["messages"]:
+            offer = m.get("proposal")
+            if isinstance(offer, dict) and offer.get("id") == pid:
+                return c["id"]
+    return None
+
+
 def memory_path(path: Path) -> Path:
     """The account's long-term chat index, beside its chat history."""
     return path.parent / memory.FILE
@@ -252,10 +286,11 @@ def save_chat(history: list[dict], path: Path, cid: str | None = None) -> None:
     it is named, the active one's otherwise.
 
     A named thread that is not in the book falls back to the active one only
-    while that one's turns are where `history` started from — a first thread
-    that only now gets its id, never a thread the reader moved to while this
-    turn was being answered. That one would lose its turns to this history,
-    so the save is dropped instead (the thread it was for is gone anyway).
+    when both are a first thread that only now gets its id: nothing in that
+    one yet, and nothing in `history` before the question just answered. Any
+    other is a thread deleted while it was being answered, and the save is
+    dropped: it would replace the turns of the thread the reader moved to, or
+    bring the deleted one back inside a blank.
 
     Indexing rides along here rather than at the two call sites: every turn
     that reaches disk is a turn the assistant may need to recall later, and
@@ -264,8 +299,11 @@ def save_chat(history: list[dict], path: Path, cid: str | None = None) -> None:
     worse search, never a lost message."""
     book = load_book(path)
     conv = _pinned(book, cid)
-    if cid and conv["id"] != cid and conv["messages"] != history[: len(conv["messages"])]:
-        obs.warn("chat.thread_gone", thread=cid)
+    asked = sum(m.get("role") == "user" for m in history)
+    if cid and conv["id"] != cid and (
+        conv["messages"] or asked > 1 or (str(path), cid) in _deleted
+    ):
+        obs.warn("chat.thread_gone", conversation=cid)
         return
     conv["messages"] = list(history)
     conv["updated"] = _now()
@@ -284,6 +322,8 @@ def _stand_in(c: dict) -> str:
     "New conversation". The reader's own first line tells them apart. Not
     stored, so the model's title still lands when an answer comes."""
     first = next((m for m in c["messages"] if m.get("role") == "user"), None)
+    if first is None and c.get("unanswered"):
+        first = {"content": c["unanswered"].get("question")}
     text = " ".join(str((first or {}).get("content") or "").split())
     if len(text) <= _STAND_IN_MAX:
         return text
@@ -313,6 +353,8 @@ def list_conversations(path: Path, cards: bool = True) -> list[dict]:
             "messages": len(c["messages"]), "active": c["id"] == book["active"],
             "daily": str(c.get("daily") or ""),
             "scheduled": str(c.get("scheduled") or ""),
+            "unread": bool(c.get("unread")),
+            "unanswered": bool(c.get("unanswered")),
             "topics": list(c.get("topics") or []),
             "rated": str(c.get("rated") or ""),
         }
@@ -344,7 +386,7 @@ def new_conversation(path: Path, title: str = "", busy: Container[str] = ()) -> 
     book = load_book(path)
     active = _active(book)
     blank = [c for c in book["conversations"]
-             if not c["messages"] and c["id"] not in busy]
+             if _empty(c) and c["id"] not in busy]
     conv = next((c for c in blank if c is active), blank[0] if blank else None)
     if conv is None:
         conv = _blank_conversation(title)
@@ -370,20 +412,57 @@ def _sweep_blanks(book: dict, busy: Container[str]) -> None:
     is not on disk until the answer lands (`save_chat`)."""
     book["conversations"] = [
         c for c in book["conversations"]
-        if c["messages"] or c["id"] == book["active"] or c["id"] in busy
+        if not _empty(c) or c["id"] == book["active"] or c["id"] in busy
     ]
+
+
+def _empty(conv: dict) -> bool:
+    """Nothing in it to keep: no turns, and no question left unanswered."""
+    return not conv["messages"] and not conv.get("unanswered")
+
+
+@_locked
+def mark_unanswered(cid: str, asked: dict, path: Path) -> None:
+    """Keep on `cid` the question a run could not answer: {"question",
+    "error"} and what else asking it again needs. A refused turn is not in
+    `messages`, so without this it was gone once the run was forgotten, and a
+    reader who had put the phone away never saw it again. The first thread of
+    a book never written gets its id here, as a first answer's would."""
+    if (str(path), cid) in _deleted:
+        return
+    book = load_book(path)
+    conv = _pinned(book, cid)
+    if conv["id"] != cid:
+        if not _empty(conv) or path.exists():
+            return
+        conv["id"] = book["active"] = cid
+    conv["unanswered"] = {**asked, "at": _now()}
+    save_book(book, path)
+
+
+@_locked
+def clear_unanswered(cid: str, path: Path) -> None:
+    """The question is being asked again, or the reader discarded it. Writes
+    only when there was one."""
+    book = load_book(path)
+    for conv in book["conversations"]:
+        if conv["id"] == cid and conv.pop("unanswered", None):
+            save_book(book, path)
+            return
 
 
 @_locked
 def set_active_conversation(cid: str, path: Path,
                             busy: Container[str] | None = None) -> None:
-    """Make `cid` the active thread. With `busy` (the threads a run is still
+    """Make `cid` the active thread, and read. With `busy` (the threads a run is still
     answering), the blank ones left behind go (`_sweep_blanks`); without it
     nothing is swept, since a caller that cannot tell which blank thread holds
     a first question in flight would lose its answer."""
     book = load_book(path)
-    if any(c["id"] == cid for c in book["conversations"]):
+    conv = next((c for c in book["conversations"] if c["id"] == cid), None)
+    if conv is not None:
         book["active"] = cid
+        conv.pop("unread", None)
         if busy is not None:
             _sweep_blanks(book, busy)
         save_book(book, path)
@@ -444,6 +523,7 @@ def delete_conversation(cid: str, path: Path) -> None:
     recently used survivor — or a fresh empty thread when it was the last."""
     book = load_book(path)
     kept = [c for c in book["conversations"] if c["id"] != cid]
+    _deleted.add((str(path), cid))
     if len(kept) == len(book["conversations"]):
         return
     if not kept:
@@ -617,7 +697,7 @@ def _filed() -> dict:
 def save_card_thread(day: str, title: str, text: str, path: Path) -> str:
     """File a daily card in the chat as a thread of its own; returns its id.
 
-    One thread per card day, titled once ("Daily action · 3 Oct") and never
+    One thread per card day, titled once ("Daily summary · 3 Oct") and never
     made active: the card is written in the background, and a reader halfway
     through a conversation must not find it carrying on somewhere else.
     Opening it is the card's "Ask" button, and the reader then asks with the
@@ -625,10 +705,10 @@ def save_card_thread(day: str, title: str, text: str, path: Path) -> str:
     panel's list either (`list_conversations`, cards=False).
 
     A card rewritten the same day (the computed stand-in, then the model's)
-    replaces its turn while nobody has answered it, and lands after the
-    reader's turns when somebody has — the thread is what the reader was
-    told, in order. Indexed like any turn, which is how the chat can recall
-    what a card said."""
+    replaces its turn while nobody was told it, and lands after it once the
+    reader answered or was sent it (`mark_scheduled`) — the thread is what the
+    reader was told, in order, and a notification opens on its own words.
+    Indexed like any turn, which is how the chat can recall what a card said."""
     book = load_book(path)
     conv = next((c for c in book["conversations"] if c.get("daily") == day), None)
     if conv is None:
@@ -636,12 +716,21 @@ def save_card_thread(day: str, title: str, text: str, path: Path) -> str:
         conv["title_auto"] = False
         conv["daily"] = day
         book["conversations"].append(conv)
+    elif conv.get("named") == conv["title"] and not conv.get("scheduled"):
+        # Rewritten in another language: its name follows, unless the reader
+        # gave it one of their own.
+        conv["title"] = title[:_TITLE_MAX]
+    if not conv.get("scheduled"):
+        conv["named"] = title[:_TITLE_MAX]
     turn = {"role": "assistant", "content": text, "daily": day, **_filed()}
     msgs = conv["messages"]
     if msgs and msgs[-1].get("daily") == day:
         if msgs[-1].get("content") == text:
             return conv["id"]  # the same card again: nothing to file
-        msgs[-1] = turn
+        if msgs[-1].get("pushed"):
+            msgs.append(turn)
+        else:
+            msgs[-1] = turn
     else:
         msgs.append(turn)
     conv["updated"] = _now()
@@ -653,10 +742,15 @@ def save_card_thread(day: str, title: str, text: str, path: Path) -> str:
 
 
 @_locked
-def mark_scheduled(cid: str, job: str, run: str, path: Path) -> bool:
+def mark_scheduled(cid: str, job: str, run: str, path: Path,
+                   title: str = "") -> bool:
     """Mark an existing thread as a scheduled run's — the daily card's, which
     `save_card_thread` filed, when the briefing job delivered it. False when
-    the thread is gone."""
+    the thread is gone.
+
+    It is unread from now until the reader opens it, and the only summary that
+    is: yesterday's is old news once today's is in. `title` names it by the day
+    it was delivered, unless the reader renamed it."""
     book = load_book(path)
     conv = next((c for c in book["conversations"] if c["id"] == cid), None)
     if conv is None:
@@ -665,5 +759,56 @@ def mark_scheduled(cid: str, job: str, run: str, path: Path) -> bool:
         return True
     conv["scheduled"] = job
     conv["run"] = run
+    if title and conv.get("named", conv["title"]) == conv["title"]:
+        conv["title"] = conv["named"] = title[:_TITLE_MAX]
+    if conv["messages"]:
+        conv["messages"][-1]["pushed"] = True
+    for other in book["conversations"]:
+        if other.get("scheduled"):
+            other.pop("unread", None)
+    # One the reader already wrote in is not news to them.
+    if _unread_card(conv):
+        conv["unread"] = _now()
     save_book(book, path)
     return True
+
+
+@_locked
+def mark_unread(cid: str, path: Path) -> None:
+    """An answer landed on `cid` with nobody reading: unread until opened."""
+    book = load_book(path)
+    for conv in book["conversations"]:
+        if conv["id"] == cid:
+            conv["unread"] = _now()
+            save_book(book, path)
+            return
+
+
+@_locked
+def mark_read(cid: str, path: Path) -> None:
+    """The reader has `cid` on screen. Writes only when it was unread."""
+    book = load_book(path)
+    for conv in book["conversations"]:
+        if conv["id"] == cid and conv.pop("unread", None):
+            save_book(book, path)
+            return
+
+
+def latest_unread(path: Path, now: datetime | None = None) -> dict | None:
+    """The newest thread the reader was notified of and has not opened, while
+    it is recent (`UNREAD_FOR`): {"id", "title", "summary", "at"}, or None."""
+    now = now or datetime.now(UTC)
+    found = []
+    for conv in load_book(path)["conversations"]:
+        try:
+            at = datetime.fromisoformat(str(conv.get("unread") or ""))
+        except ValueError:
+            continue
+        if now - at <= UNREAD_FOR:
+            found.append((at, conv))
+    if not found:
+        return None
+    at, conv = max(found, key=lambda pair: pair[0])
+    return {"id": conv["id"], "title": conv["title"] or _stand_in(conv),
+            "summary": bool(conv.get("scheduled")),
+            "failed": bool(conv.get("unanswered")), "at": int(at.timestamp())}
