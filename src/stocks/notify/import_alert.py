@@ -21,6 +21,10 @@ pseudonymous account slug, the masked filename, counts, the top skip reason
 (already redacted). Never more than one incident per account and file a day
 (`DEDUPE`), never more than `HOURLY_CAP` in an hour, and none at all for the
 e2e accounts; what is held back is `import.stuck_quiet` with the reason.
+* **format** — a broker's export came with its columns renamed. The file may
+  well have imported, by likeness or through the model; what is reported is that
+  the parser needs a look. Once a day per broker and change, whoever uploads.
+
 Nothing here raises: it runs on failure paths.
 """
 
@@ -43,6 +47,7 @@ HOURLY_CAP = 12
 
 FAILED = "failed"
 ABANDONED = "abandoned"
+FORMAT = "format"
 
 
 def _now() -> datetime:
@@ -209,6 +214,25 @@ def failed(fp: dict, *, stage: str, detail: str = "", digest: str = "") -> None:
     )
 
 
+def format_changed(fp: dict, *, platform: str, missing: str, linked: str) -> None:
+    """A known broker's export whose headers moved (`autodetect.Detected.drift`)."""
+    _alert(
+        FORMAT,
+        _user(fp),
+        key=f"{platform}|{missing}|{linked}",
+        platform=platform,
+        facts={
+            "stage": "columns_linked" if linked else "columns_missing",
+            "missing": missing,
+            "linked": linked,
+            "file": fp.get("file", ""),
+            "imported": fp.get("imported", 0),
+            "diagnostic_id": fp.get("id", ""),
+            "top_reason": f"missing: {missing}" if missing else f"linked: {linked}",
+        },
+    )
+
+
 # ------------------------------------------------------------------ incident
 
 
@@ -236,7 +260,8 @@ def _alert(
 
     if _test_account(user):
         return quiet("test_account")
-    dedupe = hashlib.sha256(f"{kind}|{user}|{key}".encode()).hexdigest()[:24]
+    who = "" if kind == FORMAT else user  # the change is the broker's
+    dedupe = hashlib.sha256(f"{kind}|{who}|{key}".encode()).hexdigest()[:24]
     try:
         _restore()
         with userstore.edit(STATE) as state:

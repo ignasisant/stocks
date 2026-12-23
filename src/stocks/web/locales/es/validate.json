@@ -18,5 +18,6 @@
   "validate.split_added": "añadido un split {ratio}:1 del {date} según Yahoo — tu extracto no lo muestra y sin él las ventas posteriores no cuadran",
   "validate.split_unresolved": "{ticker} tuvo un split el {date} (+{added} acciones) que no se pudo aplicar — su posición será incorrecta hasta que añadas el split a mano",
   "validate.holdings_mismatch": "tu extracto dice que tienes {stated} {ticker} pero sus operaciones suman {held} — probablemente falta un split o una operación; revísalo antes de importar",
+  "validate.total_mismatch": "en tus operaciones en {currency}, acciones × precio no da el total — comprueba que el precio está en {currency}",
   "validate.ticker_doubt": "el precio del {date} queda lejos del cierre de {ticker} ese día — comprueba que es la empresa que operaste"
 }

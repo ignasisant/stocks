@@ -253,6 +253,8 @@ def watch_preview(fp: dict, found, checked, rows: int, digest: str,
         currencies=_tally(tx.currency for tx in checked.importable),
         actions=_tally(tx.action for tx in checked.importable),
     )
+    if found.drift:
+        import_alert.format_changed(fp, **found.drift)
     if rows or holdings:
         import_alert.previewed(fp, digest=digest, importable=rows or holdings,
                                platform=found.platform)

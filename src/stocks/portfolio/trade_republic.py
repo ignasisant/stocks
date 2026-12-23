@@ -245,11 +245,13 @@ def parse_csv(text: str) -> ParseResult:
     if reader.fieldnames is None:
         return ParseResult()
     col = statement.resolve_columns(reader.fieldnames, _COLS)
-    missing = [_COLS[k][0] for k in _REQUIRED if k not in col]
+    missing = {k: _COLS[k][0] for k in _REQUIRED if k not in col}
     if missing:
         return ParseResult(skipped=[{
-            "row": 1, "type": "header", "reason": REFUSAL + ", ".join(missing),
-        }])
+            "row": 1, "type": "header",
+            "reason": REFUSAL + ", ".join(missing.values()),
+        }], missing=missing if statement.nearly(list(missing), _REQUIRED) else {},
+            used=frozenset(col.values()))
 
     result = ParseResult()
     seen: set[str] = set()

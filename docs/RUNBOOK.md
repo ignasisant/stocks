@@ -86,6 +86,8 @@ Known shapes:
 
 Someone uploaded a statement and it never reached their book
 (`import.stuck`, `notify/import_alert.py`). `kind=failed` stopped at `stage`;
+`kind=format` is a known broker whose columns were renamed (`missing`, `linked`):
+add the new header to its parser;
 `kind=abandoned` previewed rows and did not commit within 30 minutes (found
 by the warm's sweep, so it can arrive hours later on a quiet day).
 

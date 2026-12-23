@@ -171,6 +171,10 @@ ISSUE_TEXT = {
         "to {held} — a split or a trade is probably missing; check before "
         "importing"
     ),
+    "validate.total_mismatch": (
+        "shares × price never matches the total on your {currency} trades — "
+        "check that {currency} is the currency of the price"
+    ),
     # Not validate()'s own: the import preview adds it to the rows of a name
     # the model gave and the prices do not back (import_statement.doubts).
     "validate.ticker_doubt": (
@@ -311,6 +315,7 @@ def validate(
     txs = _adopt_listings(list(result.transactions), prior) + resolve_splits(
         result, prior
     )
+    numbered = _numbered(txs, prior)
     seen = {_dupe_key(t) for t in prior}
     similar = {_loose_key(t) for t in prior if _quantified(t)}
     rebooked = Counter(_buy_key(t) for t in prior if revolut_crypto.statement_buy(t))
@@ -328,7 +333,8 @@ def validate(
             # A blank price column reads as 0, and a 0 on a name already held
             # books free shares (positions.free): say so before it lands.
             c.issues.append(Issue("warning", "price", "validate.zero_price_buy"))
-        _check_duplicate(c, seen, similar)
+        if id(c.tx) not in numbered:
+            _check_duplicate(c, seen, similar)
         _check_rebooked(c, rebooked)
         _check_booked_as_transfer(c, legs)
         _check_arrived_as_transfer(c, arrivals)
@@ -349,8 +355,14 @@ def _check_positions(checked: list[Checked], result: ParseResult) -> None:
     venue, or held at another broker, has no reference to be held against.
     """
     last: dict[str, Checked] = {}
+    by_currency: dict[str, Checked] = {}
     for c in checked:
         last[c.tx.ticker.upper()] = c
+        if c.tx.action in _QUANTIFIED:
+            by_currency[c.tx.currency] = c
+    for currency in sorted(result.unsettled & by_currency.keys()):
+        by_currency[currency].issues.append(Issue(
+            "warning", "price", "validate.total_mismatch", {"currency": currency}))
     for s in result.skipped:
         unresolved = "underivable" in s.get("reason", "")
         if not (unresolved and _split_row(s.get("type", ""))):
@@ -601,6 +613,36 @@ def _check_ticker(c: Checked, known: set[str], lookup: Lookup | None) -> None:
             {"ticker": t, "sources": sources},
         )
     )
+
+
+def _numbered(txs: list[Transaction], prior: list[Transaction]) -> set[int]:
+    """The rows (`id()`) their statement's own numbers prove to be new trades.
+
+    Two equal fills on one day carry two numbers, and the duplicate check, which
+    goes by day, name and size, would drop the second. The ledger keeps no
+    numbers, so there it goes by count: of three equal fills in a file whose
+    first two are booked, one is new. A number seen twice in the file is one
+    movement printed twice, and stays with the ordinary check.
+    """
+    times = Counter(t.ref for t in txs if t.ref)
+    exact = Counter(_dupe_key(t) for t in prior)
+    loose = Counter(_loose_key(t) for t in prior if _quantified(t))
+    left = []
+    for t in txs:
+        if times[t.ref] != 1:
+            continue
+        if exact[_dupe_key(t)] > 0:
+            exact[_dupe_key(t)] -= 1
+            loose[_loose_key(t)] -= 1
+        elif not _gross_dividend_seen(t, set(exact)):
+            left.append(t)
+    new = set()
+    for t in left:
+        if _quantified(t) and loose[_loose_key(t)] > 0:
+            loose[_loose_key(t)] -= 1  # booked at another price: the check says so
+        else:
+            new.add(id(t))
+    return new
 
 
 def _check_duplicate(c: Checked, seen: set, similar: set) -> None:
