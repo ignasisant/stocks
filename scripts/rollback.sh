@@ -52,6 +52,15 @@ describe() {
         --region "$REGION" --format "value($1)"
 }
 
+# The revision taking the traffic. `status.traffic` also lists revisions a tag
+# keeps reachable at 0%, and in no useful order: the first entry is not it.
+serving_revision() {
+    gcloud run services describe "$SERVICE" --project "$PROJECT" \
+        --region "$REGION" --flatten status.traffic \
+        --format "csv[no-heading](status.traffic.percent,status.traffic.revisionName)" \
+        | awk -F, '$1 + 0 > top { top = $1 + 0; name = $2 } END { print name }'
+}
+
 # Ready revisions, newest first. A revision that never became Ready is not a
 # rollback target — it is the deploy you are rolling back from.
 ready_revisions() {
@@ -64,7 +73,7 @@ ready_revisions() {
 URL="$(describe status.url)"
 # The revision actually taking traffic, which is not necessarily the newest
 # one: a failed canary leaves a newer revision sitting at 0%.
-SERVING="$(describe 'status.traffic[0].revisionName')"
+SERVING="$(serving_revision)"
 REVISIONS="$(ready_revisions)"
 
 if [ -z "$REVISIONS" ]; then
@@ -85,10 +94,11 @@ if [ "$LIST" = 1 ]; then
 fi
 
 if [ -z "$TARGET" ]; then
-    # The one before the serving revision, in creation order.
-    TARGET="$(echo "$REVISIONS" | grep -v -x -F "$SERVING" | head -1)"
+    # The one before the serving revision, in creation order. Never a newer
+    # one: after a rollback that is the revision just rolled back from.
+    TARGET="$(echo "$REVISIONS" | awk -v s="$SERVING" 'found { print; exit } $0 == s { found = 1 }')"
     if [ -z "$TARGET" ]; then
-        echo "error: $SERVING is the only ready revision — nothing to roll back to" >&2
+        echo "error: no ready revision older than ${SERVING:-<unknown>} — name one (--list)" >&2
         exit 1
     fi
 elif ! echo "$REVISIONS" | grep -q -x -F "$TARGET"; then

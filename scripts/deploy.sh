@@ -104,6 +104,15 @@ describe() {
         --region "$REGION" --format "value($1)"
 }
 
+# The revision taking the traffic. `status.traffic` also lists revisions a tag
+# keeps reachable at 0%, and in no useful order: the first entry is not it.
+serving_revision() {
+    gcloud run services describe "$SERVICE" --project "$PROJECT" \
+        --region "$REGION" --flatten status.traffic \
+        --format "csv[no-heading](status.traffic.percent,status.traffic.revisionName)" \
+        | awk -F, '$1 + 0 > top { top = $1 + 0; name = $2 } END { print name }'
+}
+
 # The commit this deploy ships, stamped onto the revision below so that "what
 # is prod running" is a label and a /status field rather than an inference from
 # build timestamps. Staging may ship a dirty tree; say so in the stamp.
@@ -168,7 +177,7 @@ if [ "$ENV" = "prod" ]; then
     # commit it was built from as a label; if that commit is not an ancestor of
     # HEAD, the deploy is not a fast-forward and prod loses the difference.
     LOSES=""
-    LIVE_REV="$(describe status.traffic.revisionName | head -1)"
+    LIVE_REV="$(serving_revision)"
     if [ -n "$LIVE_REV" ]; then
         LIVE_SHA="$(gcloud run revisions describe "$LIVE_REV" --project "$PROJECT" \
             --region "$REGION" --format 'value(metadata.labels.commit)' 2>/dev/null || true)"
