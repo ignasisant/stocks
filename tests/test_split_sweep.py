@@ -15,6 +15,7 @@ import pytest
 from stocks.api import warm
 from stocks.portfolio import edits, split_sweep
 from stocks.portfolio.ledger import Transaction, add_many, all_transactions
+from tests.books import BOOKS
 
 SPLITS = {"AMZN": [("1999-09-02", 2.0), ("2022-06-06", 20.0)]}
 CLOSES = {("AMZN", "2022-05-24"): 104.10}
@@ -144,3 +145,166 @@ def test_a_scan_yahoo_left_blank_is_asked_again(monkeypatch, db, yahoo):
     monkeypatch.setattr("stocks.data.fetch.splits", splits)
     warm.repair_splits(str(db))
     assert split_rows(db) == [("AMZN", "2022-06-06", 20.0)]
+
+
+# ---------------------------------- bare broker codes in a book nobody opens
+CODES = [
+    Transaction("2025-09-08", "IUSA", "buy", 2.0, 55.0, "EUR", 0.0, "revolut"),
+    Transaction("2026-06-23", "IUSA", "sell", 2.0, 64.49, "EUR", 0.0, "revolut"),
+    Transaction("2026-06-25", "OM3E", "buy", 49.87, 8.02, "EUR", 0.0, "revolut"),
+]
+
+
+@pytest.fixture
+def bare(monkeypatch, tmp_path):
+    """Yahoo as it answers bare European codes: no bars, "No data found" for
+    the bulk ask. `venues` is what its search knows; returns (asked, alerts)."""
+    import pandas as pd
+
+    from stocks import obs
+    from stocks.data import fetch, symbols
+
+    asked: list[str] = []
+    alerts: list[list[str]] = []
+    bars = pd.DataFrame(
+        {"Close": [1.0], "Stock Splits": [0.0]}, index=pd.DatetimeIndex(["2026-01-02"])
+    )
+
+    class Ticker:
+        def __init__(self, symbol):
+            self.symbol = symbol
+
+        def history(self, **_):
+            asked.append(self.symbol)
+            return bars if "." in self.symbol else pd.DataFrame()
+
+    def download(names, **_):
+        for s in names:
+            fetch._download_log.sink[s.upper()] = "No data found, symbol may be delisted"
+        return pd.DataFrame()
+
+    def warn(name, **fields):
+        if name == "yahoo.unlisted":
+            alerts.append(fields["tickers"])
+
+    monkeypatch.setattr(fetch.yf, "Ticker", Ticker)
+    monkeypatch.setattr(fetch.yf, "download", download)
+    monkeypatch.setattr(fetch, "ticker_aliases", lambda: {})
+    monkeypatch.setattr(fetch, "_splits_memo", {})
+    monkeypatch.setattr(symbols, "CODE_CACHE", tmp_path / "code_symbols.json")
+    monkeypatch.setattr(symbols, "_code_memo", None)
+    monkeypatch.setattr(symbols, "_code_misses", set())
+    monkeypatch.setattr(obs, "warn", warn)
+    fetch.clear_unlisted()
+    obs._once.clear()
+    yield asked, alerts
+    fetch.clear_unlisted()
+
+
+def _search(monkeypatch, known: dict[str, str]):
+    from stocks.data import symbols
+
+    monkeypatch.setattr(
+        symbols,
+        "_quotes",
+        lambda q, n, min_len=0: [
+            {"symbol": s, "quoteType": "ETF"}
+            for code, s in known.items()
+            if q.split(".")[0] == code
+        ],
+    )
+
+
+def test_the_sweep_places_bare_codes_and_asks_their_line_next(
+    bare, monkeypatch, tmp_path
+):
+    """Prod 2026-12-16 and 12-23: a dormant book's eight European codes paged
+    `yahoo.unlisted` each week, though the search knows every one of them."""
+    from stocks.data import fetch
+
+    asked, alerts = bare
+    _search(monkeypatch, {"IUSA": "IUSA.DE", "OM3E": "OM3E.MU"})
+    path = tmp_path / "codes.db"
+    add_many(CODES, path)
+
+    warm.repair_splits(str(path))
+    assert fetch.resolve("IUSA") == "IUSA.DE"
+    assert fetch.resolve("OM3E") == "OM3E.MU"
+    warm.repair_splits(str(path))
+    assert asked == ["IUSA", "OM3E", "IUSA.DE", "OM3E.MU"]
+    warm.repair_splits(str(path))
+    assert len(asked) == 4, "stamped once every line has answered"
+    assert alerts == []
+
+
+def test_only_a_code_still_held_and_nowhere_to_be_found_pages(
+    bare, monkeypatch, tmp_path
+):
+    _, alerts = bare
+    _search(monkeypatch, {})
+    path = tmp_path / "codes.db"
+    add_many(CODES, path)
+    warm.repair_splits(str(path))
+    assert alerts == [["OM3E"]], "IUSA is sold: nothing to map"
+
+
+def _restart():
+    """What a cold instance remembers of the last one: only what is on disk."""
+    from stocks import obs
+    from stocks.data import fetch
+
+    fetch._forget_unlisted_in_memory()
+    fetch._probed.clear()
+    fetch._shells.clear()
+    fetch._splits_memo.clear()
+    obs._once.clear()
+
+
+def test_a_restart_after_the_verdict_does_not_lose_the_page(
+    bare, monkeypatch, tmp_path
+):
+    """An import or a chat may be what asked first, on an instance long gone."""
+    from stocks.data import fetch
+
+    _, alerts = bare
+    _search(monkeypatch, {})
+    path = tmp_path / "codes.db"
+    add_many(CODES, path)
+    assert fetch.splits("OM3E") == []
+    assert alerts == [], "asked by name: nobody said it is held"
+    _restart()
+    warm.repair_splits(str(path))
+    assert alerts == [["OM3E"]]
+
+
+def test_a_code_paged_once_is_not_paged_by_the_next_scan(bare, monkeypatch, tmp_path):
+    _, alerts = bare
+    _search(monkeypatch, {})
+    path = tmp_path / "codes.db"
+    add_many(CODES, path)
+    warm.repair_splits(str(path))
+    _restart()
+    add_many(
+        [Transaction("2026-07-01", "OM3E", "buy", 1.0, 8.1, "EUR", 0.0, "revolut")], path
+    )
+    warm.repair_splits(str(path))
+    assert alerts == [["OM3E"]]
+
+
+@pytest.mark.parametrize("book", BOOKS, ids=lambda b: b.name)
+def test_what_is_held_reads_every_kind_of_book(book, monkeypatch):
+    """It runs before the stamp: raising would leave the book asked again on
+    every tick, and a new inconsistency line would be the sweep's own noise."""
+    from stocks import obs
+    from stocks.portfolio.positions import build
+
+    lines: list[str] = []
+    monkeypatch.setattr(obs, "warn", lambda name, **_: lines.append(name))
+    monkeypatch.setattr(obs, "warn_once", lambda name, *a, **_: lines.append(name))
+    rows = split_sweep.transfers.relabel(list(book.rows))
+    held = split_sweep._still_held(rows)
+    ours = list(lines)
+    lines.clear()
+    positions, *_ = build(rows)
+    assert held == {p.ticker for p in positions if p.quantity > 1e-9}
+    assert set(ours) <= set(lines)

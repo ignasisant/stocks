@@ -134,6 +134,28 @@ def test_bare_code_disowned_by_yahoo_is_placed_on_its_venue(monkeypatch):
     assert not fetch.unlisted(["SIE", "IFX"]), "no longer a disowned name"
 
 
+def test_only_a_code_no_venue_answers_for_pages(monkeypatch):
+    """`yahoo.unlisted` asks the owner for an alias: a code the search has just
+    placed needs none."""
+    obs._once.clear()
+    seen: list[list[str]] = []
+    monkeypatch.setattr(
+        obs, "warn",
+        lambda name, **f: seen.append(f["tickers"]) if name == "yahoo.unlisted" else None,
+    )
+    monkeypatch.setattr(fetch.yf, "download", _fake_download([], {"SIE", "ZZZQ"}))
+    monkeypatch.setattr(
+        symbols,
+        "_quotes",
+        lambda q, n, min_len=0: [{"symbol": "SIE.DE", "quoteType": "EQUITY"}],
+    )
+    monkeypatch.setattr(symbols, "_save_code_cache", lambda cache: None)
+
+    fetch.fetch_many(["SIE", "ZZZQ"], currencies={"SIE": "EUR", "ZZZQ": "EUR"})
+
+    assert seen == [["ZZZQ"]]
+
+
 def test_dollar_code_is_never_given_a_suffix(monkeypatch):
     monkeypatch.setattr(fetch.yf, "download", _fake_download([], {"ORGN"}))
 
