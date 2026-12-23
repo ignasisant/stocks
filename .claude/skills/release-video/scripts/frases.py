@@ -33,6 +33,10 @@ DEFAULTS = {
     'parar_con': 0,  # stop once this many takes pass the gate; 0 = always do all `tomas`
     'silencio_max': 0.17,  # s; a longer dip inside a word, or between words with no comma, is a broken phrase
     'pausa_coma_max': 0.4,  # s; longest breath allowed at a comma or other punctuation inside the phrase
+    # A word that trails off into a whisper before the next one reads as a pause the text does not have
+    # (respaldo «quién la», 2026-12-20: 0.1 s of silence plus a 0.2 s tail, under both limits above).
+    'hueco_flojo': 0.2,  # s; a stretch this long under `hueco_frac` of the usual speech level, with no comma, fails the take
+    'hueco_frac': 0.25,  # share of the median speech level (10 ms RMS) under which a stretch counts as weak
     'ritmo_max': 21.0,  # characters per second; faster is a rushed take
     # Spoken sequences that are one word to the listener: no cut longer than `corte_palabra` inside them.
     'sin_corte': ['mái brein stoc'],
@@ -174,6 +178,62 @@ def heard_tokens(heard: str, lexicon: dict) -> list[str]:
         rep = low.get(core.lower())
         out.append(f'{lead}{rep}{trail}' if rep else tok)
     return tokens(to_spoken(' '.join(out), {})[0])
+
+
+def weak_stretches(a, sr: int, frac: float = 0.25, longer: float = 0.2, frame: float = 0.01) -> list[tuple[float, float]]:
+    """
+    Stretches where the voice is faint rather than silent: 10 ms RMS under `frac` of the median speech level.
+    A sample-by-sample silence test misses them (a whispered tail is never under the threshold).
+
+    :param a: np.ndarray, mono waveform, peak-normalised and trimmed
+    :param sr: int, sample rate
+    :param frac: float, share of the median speech RMS under which a frame is weak
+    :param longer: float, shortest stretch reported, seconds
+    :param frame: float, frame length, seconds
+    :return: list[tuple[float, float]], (start, end) seconds of each weak stretch
+    """
+    import numpy as np
+
+    n = max(1, int(frame * sr))
+    rms = np.array([np.sqrt(np.mean(a[i : i + n] ** 2)) for i in range(0, len(a) - n + 1, n)])
+    speech = rms[rms > 0.02]
+    if len(speech) < 5:
+        return []
+    weak = rms < float(np.median(speech)) * frac
+    out, start = [], None
+    for i, w in enumerate(list(weak) + [False]):
+        if w and start is None:
+            start = i
+        elif not w and start is not None:
+            if (i - start) * frame >= longer:
+                out.append((start * frame, i * frame))
+            start = None
+    return out
+
+
+def heard_breaths(spoken: str, heard: str) -> list[str]:
+    """
+    Words after which Whisper wrote a comma, a period or a question mark that the phrase does not have there:
+    the take was read with a pause the text does not ask for (respaldo «quién, la respalda», 2026-12-20).
+    A hint to listen to, never a reason to reject (Whisper adds commas on its own at natural boundaries).
+    Only when both texts have the same words: figures written as digits make the count differ, and then nothing is said.
+
+    :param spoken: str, text sent to the voice
+    :param heard: str, Whisper transcript of the chosen take
+    :return: list[str], the words, as written in the phrase
+    """
+    def split(t: str) -> list[tuple[str, bool]]:
+        out = []
+        for piece in t.replace('¿', ' ').replace('¡', ' ').split():
+            word = re.sub(r'[^\wÀ-ÿ]', '', piece).lower()
+            if word:
+                out.append((word, bool(re.search(r'[,;:.!?…]$', piece))))
+        return out
+
+    want, got = split(spoken), split(heard)
+    if len(want) != len(got) or any(a[0] != b[0] for a, b in zip(want, got)):
+        return []
+    return [a[0] for a, b in list(zip(want, got))[:-1] if b[1] and not a[1]]
 
 
 def judge(spoken: str, heard: str, lexicon: dict) -> list[str]:
@@ -494,6 +554,10 @@ def report(scenes: list[dict], out_dir: Path) -> list[str]:
             marks.append(f'ritmo lejos del resto ({mid:.1f})')
         if f.get('pasan') == 1:
             marks.append('pasó una sola toma')
+        heard = next((t.get('oido', '') for t in f.get('tomas') or [] if t.get('seed') == f.get('seed')), '')
+        extra = heard_breaths(f.get('spoken', ''), heard)
+        if extra:
+            marks.append(f'Whisper oye pausa tras «{"», «".join(extra)}» sin coma en el texto')
         lines.append(
             f'{sid:9} {i}  {who:20} {f["duracion"]:4.2f}s {f["ritmo"]:4.1f} car/s {f["tono"]:3d} Hz {f["semitonos"]:+5.1f} st  '
             f'{f.get("pasan", 0)}/{len(f.get("tomas") or [])} tomas  pausa {p["pausa"]:.2f}  «{p["texto"]}»' + (f'  <-- {", ".join(marks)}' if marks else '')
@@ -579,6 +643,26 @@ def _selftest() -> None:
         raise AssertionError('a word-count mismatch must not pass silently')
     except RuntimeError:
         pass
+    assert heard_breaths('Luego miras quién la respalda.', 'Luego miras quién, la respalda.') == ['quién']
+    assert heard_breaths('Luego miras quién la respalda.', 'Luego miras quién la respalda.') == []
+    assert heard_breaths('Hoy cumple tres de cuatro, y le falta una.', 'Hoy cumple tres de cuatro y le falta una.') == []
+    assert heard_breaths('Paga ocho coma nueve veces.', 'Paga 8,9 veces.') == [], 'a figure written as digits: the counts differ, nothing is said'
+
+    import numpy as np
+
+    sr, rng = 16000, np.random.default_rng(1)
+
+    def voice(levels: list[float]) -> np.ndarray:  # 20 ms frames of noise at the given RMS
+        return np.concatenate([rng.standard_normal(int(0.02 * sr)) * lv for lv in levels]).astype(np.float32)
+
+    speech = [0.2] * 30
+    # «quién» trailing off into a whisper (rms 0.07 down to 0.015 over 0.2 s), 0.1 s of silence, then speech again:
+    # under both the 0.17 s dip limit and the 0.4 s comma one, yet it reads as a pause.
+    tail = np.concatenate([voice(speech), voice([0.07, 0.047, 0.05, 0.046, 0.035, 0.029, 0.026, 0.022, 0.02, 0.015]), voice([0.0] * 5), voice(speech)])
+    found = weak_stretches(tail, sr)
+    assert len(found) == 1 and 0.2 <= found[0][1] - found[0][0] <= 0.5, found
+    assert weak_stretches(np.concatenate([voice(speech), voice([0.0] * 5), voice(speech)]), sr) == [], 'a 0.1 s closure is not a pause'
+    assert weak_stretches(voice(speech * 2), sr) == []
     print('frases selftest OK')
 
 

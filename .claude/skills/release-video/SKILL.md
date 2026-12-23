@@ -50,7 +50,7 @@ user decision): no «IA» in the narration; the video ends on «Síguenos para m
 CTA scene, plus a follow scene of its own if there is one); the hook repeats none of the last 10 rows of
 `calendario.md`. It warns on: a number with no pause after it (the user asked for one after every number, then said not
 every number needs it: listen before adding the comma), a phrase of two words or fewer (about one take in ten passes), the voice
-starting after 0.15 s, more than one written text in the first second, more than 5 s without a cut, a speech bubble whose tail ends over 100 px from every character, and a
+starting after 0.15 s, more than one written text in the first second, more than 5 s without a cut, a speech bubble whose tail ends over 100 px from every character, two characters drawn overlapping, and a
 `guion.md` without three hook candidates of different formulas or without the critics' round.
 Self-tests: `$PY scripts/reglas.py --selftest`.
 
@@ -122,6 +122,10 @@ passes at the voice's usual pitch, stopping at the first that does. A take passe
   (-5 to +7); for a character who shouts it is a guess: raise `tono_max` in that release's config if the
   ear wants the shout;
 - two other listeners (Whisper medium and small) do not both hear another word at the same place;
+- no faint stretch inside the phrase: a word that trails off into a whisper reads as a pause the text does not have
+  (`hueco_flojo` 0.2 s under `hueco_frac` 0.25 of the median speech level, where there is no comma; the silence
+  test alone missed «quién la», 2026-12-20: 0.1 s of silence plus a 0.2 s tail). `frases` also marks a chosen take
+  where Whisper wrote a comma or period the text does not have (a hint, not a gate: Whisper adds commas on its own);
 - no cut over 0.1 s inside the brand (`sin_corte`, default the Spanish respelling «mái brein stoc»: a
   release in another language sets its own or the brand goes unprotected).
 
@@ -154,6 +158,15 @@ user is judging before touching them). Self-tests: `$PY scripts/frases.py --self
   to listen, not a decision: the listeners misspell unknown names on their own (the brand spelling used in
   published videos scores 3/5) and write a word right even when its stress is wrong. Compare with the
   `control` entry (an easy sentence: 2/5 clean on 2026-12-15, so 2-3 of 5 is noise), and change `pronunciacion.yaml` only after the user has heard the takes.
+- **`$PY $R $C oido --work $W`** (run with the voice env's python): per scene wav, how much it still
+  sounds like the narrator (Resemblyzer cosine against `voice.local.ref`; approved scenes 0.89-0.97, Spain's
+  edge voice 0.75, a Mexican one 0.56, so under 0.85 is flagged) and whether the accent is Castilian
+  (phoneme model: share of the /θ/ the text asks for, «z» and «c» before e/i, that were heard; Spain 1.0,
+  Mexican 0.6, Argentine 0.4: ≤ 0.6 with four or more expected is flagged as seseo). Whisper hears neither.
+  One-off downloads, done 2026-12-20: model `facebook/wav2vec2-xlsr-53-espeak-cv-ft` (1.2 GB, Apache-2.0,
+  Hugging Face cache) and `~/.cache/release-video/sim-venv` (Resemblyzer 0.1.4). Per scene, not per
+  phrase, and a shouting character lowers the similarity: a flag is where to listen, not a verdict.
+  Scripts: `scripts/fonemas.py`, `scripts/parecido.py`.
 - Stopping at the first passing take was tried on paper and rejected: it drops the choice of the
   liveliest take, and flat character lines are the complaint on record.
 
@@ -186,7 +199,7 @@ user is judging before touching them). Self-tests: `$PY scripts/frases.py --self
    opening of another kind, is a warning), a sound effect less than 8 dB under
    the voice (`sfx.bajo_voz_db`; measured on the stems, so effects mixed in outside the pipeline are not
    seen), and subtitle timing spread by word length instead of aligned. It **warns** on a voice that
-   starts after 0.25 s (`lead: 0.1` in the first scene) and on anything outside the safe zone. The report
+   starts after 0.25 s (`lead: 0.1` in the first scene) on a sound in the final mix with no voice over it as loud as the voice allows (an effect mixed outside the pipeline), and on anything outside the safe zone. The report
    carries `size_kb` and `fits_upload` (upload tool cap, `upload_cap_kb`): the original is what gets
    published, so over the cap is a decision for the user, not a re-encode. **Look at the contact sheet and frames of every UI scene**: readable
    subtitles, right thing on screen, no sample-book weirdness, no error/empty screens. Traps: `references/problemas.md`.

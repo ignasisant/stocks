@@ -2,12 +2,15 @@
 # Uso: release.py --config <este fichero> check|tts|frases|build|qa --work <carpeta> --format 9x16
 voice:
   provider: local
-  local:
+  local:                 # ref = ElevenLabs take of the cloned gancho_vcB voice, chosen by ear 2026-12-21
+                         # (A/B: 4/20 VoxCPM takes over ritmo_max 21 vs 9/20 with gancho_vcB_referencia.mp3)
     python: ~/.cache/release-video/tts-venv/bin/python   # env with mlx-audio, mlx-whisper, soundfile, num2words
-    ref: ~/Documents/stocks/.claude/skills/release-video/assets/voices/gancho_vcB_referencia.mp3
-    voces:               # a character's `voz:` in escenas.yaml. Designed voices were rejected (Latin accent, 2026-12-15); the
-                         # same reference with `emocion:` on the line is what is being tried, not yet approved by ear
-      juan: ~/Documents/stocks/.claude/skills/release-video/assets/voices/gancho_vcB_referencia.mp3
+    ref: ~/Documents/stocks/.claude/skills/release-video/assets/voices/narrador_elevenlabs_ref.mp3
+    voces:               # a character's `voz:` in escenas.yaml. Refs = ElevenLabs designed voices (Castilian Spanish), picked by
+                         # ear 2026-12-21 (preview 1 of 3 each); the 2026-12-15 designed voices were rejected for a Latin accent
+      juan: ~/Documents/stocks/.claude/skills/release-video/assets/voices/juan_elevenlabs_ref.mp3
+      lucia: ~/Documents/stocks/.claude/skills/release-video/assets/voices/lucia_elevenlabs_ref.mp3
+      empleado: ~/Documents/stocks/.claude/skills/release-video/assets/voices/empleado_elevenlabs_ref.mp3
 video:
   explainer2d_style: clean
 subtitles:

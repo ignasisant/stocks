@@ -15,6 +15,10 @@
 - palabra: Úsalo
   frase: Úsalo gratis en mybrainstock.com.
   grafias: [Úsalo, Usaló]      # «Pruébalo» is another word: a script change, not a spelling
+  # 2026-12-20: opening a phrase it is 0/5 (heard «un salo»); after other words it is 5/5 (next entry).
+- palabra: Úsalo (a mitad de frase)   # same word after other words: tells whether the voice or the sentence start is the problem
+  frase: Entra y úsalo gratis en mybrainstock.com.
+  grafias: [úsalo, usalo]
 - palabra: Nvidia
   frase: Marcos quiere comprar Nvidia hoy mismo.
   grafias: [Nvidia, Enbidia]

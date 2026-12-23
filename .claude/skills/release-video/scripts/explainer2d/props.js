@@ -18,6 +18,13 @@ const fit = (text, size, maxW, family = 'Epilogue', weight = 800, ls = 0) => {
   return w > maxW ? size * maxW / w : size;
 };
 const GOLD = ['#FFE58A', '#F5B93A', '#B9801A'];
+// Text colour for a solid #rrggbb fill: near-black or white, whichever has the higher WCAG contrast.
+const lum = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(c => (c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [.2126, .7152, .0722][i], 0);
+const onFill = h => {
+  if (!/^#[0-9a-f]{6}$/i.test(h)) return '#fff';
+  const L = lum(h), dark = (L + .05) / (lum('#18161C') + .05), light = 1.05 / (L + .05);
+  return dark > light ? '#18161C' : '#fff';
+};
 
 function defs(B) {
   return `
@@ -337,11 +344,11 @@ const props = {
     }
     const n = o.marks ?? 12, W = 440, cell = W / 7;
     let g = '';
-    const D = o.days ?? 35; // days in the month shown (cells past it are not drawn)
+    const D = o.days ?? 31; // days in the month shown: a real month, never more than 31
     for (let i = 0; i < D; i++) {
       const x = (i % 7) * cell + cell / 2 - W / 2, y = Math.floor(i / 7) * cell + 20, k = eBack(P(tl, (o.delay ?? .5) + i * .09, .35)), on = i < n;
-      g += `<circle cx="${x}" cy="${y}" r="${cell * .36}" fill="${on ? B.accent : 'none'}" opacity="${on ? clamp(k) : .5}" stroke="${on ? 'none' : B.border}" stroke-width="2" transform="translate(${x} ${y}) scale(${on ? Math.max(.01, k) : 1}) translate(${-x} ${-y})"/>
-      <text x="${x}" y="${y + 9}" text-anchor="middle" font-family="Instrument Sans" font-weight="700" font-size="26" fill="${on && k > .5 ? '#fff' : B.muted}">${i + 1}</text>`;
+      g += `<circle cx="${x}" cy="${y}" r="${cell * .36}" fill="${on ? B.accent : 'none'}" opacity="${on ? clamp(k) : 0}" stroke="none" transform="translate(${x} ${y}) scale(${on ? Math.max(.01, k) : 1}) translate(${-x} ${-y})"/>
+      <text x="${x}" y="${y + 9}" text-anchor="middle" font-family="Instrument Sans" font-weight="700" font-size="26" fill="${on && k > .5 ? onFill(B.accent) : B.text}" fill-opacity="${on && k > .5 ? 1 : .78}">${i + 1}</text>`;
     }
     const last = Math.min(n, D) - 1, lx = (last % 7) * cell + cell / 2 - W / 2, ly = Math.floor(last / 7) * cell + 20;
     const lk = eBack(P(tl, (o.delay ?? .5) + last * .09, .35)), rg = (tl * .9) % 1;
@@ -353,13 +360,14 @@ const props = {
   // image: a designed mockup (PNG) shown as a rounded card, pop-in. {href (data URI, filled by the renderer from src), w, h, id, delay}
   image(o, tl, B) {
     const w = o.w ?? 960, h = o.h ?? 640, r = o.radius ?? 40, d = o.delay ?? 0, id = `Pimg${o.id ?? 'a'}`;
-    const k = eBack(P(tl, d, .6));
-    const bob = Math.sin(tl * 1.1) * 9;                      // gentle float, never still
-    const push = 1 + .035 * eOut(P(tl, d, 7));                // slow push-in over the shot
+    const still = !!o.still; // still: a screen inside the scene (a phone in a hand), so no float, pop, push, slide, glint or shadow
+    const k = still ? 1 : eBack(P(tl, d, .6));
+    const bob = still ? 0 : Math.sin(tl * 1.1) * 9;                      // gentle float, never still
+    const push = still ? 1 : 1 + .035 * eOut(P(tl, d, 7));                // slow push-in over the shot
     const gx = lerp(-w * .8, w * .8, eIO(P(tl, d + .7, 1.4))); // one glint crossing the card
-    const gop = Math.sin(Math.PI * P(tl, d + .7, 1.4)) * .55;
+    const gop = still ? 0 : Math.sin(Math.PI * P(tl, d + .7, 1.4)) * .55;
     const iw = o.iw ?? 1920, ih = o.ih ?? 1280, sc = Math.max(w / iw, h / ih), dw = iw * sc, dh = ih * sc, ox = -dw / 2, oy = -dh / 2;
-    const slide = (1 - eOut(P(tl, d, .7))) * 140;
+    const slide = still ? 0 : (1 - eOut(P(tl, d, .7))) * 140;
     // typed reveal: each block of text is hidden, then filled left to right in short steps ("pum, pum, pum"), like a reply being written
     const ms = o.marks ?? [];
     let hide = '', show = '', caret = '';
@@ -375,7 +383,7 @@ const props = {
     return `<defs><clipPath id="${id}"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${r}"/></clipPath>
     <linearGradient id="${id}g" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>${reveal}</defs>
     <g transform="translate(0 ${bob + slide}) scale(${k})">
-      <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${r}" fill="#000" opacity=".45" filter="url(#Psh)"/>
+      ${still ? '' : `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${r}" fill="#000" opacity=".45" filter="url(#Psh)"/>`}
       <g clip-path="url(#${id})">
         <g transform="scale(${push})"><image href="${o.href}" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"${ms.length ? ` mask="url(#${id}m)"` : ''}/>${caret}</g>
         <rect x="${gx - 110}" y="${-h / 2}" width="220" height="${h}" fill="url(#${id}g)" opacity="${gop}" transform="skewX(-14)"/>
@@ -764,6 +772,9 @@ const props = {
 
 function glassBox(b, B, t) {
   const { x, y, w, h } = b, r = 54;
+  // clean: the props inside draw light ink, so the box is a solid dark card (not dark glass washed grey by the paper)
+  if (B.clean) return `<g transform="translate(${x} ${y})"><filter id="Pshc" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#18161C" flood-opacity=".18"/></filter>
+  <rect width="${w}" height="${h}" rx="${r}" fill="#1F1D2B" filter="url(#Pshc)"/><path d="M${r},5H${w - r}" stroke="#fff" stroke-opacity=".18" stroke-width="2" stroke-linecap="round"/></g>`;
   return `<g transform="translate(${x} ${y})"><rect width="${w}" height="${h}" rx="${r}" fill="#0d0b17" opacity=".55" filter="url(#Psh)"/>
   <rect width="${w}" height="${h}" rx="${r}" fill="url(#Pglass)" stroke="url(#Pedge)" stroke-width="4"/>
   <path d="M${r},6H${w - r}" stroke="#fff" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"/>
@@ -780,7 +791,8 @@ Object.assign(props, {
     const pose = o.pose ?? 'calm', who = o.who ?? 'man', shirt = o.shirt ?? '#4A5BA8', skin = o.skin ?? '#EFC4A1', hair = o.hair ?? (who === 'woman' ? '#6B3A22' : '#2A2230'), trou = o.trou ?? '#2B2F4A';
     const enter = o.from === 'none' || o.from === undefined ? 1 : eOut(P(tl, 0, .6)), dx = (o.from === 'right' ? 1 : -1) * (1 - enter) * 420 * (o.from && o.from !== 'none' ? 1 : 0);
     const breathe = Math.sin(tl * 2.2) * 3, sc = o.flip ? -1 : 1, w = Math.sin(tl * 6);
-    const sw = 40, arm = (sx, x1, y1, bend = 0) => `<path d="M${sx * 64},-70 Q${sx * 64 + (x1 - sx * 64) * .5 + bend},${(-70 + y1) / 2 + 22} ${x1},${y1}" stroke="${shirt}" stroke-width="${sw}" stroke-linecap="round" fill="none"/><circle cx="${x1}" cy="${y1}" r="21" fill="${skin}"/>`;
+    const OL = o.outline ? ' stroke="#2A2230" stroke-width="5" stroke-linejoin="round"' : '';
+    const sw = 40, arm = (sx, x1, y1, bend = 0) => { const d = `M${sx * 64},-70 Q${sx * 64 + (x1 - sx * 64) * .5 + bend},${(-70 + y1) / 2 + 22} ${x1},${y1}`; return (o.outline ? `<path d="${d}" stroke="#2A2230" stroke-width="${sw + 10}" stroke-linecap="round" fill="none"/>` : '') + `<path d="${d}" stroke="${shirt}" stroke-width="${sw}" stroke-linecap="round" fill="none"/><circle cx="${x1}" cy="${y1}" r="21" fill="${skin}"${OL}/>`; };
     const eyeY = -168, lk = o.look === 'l' ? -5 : o.look === 'r' ? 5 : 0;
     let arms, mouth, eyes, brows = '', extra = '', tilt = 0, headDy = 0;
     const dots = (dy = 0, r = 7) => `<circle cx="${-24 + lk}" cy="${eyeY + dy}" r="${r}" fill="${CI.ink}"/><circle cx="${24 + lk}" cy="${eyeY + dy}" r="${r}" fill="${CI.ink}"/>`;
@@ -802,18 +814,21 @@ Object.assign(props, {
       default: break;
     }
     const hairPath = who === 'woman'
-      ? `<path d="M-62,-170 Q-70,-250 0,-252 Q70,-250 62,-170 Q60,-110 78,-70 Q40,-86 40,-176 Q0,-210 -40,-176 Q-40,-86 -78,-70 Q-60,-110 -62,-170Z" fill="${hair}"/>`
-      : `<path d="M-62,-172 Q-68,-246 0,-248 Q68,-246 62,-172 Q40,-212 0,-208 Q-40,-212 -62,-172Z" fill="${hair}"/>`;
-    return `<g transform="translate(${dx} 0) scale(${sc} 1)"><ellipse cx="0" cy="${330 - 0}" rx="130" ry="14" fill="#18161C" opacity=".08"/>
+      ? `<path d="M-62,-170 Q-70,-250 0,-252 Q70,-250 62,-170 Q60,-110 78,-70 Q40,-86 40,-176 Q0,-210 -40,-176 Q-40,-86 -78,-70 Q-60,-110 -62,-170Z" fill="${hair}"${OL}/>`
+      : `<path d="M-62,-172 Q-68,-246 0,-248 Q68,-246 62,-172 Q40,-212 0,-208 Q-40,-212 -62,-172Z" fill="${hair}"${OL}/>`;
+    return `<g transform="translate(${dx} 0) scale(${sc} 1)"><ellipse cx="0" cy="${o.seat ? 346 : 330}" rx="130" ry="14" fill="#18161C" opacity="${o.seat ? .16 : .08}"/>
       <g transform="translate(0 ${breathe})">
-        <rect x="-62" y="140" width="52" height="176" rx="18" fill="${trou}"/><rect x="10" y="140" width="52" height="176" rx="18" fill="${trou}"/>
-        <rect x="-78" y="300" width="72" height="24" rx="12" fill="${CI.ink}"/><rect x="6" y="300" width="72" height="24" rx="12" fill="${CI.ink}"/>
-        <rect x="-84" y="-92" width="168" height="250" rx="46" fill="${shirt}"/>
+        ${o.seat ? '' : `<rect x="-62" y="140" width="52" height="176" rx="18" fill="${trou}"${OL}/><rect x="10" y="140" width="52" height="176" rx="18" fill="${trou}"${OL}/>
+        <rect x="-78" y="300" width="72" height="24" rx="12" fill="${CI.ink}"/><rect x="6" y="300" width="72" height="24" rx="12" fill="${CI.ink}"/>`}
+        <rect x="-84" y="-92" width="168" height="250" rx="46" fill="${shirt}"${OL}/>
         <path d="M-26,-92 L0,-50 L26,-92Z" fill="#fff"/>
+        ${o.seat ? `<rect x="-58" y="214" width="44" height="118" rx="16" fill="${trou}"${OL}/><rect x="14" y="214" width="44" height="118" rx="16" fill="${trou}"${OL}/>
+        <rect x="-72" y="120" width="64" height="108" rx="30" fill="${trou}"${OL}/><rect x="8" y="120" width="64" height="108" rx="30" fill="${trou}"${OL}/>
+        <path d="M-86,346 Q-86,318 -56,316 L-18,316 Q-8,318 -8,334 L-8,346Z" fill="${CI.ink}"/><path d="M86,346 Q86,318 56,316 L18,316 Q8,318 8,334 L8,346Z" fill="${CI.ink}"/>` : ''}
         ${arms}
         <g transform="translate(0 ${headDy}) rotate(${tilt} 0 -90)">
-          <rect x="-16" y="-110" width="32" height="40" rx="12" fill="${skin}"/>
-          <ellipse cx="0" cy="-160" rx="60" ry="70" fill="${skin}"/><ellipse cx="-60" cy="-158" rx="9" ry="16" fill="${skin}"/><ellipse cx="60" cy="-158" rx="9" ry="16" fill="${skin}"/>
+          <rect x="-16" y="-110" width="32" height="40" rx="12" fill="${skin}"${OL}/>
+          <ellipse cx="-60" cy="-158" rx="9" ry="16" fill="${skin}"${OL}/><ellipse cx="60" cy="-158" rx="9" ry="16" fill="${skin}"${OL}/><ellipse cx="0" cy="-160" rx="60" ry="70" fill="${skin}"${OL}/>
           ${hairPath}${eyes}${brows}${mouth}
         </g>
         ${extra}
@@ -963,5 +978,102 @@ Object.assign(props, {
     });
     if (pen && o.pen !== false) s += `<g transform="translate(${pen.x} ${pen.y}) rotate(38)"><path d="M0,0 L-10,-22 L10,-22 Z" fill="${pen.c}"/><rect x="-10" y="-96" width="20" height="76" rx="6" fill="${o.penColor ?? '#2A2833'}"/><rect x="-10" y="-96" width="20" height="14" rx="6" fill="${B.accent}"/></g>`;
     return `<g>${s}</g>`;
+  },
+});
+
+// appui: a phone app screen built from blocks, clipped to the screen, so nothing it animates can leave it.
+// Origin = the screen's top-left corner, units = screen px. {w, h, r, bg, scroll: [[t, y]…], blocks: [{k, at, …}]}
+// Blocks (all take at = seconds into the prop): status, head, tabs, card, text, chip, counter, line, range, hbars,
+// checks, ring, hl, tap, toast, typed, divider. Numbers are written the Spanish way (comma decimals).
+const AU = { ink: '#18161C', mut: '#6B6980', line: '#E6E4EE', card: '#FFFFFF', bg: '#F5F4F8', acc: '#7F3FE8', up: '#1F9D63', dn: '#D6453D', soft: '#EFEAFB', upS: '#E3F4EC', dnS: '#FBE7E5', chip: '#EEEDF3' };
+const auNum = (v, dec = 0) => v.toFixed(dec).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const auT = (x, y, s, size, fill = AU.ink, wt = 700, anchor = 'start', op = 1) => `<text x="${x}" y="${y}" font-family="Instrument Sans" font-weight="${wt}" font-size="${size}" fill="${fill}" text-anchor="${anchor}" opacity="${op}">${s}</text>`;
+Object.assign(props, {
+  appui(o, tl) {
+    const W = o.w ?? 848, H = o.h ?? 1700, R = o.r ?? 70, id = `Pau${o.id ?? 'a'}`;
+    let sy = 0; // scroll keyframes: content moves up as the reader scrolls
+    const sk = o.scroll ?? [];
+    for (let i = 0; i < sk.length; i++) { const [t0, y0] = sk[i], [t1, y1] = sk[i + 1] ?? sk[i]; if (tl >= t0) sy = t1 > t0 ? lerp(y0, y1, eIO(P(tl, t0, t1 - t0))) : y0; }
+    let fixed = '', body = '', top = '';
+    for (const b of o.blocks ?? []) {
+      const a = b.at ?? 0, k = P(tl, a, b.dur ?? .45);
+      if (tl < a && b.k !== 'status' && b.k !== 'head' && b.k !== 'tabs') continue;
+      const fade = b.k === 'status' || b.k === 'head' ? 1 : eOut(k), dy = (1 - eOut(k)) * 26;
+      const g = (s) => `<g opacity="${fade}" transform="translate(0 ${b.k === 'card' || b.k === 'text' || b.k === 'chip' ? dy : 0})">${s}</g>`;
+      let s = '';
+      switch (b.k) {
+        case 'status': fixed += `<rect x="0" y="0" width="${W}" height="100" fill="${o.bg ?? AU.bg}"/>` + auT(64, 62, b.time ?? '9:41', 30, AU.ink, 700) + `<rect x="${W / 2 - 70}" y="26" width="140" height="38" rx="19" fill="#1F1D2B"/><rect x="${W - 120}" y="40" width="54" height="24" rx="6" fill="none" stroke="${AU.ink}" stroke-width="3"/><rect x="${W - 116}" y="44" width="40" height="16" rx="3" fill="${AU.ink}"/>`; continue;
+        case 'head': {
+          const y = b.y ?? 96;
+          fixed += `<rect x="0" y="${y - 6}" width="${W}" height="${b.h ?? 150}" fill="${AU.card}"/><path d="M0,${y + (b.h ?? 150) - 6}H${W}" stroke="${AU.line}" stroke-width="3"/>`;
+          fixed += `<rect x="36" y="${y + 18}" width="64" height="64" rx="16" fill="${b.logo ?? '#76B900'}"/>` + auT(68, y + 62, b.mono ?? 'N', 34, '#fff', 800, 'middle');
+          fixed += auT(118, y + 46, b.sym ?? '', 36, AU.ink, 800) + auT(118, y + 82, b.name ?? '', 26, AU.mut, 600);
+          if (b.price != null) { const pk = b.priceTo != null ? eIO(P(tl, b.priceAt ?? 0, b.priceDur ?? 1.6)) : 1, v = b.priceTo != null ? lerp(b.price, b.priceTo, pk) : b.price;
+            fixed += auT(W - 36, y + 50, `${auNum(v, 2)} <tspan font-size="24" fill="${AU.mut}">USD</tspan>`, 40, AU.ink, 800, 'end');
+            if (b.chg) fixed += auT(W - 36, y + 86, b.chg, 26, b.chgUp ? AU.up : AU.dn, 700, 'end'); }
+          continue; }
+        case 'tabs': {
+          const y = b.y ?? 250, names = b.names ?? [], act = (b.active ?? []).reduce((v, [t, i]) => (tl >= t ? i : v), 0), gap = (W - 72) / names.length;
+          fixed += `<rect x="0" y="${y - 44}" width="${W}" height="70" fill="${AU.card}"/><path d="M0,${y + 26}H${W}" stroke="${AU.line}" stroke-width="2"/>`;
+          names.forEach((n, i) => { fixed += auT(36 + gap * (i + .5), y, n, 26, i === act ? AU.acc : AU.mut, i === act ? 800 : 600, 'middle'); });
+          fixed += `<rect x="${36 + gap * act + 14}" y="${y + 18}" width="${gap - 28}" height="6" rx="3" fill="${AU.acc}"/>`;
+          continue; }
+        case 'card': s = `<rect x="${b.x ?? 28}" y="${b.y}" width="${b.w ?? W - 56}" height="${b.h}" rx="${b.rr ?? 26}" fill="${b.fill ?? AU.card}" stroke="${b.stroke ?? AU.line}" stroke-width="2.5"/>` + (b.title ? auT((b.x ?? 28) + 30, b.y + 52, b.title, b.ts ?? 30, AU.ink, 800) : '') + (b.sub ? auT((b.x ?? 28) + 30, b.y + 88, b.sub, 24, AU.mut, 600) : ''); break;
+        case 'divider': s = `<path d="M${b.x ?? 58},${b.y}H${(b.x ?? 58) + (b.w ?? W - 116)}" stroke="${AU.line}" stroke-width="2.5"/>`; break;
+        case 'text': s = auT(b.x, b.y, b.t, b.size ?? 28, b.color ?? AU.ink, b.wt ?? 700, b.anchor ?? 'start'); break;
+        case 'chip': { const fs = b.size ?? 26, w = b.w ?? fit(b.t, fs, 999, 'Instrument Sans', 700) * 0 + (b.t.length * fs * .56 + 44), x = b.anchor === 'end' ? b.x - w : b.anchor === 'middle' ? b.x - w / 2 : b.x;
+          const pul = b.pulse ? 1 + .06 * Math.sin(Math.max(0, tl - a) * 6) * Math.exp(-Math.max(0, tl - a) * .8) : 1;
+          s = `<g transform="translate(${x + w / 2} ${b.y}) scale(${pul}) translate(${-x - w / 2} ${-b.y})"><rect x="${x}" y="${b.y - fs - 8}" width="${w}" height="${fs + 28}" rx="${(fs + 28) / 2}" fill="${b.bg ?? AU.chip}"/>${auT(x + w / 2, b.y + 4, b.t, fs, b.color ?? AU.ink, 700, 'middle')}</g>`; break; }
+        case 'counter': { const v = lerp(b.from ?? 0, b.to, eOut(P(tl, a, b.dur ?? 1.2))); s = auT(b.x, b.y, (b.pre ?? '') + auNum(v, b.dec ?? 0) + (b.unit ?? ''), b.size ?? 64, b.color ?? AU.ink, 800, b.anchor ?? 'start'); break; }
+        case 'line': {
+          const { x, y, w, h } = b, pts = b.pts, n = pts.length, kk = eIO(P(tl, a, b.dur ?? 1.6)), m = Math.max(1, kk * (n - 1));
+          const X = i => x + (i / (n - 1)) * w, Y = v => y + h - v * h;
+          let d = '', last = [X(0), Y(pts[0])];
+          for (let i = 0; i <= Math.floor(m); i++) { d += `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(pts[i]).toFixed(1)}`; last = [X(i), Y(pts[i])]; }
+          const fi = Math.floor(m), fr = m - fi; if (fi < n - 1 && fr > 0) { const lx = lerp(X(fi), X(fi + 1), fr), ly = lerp(Y(pts[fi]), Y(pts[fi + 1]), fr); d += `L${lx.toFixed(1)},${ly.toFixed(1)}`; last = [lx, ly]; }
+          const c = b.color ?? AU.dn;
+          if (b.grid !== false) for (let i = 0; i <= 3; i++) s += `<path d="M${x},${y + h * i / 3}H${x + w}" stroke="${AU.line}" stroke-width="2" stroke-dasharray="6 8"/>`;
+          for (const gl of b.levels ?? []) s += `<path d="M${x},${Y(gl.v)}H${x + w}" stroke="${gl.color ?? AU.dn}" stroke-width="3" stroke-dasharray="14 10" opacity="${P(tl, gl.at ?? a, .3)}"/>` + auT(x + 6, Y(gl.v) + 34, gl.t ?? '', 24, gl.color ?? AU.dn, 800, 'start', P(tl, gl.at ?? a, .3));
+          if (b.area !== false) s += `<path d="${d}L${last[0].toFixed(1)},${y + h}L${x},${y + h}Z" fill="${c}" opacity=".10"/>`;
+          s += `<path d="${d}" fill="none" stroke="${c}" stroke-width="${b.sw ?? 6}" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${last[0]}" cy="${last[1]}" r="10" fill="${c}" stroke="#fff" stroke-width="4"/>`;
+          for (const mk of b.marks ?? []) { const mi = mk.i, show = P(tl, a + (b.dur ?? 1.6) * mi / (n - 1), .3); if (show <= 0) continue;
+            s += `<g opacity="${show}"><circle cx="${X(mi)}" cy="${Y(pts[mi])}" r="9" fill="#fff" stroke="${mk.color ?? AU.ink}" stroke-width="4"/>${auT(X(mi) + (mk.dx ?? 0), Y(pts[mi]) + (mk.dy ?? -22), mk.t, mk.size ?? 28, mk.color ?? AU.ink, 800, mk.anchor ?? 'middle')}</g>`; }
+          break; }
+        case 'range': {
+          const { x, y, w } = b, f = (v) => (v - b.lo) / (b.hi - b.lo), v = lerp(b.from ?? b.hi, b.val, eIO(P(tl, a, b.dur ?? 1.6)));
+          s = auT(x, y - 26, b.label ?? 'Rango 52 sem.', 24, AU.mut, 600) + `<rect x="${x}" y="${y - 5}" width="${w}" height="10" rx="5" fill="${AU.chip}"/><rect x="${x}" y="${y - 5}" width="${w * f(v)}" height="10" rx="5" fill="${b.color ?? AU.dn}" opacity=".35"/>`;
+          s += `<circle cx="${x + w * f(v)}" cy="${y}" r="16" fill="${b.color ?? AU.dn}" stroke="#fff" stroke-width="5"/>` + auT(x, y + 46, b.loT ?? auNum(b.lo), 24, AU.mut, 700) + auT(x + w, y + 46, b.hiT ?? auNum(b.hi), 24, AU.mut, 700, 'end');
+          break; }
+        case 'hbars': {
+          const { x, y, w } = b, rh = b.rh ?? 96, mx = b.max ?? Math.max(...b.rows.map(r => r.v));
+          b.rows.forEach((r, i) => { const kk2 = eOut(P(tl, a + i * .2, .9)), yy = y + i * rh;
+            s += auT(x, yy, r.label, 28, AU.ink, r.bold ? 800 : 600) + `<rect x="${x}" y="${yy + 16}" width="${w}" height="26" rx="13" fill="${AU.chip}"/><rect x="${x}" y="${yy + 16}" width="${Math.max(26, w * (r.v / mx) * kk2)}" height="26" rx="13" fill="${r.color ?? AU.acc}"/>`;
+            s += auT(x + w, yy, r.vt ?? auNum(r.v * kk2, r.dec ?? 1), 30, r.color ?? AU.ink, 800, 'end'); });
+          break; }
+        case 'checks': {
+          const { x, y, w } = b, rh = b.rh ?? 104, st = b.step ?? .45;
+          b.rows.forEach((r, i) => { const t0 = a + (r.at ?? i * st), kk2 = eOut(P(tl, t0, .35)); if (tl < t0) return; const yy = y + i * rh, c = r.ok === null ? AU.mut : r.ok ? AU.up : AU.dn;
+            s += `<g opacity="${kk2}" transform="translate(${(1 - kk2) * 30} 0)"><rect x="${x}" y="${yy}" width="${w}" height="${rh - 16}" rx="20" fill="${r.ok ? AU.upS : r.ok === false ? AU.dnS : AU.chip}"/>`;
+            s += `<circle cx="${x + 46}" cy="${yy + (rh - 16) / 2}" r="22" fill="${c}"/>` + (r.ok ? `<path d="M${x + 35},${yy + (rh - 16) / 2}l8,9l15,-17" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>` : `<path d="M${x + 38},${yy + (rh - 16) / 2 - 8}l16,16M${x + 54},${yy + (rh - 16) / 2 - 8}l-16,16" stroke="#fff" stroke-width="6" stroke-linecap="round"/>`);
+            s += auT(x + 88, yy + (rh - 16) / 2 - 4, r.t, b.size ?? 27, AU.ink, 700) + (r.sub ? auT(x + 88, yy + (rh - 16) / 2 + 28, r.sub, 22, AU.mut, 600) : '');
+            s += auT(x + w - 24, yy + (rh - 16) / 2 + 10, r.v ?? '', 30, c, 800, 'end') + '</g>'; });
+          break; }
+        case 'ring': {
+          const { x, y } = b, r = b.r ?? 90, fr = (b.frac ?? 1) * eOut(P(tl, a, b.dur ?? 1)), L = 2 * Math.PI * r;
+          s = `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${AU.chip}" stroke-width="${b.sw ?? 18}"/><circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${b.color ?? AU.up}" stroke-width="${b.sw ?? 18}" stroke-linecap="round" stroke-dasharray="${L * fr} ${L}" transform="rotate(-90 ${x} ${y})"/>`;
+          s += auT(x, y + (b.size ?? 48) * .36, b.t ?? '', b.size ?? 48, AU.ink, 800, 'middle') + (b.sub ? auT(x, y + r + 50, b.sub, 24, AU.mut, 700, 'middle') : '');
+          break; }
+        case 'hl': { const pul = .5 + .5 * Math.sin(Math.max(0, tl - a) * 5); s = `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${b.rr ?? 20}" fill="none" stroke="${b.color ?? AU.acc}" stroke-width="${6 + 2 * pul}" opacity="${eOut(k)}"/>`; break; }
+        case 'tap': { const tt = tl - a; if (tt > 1) break; s = `<circle cx="${b.x}" cy="${b.y}" r="${20 + tt * 70}" fill="${AU.acc}" opacity="${.35 * (1 - tt)}"/><circle cx="${b.x}" cy="${b.y}" r="22" fill="${AU.acc}" opacity="${.5 * (1 - P(tt, .3, .4))}"/>`; break; }
+        case 'typed': { const n = Math.floor(clamp((tl - a) * (b.cps ?? 22), 0, b.t.length)); s = auT(b.x, b.y, b.t.slice(0, n), b.size ?? 28, b.color ?? AU.ink, b.wt ?? 600) + (n < b.t.length ? `<rect x="${b.x + n * (b.size ?? 28) * .47}" y="${b.y - (b.size ?? 28)}" width="4" height="${(b.size ?? 28) + 6}" fill="${AU.acc}"/>` : ''); break; }
+        case 'toast': { const kk2 = eOut(P(tl, a, .5)), y = lerp(-180, b.y ?? 120, kk2);
+          top += `<g transform="translate(0 ${y})"><rect x="24" y="0" width="${W - 48}" height="140" rx="32" fill="#FFFFFF" stroke="${AU.line}" stroke-width="2" filter="url(#Psh)"/><rect x="50" y="30" width="80" height="80" rx="20" fill="${AU.acc}"/><path d="M90,48 c-14,0 -22,10 -22,24 v14 l-8,10 h60 l-8,-10 v-14 c0,-14 -8,-24 -22,-24z M82,100 a8,8 0 0 0 16,0z" fill="#fff"/>${auT(150, 62, b.title ?? '', 28, AU.ink, 800)}${auT(150, 100, b.t ?? '', 25, AU.mut, 600)}</g>`; continue; }
+        default: continue;
+      }
+      body += g(s);
+    }
+    return `<defs><clipPath id="${id}"><rect x="0" y="0" width="${W}" height="${H}" rx="${R}"/></clipPath></defs>
+      <g clip-path="url(#${id})"><rect x="0" y="0" width="${W}" height="${H}" fill="${o.bg ?? AU.bg}"/>
+      <g transform="translate(0 ${-sy})">${body}</g>${fixed}${top}</g>`;
   },
 });
