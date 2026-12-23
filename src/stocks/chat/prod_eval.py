@@ -38,7 +38,7 @@ import re
 import time
 import unicodedata
 import uuid
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -779,4 +779,54 @@ def matrix(rows: list[dict]) -> dict[str, dict[str, dict[str, int]]]:
             row["model"], {"ok": 0, "fail": 0, "halluc": 0}
         )
         cell[verdict(row)] += 1
+    return out
+
+
+# ---------------------------------------------------------------- nightly run
+
+
+# Turns of the shared pot a nightly run leaves untouched, for whoever writes
+# between it and the reset at midnight UTC.
+RESERVE = 10
+
+
+def cost(q: Question) -> int:
+    """What asking `q` takes from the free allowance, in turns."""
+    return (2 if q.depth == "deep" else 1) + len(q.before) + len(q.follows)
+
+
+def tonight(questions: Iterable[Question], runs: Iterable[Mapping], commit: str,
+            units: int) -> list[Question]:
+    """What to ask with `units` turns to spare, given the saved `runs`.
+
+    First what failed on another version of the app, to see whether it is
+    fixed; then what was never asked, one of each area before a second of any;
+    then whatever was asked longest ago.
+    What failed on this very version waits: asking again tells nothing new.
+    """
+    last: dict[str, tuple[str, str, str]] = {}
+    for run in sorted(runs, key=lambda r: str(r.get("stamp") or "")):
+        for row in run.get("rows") or []:
+            if row.get("model") == "free" and not (row.get("answer") or {}).get("error"):
+                last[row["id"]] = (str(run.get("stamp") or ""),
+                                   str(run.get("commit") or ""), verdict(row))
+
+    def rank(q: Question) -> tuple[int, str] | None:
+        if q.id not in last:
+            return 1, ""
+        stamp, version, said = last[q.id]
+        if said == "ok":
+            return 2, stamp
+        return (0, stamp) if version != commit else None
+
+    ranked, of_area = [], {}
+    for n, q in enumerate(questions):
+        if (r := rank(q)) is not None:
+            nth = of_area[r, q.area] = of_area.get((r, q.area), -1) + 1
+            ranked.append((r, nth, n, q))
+    out = []
+    for *_order, q in sorted(ranked, key=lambda x: x[:3]):
+        if cost(q) <= units:
+            out.append(q)
+            units -= cost(q)
     return out

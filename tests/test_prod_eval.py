@@ -383,3 +383,119 @@ def test_a_follow_up_is_asked_after_the_talk_it_follows(catalog):
     assert ups
     for q in ups:
         assert not q.focus and not q.before, q.id
+
+
+# ------------------------------------------------------------- nightly run
+
+
+def _asked(stamp, commit, *rows):
+    return {"stamp": stamp, "commit": commit, "rows": [
+        {"id": qid, "model": "free", "answer": {"error": error},
+         "checks": {"failed": [] if ok else ["wrong"]}}
+        for qid, ok, error in rows]}
+
+
+def _question(qid, **more):
+    return prod_eval.Question(id=qid, area="ticker", kind="data", message=qid, **more)
+
+
+def test_a_night_asks_the_mended_first_then_the_new_then_the_oldest():
+    qs = [_question(i) for i in ("old", "recent", "new", "failed", "still", "cut")]
+    runs = [
+        _asked("2026-12-20", "a", ("old", True, ""), ("failed", False, "")),
+        _asked("2026-12-21", "b", ("recent", True, ""), ("still", False, ""),
+               ("cut", False, "chat.free_cap")),
+    ]
+    got = [q.id for q in prod_eval.tonight(qs, runs, "b", 10)]
+    # "still" failed on this very version; "cut" was never answered.
+    assert got == ["failed", "new", "cut", "old", "recent"]
+
+
+def test_a_night_never_costs_more_than_it_was_given():
+    qs = [_question("deep", depth="deep", follows=("a", "b")), _question("quick")]
+    assert [q.id for q in prod_eval.tonight(qs, [], "b", 3)] == ["quick"]
+    assert prod_eval.tonight(qs, [], "b", 0) == []
+
+
+def test_a_night_goes_round_the_areas():
+    qs = [prod_eval.Question(id=f"{area}{n}", area=area, kind="data", message="?")
+          for area in ("import", "tax") for n in range(2)]
+    assert [q.id for q in prod_eval.tonight(qs, [], "b", 10)] == [
+        "import0", "tax0", "import1", "tax1"]
+
+
+@pytest.fixture
+def night(monkeypatch, tmp_path):
+    """The runner at 22:00 UTC against a stand-in for production: what it asked,
+    and how to run it."""
+    import importlib.util
+    import sys
+    from datetime import UTC, datetime
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "eval_prod.py"
+    spec = importlib.util.spec_from_file_location("eval_prod_script", path)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    class Night:
+        hour, left, errors, asked = 22, 24, {}, []
+
+        def run(self, *flags):
+            self.asked = []
+            monkeypatch.setattr(sys, "argv", ["eval_prod.py", "--nightly", *flags])
+            return script.main()
+
+    night = Night()
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 22, night.hour, tzinfo=UTC)
+
+    class Prod:
+        def __init__(self, *_a):
+            pass
+
+        def json(self, _method, path, **_kw):
+            return {"free_left": night.left, "free_out": False} \
+                if path == "/chat/state" else {}
+
+        def reference(self, _q, _cache):
+            return {}, {}
+
+        def ask(self, q, _headers, _keep):
+            night.asked.append(q.id)
+            return prod_eval.Answer(text="Hola", provider="free",
+                                    error=night.errors.get(len(night.asked), ""))
+
+    monkeypatch.setattr(script, "Prod", Prod)
+    monkeypatch.setattr(script, "datetime", Clock)
+    monkeypatch.setattr(script, "RUNS", tmp_path)
+    monkeypatch.setattr(script.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(script.upstream, "prod_commit", lambda _b=None: "abc")
+    return night
+
+
+def test_a_night_asks_once_and_keeps_the_answers(night, tmp_path):
+    assert night.run() == 0
+    assert 0 < len(night.asked) <= 8
+    (saved,) = tmp_path.glob("*.json")
+    assert json.loads(saved.read_text())["nightly"] is True
+    night.run()
+    assert night.asked == []
+
+
+def test_a_night_leaves_the_reserve_and_the_day_alone(night):
+    night.left = prod_eval.RESERVE
+    night.run()
+    assert night.asked == []
+    night.left, night.hour = 24, 8
+    night.run()
+    assert night.asked == []
+
+
+def test_a_night_stops_at_the_first_question_nobody_answers(night):
+    night.errors = {2: "chat.api_error"}
+    night.run()
+    assert len(night.asked) == 2

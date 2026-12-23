@@ -959,6 +959,35 @@ def test_with_shares_fills_a_missing_share_row_from_the_balance_sheet():
     assert SHARES_ROW not in income.index
 
 
+def test_a_split_is_not_read_as_dilution_from_the_balance_sheet():
+    """prod 2026-12-08: the assistant told a reader to avoid Sezzle over 83.8 %
+    of yearly dilution. Yahoo had sent no share row that day, and its balance
+    sheet restates some years for the 6:1 split of 2025 and not the oldest."""
+    from stocks.data.fundamentals import with_shares
+
+    cols = pd.to_datetime(["2025-12-31", "2024-12-31", "2023-12-31", "2022-12-31"])
+    income = pd.DataFrame([[1.0] * 4], index=["Net Income"], columns=cols)
+    balance = pd.DataFrame(
+        [[33.8e6, 33.74e6, 34.19e6, 5.44e6]],
+        index=["Ordinary Shares Number"], columns=cols)
+    info = {"lastSplitFactor": "6:1", "lastSplitDate": 1743379200}
+    raw = RawFundamentals("SEZL", income=with_shares(income, balance, info))
+    assert compute_metrics(raw)["share_dilution"] < 0.05
+
+
+def test_real_issuance_is_still_dilution_beside_an_old_split():
+    from stocks.data.fundamentals import SHARES_ROW, with_shares
+
+    cols = pd.to_datetime(["2025-12-31", "2024-12-31", "2023-12-31"])
+    income = pd.DataFrame([[1.0] * 3], index=["Net Income"], columns=cols)
+    counts = [300e6, 160e6, 100e6]
+    balance = pd.DataFrame([counts], index=["Ordinary Shares Number"], columns=cols)
+    for info in ({"lastSplitFactor": "10:1", "lastSplitDate": 1743379200},
+                 # Done before the oldest year: nothing left to restate.
+                 {"lastSplitFactor": "2:1", "lastSplitDate": 1577836800}, {}):
+        assert list(with_shares(income, balance, info).loc[SHARES_ROW]) == counts
+
+
 def test_with_shares_falls_back_to_the_quote_and_keeps_yahoos_own_row():
     from stocks.data.fundamentals import SHARES_ROW, with_shares
 

@@ -46,6 +46,12 @@ Gemini quota and left readers' Home briefing "sin IA". So `free` asks at most
 `--free-max` questions a run (8 by default); a bigger pass is a choice made
 out loud, and a BYOK model (`provider:model`) is the way to run the catalog.
 
+`--nightly` is the end-of-day run: from 21:00 UTC, with what is left of the
+free allowance (`GET /chat/state`), always leaving `prod_eval.RESERVE` turns.
+It asks first what failed on an earlier version, then what was never asked,
+then the oldest, and stops at the first question no model answers. It implies
+`--save --seed`; with `--dry-run` it only lists tonight's questions.
+
 `--save` writes evals/prod/runs/<stamp>.json (every answer, check and
 judgment) and a .md report beside it: area x model with ok / fail / halluc,
 then every failure with its question and answer.
@@ -71,6 +77,9 @@ from stocks.web import upstream
 
 RUNS = prod_eval.CATALOG.parent / "runs"
 DEFAULT_EMAIL = "ai-eval@topstocks.eval"
+# The free models' own allowances reset at midnight UTC: from this hour on, what
+# is left of the day is about to be lost.
+NIGHT_FROM = 21
 # The free chain's walls (`engine.FREE_CAP_ERRORS`, all backends down): no
 # point asking it the rest today.
 FREE_DONE = {
@@ -107,6 +116,9 @@ def _args() -> argparse.Namespace:
     )
     ap.add_argument("--base", default=upstream.PROD_URL)
     ap.add_argument("--email", default=DEFAULT_EMAIL)
+    ap.add_argument("--nightly", action="store_true",
+                    help="spend what the day left of the free allowance, on the "
+                    "questions that most need asking (--free-max at most)")
     ap.add_argument("--seed", action="store_true", help="demo book if empty")
     ap.add_argument(
         "--pace",
@@ -403,6 +415,35 @@ def _recheck(args, path: Path, catalog: dict, refs: dict) -> int:
     return 0
 
 
+def _saved_runs() -> list[dict]:
+    """Every saved run of production but the re-scored copies; one that does
+    not parse (cut by a crash) is left out."""
+    out = []
+    for path in RUNS.glob("*.json"):
+        if path.stem.endswith("-recheck"):
+            continue
+        try:
+            run = json.loads(path.read_text())
+        except ValueError:
+            print(f"skipped {path.name}: not readable")
+            continue
+        if run.get("base") == upstream.PROD_URL:
+            out.append(run)
+    return out
+
+
+def _tonight(args: argparse.Namespace, models: list[prod_eval.Model],
+             qs: list[prod_eval.Question]) -> list[prod_eval.Question]:
+    if args.base != upstream.PROD_URL or [m.provider for m in models] != ["free"]:
+        sys.exit("--nightly asks production's free chain, nothing else")
+    state = Prod(args.base, args.email, args.timeout).json("GET", "/chat/state")
+    left = 0 if state.get("free_out") else int(state.get("free_left") or 0)
+    spare = max(0, min(args.free_max, left - prod_eval.RESERVE))
+    print(f"free turns left: {left}, spending at most {spare}")
+    return prod_eval.tonight(
+        qs, _saved_runs(), upstream.prod_commit(args.base) or "", spare)
+
+
 def main() -> int:
     args = _args()
     qs = _chosen(args)
@@ -421,7 +462,7 @@ def main() -> int:
             "chain spends the readers' quota (--free-max, or a BYOK --model)"
         )
     if args.dry_run:
-        for q in qs:
+        for q in _tonight(args, models, qs) if args.nightly else qs:
             extra = [f"truth:{len(q.truth)}"] if q.truth else []
             extra += [f"opens:{q.opens}"] if q.opens else []
             extra += [f"before:{len(q.before)}"] if q.before else []
@@ -431,6 +472,21 @@ def main() -> int:
             print(f"  {q.area:22} {q.kind:8} {q.id:28} {' '.join(extra)}")
         return 0
 
+    if args.nightly:
+        # A run the laptop slept through starts the morning after, on the
+        # allowance readers have yet to use.
+        if datetime.now(UTC).hour < NIGHT_FROM:
+            print(f"nothing asked: before {NIGHT_FROM}:00 UTC the day is the readers'")
+            return 0
+        today = f"{datetime.now(UTC):%Y-%m-%d}"
+        if any(run.get("nightly") and str(run.get("stamp")).startswith(today)
+               for run in _saved_runs()):
+            print("nothing asked: tonight's questions are already spent")
+            return 0
+        qs = _tonight(args, models, qs)
+        if not qs:
+            return 0
+        args.save = args.seed = True
     if args.recheck:
         ids = {r["id"] for r in json.loads(Path(args.recheck).read_text())["rows"]}
         qs = [q for q in qs if q.id in ids]
@@ -452,6 +508,7 @@ def main() -> int:
         "stamp": stamp,
         "base": args.base,
         "commit": upstream.prod_commit(args.base),
+        "nightly": args.nightly,
         "judge": judge.label if judge else "",
         "models": [m.label for m in models],
     }
@@ -515,6 +572,9 @@ def main() -> int:
             )
             if ans.error in FREE_DONE:
                 print("  free allowance spent for today: skipping the rest of this model")
+                break
+            if args.nightly and ans.error:
+                print("  no answer: the free models are spent or down, stopping")
                 break
             if model.provider == "free" and i + 1 >= args.free_max:
                 break

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -229,15 +229,16 @@ def _reports_step(ahead: reports.Ahead, lang: str) -> dict:
 
 
 # Companies whose ticker page rides on a weighing question on the fixed path.
-PAGE_TICKERS = 2
+PAGE_TICKERS = 3
 # A question that weighs a company: its multiple, its value, against another,
-# or what the analysts make of it.
+# its results, or what the analysts make of it.
 _WEIGHS_RE = re.compile(
     r"\bp/?e\b|\bper\b|\bpe ratio\b|valora|valuat|\bvalue[ds]?\b|\bvalor\b|"
     r"barat|cheap|\bcar[ao]s?\b|expensive|compar|\bvs\.?\b|\bversus\b|frente a|"
     r"m[uú]ltiplo|multiple|\bdcf\b|margen|margin|\bfcf\b|flujo de caja|"
     r"cash flow|analiz|analy[sz]|fundamental|\broic\b|\beps\b|\bbpa\b|"
     r"comprar|\bbuy\b|\bupside\b|potencial|"
+    r"\bresultados?\b|\bearnings\b|\bresults\b|trimestre|\bquarter|"
     # What the analysts say is on the page too: asked without it, MSFT's
     # target came out ~580 against a 605 mean (prod eval 2026-10-29).
     r"precio objetivo|\btargets?\b|analista|analyst|consens|recomendaci|"
@@ -248,7 +249,8 @@ _WEIGHS_RE = re.compile(
 
 def _pages(message: str, quotes: list, watchlist: Path, db: Path, prefs: dict,
            lang: str, told: Callable[[dict], None], timeout: float,
-           tick: Callable[[], None] | None = None) -> str:
+           tick: Callable[[], None] | None = None, *,
+           also: Iterable[str] = (), asked: bool = False) -> str:
     """The ticker page's own figures (`toolbox._ticker_data`) for the
     companies a weighing question names, on the fixed path.
 
@@ -257,12 +259,15 @@ def _pages(message: str, quotes: list, watchlist: Path, db: Path, prefs: dict,
     (local review 2026-10-29): it never saw the KPI grid, the P/E history,
     the DCF or what the trailing year's earnings carry. The quoted names are
     the ones the message is about, so their pages ride on it, as the
-    allocation's weights do. '' when the question does not weigh a company."""
-    if not quotes or not _WEIGHS_RE.search(message):
+    allocation's weights do. `also` are symbols beyond the quoted ones, and
+    `asked` says the message asks for them to be looked at. '' when the
+    question does not weigh a company."""
+    named = list(dict.fromkeys([*also, *(q.ticker for q in quotes)]))
+    if not named or not (asked or _WEIGHS_RE.search(message)):
         return ""
     from stocks.data.crypto import is_crypto
 
-    codes = [q.ticker for q in quotes if not is_crypto(q.ticker)][:PAGE_TICKERS]
+    codes = [code for code in named if not is_crypto(code)][:PAGE_TICKERS]
     if not codes:
         return ""
     run = toolbox.executor(toolbox.Context(

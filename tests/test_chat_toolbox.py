@@ -82,6 +82,18 @@ def test_ticker_data_reads_the_focus_and_the_default_parts(monkeypatch):
     assert "the app's" in got
 
 
+def test_a_long_page_loses_the_dcf_grid_before_anything_else(monkeypatch):
+    # 2026-12-22: SE's page ran past the cap and lost its DCF value whole.
+    row = "- WACC 9.0%: 178 / 188\n"
+    _page(monkeypatch, overview=lambda c, x: "x" * 60 + "\n" + "o" * 3000,
+          results=lambda c, x: "r", valuation=lambda c, x: "v",
+          dcf=lambda c, x: "Value 199.14\nSensitivity, value:\n" + row * 40,
+          analysts=lambda c, x: "consensus buy")
+    got = _run("ticker_data", {"ticker": "SE"})
+    assert "Value 199.14" in got and "consensus buy" in got
+    assert "more lines not shown" in got
+
+
 def test_ticker_data_keeps_the_sections_that_answered(monkeypatch):
     def boom(code, ctx):
         raise RuntimeError("yahoo is down")
@@ -847,3 +859,29 @@ def test_a_bare_order_is_never_searched_as_typed(monkeypatch):
     _run("search_web", {"query": "EURUSD 2025"}, Context(asked=("Calculalo",)))
     _run("search_web", {"query": "NVDA 2026"}, Context(asked=("NVDA",)))
     assert asked == [["EURUSD 2025"], ["NVDA 2026"]]
+
+
+def test_results_name_the_latest_report_against_consensus(monkeypatch):
+    from datetime import date, timedelta
+    from types import SimpleNamespace
+
+    import pandas as pd
+
+    from stocks import loaders
+    from stocks.data.earnings import EarningsResult
+
+    last, ahead = date.today() - timedelta(days=30), date.today() + timedelta(days=60)
+    ends = pd.to_datetime(["2026-10-31", "2026-07-31", "2025-10-31"])
+    income = pd.DataFrame([[115.8e9, None, 57.0e9], [None, 96.2e9, None]],
+                          index=["Total Revenue", "Operating Revenue"], columns=ends)
+    monkeypatch.setattr(loaders, "earnings", lambda _t: ([last, ahead], [
+        EarningsResult("NVDA", last - timedelta(days=90), 2.09, 2.22, 6.2),
+        EarningsResult("NVDA", last, 2.48, 2.68, 8.3)]))
+    monkeypatch.setattr(loaders, "fundamentals",
+                        lambda _t: SimpleNamespace(income_q=income))
+    got = toolbox._page_results("NVDA", Context()).splitlines()
+    assert got[0] == (f"- Reported {last} (the latest report): EPS 2.68; "
+                      "consensus was 2.48, surprise +8.3%")
+    assert "2026-10-31: revenue 115.80B, +103.2% on a year before" in got[2]
+    assert "2026-07-31: revenue 96.20B" in got[3]
+    assert f"Next report: {ahead}." in got

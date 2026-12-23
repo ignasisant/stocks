@@ -81,15 +81,16 @@ The reader asked to be told at a price. Once the material gives you the level, c
   }
  },
  {
-  "description": "The app's own figures for one company, as its ticker page shows them. parts: overview (price, distance from the 52-week high, P/E trailing and forward, margins, growth, FCF yield, ROIC, each against its peers, and whether the user holds it), valuation (P/E against its own 1-10 year history), dcf (the app's DCF: value a share, inputs and a WACC x terminal grid), analysts (consensus EPS and its revisions, targets, recent rating and target changes), options (implied volatility, put/call). Use first for any question about a company's valuation, multiples, fair value, consensus or risks; the web adds news and what this lacks.",
+  "description": "The app's own figures for one company, as its ticker page shows them. parts: overview (price, distance from the 52-week high, P/E trailing and forward, margins, growth, FCF yield, ROIC, each against its peers, and whether the user holds it), results (the last reports: EPS against consensus, revenue and its growth, the next date), valuation (P/E against its own 1-10 year history), dcf (the app's DCF: value a share, inputs and a WACC x terminal grid), analysts (consensus EPS and its revisions, targets, recent rating and target changes), options (implied volatility, put/call). Use first for any question about a company's results, valuation, multiples, fair value, consensus or risks; the web adds news and what this lacks.",
   "name": "ticker_data",
   "schema": {
    "properties": {
     "parts": {
-     "description": "Omit for overview, valuation, dcf and analysts.",
+     "description": "Omit for overview, results, valuation, dcf and analysts.",
      "items": {
       "enum": [
        "overview",
+       "results",
        "valuation",
        "dcf",
        "analysts",

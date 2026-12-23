@@ -525,3 +525,54 @@ def test_a_move_from_an_earlier_session_says_it_is_not_today(monkeypatch):
     monday = Quote("NOW", price=150.13, currency="USD", prev_close=154.78,
                    as_of="2026-11-02")
     assert "session 2026-11-02 -3.00%" in monday.line()
+
+
+# ------------------------------------------------ companies in lower case
+
+
+@pytest.mark.parametrize("message, names", [
+    ("No lo voy a tocar. Abaliza sea ltd, byd, y sandisk",
+     ["sea ltd", "byd", "sandisk"]),
+    ("qué opinas de palantir frente a su sector", ["palantir"]),
+    ("what do you think of nvidia and barrick", ["nvidia", "barrick"]),
+    ("resultados servicenow de hoy", ["servicenow"]),
+    ("analiza mi cartera", []),
+    ("compara crecimiento, margen y deuda", []),
+    ("¿Cómo comparo una empresa con su sector?", []),
+    ("¿cuánto tengo en efectivo?", []),
+])
+def test_the_names_a_message_asks_about(message, names):
+    assert market.asked_about(message) == names
+
+
+def test_a_plain_name_is_only_the_company_that_carries_it(monkeypatch):
+    """Yahoo puts Boyd Gaming first for "byd", and Sea's Frankfurt line."""
+    from stocks.data import symbols
+
+    listed = {
+        "byd": [("BYD", "Boyd Gaming Corporation", "NYSE"),
+                ("BYDDY", "BYD Company Limited", "OTC Markets")],
+        "sea ltd": [("5E2.SI", "Seatrium Limited", "Singapore"),
+                    ("931.F", "Sea Limited", "Frankfurt")],
+        "Sea Limited": [("SE", "Sea Limited", "NYSE")],
+        "margenes raros": [("MRVL", "Marvell Technology, Inc.", "NASDAQ")],
+    }
+    monkeypatch.setattr(symbols, "search_symbols", lambda q, limit=6: listed.get(q, []))
+    assert market.companies("analiza byd, sea ltd y margenes raros") == {
+        "BYDDY": "BYD Company Limited", "SE": "Sea Limited"}
+
+
+def test_a_name_on_the_watchlist_needs_no_search():
+    def never(_name):
+        raise AssertionError("searched")
+
+    assert market.companies("analiza sandisk", {"Sandisk Corporation": "SNDK"},
+                            find=never) == {"SNDK": "Sandisk Corporation"}
+
+
+def test_a_search_that_fails_names_nothing():
+    def down(_name):
+        raise OSError
+
+    assert market.companies("analiza sandisk", find=down) == {}
+    assert market.companies_block({}) == ""

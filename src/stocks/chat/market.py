@@ -23,6 +23,7 @@ network.
 
 from __future__ import annotations
 
+import difflib
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -520,6 +521,124 @@ def aliases(names: Iterable[str], message: str,
     return list(dict.fromkeys(out))
 
 
+# ------------------------------------------------- companies said in lower case
+
+# What comes right before the companies a reader wants looked at. Matched with
+# a letter of slack: "Abaliza sea ltd, byd, y sandisk" was researched as a
+# company called Abaliza (prod 2026-12-10).
+_VERBS = ("analiza", "analizar", "analizame", "analisis", "analyze", "analyse",
+          "analysis", "compara", "comparar", "compare", "valora", "comprar")
+_CUE_ALIKE = 0.8
+_CUE_RE = re.compile(
+    r"\b(?:opinas|piensas|opinion|think|thoughts|parecen?|hablame|cuentame|"
+    r"resultados|results)\b")
+_LIST_RE = re.compile(r",|/|&|\b(?:y|e|o|and|or|con|with|vs|versus)\b")
+_LEAD = frozenset("a al de del el la los las lo un una the of about on sobre me "
+                  "accion acciones empresa empresas company stock shares".split())
+# Where an item stops being a name: "sandisk frente a su sector".
+_STOPS = frozenset("""
+    frente contra en para por que si como cuando hoy ahora esta este su sus mi
+    mis tu tus segun desde against in for to is are if how when now today my
+    your its their from this that
+""".split())
+# Asked about as often as a company is, and a fund's name to Yahoo.
+_TOPICS = frozenset("""
+    precio valor crecimiento margen margenes riesgo riesgos deuda dividendo
+    dividendos sector sectores cartera mercado bolsa oro plata petroleo energia
+    tecnologia salud banca fondo fondos acciones bonos resultados ventas caja
+    price value growth margin margins risk risks debt dividend dividends market
+    portfolio gold silver oil health banks fund funds bonds results sales cash
+""".split())
+# Words of a filed name nobody types, beyond `_LEGAL` and `_COMMON`.
+_UNSAID = frozenset("mining platforms motor motors therapeutics "
+                    "pharmaceuticals semiconductor industries the".split())
+_ITEM_WORDS = 3
+_CUE_MESSAGE_WORDS = 60  # a longer message is a paste, not a question
+
+
+def asked_about(message: str) -> list[str]:
+    """The names a message asks to have looked at, however they are typed:
+    what follows "analiza", "qué opinas de", "compara"… No lookup."""
+    if len(message.split()) > _CUE_MESSAGE_WORDS:
+        return []
+    out: list[str] = []
+    for part in re.split(r"[.?!¿¡;:\n]", message):
+        folded = unicodedata.normalize("NFKD", part.casefold())
+        text = "".join(c for c in folded if not unicodedata.combining(c))
+        after = next((
+            text[m.end():] for m in re.finditer(r"[a-z]+", text)
+            if _CUE_RE.fullmatch(m.group(0)) or any(
+                difflib.SequenceMatcher(None, m.group(0), verb).ratio() >= _CUE_ALIKE
+                for verb in _VERBS)), "")
+        for item in _LIST_RE.split(after):
+            words = _words(item)
+            while words and words[0] in _LEAD:
+                words.pop(0)
+            stop = next((i for i, w in enumerate(words) if w in _STOPS), len(words))
+            words = words[:stop]
+            while words and words[-1] in _LEAD:
+                words.pop()
+            if (0 < len(words) <= _ITEM_WORDS and len("".join(words)) > 2
+                    and not set(words) & (_TOPICS | _NOT_NAME_WORDS)):
+                out.append(" ".join(words))
+    return list(dict.fromkeys(out))[:MAX_TICKERS]
+
+
+def _core(name: str) -> list[str]:
+    words = _words(name)
+    return [w for w in words
+            if w not in _LEGAL | _COMMON | _UNSAID and len(w) > 1] or words
+
+
+def _listed_as(typed: str) -> tuple[str, str] | None:
+    """(symbol, company) of the one Yahoo lists under exactly this name.
+
+    Stricter than `spells`: nothing marks a lower-case word as a name, so an
+    alias or a longer name is not taken. "byd" is BYD Company, never Boyd
+    Gaming, whose symbol is BYD and which Yahoo puts first."""
+    from stocks.data.symbols import search_symbols
+
+    hit = next(((s, c) for s, c, _v in search_symbols(typed)
+                if _core(c) == _core(typed)), None)
+    if hit is None or "." not in hit[0]:
+        return hit
+    # Found on a foreign floor ("sea ltd" is 931.F, Frankfurt): its full name
+    # puts the main listing first.
+    return next(((s, c) for s, c, _v in search_symbols(hit[1])
+                 if _core(c) == _core(typed)), hit)
+
+
+def companies(message: str, known: Mapping[str, str] | None = None,
+              find: Callable[[str], tuple[str, str] | None] = _listed_as,
+              ) -> dict[str, str]:
+    """{symbol: company} of the names `asked_about` finds. Those on the
+    watchlist need no search. {} when Yahoo cannot be asked."""
+    names = asked_about(message)
+    if not names:
+        return {}
+    mine = {" ".join(_core(name)): (tk, name) for name, tk in (known or {}).items()}
+
+    def one(name: str) -> tuple[str, str] | None:
+        try:
+            return mine.get(" ".join(_core(name))) or find(name)
+        except Exception:  # noqa: BLE001 — unresolved, the model reads it as typed
+            return None
+
+    with ThreadPoolExecutor(max_workers=len(names)) as pool:
+        return dict(hit for hit in pool.map(one, names) if hit)
+
+
+def companies_block(found: Mapping[str, str]) -> str:
+    """What the research and the answer are told about those names."""
+    if not found:
+        return ""
+    rows = "\n".join(f"- {tk}: {name}" for tk, name in found.items())
+    return ("\n\n---\nCompanies this message names, as Yahoo Finance lists them "
+            "today (misspelt words around them are not companies):\n" + rows +
+            "\nThese symbols are current: where memory has one as part of "
+            "another company, memory is out of date.")
+
+
 # ----------------------------------------------------------------- quotes
 
 
@@ -802,7 +921,7 @@ def carried(
 
 def lookup_for(
     message: str, watchlist: Path | None = None, focus: str = "", lang: str = "en",
-    earlier: Sequence[Mapping] = (),
+    earlier: Sequence[Mapping] = (), also: Iterable[str] = (),
 ) -> list[Quote]:
     """The whole path in one call: mentions → live quotes.
 
@@ -810,13 +929,17 @@ def lookup_for(
     degrades to []. `focus` is quoted only when the message points at it
     (`points_at_screen`); a symbol it names is quoted whatever the page. A
     price follow-up that names none quotes what the last answer was about
-    (`carried`), ahead of the page behind the drawer."""
+    (`carried`), ahead of the page behind the drawer. `also` are symbols the
+    caller already read in the message (`companies`)."""
     try:
         known = watchlist_names(watchlist) if watchlist else {}
-        if not mentioned(message, known, lookup=lambda _name: "") and (
+        also = list(also)
+        if not also and not mentioned(message, known, lookup=lambda _name: "") and (
                 follows := carried(message, earlier, known)):
             return _with_crypto(quotes(follows), _scan, lang)
         focus = focus if focus and points_at_screen(message, known) else ""
-        return _with_crypto(quotes(mentioned(message, known, focus)), _scan, lang)
+        said = (mentioned(message, known, focus, lookup=lambda _name: "")
+                if also else mentioned(message, known, focus))
+        return _with_crypto(quotes([*dict.fromkeys([*also, *said])]), _scan, lang)
     except Exception:
         return []

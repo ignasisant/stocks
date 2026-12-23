@@ -59,6 +59,39 @@ class RawFundamentals:
 SHARES_ROW = "Diluted Average Shares"
 
 
+# How far a year's own change in shares may sit from the split's factor and
+# still be the split: Sezzle's 6:1 reads 6.28 with a year of issuing in it.
+_SPLIT_SLACK = 1.25
+
+
+def _one_basis(counts: pd.Series, info: dict) -> pd.Series:
+    """`counts` (newest first) with every year on today's side of the last split.
+
+    Yahoo restates the balance sheets for a split it knows of, but not always
+    the oldest ones: Sezzle's 2022 stood at 5.4M shares beside 34M for 2023 to
+    2025, all before its 6:1 split, and read as 84 % of dilution a year. A step
+    between two such years that is the size of the split is the split.
+    """
+    try:
+        new, old = (float(x) for x in str(info["lastSplitFactor"]).split(":"))
+        factor = new / old
+        day = pd.Timestamp(info["lastSplitDate"], unit="s")
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return counts
+    if factor <= 0 or 1 / _SPLIT_SLACK < factor < _SPLIT_SLACK:
+        return counts
+    out = counts.copy()
+    dates = pd.to_datetime(out.index, errors="coerce")
+    for i in range(1, len(out)):
+        newer, older = out.iloc[i - 1], out.iloc[i]
+        if not (newer > 0 and older > 0) or not dates[i] < day:
+            continue
+        if 1 / _SPLIT_SLACK < newer / older / factor < _SPLIT_SLACK:
+            out.iloc[i:] = out.iloc[i:] * factor
+            break
+    return out
+
+
 def with_shares(income: pd.DataFrame, balance: pd.DataFrame, info: dict) -> pd.DataFrame:
     """`income` carrying a share-count row when Yahoo's own is missing.
 
@@ -73,7 +106,7 @@ def with_shares(income: pd.DataFrame, balance: pd.DataFrame, info: dict) -> pd.D
     counts = pd.Series(dtype=float, index=income.columns)
     if balance is not None and "Ordinary Shares Number" in balance.index:
         held = balance.loc["Ordinary Shares Number"]
-        counts = held.reindex(income.columns).astype(float)
+        counts = _one_basis(held.reindex(income.columns).astype(float), info or {})
     if counts.isna().all():
         now = (info or {}).get("sharesOutstanding")
         if not now:
