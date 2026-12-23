@@ -26,7 +26,7 @@ from pathlib import Path
 from stocks import obs
 from stocks.formatting import bound
 
-# The years quoted: the current one and the last full one, newest first.
+# The newest years quoted with who paid; the older ones go with their sums only.
 YEARS = 2
 TOP_PAYERS = 5
 
@@ -72,7 +72,7 @@ class Year:
 class Income:
     currency: str
     spanish: bool  # the double-taxation split applies
-    years: tuple[Year, ...]
+    years: tuple[Year, ...]  # every year with a dividend booked, newest first
 
     def line(self, lang: str = "en") -> str:
         """The prompt's paragraph: each year's dividends, quoted."""
@@ -82,7 +82,7 @@ class Income:
             return f"{n(value, 2)} {self.currency}"
 
         rows = []
-        for y in self.years:
+        for n_th, y in enumerate(self.years):
             row = (f"- {y.year}: {y.payments} payments, gross {money(y.gross)}, "
                    f"withheld at source {money(y.withheld)}"
                    + (f" ({p(y.withheld / y.gross, 1)})" if y.gross else "")
@@ -91,20 +91,30 @@ class Income:
                 row += (f"; double-taxation credit (art. 80 LIRPF, capped at the "
                         f"15% treaty rate) {money(y.creditable)}, refundable "
                         f"only from the source country {money(y.reclaimable)}")
-            if y.payers:
+            if y.payers and n_th < YEARS:
                 row += "; largest payers " + ", ".join(
                     f"{t} {money(g)}" for t, g in y.payers)
-            if y.unreported:
+            if y.unreported and n_th < YEARS:
                 row += (f"; {y.unreported} foreign payments were booked with no "
                         "withholding, which usually means the statement did not "
                         "report it, not that none was taken")
             rows.append(row)
-        found = "\n".join(rows) if rows else "- no dividend booked in these years"
+        if len(self.years) > 1:
+            # Summed here, or the model adds up the years it was shown: 41,24 €
+            # for a ledger that holds 54,50 € (prod eval 2026-12-22).
+            rows.append(
+                f"- all years, {self.years[-1].year}-{self.years[0].year}: "
+                f"{sum(y.payments for y in self.years)} payments, gross "
+                f"{money(sum(y.gross for y in self.years))}, withheld at source "
+                f"{money(sum(y.withheld for y in self.years))}, net received "
+                f"{money(sum(y.net for y in self.years))}")
+        found = "\n".join(rows) if rows else "- no dividend booked in the ledger"
         return (
             "\n\n---\nThe reader's own dividends, from the payments in their "
             f"ledger (the Income tab's figures), in {self.currency} at each pay "
             "date's rate. The ledger records the tax withheld abroad; any "
-            "withholding their own country takes on top is not in it. Answer "
+            "withholding their own country takes on top is not in it. A year not "
+            "listed has none booked. Answer "
             "from these figures, and say they come from what was imported:\n"
             + found
         )
@@ -125,10 +135,8 @@ def build(db: Path, prefs_path: Path | None, today: date | None = None) -> Incom
     by_year = dividends.by_year(txs, base=jur.currency)
     this = (today or date.today()).year
     years = []
-    for year in range(this, this - YEARS, -1):
-        dy = by_year.get(year)
-        if dy is None:
-            continue
+    for year in sorted((y for y in by_year if y <= this), reverse=True):
+        dy = by_year[year]
         years.append(Year(
             year=year, gross=dy.gross, withheld=dy.withheld,
             creditable=dy.creditable, reclaimable=dy.reclaimable,
