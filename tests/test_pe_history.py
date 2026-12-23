@@ -304,6 +304,20 @@ def test_window_stats_counts_back_from_the_last_close():
     assert pd.isna(stats.loc["1y", "percentile"])
 
 
+def test_window_stats_of_a_line_that_stopped_before_every_window_is_empty():
+    # prod 2026-12-22, AAOI: profitable last in 2018, so its P/E line ends
+    # years before the last close and no window holds a point. That raised
+    # KeyError "None of ['window'] are in the columns" and the whole
+    # valuation card came back empty instead of the older line.
+    pe = pd.Series(
+        30.0, index=pd.bdate_range("2017-06-01", "2018-12-31"), dtype=float
+    )
+
+    stats = window_stats(pe, end=pd.Timestamp("2026-12-22"))
+
+    assert stats.empty
+
+
 def test_edgar_reads_ifrs_years_beside_us_gaap_in_the_filers_own_currency(monkeypatch):
     """Sony moved from us-gaap to ifrs-full with fiscal 2021. Both halves are
     read; where a year is in both the earliest filing wins; a convenience
