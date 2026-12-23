@@ -52,7 +52,7 @@ def unbooked_dividends(db: str, mtime: float, base: str = "EUR") -> list[tuple]:
     from stocks.portfolio import dividends as div
 
     txs, _history, payments = _entitled(db, mtime, base)
-    missing = div.unbooked(payments, transfers.relabel(txs))
+    missing = div.unbooked(payments, txs)
     prefetch((p.ex_date, p.currency) for p in missing)
     to_base = converter(base)
     out: list[tuple] = []
@@ -149,6 +149,11 @@ def _entitled(db: str, mtime: float, base: str) -> tuple:
 
     The half both dividend estimates start from. The histories are memoized
     (`dividend_histories`), so the second loader to ask pays no request.
+
+    The ledger comes back normalized (`transfers.normalize`), one label per
+    security and an arrival nothing accounts for as the lot it opened: counted
+    raw, shares booked under an ISIN miss the history keyed by their symbol,
+    and a book that starts from a holdings snapshot owns nothing.
     """
     from yfinance.exceptions import YFRateLimitError
 
@@ -156,10 +161,8 @@ def _entitled(db: str, mtime: float, base: str) -> tuple:
     from stocks.data.fetch import throttle_remaining
     from stocks.portfolio import dividends as div
 
-    txs = ledger_state(db, mtime, base).txs
-    tickers = sorted(
-        {t.ticker for t in transfers.relabel(txs) if t.action in HELD_ACTIONS}
-    )
+    txs = transfers.normalize(ledger_state(db, mtime, base).txs)
+    tickers = sorted({t.ticker for t in txs if t.action in HELD_ACTIONS})
     try:
         history = dividend_histories(tuple(tickers))
     except YFRateLimitError:

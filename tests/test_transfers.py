@@ -383,3 +383,42 @@ def test_accepting_a_move_is_journalled_and_can_be_undone(tmp_path):
     assert change.source == "import"
     edits.undo(change.id, path=db)
     assert ledger.all_transactions(db) == before
+
+
+def test_income_under_a_bare_code_joins_the_listing_the_book_holds():
+    """IBKR's Transaction History prints no exchange on a dividend."""
+    held = Transaction("2026-01-02", "ASML.AS", "buy", 1, 600, "EUR", 0, "ibkr")
+    paid = Transaction("2026-11-04", "ASML", "dividend", 0, 1.88, "EUR", 0.28, "ibkr")
+    assert [t.ticker for t in transfers.relabel([held, paid])] == ["ASML.AS"] * 2
+
+
+def test_income_keeps_its_code_when_the_listing_is_not_certain():
+    paid = Transaction("2026-11-04", "ALV", "dividend", 0, 5, "USD", 0, "revolut")
+    german = Transaction("2026-01-02", "ALV.DE", "buy", 1, 250, "EUR", 0, "clicktrade")
+    us = Transaction("2026-01-02", "ALV", "buy", 1, 90, "USD", 0, "revolut")
+    vienna = replace(german, ticker="ALV.VI")
+    assert transfers.relabel([german, us, paid])[-1].ticker == "ALV"
+    assert transfers.relabel([german, vienna, paid])[-1].ticker == "ALV"
+
+
+def test_a_sale_between_the_departure_and_the_arrival_finds_its_shares():
+    """DEGIRO books ServiceNow by ISIN, IBKR sells it as NOW before the
+    holdings snapshot that names both."""
+    isin = "US81762P1021"
+    book = [
+        Transaction("2026-02-09", isin, "buy", 33, 100, "USD", 0, "degiro", id=1),
+        Transaction("2026-08-14", isin, "transfer_out", 33, 120, "USD", 0,
+                    "degiro", id=2),
+        Transaction("2026-09-14", "NOW", "transfer_in", 30, 100, "USD", 0,
+                    f"ibkr snapshot {isin}", id=3),
+    ]
+
+    def checked(quantity):
+        sold = Transaction("2026-08-24", "NOW", "sell", quantity, 128.86, "USD", 1,
+                           "ibkr")
+        result = validate(ParseResult(transactions=[sold]), book, known={"NOW"},
+                          today=date(2026, 12, 23))
+        return result.checked[0].errors
+
+    assert not checked(3)
+    assert checked(34)  # more than DEGIRO ever held is still refused

@@ -156,6 +156,17 @@ def test_dividend_reclaimable_above_treaty_cap():
     assert d.reclaimable == pytest.approx(10)
 
 
+def test_the_treaty_cap_applies_to_each_payment_not_to_the_year():
+    """An untaxed dividend leaves no room for another country's excess."""
+    txs = [
+        Transaction("2025-05-01", "NOVO-B.CO", "dividend", 0, 100, "EUR", 27),
+        Transaction("2025-06-01", "ITX.MC", "dividend", 0, 100, "EUR", 0),
+    ]
+    d = dividends.by_year(txs, to_base=flat_fx)[2025]
+    assert d.creditable == pytest.approx(15)
+    assert d.reclaimable == pytest.approx(12)
+
+
 def test_new_db_is_stamped_with_the_current_schema_version(tmp_path):
     import sqlite3
 

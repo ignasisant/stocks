@@ -34,6 +34,9 @@ class DividendYear:
     year: int
     gross: float = 0.0
     withheld: float = 0.0
+    # Foreign tax creditable in Spain, capped at the treaty rate payment by
+    # payment: one name's untaxed dividend leaves no room for another's excess.
+    creditable: float = 0.0
     records: list[Transaction] = field(default_factory=list)
     # Gross per ticker, same `base` as `gross` — what the reconciliation
     # against the estimate needs: a book where one name's dividends import
@@ -43,11 +46,6 @@ class DividendYear:
     @property
     def net(self) -> float:
         return self.gross - self.withheld
-
-    @property
-    def creditable(self) -> float:
-        """Foreign tax creditable in Spain (capped at the treaty rate)."""
-        return min(self.withheld, TREATY_WHT_CAP * self.gross)
 
     @property
     def reclaimable(self) -> float:
@@ -79,8 +77,10 @@ def by_year(
         yr = int(tx.date[:4])
         dy = years.setdefault(yr, DividendYear(year=yr))
         gross = to_base(tx.price, tx.currency, tx.date)
+        withheld = to_base(tx.fee, tx.currency, tx.date)
         dy.gross += gross
-        dy.withheld += to_base(tx.fee, tx.currency, tx.date)
+        dy.withheld += withheld
+        dy.creditable += min(withheld, TREATY_WHT_CAP * gross)
         dy.records.append(tx)
         dy.by_ticker[tx.ticker] = dy.by_ticker.get(tx.ticker, 0.0) + gross
     return years
@@ -433,8 +433,9 @@ def unbooked(
     March), so a receipt answers for an entitlement of the same ticker that
     went ex up to `lag_days` before it, or `early_days` after for a statement
     that dates the row a day off. Each receipt answers for one payment, the
-    earliest still open: a quarter the import skipped stays visible beside the
-    quarters that did arrive, and two rows for one payment never hide the next.
+    last to go ex by its pay date (the same reading as `withheld_at_source`):
+    a window that long also reaches the quarter before, and a receipt spent on
+    that one would hide a real gap and leave a paid quarter reading as owed.
 
     Both sides have to be on one ticker footing — `transfers.relabel`'d, as the
     histories the estimates were priced from are.
@@ -449,10 +450,11 @@ def unbooked(
         earliest = (paid - _timedelta(days=lag_days)).isoformat()
         latest = (paid + _timedelta(days=early_days)).isoformat()
         queue = pending[t.ticker]
-        for i, p in enumerate(queue):
-            if earliest <= p.ex_date <= latest:
-                del queue[i]
-                break
+        due = [i for i, p in enumerate(queue) if earliest <= p.ex_date <= latest]
+        if not due:
+            continue
+        gone_ex = [i for i in due if queue[i].ex_date <= paid.isoformat()]
+        del queue[gone_ex[-1] if gone_ex else due[0]]
     return sorted(
         (p for queue in pending.values() for p in queue),
         key=lambda p: (p.ex_date, p.ticker),

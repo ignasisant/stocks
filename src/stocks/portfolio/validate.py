@@ -782,12 +782,15 @@ def _rescue_fills(checked: list[Checked], prior: list[Transaction]) -> None:
     # Near-duplicates first: a row that matched on everything *but* its price
     # is the likelier of the two tiers to be a separate fill.
     spare.sort(key=lambda c: 0 if _near_duplicate(c) else 1)
+    names = _one_name(checked, prior) if spare else {}
     while spare:
-        short = _replay(checked, prior, departures=True)
+        short = _replay(checked, prior, names, departures=True)
         if not short:
             return
-        tickers = {c.tx.ticker for c, _ in short}
-        fill = next((c for c in spare if c.tx.ticker in tickers), None)
+        tickers = {names.get(c.tx.ticker, c.tx.ticker) for c, _ in short}
+        fill = next(
+            (c for c in spare if names.get(c.tx.ticker, c.tx.ticker) in tickers), None
+        )
         if fill is None:
             return  # the shortfall is elsewhere — a real oversell
         spare.remove(fill)
@@ -813,12 +816,13 @@ def _check_oversells(
     PDF, most CSV exports) is the common case, and there the missing 20:1 is
     the whole shortfall — see `_market_splits`.
     """
-    short = _replay(checked, prior)
+    names = _one_name(checked, prior)
+    short = _replay(checked, prior, names)
     if short and splits is not None:
         added = _market_splits(short, checked, prior, splits)
         if added:
             checked.extend(added)
-            short = _replay(checked, prior)
+            short = _replay(checked, prior, names)
     for c, q in short:
         # An overlapping re-export is the reader's everyday path and the
         # duplicate check already drops it; a sale the book cannot cover is
@@ -844,10 +848,32 @@ def _check_oversells(
         )
 
 
+def _one_name(checked: list[Checked], prior: list[Transaction]) -> dict[str, str]:
+    """ticker -> the label its security replays under, where the two differ.
+
+    DEGIRO books ServiceNow as US81762P1021 and IBKR sells it as NOW: counted
+    apart, a sale between the departure and the arrival finds no shares. The
+    same `transfers.relabel` positions.build replays under, so a sale refused
+    here is one the book could not replay either.
+    """
+    rows = [*prior, *(c.tx for c in checked)]
+    return {
+        t.ticker: named.ticker
+        for t, named in zip(rows, transfers.relabel(rows), strict=True)
+        if named.ticker != t.ticker
+    }
+
+
 def _replay(
-    checked: list[Checked], prior: list[Transaction], departures: bool = False
+    checked: list[Checked],
+    prior: list[Transaction],
+    names: dict[str, str] | None = None,
+    departures: bool = False,
 ) -> list[tuple[Checked, float]]:
-    """Replay quantities per ticker over prior + new rows in date order.
+    """Replay quantities per security over prior + new rows in date order.
+
+    `names` puts a security's labels on one (`_one_name`, asked here when the
+    caller has no use for the answer itself).
 
     Returns (row, held) for every batch sell larger than the position at that
     point — nothing is mutated, so the caller can replay again after adding
@@ -861,6 +887,7 @@ def _replay(
     routinely history from before the statement's first row, and the pairing
     rule already leaves such a lot open, so it is no oversell to reject.
     """
+    names = _one_name(checked, prior) if names is None else names
     # A merger's arrival counts in shares, not its ratio (mergers.resolve).
     events: list[tuple[str, int, Transaction, Checked | None]] = [
         (t.date, t.id or 0, t, None) for t in mergers.resolve(list(prior))
@@ -868,6 +895,10 @@ def _replay(
     # Batch rows have no id yet; a large sort key keeps them after ledger rows
     # on the same date, matching how positions.py will replay them post-commit.
     events += [(c.tx.date, 10**9 + i, c.tx, c) for i, c in enumerate(checked)]
+    events = [
+        (day, n, replace(t, ticker=names[t.ticker]) if t.ticker in names else t, c)
+        for day, n, t, c in events
+    ]
 
     # Same rule positions.build replays under (stocks.portfolio.transfers): a
     # transfer out that has its arrival somewhere in the book moved the shares

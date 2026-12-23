@@ -154,6 +154,10 @@ def relabel(transactions: list[Transaction]) -> list[Transaction]:
     one — it is what prices, what the ticker page links to and what the user
     reads. A book whose every row says ISIN keeps the ISIN, and rows that
     share no security id are never merged.
+
+    Income printed under the bare code of a listing the book holds ("ASML"
+    beside a position in "ASML.AS") takes that listing's label
+    (`_income_listings`).
     """
     # A book is a few dozen names over thousands of rows, and each lookup
     # re-reads the alias files: asked per row, it was ~40 % of a cold
@@ -165,13 +169,46 @@ def relabel(transactions: list[Transaction]) -> list[Transaction]:
         current = labels.get(sid)
         if current is None or _better_label(tx.ticker, current, yahoo):
             labels[sid] = tx.ticker
-    rows = list(zip(transactions, sids, strict=True))
-    if all(labels[sid] == t.ticker for t, sid in rows):
-        return transactions  # nothing to rename; hand back the same rows
-    return [
-        t if labels[sid] == t.ticker else replace(t, ticker=labels[sid])
-        for t, sid in rows
+    named = [labels[sid] for sid in sids]
+    listings = _income_listings(transactions, named)
+    named = [
+        listings.get(name, name) if t.action in _INCOME else name
+        for t, name in zip(transactions, named, strict=True)
     ]
+    rows = list(zip(transactions, named, strict=True))
+    if all(name == t.ticker for t, name in rows):
+        return transactions  # nothing to rename; hand back the same rows
+    return [t if name == t.ticker else replace(t, ticker=name) for t, name in rows]
+
+
+# Rows that pay or charge a holding and move no shares.
+_INCOME = ("dividend", ledger.RETURN_OF_CAPITAL, "fee")
+
+
+def _income_listings(
+    transactions: list[Transaction], named: list[str]
+) -> dict[str, str]:
+    """bare code -> the one listing whose shares its income belongs to.
+
+    IBKR's Transaction History prints a dividend with no exchange, so it lands
+    beside the position rather than on it. Only a code no share was ever
+    booked under, with a single listing in the book, is read this way.
+    """
+    held = {
+        name
+        for t, name in zip(transactions, named, strict=True)
+        if t.action not in _INCOME
+    }
+    listings: dict[str, set[str]] = defaultdict(set)
+    for name in held:
+        code, dot, venue = name.rpartition(".")
+        if dot and code and 1 <= len(venue) <= 3 and venue.isalpha():
+            listings[code].add(name)
+    return {
+        code: next(iter(found))
+        for code, found in listings.items()
+        if len(found) == 1 and code not in held
+    }
 
 
 def normalize(transactions: list[Transaction]) -> list[Transaction]:
