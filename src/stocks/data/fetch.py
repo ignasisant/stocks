@@ -415,6 +415,7 @@ def clear_unlisted() -> None:
         UNLISTED_CACHE.unlink(missing_ok=True)
     with _probed_lock:
         _probed.clear()
+        _shells.clear()
 
 
 def mark_unlisted(*tickers: str) -> None:
@@ -439,8 +440,12 @@ def _note_failures(
     symbol_of: dict[str, str],
     priced: dict[str, pd.DataFrame],
     failures: dict[str, str],
-) -> None:
-    """Record which unpriced names Yahoo disowned, and say when it refused."""
+) -> list[str]:
+    """Record which unpriced names Yahoo disowned, and say when it refused.
+
+    Returns the names disowned for the first time this week: news for the
+    caller to log once it knows whether a venue could be found for them.
+    """
     refused = sorted(s for s, why in failures.items() if _REFUSED_RE.search(why))
     if refused:
         # Not the breaker: yfinance already spent its own retries on these,
@@ -478,9 +483,16 @@ def _note_failures(
                 changed = True
         if changed:
             _save_unlisted()
-    # A verdict that flips back and forth (a throttled download in between)
-    # is still one fact about the symbol: say it once per window.
-    newly = [t for t in newly if obs.first_sighting("yahoo.unlisted", t)]
+    return newly
+
+
+def _warn_unlisted(tickers: list[str]) -> None:
+    """Page the owner to map `tickers` (the `yahoo.unlisted` alert).
+
+    A verdict that flips back and forth (a throttled download in between) is
+    still one fact about the symbol: say it once per window.
+    """
+    newly = [t for t in tickers if obs.first_sighting("yahoo.unlisted", t)]
     if newly:
         obs.warn("yahoo.unlisted", tickers=sorted(newly))
 
@@ -551,6 +563,29 @@ def _place_codes(missing: list[str], currencies: dict[str, str]) -> list[str]:
             if symbol_for_code(t, currencies[t]):
                 placed.append(t)
     return placed
+
+
+def place_swept(
+    currencies: dict[str, str], held: set[str]
+) -> tuple[list[str], set[str]]:
+    """Map the bare codes a split sweep found Yahoo disowns: (the codes
+    mapped, those of `held` left for the owner to map).
+
+    The sweep is the only thing that reads a dormant book, and it asked for
+    the splits of "IUSA" as such every week the verdict ran out, though the
+    search knows it as IUSA.DE (prod 2026-12-16, 12-23: eight codes, six of
+    them sold). A pass is capped (`_PLACE_MAX`), so while one still places
+    something the codes left may just be waiting their turn: none is named.
+    Read off the kept verdicts, not this process's memory, so a restart
+    between the verdict and this answer loses nothing.
+    """
+    placed = _place_codes(list(currencies), currencies)
+    if placed:
+        return placed, set()
+    return [], {
+        t for t in unlisted(held)
+        if t not in _shells and not retired(resolve(t)) and not is_currency_pair(t)
+    }
 
 
 # `.info` is the heaviest call yfinance makes — a full quoteSummary — and it
@@ -657,6 +692,9 @@ def unanswered() -> int:
 # tick would double what it is refusing.
 _probed: dict[str, float] = {}
 _probed_lock = threading.Lock()
+# Names whose verdict was an empty shell (`_disown`): a delisting, not a code to
+# map. Per process: after a restart one still held may be named once too often.
+_shells: set[str] = set()
 PROBE_EVERY_S = 86400.0
 
 
@@ -716,6 +754,7 @@ def _no_bars_in_window(asked, day: str) -> bool:
 
 def _disown(ticker: str, symbol: str) -> None:
     """Record that Yahoo answered `symbol` with an empty shell (`_shell`)."""
+    _shells.add(ticker)
     with _unlisted_lock:
         _load_unlisted()
         key = symbol.upper()
@@ -759,7 +798,9 @@ def _disowned(ticker: str, symbol: str, shell: bool = False) -> bool:
             return False
         _probed[symbol] = now
     try:
-        _errand([ticker], "5d", "1d", False, "blank_probe")
+        # Not an alert from here: most names asked one at a time are sold.
+        # The split sweep pages for those still held that no venue answers for.
+        _errand([ticker], "5d", "1d", False, "blank_probe", alert=False)
     except Exception as exc:  # noqa: BLE001 — unknown, not a verdict
         obs.warn("yahoo.blank_probe_failed", ticker=symbol, error_type=type(exc).__name__)
         return False
@@ -1021,6 +1062,7 @@ def fetch_many(
     *,
     attempts: int = 3,
     trip: bool = True,
+    alert: bool = True,
 ) -> dict[str, pd.DataFrame]:
     """OHLCV history for many tickers in ONE bulk request (yf.download).
 
@@ -1046,7 +1088,8 @@ def fetch_many(
     disowned be placed on a venue and asked once more (`_place_codes`).
 
     `attempts` and `trip` go to `retry`: a side errand asks once and leaves
-    the cooldown alone.
+    the cooldown alone. `alert` off keeps a disowned name out of the
+    `yahoo.unlisted` alert, for a caller who cannot say anybody holds it.
     """
     # A blank label (an empty cell some caller kept) is no symbol: Yahoo
     # answers it with "Empty ticker name" in the middle of the book's batch.
@@ -1141,8 +1184,11 @@ def fetch_many(
     missing = [t for t in tickers if t not in out]
     if missing:
         out.update(_crypto_usd_fallback(missing, period, interval, auto_adjust))
-    _note_failures(tickers, symbol_of, out, failures)
-    if currencies and (placed := _place_codes(missing, currencies)):
+    newly = _note_failures(tickers, symbol_of, out, failures)
+    placed = _place_codes(missing, currencies) if currencies else []
+    if alert:
+        _warn_unlisted([t for t in newly if t not in placed])
+    if placed:
         out.update(_errand(placed, period, interval, auto_adjust, "placed_codes"))
     if interval == "1d":
         # After `_note_failures`, so a name Yahoo disowned is not papered over.
@@ -1220,7 +1266,8 @@ def _eod_fallback(
 
 
 def _errand(
-    tickers: list[str], period: str, interval: str, auto_adjust: bool, why: str
+    tickers: list[str], period: str, interval: str, auto_adjust: bool, why: str,
+    *, alert: bool = True,
 ) -> dict[str, pd.DataFrame]:
     """`fetch_many` for a side errand: one attempt, its own short budget, no
     cooldown, and a refusal is just nothing priced."""
@@ -1233,6 +1280,7 @@ def _errand(
             budget=FALLBACK_BUDGET_S,
             attempts=1,
             trip=False,
+            alert=alert,
         )
     except YFRateLimitError:
         obs.warn("yahoo.fallback_refused", why=why, tickers=len(tickers))

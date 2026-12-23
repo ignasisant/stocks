@@ -18,6 +18,7 @@ proposed nothing and must be asked again.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from stocks import atomic, obs, storage
 from stocks.data import crypto
 from stocks.portfolio import corporate, demo, edits, transfers
 from stocks.portfolio.ledger import all_transactions
+from stocks.portfolio.positions import open_lots
 
 STAMP = "splits_checked.json"
 RECHECK_DAYS = 7
@@ -71,10 +73,38 @@ def _checked(db: Path, fingerprint: str, today: date) -> bool:
     )
 
 
-def _stamp(db: Path, fingerprint: str, today: date) -> None:
+def _told(db: Path) -> set[str]:
+    """The unmapped codes this book's last scan already paged for."""
+    try:
+        return set(json.loads(_stamp_path(db).read_text()).get("unlisted", []))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return set()
+
+
+def _stamp(db: Path, fingerprint: str, today: date, lost: set[str]) -> None:
     path = _stamp_path(db)
-    atomic.write_json(path, {"fingerprint": fingerprint, "on": today.isoformat()})
+    atomic.write_json(
+        path,
+        {
+            "fingerprint": fingerprint,
+            "on": today.isoformat(),
+            "unlisted": sorted(lost),
+        },
+    )
     storage.persist(path)
+
+
+def _currencies(rows: list) -> dict[str, str]:
+    """ticker -> the currency the book traded it in."""
+    out: dict[str, str] = {}
+    for t in rows:
+        if t.action in ("buy", "sell"):
+            out.setdefault(t.ticker, t.currency)
+    return out
+
+
+def _still_held(rows: list) -> set[str]:
+    return {lot.ticker for lot in open_lots(rows, lambda amount, *_: amount)}
 
 
 def repair(
@@ -84,13 +114,19 @@ def repair(
     close_on: corporate.CloseLookup,
     range_on: corporate.RangeLookup | None = None,
     throttled=lambda: False,
+    place: Callable[[dict[str, str], set[str]], tuple[list[str], set[str]]]
+    | None = None,
     today: date | None = None,
 ) -> int:
     """Write the book's missing, never-declined splits as one undoable edit.
 
     Returns how many it wrote. A book unchanged since its last scan asks
     nobody. `throttled()` true after the scan (Yahoo refused or answered
-    blank) leaves it unstamped.
+    blank) leaves it unstamped. `place(currencies, held)` maps the bare broker
+    codes Yahoo disowned (`fetch.place_swept`); a book with one newly mapped is
+    left unstamped too, so the next tick asks for the splits of the line it
+    really is. A held code no venue answers for pages the owner
+    (`yahoo.unlisted`) once per book: the stamp remembers it was said.
     """
     db = Path(db)
     if not db.exists():
@@ -133,6 +169,11 @@ def repair(
                 via="sweep",
             )
         fingerprint = _fingerprint(all_transactions(db))
-    if not throttled():
-        _stamp(db, fingerprint, today)
+    placed, lost = (
+        place(_currencies(rows), _still_held(rows)) if place else ([], set())
+    )
+    if not placed and not throttled():
+        if news := lost - _told(db):
+            obs.warn("yahoo.unlisted", tickers=sorted(news))
+        _stamp(db, fingerprint, today, lost)
     return wrote
