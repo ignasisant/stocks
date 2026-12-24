@@ -66,9 +66,10 @@ PREF_WALKED = "tour_walked"
 # everything else in the app is about a book it does not have. `start` is
 # stamped "gate" by the signup itself (`accounts.stamp_login`) and nowhere
 # else, so an account older than this never meets it. "lite" is the way out
-# for someone who does not invest yet: lessons, the watchlist, any ticker and
-# the assistant. Neither is ever cleared: a book opens the app by being there
-# (`start`), whichever of the five write paths put it in.
+# for someone who does not invest yet, or wants to look around first: lessons,
+# the watchlist, any ticker and the assistant. Neither is ever cleared: a book
+# opens the app by being there (`start`), whichever of the five write paths put
+# it in.
 PREF_START = "start"
 START_GATE = "gate"
 START_LITE = "lite"

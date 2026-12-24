@@ -4081,7 +4081,7 @@ export type Start = {
 };
 
 export type StartAt = {
-  "to": "gate" | "lite";
+  "to": "gate" | "lite" | "look";
 };
 
 export type Started = {

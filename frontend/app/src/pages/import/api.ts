@@ -407,8 +407,9 @@ export const recheck = (rows: Row[], from: Preview, wipe: boolean) =>
     }).then((answer) => answer as Preview),
   );
 
-/** "I don't invest yet" ("lite"), or back to bringing a portfolio in ("gate"). */
-export const chooseStart = (to: "gate" | "lite") =>
+/** "I don't invest yet" ("lite") and "let me look around first" ("look") open the
+ *  same smaller app; "gate" is back to bringing a portfolio in. */
+export const chooseStart = (to: "gate" | "lite" | "look") =>
   send("POST", "/onboarding/start", { to });
 
 /** Mail the signed-in reader the link to this page; false when it did not go. */

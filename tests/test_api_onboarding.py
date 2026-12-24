@@ -482,6 +482,21 @@ def test_the_way_out_and_back(client, account, sign_in):
     assert _start(browser) == "gate"
 
 
+def test_looking_first_opens_the_smaller_app_and_the_log_says_why(
+    client, account, sign_in, monkeypatch
+):
+    from stocks import obs
+
+    said = []
+    monkeypatch.setattr(obs, "event", lambda name, **kw: said.append((name, kw)))
+    _stamp(account, start="gate")
+    browser = sign_in(client, EMAIL)
+    assert browser.post("/v1/onboarding/start", json={"to": "look"}).json() == {
+        "start": "lite"}
+    assert _start(browser) == "lite"
+    assert ("start.chosen", {"to": "look", "start": "lite"}) in said
+
+
 def test_a_book_opens_the_app_whoever_wrote_it_and_the_example_does_not(
     client, account, sign_in
 ):

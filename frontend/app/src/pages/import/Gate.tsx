@@ -33,9 +33,10 @@ export default function Gate() {
                 go("portfolio");
                 reload();
               },
-              onNotYet: async () => {
-                await chooseStart("lite");
-                go("home");
+              onNotYet: async (why) => {
+                await chooseStart(why);
+                // Somebody who invests came for companies, not for lesson one.
+                go(why === "look" ? "watchlist" : "home");
                 reload();
               },
             }}
