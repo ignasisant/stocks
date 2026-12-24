@@ -74,6 +74,10 @@ my of on or the this to was what when where which who why with you your
 
 _FRONTMATTER = re.compile(r"^---\s*\n(.*?)\n---\s*\n(.*)$", re.S)
 _SECTION = re.compile(r"^## +(.+)$", re.M)
+# A section's own search words, on the line under its heading. The document's
+# `tags` go on every passage of it, so on a page of unrelated questions ("delete
+# my account", "the app is slow") they would tell none of them apart.
+_FIND = re.compile(r"\A\s*<!-- find: (.*?) -->", re.S)
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z¿¡*\"“(]|- )")
 # A tour step is a `<key>_title` with a `<key>_body` beside it. News cards are
 # release notes ("new: …"), not a description of the app as it stands: the
@@ -184,7 +188,8 @@ def _meta(block: str) -> dict[str, str]:
 
 def parse_doc(text: str, name: str = "") -> list[Passage]:
     """One knowledge file as passages: one or more per `##` section, plus the
-    intro above the first heading when there is one."""
+    intro above the first heading when there is one. A section may open with
+    `<!-- find: … -->`, search words of its own that are never shown."""
     m = _FRONTMATTER.match(text)
     if not m:
         raise ValueError(f"{name}: missing frontmatter")
@@ -200,13 +205,18 @@ def parse_doc(text: str, name: str = "") -> list[Passage]:
         sections.append((head.group(1).strip(), body[head.end():end]))
     related = tuple(r.strip() for r in meta.get("related", "").split(",")
                     if r.strip())
-    return [
-        Passage(doc=meta["id"], title=meta["title"], section=section,
-                text=piece, as_of=meta["as_of"], tags=meta.get("tags", ""),
-                step=meta.get("step", ""), related=related)
-        for section, raw in sections
-        for piece in _cut(raw)
-    ]
+    out: list[Passage] = []
+    for section, raw in sections:
+        find = _FIND.match(raw)
+        words = [meta.get("tags", ""), find.group(1) if find else ""]
+        out.extend(
+            Passage(doc=meta["id"], title=meta["title"], section=section,
+                    text=piece, as_of=meta["as_of"],
+                    tags=", ".join(filter(None, words)),
+                    step=meta.get("step", ""), related=related)
+            for piece in _cut(raw[find.end():] if find else raw)
+        )
+    return out
 
 
 def _docs() -> list[Passage]:
@@ -326,6 +336,15 @@ class _Index:
         return share >= _UNKNOWN_SHARE or (
             unknown >= 2 and share >= _UNKNOWN_SHARE_PAIR)
 
+    def ranked(self, query: str, depth: int) -> list[int]:
+        """Row ids, nearest first, with no judgement on whether any answers."""
+        return hybrid.fuse(*self.halves(query, depth))
+
+    def halves(self, query: str, depth: int) -> tuple[list[int], list[int]]:
+        """The two rankings `ranked` fuses: by meaning, by keyword."""
+        with self.lock:
+            return self._semantic(query, depth), self._lexical(query, depth)
+
     def search(self, query: str, depth: int) -> list[int]:
         """Row ids, best first — none when nothing is near enough to answer.
 
@@ -391,6 +410,54 @@ def lookup(query: str, limit: int = LOOKUP_LIMIT) -> list[Passage]:
         if len(out) == limit:
             break
     return out
+
+
+def about(doc: str, query: str) -> bool:
+    """Whether `query` reads as a question for this one document: its passages
+    take the first two places of the whole index, or the first by keyword and
+    two of the five nearest in meaning. A company or market question almost
+    never does either (`tests/test_support.py`), so it errs on saying no."""
+    index = _index()
+    if index is None or not query.strip():
+        return False
+    try:
+        near, words = index.halves(query, 5)
+    except Exception as exc:
+        obs.warn("chat.knowledge.search_failed",
+                 error_type=type(exc).__name__, error=str(exc)[:300])
+        return False
+    ours = [index.items[i].doc == doc for i in hybrid.fuse(near, words)[:2]]
+    if len(ours) == 2 and all(ours):
+        return True
+    return bool(words) and index.items[words[0]].doc == doc and sum(
+        index.items[i].doc == doc for i in near) >= 2
+
+
+def within(doc: str, query: str, limit: int = LOOKUP_LIMIT) -> list[Passage]:
+    """The `limit` sections of one document that best answer `query`, best
+    first and whole (a long one is several passages).
+
+    For a caller that already knows which document the question is for: the
+    out-of-scope gate, which counts words the whole index lacks, does not
+    apply, so a problem told in words no page uses still finds its section.
+    Never raises."""
+    index = _index()
+    if index is None or not query.strip():
+        return []
+    try:
+        order = index.ranked(query, len(index.items))
+    except Exception as exc:
+        obs.warn("chat.knowledge.search_failed",
+                 error_type=type(exc).__name__, error=str(exc)[:300])
+        return []
+    best: list[str] = []
+    for i in order:
+        p = index.items[i]
+        if p.doc == doc and p.section != p.title and p.section not in best:
+            best.append(p.section)
+    # Whole sections: half the steps are not an answer.
+    return [p for name in best[:limit] for p in index.items
+            if p.doc == doc and p.section == name]
 
 
 def block(hits: list[Passage]) -> str:

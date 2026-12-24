@@ -111,6 +111,18 @@ old lead flagged 9 of its 48 answers and 1 of Gemini's 32.
 It cannot stop B3 or A1, where the app's own data was wrong or missing, nor a
 right figure given to the wrong company or year.
 
+## Customer support (2026-12-24)
+
+Covered by `tests/test_support.py`; the guide is
+`src/stocks/web/knowledge/support.md`.
+
+| # | Steps | Went wrong | Must happen |
+|---|---|---|---|
+| S1 | `no me llegan las notificaciones` | Generic advice, nothing about the account | Says how many devices have them on, then the steps with the buttons' own names |
+| S2 | `no puedo importar mi extracto, me da error` | "Attach the statement" | Causes of a failed import, then the way to the team |
+| S3 | `avisa al equipo de que la pestaña de impuestos no carga` | No way to reach anybody | A card with the message; nothing is sent until Confirm |
+| S4 | After S1: `ya lo he hecho y sigue igual` | Lost the topic | Same topic, account read again |
+
 ## Still open
 
 - **A4's cause in prod is unknown.** The cut was not reproduced. Look for

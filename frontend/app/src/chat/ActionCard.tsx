@@ -147,7 +147,13 @@ export function ActionCard({
         <Status label={t("chat.action_working")} />
       ) : (
         <>
-          <p className="ag-chat-decide-note">{t("chat.action_nothing_saved")}</p>
+          <p className="ag-chat-decide-note">
+            {t(
+              call.args.kind === "send_report"
+                ? "chat.team_unsent"
+                : "chat.action_nothing_saved",
+            )}
+          </p>
           <div className="ag-guide-acts">
             <button
               type="button"

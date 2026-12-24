@@ -60,6 +60,32 @@ def _proposed(evidence: agent.Evidence) -> dict | None:
     return None
 
 
+def _report_turn(words: str, *, history: list[dict], lang: str, chat_path: Path,
+                 thread: str | None, turn_id: str = "") -> Reply:
+    """The answer to "tell the team" (`chat/support.py`): the report on its
+    card, or the question that gets one when nothing says what is wrong."""
+    from stocks.chat import conversations, support
+
+    tid = turn_id or secrets.token_hex(6)
+    entry: dict = {"role": "assistant", "id": tid}
+    offer = None
+    if words:
+        args = support.draft(words)
+        offer = {"id": f"act_{secrets.token_hex(6)}", "kind": support.KIND,
+                 "ticker": "", "args": args, "state": "pending"}
+        entry.update(content=_tr("chat.team_draft", lang,
+                                 text=support.quoted(args["text"])),
+                     action=support.KIND, proposal=offer)
+        obs.event("chat.action_proposed", action=support.KIND)
+    else:
+        entry.update(content=_tr("chat.team_ask", lang, email=support.EMAIL),
+                     action=support.ASKED)
+    history.append(entry)
+    conversations.save_chat(history, chat_path, thread)
+    return Reply(text=entry["content"], turn_id=tid,
+                 proposal=dict(offer) if offer else None)
+
+
 def _drawn(evidence: agent.Evidence) -> list[dict] | None:
     """The panel a `draw_layout` call in the research composed, or None.
 
@@ -157,7 +183,7 @@ def _apply(offer: dict, approve: bool, *, watchlist: Path, lang: str,
     exactly as planned: it has no form to edit, and a book that moved since
     the plan refuses it rather than applying something nobody was shown.
     """
-    from stocks.chat import book, tools
+    from stocks.chat import book, support, tools
 
     if not approve and isinstance(offer.get("back"), dict):
         # Cancel on the planned trade a form turned into: back to the form,
@@ -193,6 +219,22 @@ def _apply(offer: dict, approve: bool, *, watchlist: Path, lang: str,
         offer["state"] = "done"
         obs.event("chat.action_approved", action=offer.get("kind"), edited=False)
         return note
+    if offer.get("kind") == support.KIND:
+        # `journal_path` is the account's own, like `db` a headless caller may
+        # not pass: its folder says whose report this is.
+        if journal_path is None:
+            raise ProposalError("feedback.failed")
+        held = dict(offer.get("args") or {})
+        if form is not None:
+            held = support.draft(str(form.get("report") or ""))
+        try:
+            text = support.send(held, account=journal_path.parent, lang=lang)
+        except support.Unsent as exc:
+            raise ProposalError(exc.code) from exc
+        offer.update({"args": {**held, "text": text}, "state": "done"})
+        obs.event("chat.action_approved", action=support.KIND,
+                  edited=form is not None)
+        return _tr("chat.team_sent", lang, text=support.quoted(text))
     base = tools.Action(str(offer.get("kind")), str(offer.get("ticker") or ""),
                         dict(offer.get("args") or {}))
     if base.kind not in tools.TOOLS:

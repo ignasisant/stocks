@@ -22,6 +22,7 @@ from stocks.chat import (
     plan_builder,
     rebalance,
     reports,
+    support,
     toolbox,
     whatif,
 )
@@ -217,6 +218,29 @@ def _income(message: str, db: Path, prefs_path: Path, lang: str,
 def _income_step(found: income.Income, lang: str) -> dict:
     return {"tool": "income_report", "arg": "",
             "out": _tr("chat.step_income", lang, count=len(found.years))}
+
+
+def _support(message: str, earlier: list[dict], db: Path, prefs: dict, lang: str,
+             told: Callable[[dict], None], *, routed: bool = False) -> object:
+    """The account's state and the help guide's sections (`chat/support.py`)
+    for a message about a problem with the app, or None for any other. Told as
+    a tool line once it is known to be one."""
+    try:
+        found = support.build(message, db=db, prefs=prefs, earlier=earlier,
+                              routed=routed)
+    except Exception as exc:  # noqa: BLE001 — the answer goes on without it
+        obs.warn("chat.support_failed", error_type=type(exc).__name__,
+                 error=str(exc)[:300])
+        return None
+    if found is not None:
+        told({"id": f"tool_support_{secrets.token_hex(4)}", "args": {},
+              **_support_step(found, lang)})
+    return found
+
+
+def _support_step(found: support.Case, lang: str) -> dict:
+    return {"tool": "account_check", "arg": "",
+            "out": _tr("chat.step_support", lang, count=len(found.facts))}
 
 
 def _reports_step(ahead: reports.Ahead, lang: str) -> dict:

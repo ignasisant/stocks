@@ -886,5 +886,12 @@
   "chat.thread_rate_bad": "Male",
   "chat.thread_rate_fine": "Così così",
   "chat.thread_rate_good": "Bene",
-  "chat.thread_rate_thanks": "Grazie per avercelo detto."
+  "chat.thread_rate_thanks": "Grazie per avercelo detto.",
+  "chat.skill.support": "Aiuto e risoluzione dei problemi",
+  "chat.step_support": "{count} dati del tuo account",
+  "chat.team_field": "Messaggio per il team",
+  "chat.team_unsent": "Non viene inviato nulla finché non confermi.",
+  "chat.team_draft": "Questo è ciò che invierò al team:\n\n{text}\n\nParte con il nome del tuo account perché possano verificare. Modificalo se manca qualcosa.",
+  "chat.team_ask": "Posso avvisare il team per te. Scrivi in un messaggio cosa è successo e in quale pagina, e te lo mostro prima di inviarlo. Puoi anche scrivere a {email}.",
+  "chat.team_sent": "Inviato al team:\n\n{text}\n\nSe rispondono, lo vedrai qui nell'app."
 }

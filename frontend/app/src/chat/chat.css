@@ -4175,6 +4175,16 @@ a.ag-chat-btn {
   font-size: var(--ag-fs-2xs);
 }
 
+/* The words of a report to the team: a paragraph, so the box is one. */
+.ag-a2ui-long {
+  flex: 1 1 100%;
+}
+
+.ag-a2ui-long textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
 .ag-a2ui-field .ag-chat-select {
   padding-left: 10px;
   border-radius: var(--ag-radius-sm);

@@ -63,7 +63,7 @@
   "tour.learn_body": "Short lessons on investing and Spanish tax, grouped into **paths**, and a glossary of every term they use. Mark a lesson read and its path shows how far you are. The guided tour restarts here.",
   "tour.learn_cta": "Open Learn",
   "tour.assistant_title": "The assistant",
-  "tour.assistant_body": "Ask about your portfolio from any page (a tab on your phone), by text or voice. Free up to a daily limit, or unlimited with your own API key. It remembers what you tell it and asks before changing anything.",
+  "tour.assistant_body": "Ask about your portfolio or the app, by text or voice. If something fails, it checks your account and can tell the team. Free up to a daily limit, or unlimited with your API key. Asks before changing anything.",
   "tour.assistant_cta": "Open the assistant",
   "tour.profile_title": "Settings",
   "tour.profile_body": "Your account: **notifications**, AI apps (MCP) and preferences (currency, language, tax residence), plus your devices, links and data.",

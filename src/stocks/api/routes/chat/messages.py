@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from stocks.chat import a2ui, document, navigate, screenshot, tools
+from stocks.chat import a2ui, document, navigate, screenshot, support, tools
 
 # The tool call a proposal arrives as, and the reason its interrupt names.
 CONFIRM_TOOL = "confirm_action"
@@ -267,6 +267,9 @@ def _activities(raw: dict, lang: str) -> list[dict]:
     if isinstance(offer.get("book"), dict) and offer["book"].get("ops"):
         diff = a2ui.ledger_diff(offer, lambda key, **kw: translate(key, lang, **kw))
         return [*stored, a2ui.activity(f"diff_{offer['id']}", diff)]
+    if offer.get("kind") == support.KIND:
+        form = a2ui.report_form(offer, lambda key: translate(key, lang))
+        return [*stored, a2ui.activity(f"form_{offer['id']}", form)]
     if offer.get("kind") not in tools.TOOLS:
         return stored
     form = a2ui.proposal_form(offer, lambda key: translate(key, lang))
