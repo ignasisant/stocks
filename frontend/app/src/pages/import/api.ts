@@ -99,6 +99,8 @@ export type Preview = {
   platform: string;
   /** The parser's display name; empty when the model read it. */
   label: string;
+  /** ticker -> what the statement itself calls it. */
+  names?: Record<string, string>;
   /** `trades`, `positions` (a holdings report: nothing dated to import) or
    *  `none`. */
   kind: string;

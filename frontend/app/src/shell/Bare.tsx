@@ -14,7 +14,7 @@ import logoUrl from "../../../../src/stocks/web/assets/mybrainstock-icon.svg?url
 import logoLightUrl from "../../../../src/stocks/web/assets/mybrainstock-icon-light.svg?url";
 import { Toaster } from "../ui/Toaster";
 import { AmbientLight } from "./ambient";
-import { BringBar } from "./Bring";
+import { BringBar, SharedBar } from "./Bring";
 import { Feedback } from "./Feedback";
 import { Icon } from "./Icon";
 import { useT } from "./i18n";
@@ -74,7 +74,7 @@ export function Bare({
             </Link>
           </div>
         </header>
-        {through && <BringBar />}
+        {through ? <BringBar /> : <SharedBar />}
         {(!asked || asked === "welcome") && (
           <Suspense fallback={null}>
             <Tour />

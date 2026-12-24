@@ -112,5 +112,6 @@
   "nav.bring": "Already investing? Bring your portfolio",
   "nav.locked_title": "Opens with your portfolio",
   "nav.locked_body": "This page works with your positions.",
-  "nav.locked_cta": "Bring my portfolio"
+  "nav.locked_cta": "Bring my portfolio",
+  "nav.shared": "Shared with me"
 }

@@ -30,6 +30,7 @@ export const LITE: readonly string[] = [
   "learn",
   "watchlist",
   "ticker",
+  "shared",
   "profile",
 ];
 // Not the ticker page: the search box above every screen is its way in, and a

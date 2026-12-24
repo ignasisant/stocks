@@ -43,8 +43,9 @@ ISSUE = "validate.price_doubt"
 # The bulk download's own clock. Under the page's patience: the preview has
 # lookups of its own before this one.
 BUDGET_S = 6.0
-# The most names one statement is priced for; the rest are not doubted.
-MAX_NAMES = 40
+# The most names one statement is priced for; the rest are not doubted. They go
+# in one bulk request, so this caps its size and not a count of round trips.
+MAX_NAMES = 150
 # How many rows one preview asks about. Past this the file is misread whole
 # (a wrong column), and a question per row is not the way to say so.
 MAX_ROWS = 8

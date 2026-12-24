@@ -23,7 +23,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from stocks import accounts, i18n, learn, obs
+from stocks import accounts, i18n, learn, obs, userprefs
 from stocks.api.deps import Account, Writer
 from stocks.api.security import Who
 from stocks.web import onboarding
@@ -271,6 +271,9 @@ WizardStep = Literal[
     "risk", "horizon", "knowledge", "focus", "constraints", "notes", "done", "all",
 ]
 
+#: The longest honest answer: every interest ticked, joined by commas.
+WIZARD_VALUE_MAX = len(",".join(userprefs.PROFILE_FOCUS))
+
 
 class WizardEvent(BaseModel):
     """One thing that happened on one screen of the first-run wizard."""
@@ -281,7 +284,7 @@ class WizardEvent(BaseModel):
     action: Literal["shown", "answered", "skipped", "finished"]
     value: str | None = Field(
         default=None,
-        max_length=60,
+        max_length=WIZARD_VALUE_MAX,
         pattern=r"^[a-z0-9_,.-]*$",
         description=(
             "The answer, as a closed token (a language code, `yes`, `claude`, "

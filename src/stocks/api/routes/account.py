@@ -63,6 +63,13 @@ def delete_account(paths: UserPaths) -> None:
 
     shares.purge_owner(shares.owner_of(paths))
 
+    # Who it let read its book, and its own inbox of invitations, live outside
+    # the account dir too (portfolio/circle.py): the sweep below would leave
+    # every invited person a pointer to a book that no longer exists.
+    from stocks.portfolio import circle
+
+    circle.forget_account(paths)
+
     # Failed statements kept for the importer are filed by slug outside the
     # account dir (portfolio.failed_files), so the sweep below would miss them.
     from stocks.portfolio import failed_files

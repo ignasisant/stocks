@@ -36,6 +36,7 @@ import {
 import type { Platform, Preview, Result, Row, Staged } from "./api";
 import { Bring, Later } from "./Bring";
 import { jump } from "./Card";
+import { Printed } from "./Company";
 import { CommitPanel } from "./Commit";
 import { Committed } from "./Done";
 import type { Booked } from "./Done";
@@ -426,7 +427,7 @@ export function Importer({
       return (
         <Step
           key={shown.digest}
-          lede={t("import.read_positions")}
+          lede={t("import.rv_dates_lede")}
           onDiscard={discard}
           title={t("import.rv_dates_q")}
         >
@@ -452,21 +453,23 @@ export function Importer({
       );
     const reading = `${shown.digest}:${shown.platform}:${wipe.on}`;
     return (
-      <Review
-        extra={wiping}
-        held={heldTickerSet}
-        key={reading}
-        onCommitted={(committed, sent, batch) =>
-          done(committed, sent, batch.base ?? null)
-        }
-        onDiscard={discard}
-        platforms={platforms}
-        preview={shown}
-        readAs={readAs}
-        reading={reading}
-        staged={staged}
-        wipe={wipe}
-      />
+      <Printed value={shown.names ?? {}}>
+        <Review
+          extra={wiping}
+          held={heldTickerSet}
+          key={reading}
+          onCommitted={(committed, sent, batch) =>
+            done(committed, sent, batch.base ?? null)
+          }
+          onDiscard={discard}
+          platforms={platforms}
+          preview={shown}
+          readAs={readAs}
+          reading={reading}
+          staged={staged}
+          wipe={wipe}
+        />
+      </Printed>
     );
   }
 

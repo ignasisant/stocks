@@ -215,6 +215,7 @@ _ABOUT = {
     "push_log.json": "the last notifications sent to your devices",
     "shares.json": "the answers you shared by link",
     "alerts_state.json": "which of your alerts already fired, and when",
+    "grants.json": "who you let read your portfolio, and what each may see",
 }
 
 
@@ -227,7 +228,7 @@ def bundled(paths: UserPaths) -> dict[str, Path]:
     files = (
         paths.watchlist, paths.prefs, paths.chat, paths.learnings, paths.journal,
         paths.action, paths.verdicts, paths.last_import, paths.bank, paths.devices,
-        paths.push_log, paths.shares, paths.alerts_state,
+        paths.push_log, paths.shares, paths.alerts_state, paths.grants,
     )
     return {path.name: path for path in files}
 

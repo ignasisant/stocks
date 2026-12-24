@@ -409,6 +409,9 @@ STEPS: tuple[Step, ...] = (
         core=True,
         done=lambda prefs, _paths=None: _has_plan(prefs),
     ),
+    # Portfolios shared with this account, and (from Settings) the ones it
+    # shares. An entry of the menu, so a guide stop of its own.
+    Step(id="shared", icon="group", page="shared", gated=True, core=True),
     Step(
         id="investor",
         icon="person",
@@ -974,6 +977,9 @@ RELEASES: tuple[Release, ...] = (
             # where it sits, what it prices in). One card, sent to the page's
             # existing step; each card's detail is app-features.md.
             News(slug="deeper", icon="query_stats", step="market"),
+            # A page to go to ("Shared with me") and a capability that did not
+            # exist: letting named people read your book. One card.
+            News(slug="shared", icon="group", step="shared"),
         ),
     ),
     Release(

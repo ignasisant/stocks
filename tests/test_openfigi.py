@@ -41,11 +41,18 @@ VWCE = [
     row("IM", "VWCE", "VANG FTSE AW USDA", "Mutual Fund", "BBG00PQQHQJ2"),
     row("IM", "1VWCE", "VANG FTSE AW USDA", "Mutual Fund", "BBG00PQQHQJ2"),
 ]
+# Registered in Dublin too, where Yahoo spells a line and has no prices for it.
+EQQQ = [
+    row("ID", "EQQQ", "INVESCO NASDAQ-100 DIST", "ETP", "BBG000P0PKX7"),
+    row("GY", "EQQQ", "INVESCO NASDAQ-100 DIST", "ETP", "BBG000P0PKX7"),
+    row("IM", "EQQQ", "INVESCO NASDAQ-100 DIST", "ETP", "BBG000P0PKX7"),
+]
 AAPL = [row("US", "AAPL", "APPLE INC"), row("GY", "APC", "APPLE INC")]
 BRK = [row("US", "BRK/B", "BERKSHIRE HATHAWAY INC-CL B"), row("UN", "BRK/B")]
 BOOK = {
     "ES0144580Y14": IBERDROLA,
     "IE00BK5BQT80": VWCE,
+    "IE0032077012": EQQQ,
     "US0378331005": AAPL,
     "US0846707026": BRK,
 }
@@ -124,6 +131,19 @@ def test_home_is_the_country_primary_not_the_otc_line(figi):
     assert openfigi.home("IE00BK5BQT80") is None  # an ETF has no home line
 
 
+def test_an_irish_etf_is_not_at_home_in_dublin(figi, monkeypatch):
+    assert openfigi.home("IE0032077012") is None
+    assert openfigi.candidates("IE0032077012", (".DE", ".MI", ".IR")) == [
+        "EQQQ.DE",
+        "EQQQ.MI",
+    ]
+    # An answer kept from before is asked again, not served.
+    symbols._load_isin_cache()["IE0032077012"] = "EQQQ.IR"
+    monkeypatch.setattr(symbols, "_quotes", lambda *a, **k: [
+        {"symbol": "EQQQ.MI", "quoteType": "ETF"}])
+    assert symbols.symbol_for_isin("IE0032077012") == "EQQQ.MI"
+
+
 def test_candidates_follow_the_venue_order_and_skip_floors_and_otc(figi):
     assert openfigi.candidates("IE00BK5BQT80", (".DE", ".MI", ".L")) == [
         "VWCE.DE",
@@ -142,7 +162,7 @@ def test_answers_are_batched_and_cached_to_disk(figi):
     isins = [f"XS{n:09d}0" for n in range(23)]
     # Check digits don't matter to the shape test; the real three are asked too.
     openfigi.securities(isins + list(BOOK))
-    assert [len(jobs) for jobs, _ in figi] == [10, 10, 7]
+    assert [len(jobs) for jobs, _ in figi] == [10, 10, 8]
     assert all(key is None for _, key in figi)
 
     figi.clear()

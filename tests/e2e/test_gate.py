@@ -157,3 +157,52 @@ def test_the_first_screen_fits(page: Page, sign_in, size):
     box = pick.bounding_box()
     assert box["width"] > 300 and box["y"] + box["height"] < size[1]
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+
+def _as(page: Page, method: str, path: str, body: dict | None = None) -> dict:
+    """One API call as the account this page is signed in as. Through the
+    context and not the page, whose own reloads would cut it short."""
+    answer = page.request.fetch("/api/v1" + path, method=method, data=body)
+    assert answer.ok, f"{path} {answer.status}"
+    return answer.json()
+
+
+@pytest.fixture
+def owner(browser, base_url, sign_in):
+    """Somebody else, signed in, who shares their portfolio."""
+    context = browser.new_context(base_url=base_url, locale="en-US")
+    sign_in(into=context)
+    page = context.new_page()
+    page.goto("/home")
+    yield page
+    context.close()
+
+
+def test_an_invitation_link_opens_over_the_gate(page: Page, sign_in, owner: Page):
+    token = _as(owner, "POST", "/sharing/links", {"preset": "percent"})["token"]
+    sign_in(GATE)
+    page.goto(f"/shared#join={token}")
+    expect(page.get_by_text("invites you to see their portfolio")).to_be_visible()
+    _click(page, "Accept")
+    expect(page).to_have_url(re.compile(r"/shared\?grant="))
+    expect(_title(page, "Bring your portfolio")).to_have_count(0)
+
+
+def test_an_emailed_invitation_is_found_from_the_gate(
+    page: Page, sign_in, owner: Page
+):
+    sign_in(GATE)
+    page.goto("/home")
+    expect(_title(page, "Bring your portfolio")).to_be_visible()
+    # Nobody has shared anything yet, so nothing says so.
+    expect(page.get_by_role("link", name="Shared with me")).to_have_count(0)
+    mine = _as(page, "GET", "/me")["email"]
+    _as(owner, "POST", "/sharing/grants", {"email": mine, "preset": "percent"})
+    page.goto("/home")
+    page.get_by_role("link", name="Shared with me").click()
+    _click(page, "Accept")
+    expect(_title(page, "Bring your portfolio")).to_have_count(0)
+    # And the smaller app keeps it in its menu.
+    page.goto("/home")
+    _click(page, "I don't invest yet")
+    expect(page.locator(".ag-nav").get_by_text("Shared with me")).to_have_count(1)

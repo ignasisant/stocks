@@ -50,6 +50,7 @@ from stocks.api.routes import (
     chat_memory,
     chat_screenshot,
     chat_voice,
+    circle,
     client_error,
     client_health,
     comparables,
@@ -591,6 +592,7 @@ _private.include_router(launch.router)
 _private.include_router(visit.router)
 _private.include_router(account.router)
 _private.include_router(invite.router)
+_private.include_router(circle.router)
 _private.include_router(connections.router)
 _private.include_router(bank.router)
 

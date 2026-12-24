@@ -189,6 +189,13 @@ class ImportPreview(BaseModel):
             "`duplicate`, and the duplicates too only with `keep_duplicates`."
         ),
     )
+    names: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "ticker -> what the statement itself calls it, for the rows it "
+            "names. The profile's name is better; this one is already here."
+        ),
+    )
     rejected: list[ImportRow] = Field(
         default_factory=list,
         description="Failed validation: quarantined, never committed.",

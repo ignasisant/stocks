@@ -222,6 +222,7 @@ GITHUB_URL = "https://github.com/ignasisant/stocks"
 # the networks' own, so they are not translated.
 SOCIALS = {
     "Instagram": "https://www.instagram.com/mybrainstock.app/",
+    "TikTok": "https://www.tiktok.com/@mybrainstock",
 }
 
 # Q/A pairs in the FAQ section (landing.faq_q1..q8 / faq_a1..a8). `seo.py`
@@ -1443,6 +1444,14 @@ _SRC_JS = """
     if (/^[A-Za-z0-9_-]{8,24}$/.test(share)) extra += "&share=" + share;
     if (to.startsWith("/") && !to.startsWith("//") && to.length <= 512) {
       extra += "&to=" + encodeURIComponent(to);
+    }
+    // An invitation link's token is in the fragment (`/shared#join=…`), which
+    // no server sees. Keep it for this tab through the sign-in round trip and
+    // take it out of the address bar.
+    const join = /^#join=([A-Za-z0-9_-]{16,64})$/.exec(location.hash);
+    if (join) {
+      sessionStorage.setItem("ts_join", join[1]);
+      history.replaceState(null, "", location.pathname + location.search);
     }
     if (!extra) return;
     document.querySelectorAll('a[href^="/?"]').forEach((a) => {

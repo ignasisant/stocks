@@ -333,5 +333,10 @@
   "tour.walk_today_tabs_h": "Una sezione alla volta",
   "tour.walk_today_tabs_b": "Avvisi, notizie, insider, macro: apri una scheda per l'elenco completo.",
   "tour.news_2026_12_1_import_title": "Importa, una domanda alla volta",
-  "tour.news_2026_12_1_import_body": "L'importazione ti chiede **ciò che non torna**, una cosa per schermata, e correggi ogni operazione lì."
+  "tour.news_2026_12_1_import_body": "L'importazione ti chiede **ciò che non torna**, una cosa per schermata, e correggi ogni operazione lì.",
+  "tour.shared_title": "Portafogli condivisi",
+  "tour.shared_body": "Invita qualcuno via email da **Impostazioni** e scegli cosa vede: solo percentuali o tutto. Ciò che altri condividono con te si apre in **Condivise con me**.",
+  "tour.shared_cta": "Apri Condivise con me",
+  "tour.news_2026_12_shared_title": "Condividi il tuo portafoglio",
+  "tour.news_2026_12_shared_body": "Invita qualcuno via email, scegli cosa vede e smetti quando vuoi."
 }

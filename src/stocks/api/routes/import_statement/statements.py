@@ -42,6 +42,7 @@ from stocks.api.routes.import_statement.validation import (
     _validated,
 )
 from stocks.api.security import Authed
+from stocks.data import openfigi
 from stocks.notify import import_alert
 from stocks.portfolio import (
     autodetect,
@@ -56,7 +57,7 @@ from stocks.portfolio import (
     venue,
 )
 from stocks.portfolio.ledger import add_many, all_transactions, clear, delete_many
-from stocks.portfolio.statement import ParseResult
+from stocks.portfolio.statement import ParseResult, printed_names
 from stocks.schemas import (
     ImportBroker,
     ImportColumn,
@@ -167,6 +168,16 @@ def preview(
     )
 
 
+def _names(result: ParseResult) -> dict[str, str]:
+    """What to call each row's ticker before its profile lands: the file's own
+    word, else the registry's for a bare ISIN (asked while validating)."""
+    names = printed_names(result)
+    for ticker in {t.ticker for t in result.transactions} - names.keys():
+        if sec := openfigi.known(ticker):
+            names[ticker] = sec.name
+    return {ticker: name for ticker, name in names.items() if name}
+
+
 def _answer(account, found, checked, rows, *, filename: str, digest: str,
             wipe: bool, unlisted: list[str], doubted: list[str]) -> ImportPreview:
     """A validated read as the page draws it: every row priced, and what a
@@ -222,6 +233,7 @@ def _answer(account, found, checked, rows, *, filename: str, digest: str,
             {t.ticker for t in starter.superseded(_real_rows(account), checked.fresh)}
         ),
         base=base,
+        names=_names(found.result),
         unlisted=unlisted,
         doubted=doubted,
     )

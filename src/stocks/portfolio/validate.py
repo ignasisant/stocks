@@ -30,6 +30,7 @@ import json
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -90,6 +91,7 @@ _DUPE_FIELDS = (DUPLICATE, NEAR_DUPLICATE, SNAPSHOT_OVERLAP)
 # two of them on one day for one ticker are ordinary, so they get the exact
 # check only.
 _QUANTIFIED = ("buy", "sell")
+_SPLIT_WORKERS = 6
 
 # An ISIN as a broker prints it: country, nine characters, check digit.
 _ISIN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
@@ -962,13 +964,26 @@ def _market_splits(
     have = {(t.date, t.ticker) for t in prior if t.action == "split"}
     have |= {(c.tx.date, c.tx.ticker) for c in checked if c.tx.action == "split"}
     rows: list[Checked] = []
-    for ticker in sorted({c.tx.ticker for c, _ in short}):
+    # Only what was bought can have split: a statement that opens on its sales
+    # (a new export of an old account) has nothing here to multiply.
+    owned = {
+        t.ticker
+        for t in (*prior, *(c.tx for c in checked))
+        if t.quantity and t.action not in ("sell", "transfer_out", "dividend")
+    }
+    asked = sorted({c.tx.ticker for c, _ in short} & owned)
+    if not asked:
+        return rows
+    # Side by side: each is a download, and a statement can be short of many.
+    with ThreadPoolExecutor(max_workers=min(len(asked), _SPLIT_WORKERS)) as pool:
+        answers = {ticker: pool.submit(splits, ticker) for ticker in asked}
+    for ticker, answer in answers.items():
         mine = [t for t in prior if t.ticker == ticker]
         mine += [c.tx for c in checked if c.tx.ticker == ticker]
         first = min(t.date for t in mine)
         last = max(c.tx.date for c, _ in short if c.tx.ticker == ticker)
         try:
-            events = splits(ticker) or []
+            events = answer.result() or []
         except Exception:  # a lookup that can't answer leaves the error standing
             continue
         currency = next((t.currency for t in mine if t.currency), "USD")

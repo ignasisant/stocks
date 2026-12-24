@@ -28,7 +28,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from stocks import navigation
 from stocks.i18n import DEFAULT_LANG, LANGUAGES, translate
@@ -216,6 +216,9 @@ def json_ld(lang: str, base_url: str, jurisdiction: str | None = None) -> str:
             "@id": f"{page}#website",
             "url": page,
             "name": SITE_NAME,
+            # Google reads the one-word name as a typo for the spaced one, and
+            # takes the bare domain as a fallback when it doubts the name.
+            "alternateName": ["My Brain Stock", urlsplit(base_url).netloc],
             "inLanguage": lang,
             "description": translate(jur_key("landing.seo_description", jur), lang),
         },

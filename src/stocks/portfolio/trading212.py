@@ -63,6 +63,7 @@ _COLS = {
     "time": ("time",),
     "isin": ("isin",),
     "ticker": ("ticker",),
+    "name": ("name",),
     "shares": ("no. of shares",),
     "price": ("price / share",),
     "price_ccy": ("currency (price / share)",),

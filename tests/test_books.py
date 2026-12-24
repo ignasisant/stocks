@@ -56,6 +56,9 @@ LEFT_OUT = {
     "/v1/bank/aspsps": "signed-in session only",
     "/v1/connections": "signed-in session only",
     "/v1/feedback/replies": "signed-in session only",
+    "/v1/sharing/grants": "signed-in session only",
+    "/v1/sharing/with-me": "signed-in session only",
+    "/v1/sharing/view/{grant_id}": "signed-in session only, and a grant id",
     # market-wide: the same answer for every book, and slow offline
     "/v1/pulse/tables": "market tables, no book in it",
     # need an id the book does not have

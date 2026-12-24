@@ -13,5 +13,7 @@
   "notify.push_unanswered_title": "Tu pregunta se quedó sin respuesta",
   "notify.push_test_title": "Las notificaciones de MyBrainStock funcionan",
   "notify.push_test_body": "Este dispositivo recibirá el resumen diario, las alertas de precio y las respuestas listas.",
-  "notify.briefing_change": "Cambiar hora"
+  "notify.briefing_change": "Cambiar hora",
+  "notify.circle_title": "Alguien comparte su cartera contigo",
+  "notify.circle_body": "{owner} te invita a verla. Abre Compartidas conmigo para aceptar."
 }

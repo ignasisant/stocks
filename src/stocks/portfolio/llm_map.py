@@ -1038,6 +1038,9 @@ _TOTAL_COST = ("cost basis", "coste total", "costo total", "total cost",
                "invested", "invertido", "coste de adquisicion", "book cost")
 _ISIN_CELL = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 _CODE_CELL = re.compile(r"^[A-Za-z]{3}$")
+_CURRENCIES = frozenset(
+    "EUR USD GBP GBX CHF SEK NOK DKK PLN CZK HUF CAD AUD JPY HKD SGD".split()
+)
 
 
 def holdings_rows(grid: list[list[str]]) -> list[dict]:
@@ -1059,7 +1062,6 @@ def holdings_rows(grid: list[list[str]]) -> list[dict]:
         return row[index].strip() if index is not None and index < len(row) else ""
 
     sample = rows[:_SNIFF_ROWS]
-
     def is_isin(text: str) -> bool:
         return bool(_ISIN_CELL.match(text.upper()))
 
@@ -1073,11 +1075,25 @@ def holdings_rows(grid: list[list[str]]) -> list[dict]:
 
     quantity = next((i for i, f in enumerate(fields) if f == "quantity"), None)
     currency = next((i for i, f in enumerate(fields) if f == "currency"), None)
+    if currency is None:
+        # Unnamed in DEGIRO's export: the column whose every cell is a currency.
+        currency = next(
+            (i for i in range(max((len(r) for r in sample), default=0))
+             if sample and all(cell(r, i).upper() in _CURRENCIES for r in sample)),
+            None,
+        )
     # "Valor" names a security and a value alike, so a named column still has
     # to hold codes; the cells decide when none of them does.
-    named = [i for i, f in enumerate(fields) if f == "ticker"]
+    named = [i for i, f in enumerate(fields) if f == "ticker" and i != currency]
     ticker = max(named, key=lambda i: share(i, is_symbol), default=None)
-    if ticker is None or not share(ticker, is_symbol):
+    coded = max(named, key=lambda i: share(i, is_isin), default=None)
+    if (ticker is None or not share(ticker, is_symbol)) and (
+        coded is not None and share(coded, is_isin)
+    ):
+        # "Symbol/ISIN" full of ISINs is the answer. Looking on for something
+        # shaped like a symbol took DEGIRO's unnamed column of currencies.
+        ticker = coded
+    elif ticker is None or not share(ticker, is_symbol):
         width = max((len(row) for row in sample), default=0)
         ticker = _best_column(sample, width, is_symbol,
                               {i for i in (quantity, currency) if i is not None})

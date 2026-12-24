@@ -107,6 +107,16 @@ export const PAGES: Page[] = [
     ...chunk(() => import("../pages/plan/Plan")),
   },
   {
+    // What other people let this account read: invitations and read-only
+    // books, one at `?grant=<id>`. The grant is not remembered — a menu tap
+    // after a look at someone's book lands on the inbox.
+    slug: "shared",
+    label: "nav.shared",
+    section: "nav.section_portfolio",
+    icon: "group",
+    ...chunk(() => import("../pages/shared/Shared")),
+  },
+  {
     slug: "import",
     label: "nav.import",
     section: "nav.section_portfolio",

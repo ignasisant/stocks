@@ -1471,6 +1471,18 @@ export type Extremes = {
   "scanned": number;
 };
 
+export type Facets = {
+  "composition": "count" | "weights";
+  "performance": boolean;
+  "amounts": boolean;
+};
+
+export type FacetsInput = {
+  "composition"?: "count" | "weights";
+  "performance"?: boolean;
+  "amounts"?: boolean;
+};
+
 export type FeedFiling = {
   "form": string;
   "filed": string;
@@ -1710,6 +1722,28 @@ export type Glossary = {
   "terms": TermOut[];
 };
 
+export type Grant = {
+  "id": string;
+  "viewer": string | null;
+  "preset": string;
+  "facets": Facets;
+  "status": "pending" | "accepted" | "open" | "expired";
+  "created": string;
+  "accepted": string | null;
+  "expires": string | null;
+};
+
+export type GrantIn = {
+  "email": string;
+  "preset"?: string;
+  "facets"?: FacetsInput | null;
+};
+
+export type GrantPatch = {
+  "preset": string;
+  "facets"?: FacetsInput | null;
+};
+
 export type GuideState = {
   "surface": string;
   "active": boolean;
@@ -1906,6 +1940,9 @@ export type ImportPreview = {
   "filename": string;
   "digest": string;
   "importable": ImportRow[];
+  "names": {
+    [key: string]: string;
+  };
   "rejected": ImportRow[];
   "duplicates": number;
   "skipped": {
@@ -2246,6 +2283,26 @@ export type Levels = {
   "levels": PriceLevel[];
   "checks": TrendCheck[];
   "rsi14": number | null;
+};
+
+export type LinkIn = {
+  "preset"?: string;
+  "facets"?: FacetsInput | null;
+};
+
+export type LinkMade = {
+  "grant": Grant;
+  "token": string;
+};
+
+export type LinkPreview = {
+  "owner": string;
+  "preset": string;
+  "facets": Facets;
+};
+
+export type LinkToken = {
+  "token": string;
 };
 
 export type ListRequest = {
@@ -2668,6 +2725,16 @@ export type NewsFeed = {
   "filings": FeedFiling[];
 };
 
+export type Offer = {
+  "id": string;
+  "owner": string;
+  "preset": string;
+  "facets": Facets;
+  "status": "pending" | "accepted";
+  "created": string;
+  "accepted": string | null;
+};
+
 export type Onboarding = {
   "version": string;
   "seen_version": string | null;
@@ -2879,6 +2946,13 @@ export type Position = {
   "month_pct": number | null;
   "market_active": boolean;
   "custody": Custodian[];
+};
+
+export type PositionAmounts = {
+  "shares": number;
+  "cost": number;
+  "value": number | null;
+  "pnl": number | null;
 };
 
 export type Positions = {
@@ -3841,6 +3915,13 @@ export type ShareRequest = {
   "preview"?: boolean;
 };
 
+export type SharedAmounts = {
+  "value": number;
+  "cost": number;
+  "pnl": number;
+  "injected": number | null;
+};
+
 export type SharedAnswer = {
   "id": string;
   "kind": string;
@@ -3858,6 +3939,41 @@ export type SharedAnswer = {
   "lang": string;
   "created": string;
   "mine": boolean;
+};
+
+export type SharedBook = {
+  "grant": string;
+  "owner": string;
+  "facets": Facets;
+  "base": string;
+  "count": number;
+  "unpriced": number;
+  "positions": SharedPosition[];
+  "performance": SharedPerformance | null;
+  "amounts": SharedAmounts | null;
+};
+
+export type SharedPerformance = {
+  "start": string | null;
+  "end": string | null;
+  "twr_cumulative": number | null;
+  "twr_annualised": number | null;
+  "twr_is_annual": boolean;
+  "twr_volatility": number | null;
+  "twr_max_drawdown": number | null;
+  "irr": number | null;
+  "irr_annualised": boolean;
+  "pnl_pct": number | null;
+};
+
+export type SharedPosition = {
+  "ticker": string;
+  "weight": number | null;
+  "pnl_pct": number | null;
+  "day_pct": number | null;
+  "week_pct": number | null;
+  "month_pct": number | null;
+  "amounts": PositionAmounts | null;
 };
 
 export type SharedTurn = {
@@ -4886,6 +5002,9 @@ export interface Responses {
   "/sectors/{sector}/rescan": RescanStatus;
   "/sectors/{sector}/verdict": SectorVerdict;
   "/shares/{share_id}": SharedAnswer;
+  "/sharing/grants": Grant[];
+  "/sharing/view/{grant_id}": SharedBook;
+  "/sharing/with-me": Offer[];
   "/ticker/{symbol}/about": About;
   "/ticker/{symbol}/analysts": Analysts;
   "/ticker/{symbol}/bars": Bars;
@@ -5257,6 +5376,28 @@ export interface Writes {
   };
   "/shares/{share_id}/follow": {
     POST: { body: undefined; answer: Followed };
+  };
+  "/sharing/grants": {
+    POST: { body: GrantIn; answer: Grant };
+  };
+  "/sharing/grants/{grant_id}": {
+    PATCH: { body: GrantPatch; answer: Grant };
+    DELETE: { body: undefined; answer: void };
+  };
+  "/sharing/links": {
+    POST: { body: LinkIn; answer: LinkMade };
+  };
+  "/sharing/links/preview": {
+    POST: { body: LinkToken; answer: LinkPreview };
+  };
+  "/sharing/links/redeem": {
+    POST: { body: LinkToken; answer: Offer };
+  };
+  "/sharing/with-me/{grant_id}": {
+    DELETE: { body: undefined; answer: void };
+  };
+  "/sharing/with-me/{grant_id}/accept": {
+    POST: { body: undefined; answer: Offer };
   };
   "/ticker/{symbol}/splits": {
     POST: { body: TickerSplitPick; answer: TickerSplitsApplied };

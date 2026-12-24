@@ -39,9 +39,12 @@ export function ReadAs({
     <section aria-label={t("import.read_label")} className="im-card im-readas">
       {byModel ? (
         <>
-          <p className="im-readas-line">
-            <strong>{t("import.read_ai_title")}</strong> {t("import.read_ai_body")}
-          </p>
+          {/* A holdings report has no columns to check: its rows are dated below. */}
+          {preview.kind !== "positions" && (
+            <p className="im-readas-line">
+              <strong>{t("import.read_ai_title")}</strong> {t("import.read_ai_body")}
+            </p>
+          )}
           {columns.length > 0 && (
             <ul className="im-readas-cols">
               {columns.map((entry) => (
@@ -106,7 +109,11 @@ export function ReadAs({
         <p className="im-fine">
           {t("import.read_new_positions", {
             n: fresh.length,
-            names: fresh.slice(0, 5).join(", "),
+            names: fresh
+              .slice(0, 5)
+              // An ISIN names nothing to its reader.
+              .map((ticker) => preview.names?.[ticker] ?? ticker)
+              .join(", "),
           })}
         </p>
       )}

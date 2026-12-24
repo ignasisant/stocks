@@ -50,7 +50,7 @@ USER_FILES = (
     "watchlist.yaml", "portfolio.db", "last_import.json", "prefs.json", "chat.json",
     "bank.json", "daily_action.json", "sector_verdict.json", MEMORY_FILE,
     LEARNINGS_FILE, JOURNAL_FILE, "devices.json", "push.json", "push_log.json",
-    "shares.json", "alerts_state.json",
+    "shares.json", "alerts_state.json", "grants.json",
 )
 
 
@@ -112,6 +112,12 @@ class UserPaths:
         """The links this account shared answers under (web/shares.py): the
         shares themselves live outside the account, this is its list of them."""
         return self.action.with_name("shares.json")
+
+    @property
+    def grants(self) -> Path:
+        """Who this account lets read its book, and what each may see
+        (portfolio/circle.py), beside the daily card like `shares`."""
+        return self.action.with_name("grants.json")
 
     @property
     def alerts_state(self) -> Path:
@@ -308,6 +314,7 @@ def restore_account(
                 paths.push,
                 paths.push_log,
                 paths.alerts_state,
+                paths.grants,
             ),
         )
     except Exception as exc:

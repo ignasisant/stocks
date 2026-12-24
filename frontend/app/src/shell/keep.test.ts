@@ -104,6 +104,26 @@ describe("kept answers", () => {
     expect(store.answers.get("/api/v1/book")?.body).toEqual({ n: 2 });
   });
 
+  it("keeps no copy of a book shared with the reader", async () => {
+    const url = "/api/v1/sharing/view/g1";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (asked: string) =>
+        ok(asked.endsWith("/me") ? { kind: "session", email: "a@x" } : { n: 4 }),
+      ),
+    );
+    await signIn();
+    store.answers.set(url, { url, at: Date.now(), body: { n: 1 } });
+    const first = fromKept(() => get("/sharing/view/g1"));
+    expect(await first.answer).toEqual({ n: 4 });
+    expect(first.keptAt()).toBeNull();
+    store.answers.delete(url);
+    invalidate();
+    await withMemo(() => get("/sharing/view/g1"));
+    await flush();
+    expect(store.answers.has(url)).toBe(false);
+  });
+
   it("is live, not kept, when nothing was kept", async () => {
     vi.stubGlobal(
       "fetch",

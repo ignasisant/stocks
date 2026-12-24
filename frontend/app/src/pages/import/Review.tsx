@@ -37,6 +37,7 @@ import { tradedAs } from "./lines";
 import { Money } from "./Money";
 import { names } from "./repairs";
 import {
+  coinOf,
   confirmed,
   doubtsOf,
   dropped,
@@ -299,9 +300,11 @@ export function Review({
               ? t("import.rv_sold_all")
               : vocab.tn("import.rv_ops", position.rows.length)
             : [
-                position.held === 1
-                  ? t("import.rv_held_one")
-                  : t("import.rv_held", { n: vocab.shares(position.held) }),
+                coinOf(position.ticker)
+                  ? `${vocab.shares(position.held)} ${coinOf(position.ticker)}`
+                  : position.held === 1
+                    ? t("import.rv_held_one")
+                    : t("import.rv_held", { n: vocab.shares(position.held) }),
                 position.average === null
                   ? ""
                   : t("import.rv_average", {

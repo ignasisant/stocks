@@ -362,6 +362,15 @@ CardWrite = Annotated[UserPaths, Depends(
     _burst("card", max_events=20, window_s=300, detail=_SLOW_DOWN))]
 VerdictWrite = Annotated[UserPaths, Depends(
     _burst("verdict", max_events=10, window_s=300, detail=_SLOW_DOWN))]
+# A book shared with a named person (`api/routes/circle.py`): each new one
+# sends the invited address a push or an email, so a client looping on it would
+# be a way to mail strangers in the app's name.
+CircleInvite = Annotated[UserPaths, Depends(
+    _burst("circle", max_events=10, window_s=86400, detail=_SLOW_DOWN))]
+# Opening an invitation link. The token is 192 random bits, so this is not
+# what protects it; it only keeps a client from hammering the door.
+LinkTry = Annotated[UserPaths, Depends(
+    _burst("circle_link", max_events=30, window_s=3600, detail=_SLOW_DOWN))]
 # A notification sent to the account's own device, from the Profile.
 PushTest = Annotated[UserPaths, Depends(
     _burst("push_test", max_events=5, window_s=300, detail=_SLOW_DOWN))]

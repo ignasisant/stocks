@@ -258,6 +258,13 @@ export function positionsOf(
     .sort((a, b) => b.rows.length - a.rows.length || a.ticker.localeCompare(b.ticker));
 }
 
+const PAIR = /^([A-Z0-9]{2,})-(EUR|USD|GBP|CHF|CAD|AUD|JPY)$/;
+
+/** The coin of a pair ("BTC-EUR" is held in BTC, not in shares), or "". */
+export function coinOf(ticker: string): string {
+  return PAIR.exec(ticker)?.[1] ?? "";
+}
+
 /** The first and last day of `rows`, or null of none. */
 export function spanOf(rows: Row[]): { from: string; to: string } | null {
   const days = rows.map((row) => row.date.slice(0, 10)).sort();

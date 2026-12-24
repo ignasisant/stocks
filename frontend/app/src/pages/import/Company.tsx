@@ -4,7 +4,7 @@
  * never the ticker, because "Apple" is not one and "SAN" is two.
  */
 
-import { useEffect, useId, useState } from "react";
+import { createContext, useContext, useEffect, useId, useState } from "react";
 import { findTickers } from "../../shell/findTickers";
 import { useT } from "../../shell/i18n";
 import { TickerMark, useTickerProfile } from "../../shell/tickers";
@@ -26,10 +26,14 @@ export function Mark({ ticker }: { ticker: string }) {
   );
 }
 
-/** The company's name, its symbol until the name lands. */
+/** What the statement calls each ticker (`Preview.names`). */
+export const Printed = createContext<Record<string, string>>({});
+
+/** The company's name; the statement's own for it, then the symbol, until then. */
 export function useCompany(ticker: string): string {
   const profile = useTickerProfile(ticker);
-  return profile?.name || profile?.symbol || ticker;
+  const printed = useContext(Printed)[ticker];
+  return profile?.name || printed || profile?.symbol || ticker;
 }
 
 export function CompanyName({ ticker }: { ticker: string }) {

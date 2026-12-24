@@ -6,6 +6,7 @@ import {
   dropped,
   merged,
   opened,
+  coinOf,
   positionsOf,
   repriced,
   rowsOf,
@@ -152,6 +153,14 @@ describe("the lot as it changes", () => {
     const now = merged(before, after);
     expect(now).toMatchObject({ label: "Revolut", doubted: ["AMT"] });
     expect(now.importable[0]!.issues).toHaveLength(1);
+  });
+});
+
+describe("coinOf", () => {
+  it("names the coin of a pair, and nothing for a share", () => {
+    expect(coinOf("BTC-EUR")).toBe("BTC");
+    expect(coinOf("BRK-B")).toBe("");
+    expect(coinOf("SAN.MC")).toBe("");
   });
 });
 

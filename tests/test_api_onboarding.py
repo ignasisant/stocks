@@ -20,8 +20,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from stocks import accounts
+from stocks import accounts, userprefs
 from stocks.api.app import app as fastapi_app
+from stocks.api.routes.onboarding import WIZARD_VALUE_MAX
 from stocks.web import onboarding
 
 TOKEN = "s3cret-token"
@@ -348,7 +349,7 @@ def test_the_wizard_reports_each_screen_with_a_closed_vocabulary(
         {"step": "nowhere", "action": "shown"},
         {"step": "ai", "action": "typed"},
         {"step": "notes", "action": "answered", "value": "Free Text"},
-        {"step": "notes", "action": "answered", "value": "a" * 61},
+        {"step": "notes", "action": "answered", "value": "a" * (WIZARD_VALUE_MAX + 1)},
         {"step": "ai", "action": "shown", "ms": -1},
         {"step": "ai", "action": "shown", "extra": 1},
     ],
@@ -360,6 +361,20 @@ def test_the_wizard_refuses_anything_that_could_carry_free_text(
 
     monkeypatch.setattr(obs, "event", lambda *a, **k: pytest.fail("logged"))
     assert signed_in.post("/v1/onboarding/wizard", json=bad).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("step", "options"),
+    [
+        ("focus", userprefs.PROFILE_FOCUS),
+        ("constraints", userprefs.PROFILE_CONSTRAINTS),
+    ],
+)
+def test_the_wizard_takes_every_option_ticked_at_once(
+    signed_in, account, step, options
+):
+    body = {"step": step, "action": "answered", "value": ",".join(options)}
+    assert signed_in.post("/v1/onboarding/wizard", json=body).status_code == 204
 
 
 def test_where_a_newcomer_heard_of_us_is_kept_on_the_account(signed_in, account):
