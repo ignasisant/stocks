@@ -970,6 +970,17 @@ WRITES = {
     ("/v1/account/sessions/others", "delete"),
     # The invite link: the first call writes the account's code into prefs.
     ("/v1/invite", "post"),
+    # Sharing the book with named people: a session's own list (invite, change
+    # what one sees, stop) and its own inbox (accept, decline). A token names
+    # nobody, so it may do none of it.
+    ("/v1/sharing/grants", "post"),
+    ("/v1/sharing/links", "post"),
+    ("/v1/sharing/links/preview", "post"),
+    ("/v1/sharing/links/redeem", "post"),
+    ("/v1/sharing/grants/{grant_id}", "patch"),
+    ("/v1/sharing/grants/{grant_id}", "delete"),
+    ("/v1/sharing/with-me/{grant_id}/accept", "post"),
+    ("/v1/sharing/with-me/{grant_id}", "delete"),
     # A provider key of your own, which is what lifts the free chain's daily
     # cap. Stored encrypted; a token must not be able to plant or remove one.
     ("/v1/chat/keys/{provider}", "put"),

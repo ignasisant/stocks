@@ -334,6 +334,7 @@ def _deletion_sandbox(monkeypatch, tmp_path):
     """The erase route's world rooted at tmp_path, with a dict standing in for
     the bucket."""
     from stocks.api.routes import account as account_route
+    from stocks.portfolio import circle
 
     users = tmp_path / "data" / "users"
     monkeypatch.setattr(account_route, "PROJECT_ROOT", tmp_path)
@@ -348,6 +349,9 @@ def _deletion_sandbox(monkeypatch, tmp_path):
         lambda prefix="": sorted(k for k in bucket if k.startswith(prefix)),
     )
     monkeypatch.setattr(storage, "delete_key", bucket.pop)
+    # The erase also reads the account's sharing inbox: nothing to restore.
+    monkeypatch.setattr(storage, "restore", lambda path: False)
+    monkeypatch.setattr(circle, "INBOX_DIR", tmp_path / "circle")
     return account_route, users, bucket
 
 

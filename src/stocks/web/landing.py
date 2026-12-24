@@ -1445,6 +1445,14 @@ _SRC_JS = """
     if (to.startsWith("/") && !to.startsWith("//") && to.length <= 512) {
       extra += "&to=" + encodeURIComponent(to);
     }
+    // An invitation link's token is in the fragment (`/shared#join=…`), which
+    // no server sees. Keep it for this tab through the sign-in round trip and
+    // take it out of the address bar.
+    const join = /^#join=([A-Za-z0-9_-]{16,64})$/.exec(location.hash);
+    if (join) {
+      sessionStorage.setItem("ts_join", join[1]);
+      history.replaceState(null, "", location.pathname + location.search);
+    }
     if (!extra) return;
     document.querySelectorAll('a[href^="/?"]').forEach((a) => {
       a.setAttribute("href", a.getAttribute("href") + extra);

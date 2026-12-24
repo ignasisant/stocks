@@ -69,5 +69,7 @@
   "email.unsub_button": "Annulla iscrizione",
   "email.unsub_done_title": "Iscrizione annullata",
   "email.unsub_done_body": "Niente più email del venerdì. Puoi riattivarla nelle Impostazioni, Notifiche.",
-  "email.unsub_invalid": "Questo link non è valido. Disattiva l'email nelle Impostazioni, Notifiche."
+  "email.unsub_invalid": "Questo link non è valido. Disattiva l'email nelle Impostazioni, Notifiche.",
+  "email.circle_subject": "{owner} ha condiviso un portafoglio con te su MyBrainStock",
+  "email.circle_text": "{owner} vuole condividere il suo portafoglio con te su MyBrainStock. Accedi con questo indirizzo email per accettare: {url}"
 }

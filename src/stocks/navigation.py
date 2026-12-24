@@ -38,6 +38,7 @@ DESTINATIONS: tuple[Destination, ...] = (
     Destination("review", "nav.review", "swap_vert",
                 "nav.section_portfolio"),
     Destination("plan", "nav.plan", "flag", "nav.section_portfolio"),
+    Destination("shared", "nav.shared", "group", "nav.section_portfolio"),
     Destination("import_transactions", "nav.import",
                 "upload_file", "nav.section_portfolio"),
     Destination("ticker", "nav.ticker", "query_stats",

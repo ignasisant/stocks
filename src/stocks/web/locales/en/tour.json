@@ -337,5 +337,10 @@
   "tour.walk_today_kpis_h": "Your book against the index",
   "tour.walk_today_kpis_b": "On the same money, from your first day, so a short window can't flatter it.",
   "tour.walk_today_tabs_h": "One section at a time",
-  "tour.walk_today_tabs_b": "Alerts, news, insiders, macro: open any tab for the whole list."
+  "tour.walk_today_tabs_b": "Alerts, news, insiders, macro: open any tab for the whole list.",
+  "tour.shared_title": "Shared portfolios",
+  "tour.shared_body": "Invite someone by email from **Settings** and choose what they see: percentages only or everything. What others share with you opens in **Shared with me**.",
+  "tour.shared_cta": "Open Shared with me",
+  "tour.news_2026_12_shared_title": "Share your portfolio",
+  "tour.news_2026_12_shared_body": "Invite someone by email, pick what they see, and stop whenever you like."
 }

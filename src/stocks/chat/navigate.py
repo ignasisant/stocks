@@ -36,6 +36,7 @@ PAGES: dict[str, tuple[str, ...]] = {
                   "dividends", "fees"),
     "review": ("read", "journal"),
     "plan": ("profile", "goals", "rules"),
+    "shared": (),
     "import": (),
     "ticker": (),
     "watchlist": (),
@@ -152,6 +153,8 @@ _WHAT = {
             "(target mix, caps per name and sector, contribution, cash reserve), rules "
             "(the entry checklist for every buy, and each holding's exit "
             "rules and buy zone)",
+    "shared": "portfolios other people shared with the reader: invitations to "
+              "accept, and read-only books",
     "import": "upload a broker statement",
     "ticker": "one company: chart, fundamentals, news. Write the symbol "
               "after a slash: ticker/AAPL",
