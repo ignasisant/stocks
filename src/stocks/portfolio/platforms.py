@@ -86,7 +86,11 @@ def _parse_revolut(filename: str, data: bytes) -> ParseResult:
 def _parse_trade_republic(filename: str, data: bytes) -> ParseResult:
     if filename.lower().endswith(".pdf"):
         return trade_republic_pdf.parse_pdf(data)
-    return trade_republic.parse_csv(statement.decode(data))
+    text = statement.decode(data)
+    # Bookings copied from the PDF and pasted arrive here as "pasted.csv".
+    if trade_republic_pdf.is_copied(text):
+        return trade_republic_pdf.parse_copied(text)
+    return trade_republic.parse_csv(text)
 
 
 def _parse_generic(filename: str, data: bytes) -> ParseResult:

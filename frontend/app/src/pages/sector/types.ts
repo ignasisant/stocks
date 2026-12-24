@@ -45,6 +45,15 @@ export type CohortRow = {
   size?: Size | null;
   /** A small or mid cap growing fast, listed beside the cohort: unscored. */
   growth?: boolean;
+  /** One the reader added, ranked with the cohort in their answer only. */
+  added?: boolean;
+};
+
+/** A name asked for and left out: another sector's, no company, or still loading. */
+type NotAdded = {
+  ticker: string;
+  reason: "sector" | "unknown" | "late";
+  sector?: string | null;
 };
 
 export type Size = "large" | "mid" | "small";
@@ -58,6 +67,8 @@ export type SectorCohort = {
   ascending: boolean;
   podium: string[];
   rows: CohortRow[];
+  /** An older server leaves it out. */
+  not_added?: NotAdded[];
   /** Every metric a row can carry, in order. The column list, not a guess. */
   metric_keys: string[];
   default_columns: string[];

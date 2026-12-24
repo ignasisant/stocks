@@ -564,5 +564,7 @@
   "import.rv_done_refused_one": "1 row couldn't be saved.",
   "import.rv_open": "See my portfolio",
   "import.rv_undo": "Undo the import",
-  "import.rv_undo_sure": "The operations you just saved are removed."
+  "import.rv_undo_sure": "The operations you just saved are removed.",
+  "import.type_more": "Just a trade or two? Type them in the chat, or on the company's page: **⋯ › Add trade**.",
+  "import.type_more_title": "Add trades by hand"
 }

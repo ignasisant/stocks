@@ -54,7 +54,7 @@
   "tour.market_body": "Any stock, fund or coin: price, 52w range, trend, P/E, next results and your position; below, financials, analysts, insiders, news and a **DCF**, each with its source. **Analyze with AI** hands it to the assistant.",
   "tour.market_cta": "Open a ticker",
   "tour.sector_title": "Sectors",
-  "tour.sector_body": "Pick a sector: its companies ranked on valuation and quality, or on momentum, with the best three and where yours rank. Tick names to carry them into **Sell or add**.",
+  "tour.sector_body": "Pick a sector: its companies ranked on valuation and quality, or on momentum, with the best three and where yours rank. Add any that are missing, and tick names to carry them into **Sell or add**.",
   "tour.sector_cta": "Open Sectors",
   "tour.earnings_title": "Calendar",
   "tour.earnings_body": "When your holdings report and go ex-dividend, your tax deadlines, rate decisions and market holidays, with your own trades on their days. Click a date to see what it means for you.",

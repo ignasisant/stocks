@@ -283,7 +283,7 @@ def plausible_closes(
     basket and the history all see a collided name as unpriced (carried at
     cost) instead of each valuing it off the wrong asset.
     """
-    ccy_of = {t.ticker: t.currency for t in transactions if t.action in ("buy", "sell")}
+    ccy_of = transfers.traded_in(transactions)
     if units is None:
         units = price_units(list(closes), ccy_of)
     out: dict[str, pd.Series] = {}
@@ -339,7 +339,7 @@ def mismatches(
     the price they booked, or the ticker it is priced under, is not the
     instrument's.
     """
-    ccy_of = {t.ticker: t.currency for t in transactions if t.action in ("buy", "sell")}
+    ccy_of = transfers.traded_in(transactions)
     if units is None:
         units = price_units(list(closes), ccy_of)
     out: list[Mismatch] = []
@@ -465,11 +465,9 @@ def injected_vs_value(
     # that only ever arrived — an opening snapshot, shares moved in kind — has
     # no trade row to read a currency from, and falling back to the base
     # prices a USD position as if its closes were already in EUR.
-    ccy_of = {
-        t.ticker: t.currency
-        for t in transfers.normalize(transactions)
-        if t.action in ("buy", "sell", MERGER_IN)
-    }
+    ccy_of = transfers.traded_in(
+        transfers.normalize(transactions), ("buy", "sell", MERGER_IN)
+    )
     units = units or {}
 
     value = pd.Series(0.0, index=idx)

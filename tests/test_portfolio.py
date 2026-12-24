@@ -1071,6 +1071,10 @@ class _Pos:
     def __init__(self, ticker, quantity, currency):
         self.ticker, self.quantity, self.currency = ticker, quantity, currency
 
+    @property
+    def price_currency(self):
+        return self.currency
+
 
 def test_position_value_frames_freezes_fx_at_the_last_rate(monkeypatch):
     """One fetch, two readings: the second frame must move only when a price

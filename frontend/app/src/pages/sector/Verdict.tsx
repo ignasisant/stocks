@@ -28,9 +28,12 @@ type Read = {
 
 export function Verdict({
   sector,
+  written = true,
   children,
 }: {
   sector: string;
+  /** False when the podium on screen is not the one the read is about. */
+  written?: boolean;
   /** The podium side by side (`TopThree`): drawn whether or not a read is. */
   children?: ReactNode;
 }) {
@@ -40,6 +43,10 @@ export function Verdict({
   const [writing, setWriting] = useState(false);
 
   useEffect(() => {
+    if (!written) {
+      setRead(null);
+      return;
+    }
     let alive = true;
     const at = `/sectors/${encodeURIComponent(sector)}/verdict`;
     setRead(null);
@@ -56,13 +63,13 @@ export function Verdict({
         // whole wait.
         setRead(stored);
         setWriting(true);
-        const written = await send<Read>(
+        const fresh = await send<Read>(
           "POST",
           `${at}?lang=${encodeURIComponent(lang)}`,
           undefined,
           { touches: ["/sectors"] },
         ).catch(() => stored);
-        if (alive) setRead(written);
+        if (alive) setRead(fresh);
       } catch {
         if (alive) setRead(null);
       } finally {
@@ -72,7 +79,7 @@ export function Verdict({
     return () => {
       alive = false;
     };
-  }, [sector, lang]);
+  }, [sector, lang, written]);
 
   if (!read && !writing && !children) return null;
   return (

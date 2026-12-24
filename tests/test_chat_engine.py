@@ -2523,6 +2523,24 @@ def test_the_snapshot_says_how_much_of_the_gain_is_the_exchange_rate(
     assert currency_effect(tbl, tmp_path / "p.db", "EUR") == ""
 
 
+def test_the_currency_part_of_a_name_paid_in_two_currencies(tmp_path, monkeypatch):
+    """One share bought in dollars and in euros: only the dollars moved."""
+    from stocks import loaders
+    from stocks.chat.engine.book import currency_effect
+    from stocks.portfolio.positions import Position
+
+    tbl = _usd_book(tmp_path, monkeypatch, [65.0, 10.0])
+    held = Position("AAPL", 2, 190.0, 190.0, "EUR", {"USD": 100.0, "EUR": 100.0})
+    monkeypatch.setattr(
+        loaders, "ledger_state",
+        lambda *a, **k: type("S", (), {"positions": [held]})())
+    monkeypatch.setattr("stocks.data.fx.spot",
+                        lambda ccy, base: (1.0 if ccy == base else 1.1, None))
+    # Cost 190: 100 EUR and 100 USD at 0.90. At 1.10 the dollars are worth 110.
+    out = currency_effect(tbl, tmp_path / "p.db", "EUR")
+    assert "AAPL €20 (EUR+USD)" in out
+
+
 def test_the_snapshot_names_positions_noted_only_on_the_watchlist(
     monkeypatch, tmp_path
 ):

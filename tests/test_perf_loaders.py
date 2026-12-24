@@ -268,6 +268,8 @@ def test_one_book_is_one_replay_however_its_defaults_are_spelled(monkeypatch):
     patch_loaders(
         monkeypatch, "all_transactions", lambda db: replays.append(db) or []
     )
+    # Reading which ISINs the ledger names is no replay.
+    patch_loaders(monkeypatch, "isin_symbols", lambda db, mtime: ())
     loaders.ledger_state.cache_clear()
     try:
         loaders.ledger_state("/book.db", 1.0)

@@ -34,7 +34,8 @@ claims to understand and reports everything else as skipped:
 * The description stays English in every app language: "Buy trade",
   "Sell trade", "Savings plan execution" with the ISIN and "quantity: N"
   (always a decimal point), and "Cash Dividend for ISIN …". The type word is
-  translated (Trade, Comercio, Handel, Commercio) and only skipped over.
+  translated (Trade, Comercio or Operar, Handel, Commercio) and only skipped
+  over.
 * The last two amounts are the booking's and the balance after it. When the
   previous balance plus or minus the amount reconciles, that says which way
   the cash went; a trade whose wording says the opposite is skipped rather
@@ -129,7 +130,10 @@ _MONEY_RE = re.compile(
     r"|(?<![\d.,])(?P<suf>\d{1,3}(?:[.,]\d{3})*[.,]\d{2})\s?€"
 )
 _ISIN_RE = re.compile(r"\b([A-Z]{2}[A-Z0-9]{9}\d)\b")
-_QUANTITY_RE = re.compile(r"\bquantity:\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
+# One word may stand between the two: the type word of a language not listed in
+# `_TYPE_WORDS`. Spain's "Operar" cost a reader four trades (2026-12-10).
+_QUANTITY_RE = re.compile(
+    r"\bquantity:\s*(?:[^\W\d_]+\s+)?(\d+(?:\.\d+)?)", re.IGNORECASE)
 _DIVIDEND_RE = re.compile(r"\bDividend for ISIN ([A-Z]{2}[A-Z0-9]{9}\d)\b", re.IGNORECASE)
 _BUY_RE = re.compile(r"\b(?:Buy trade|Savings plan execution|Saveback execution)\b",
                      re.IGNORECASE)
@@ -138,7 +142,11 @@ _TAX_RE = re.compile(r"\b(?:Vorabpauschale|Tax Optimisation|steueroptimierung)",
                      re.IGNORECASE)
 _INTEREST_RE = re.compile(r"\binterest payment\b", re.IGNORECASE)
 # The translated type words that land between halves of a security's name.
-_TYPE_WORDS = re.compile(r"\b(?:Trade|Comercio|Handel|Commercio)\b")
+_TYPE_WORDS = re.compile(r"\b(?:Trade|Comercio|Operar|Handel|Commercio)\b")
+# A trade as the statement words it, in text copied out of the PDF.
+_COPIED_RE = re.compile(
+    r"\b(?:Buy trade|Sell trade|Savings plan execution|Saveback execution)\s+"
+    r"[A-Z]{2}[A-Z0-9]{9}\d\b.*?\bquantity:", re.IGNORECASE | re.DOTALL)
 # Trade Republic's crypto pseudo-ISINs: XF000BTC0017, XF000ETH0019.
 _CRYPTO_RE = re.compile(r"^XF000([A-Z]{2,5})\d{4}$")
 
@@ -157,6 +165,20 @@ def parse_pdf(source: str | Path | bytes) -> ParseResult:
             if number == 0 and not _ours(lines):
                 break
     return parse_lines(lines)
+
+
+def is_copied(text: str) -> bool:
+    """Whether `text` is bookings copied out of the statement and pasted."""
+    return bool(_COPIED_RE.search(text))
+
+
+def parse_copied(text: str) -> ParseResult:
+    """Bookings copied out of the PDF: the same lines, without the title that
+    opens the table when the whole document is read."""
+    result = parse_lines([_SECTIONS[0], *text.splitlines()])
+    for row in result.skipped:
+        row["row"] -= 1  # the title is ours, not a line of the text
+    return result
 
 
 def _ours(lines: list[str]) -> bool:

@@ -86,6 +86,21 @@ class CohortRow(BaseModel):
             "and listed beside the cohort: no score, no rank in the podium."
         ),
     )
+    added: bool = Field(
+        default=False,
+        description="A name this request asked for in `add`, scored with the cohort.",
+    )
+
+
+class NotAdded(BaseModel):
+    ticker: str
+    reason: str = Field(
+        description=(
+            "`sector` (filed under another one, see `sector`) | `unknown` (no "
+            "company figures) | `late` (still being read: ask again)."
+        )
+    )
+    sector: str | None = None
 
 
 class SectorCohort(BaseModel):
@@ -96,6 +111,9 @@ class SectorCohort(BaseModel):
     ascending: bool
     podium: list[str] = Field(default_factory=list)
     rows: list[CohortRow] = Field(default_factory=list)
+    not_added: list[NotAdded] = Field(
+        default_factory=list, description="Names in `add` left out, and why."
+    )
     tech_podium: list[str] = Field(
         default_factory=list, description="Best three on technical momentum."
     )

@@ -28,6 +28,7 @@ import { useT } from "../../shell/i18n";
 import { useRoute } from "../../shell/router";
 import { useCurrency } from "../../shell/session";
 import { useApi } from "../../shell/useApi";
+import { useAdded } from "./added";
 import { Cohort } from "./Cohort";
 import { useLabels } from "./labels";
 import { type Lens, Podium } from "./Podium";
@@ -83,10 +84,16 @@ function Screen({ sectors }: { sectors: SectorSummary[] }) {
   // Bumped when a live rescan lands, so the cohort is asked for again and the
   // server answers from the fresh scan instead of last night's.
   const [fresh, setFresh] = useState(0);
+  const [added, setAdded] = useAdded(name);
+  const add = added.join(",");
   // A sector picked keeps the last one's cards up, dimmed, until its own land.
   const cohort = useApi(
-    () => get<SectorCohort>(`/sectors/${encodeURIComponent(name)}`),
-    [name, fresh],
+    () =>
+      get<SectorCohort>(
+        `/sectors/${encodeURIComponent(name)}`,
+        add ? { add } : undefined,
+      ),
+    [name, fresh, add],
     { keep: true },
   );
   const rescan = useRescan(name, labels.sector(name), () => {
@@ -166,7 +173,14 @@ function Screen({ sectors }: { sectors: SectorSummary[] }) {
                 viaFunds={viaFunds?.[data.sector] ?? null}
               />
               {data.podium.length > 0 && (
-                <Verdict sector={data.sector}>
+                <Verdict
+                  sector={data.sector}
+                  // Written about the shared podium: a name the reader added
+                  // that changes the three leaves the figures alone.
+                  written={
+                    !added.length || data.podium.join() === current.podium.join()
+                  }
+                >
                   {data.podium.length > 1 ? <TopThree data={data} /> : null}
                 </Verdict>
               )}
@@ -176,7 +190,13 @@ function Screen({ sectors }: { sectors: SectorSummary[] }) {
                 rows={data.rows}
                 positions={book.state === "loading" ? null : positions}
               />
-              <Cohort key={data.sector} data={data} held={new Set(held.keys())} />
+              <Cohort
+                key={data.sector}
+                data={data}
+                held={new Set(held.keys())}
+                added={added}
+                onAdded={setAdded}
+              />
             </Refreshable>
           )
         }

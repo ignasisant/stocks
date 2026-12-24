@@ -17,28 +17,32 @@ until it lands.
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from stocks import accounts, cpu_hold, loaders, userstore
+from stocks import accounts, cpu_hold, loaders, obs, userstore
 from stocks.analysis import review as engine
 from stocks.analysis import sector_funds as funds_catalog
 from stocks.analysis import sectors as sector_scan
+from stocks.analysis.fundamentals import comp_medals, comp_scores
 from stocks.analysis.screener import DEFAULT_COLUMNS, LOWER_IS_BETTER, METRIC_ORDER
 from stocks.analysis.sectors import SECTORS
 from stocks.analysis.sentiment import SECTOR_ETFS
 from stocks.analysis.technicals import TECH_METRIC_ORDER
 from stocks.api.deps import Account, Base, VerdictWrite, Writer, reporting_currency
 from stocks.api.security import Who
+from stocks.data import fetch
 from stocks.jsonsafe import num as _num
 from stocks.schemas import (
     CohortJudged,
     CohortRow,
     FundHoldingLine,
     FundReturn,
+    NotAdded,
     PodiumInFund,
     SectorCohort,
     SectorFund,
@@ -47,6 +51,7 @@ from stocks.schemas import (
     Sectors,
     SectorSummary,
 )
+from stocks.views import review
 from stocks.views import sector_funds as fund_returns
 
 router = APIRouter(tags=["sector"])
@@ -93,6 +98,63 @@ def size_band(metrics: dict) -> str | None:
     if cap is None or cap <= 0:
         return None
     return next((band for limit, band in SIZE_BANDS if cap < limit), "large")
+
+
+def _filed(symbol: str) -> str | None:
+    """The sector Yahoo files `symbol` under. The profile memo first; a new
+    process can have the metrics (restored from the bucket) and no profile yet,
+    and a bank must not read as "no figures" for that."""
+    if known := review.profile(symbol)["sector"]:
+        return known
+    with obs.swallow("sector.added_profile"):
+        return str(fetch.info(symbol).get("sector") or "") or None
+    return None
+
+
+def _with_added(
+    scan: sector_scan.SectorScan, asked: list[str]
+) -> tuple[sector_scan.SectorScan, set[str], list[NotAdded]]:
+    """The scan with the names a reader asked for ranked in it, for that answer
+    only: which joined, and why the others did not.
+
+    The cohort is an ETF's basket plus proposed peers, so a bank the app itself
+    rates above the podium can be missing from it. A name filed under another
+    sector is refused, as `validate_symbols` refuses a model's: it would rank
+    against companies it does not compete with. Scores and podium are worked
+    out again over everyone, or "best of the cohort" would not hold for the
+    names just added; the technical ranking stays the scan's.
+    """
+    present = {str(m.get("ticker") or "").upper() for m in scan.metrics}
+    wanted = [symbol for symbol in asked if symbol not in present]
+    facts, late = review.gather(wanted)
+    joined: list[dict] = []
+    left: list[NotAdded] = []
+    for symbol in wanted:
+        kind, metrics = facts.get(symbol, (None, None))
+        filed = _filed(symbol) if metrics else None
+        if symbol in late:
+            left.append(NotAdded(ticker=symbol, reason="late"))
+        elif not metrics or kind not in (None, "stock") or not filed:
+            left.append(NotAdded(ticker=symbol, reason="unknown"))
+        elif filed != scan.sector:
+            left.append(NotAdded(ticker=symbol, reason="sector", sector=filed))
+        else:
+            joined.append({**metrics, "ticker": symbol})
+    if not joined:
+        return scan, set(), left
+    names = {str(m["ticker"]) for m in joined}
+    metrics = (*scan.metrics, *sector_scan.with_cap_usd(joined))
+    obs.event("sector.added", sector=scan.sector, symbols=",".join(sorted(names)))
+    return replace(
+        scan,
+        metrics=metrics,
+        scores=comp_scores(list(metrics)),
+        podium=tuple(comp_medals(list(metrics))),
+        growth_metrics=tuple(
+            m for m in scan.growth_metrics
+            if str(m.get("ticker") or "").upper() not in names
+        ),
+    ), names, left
 
 
 def _resolve(name: str) -> str:
@@ -192,6 +254,16 @@ def cohort(
             )
         ),
     ] = None,
+    add: Annotated[
+        str,
+        Query(
+            max_length=400,
+            description=(
+                "Comma-separated tickers of this sector to rank with the cohort, "
+                f"at most {review.MAX_ADDED}. Nothing is written."
+            ),
+        ),
+    ] = "",
 ) -> SectorCohort:
     """The cohort with its raw numbers, ordered, plus what a table needs to
     redraw it without asking again — the metric keys, the default columns and
@@ -207,6 +279,12 @@ def cohort(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"unknown metric: {sort}",
         )
+    try:
+        asked = review.parse_tickers(add, review.MAX_ADDED, "tickers in add")
+    except review.BadTickers as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
     descending = not (ascending if ascending is not None else sort in LOWER_IS_BETTER)
 
     shell = SectorCohort(
@@ -221,6 +299,9 @@ def cohort(
     scan = _scans().get(name)
     if scan is None or not scan.tickers:
         return shell
+    added: set[str] = set()
+    if asked:
+        scan, added, shell.not_added = _with_added(scan, asked)
 
     rows = [
         CohortRow(
@@ -230,6 +311,7 @@ def cohort(
             metrics={key: _num(metrics.get(key)) for key in METRIC_ORDER},
             judged=_judged(metrics),
             size=size_band(metrics),
+            added=str(metrics.get("ticker") or "").upper() in added,
         )
         for metrics in scan.metrics
     ] + [
@@ -580,7 +662,6 @@ def _rescan(name: str) -> None:
     when they were proposed, so passing them back is exactly the contract
     `scan_sector` asks of `extra`.
     """
-    from stocks import obs
 
     kept = loaders.sector_scans().get(name)
     extra = tuple(kept.tickers) if kept else ()

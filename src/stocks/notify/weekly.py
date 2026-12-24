@@ -323,7 +323,7 @@ def dividend_cash(
         native = event.cash(position.quantity)
         if native is None:
             continue
-        currency = event.currency or position.currency
+        currency = event.currency or position.price_currency
         try:
             cash[event.ticker] = to_base(native, currency, today, base)
         except Exception:

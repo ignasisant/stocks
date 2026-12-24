@@ -172,12 +172,14 @@ def currency_effect(tbl: pd.DataFrame | None, db: Path, base: str) -> str:
 
     try:
         state = loaders.ledger_state(str(db), loaders.db_mtime(str(db)), base)
-        effect = {
-            p.ticker: (p.cost_native * spot(p.currency, base)[0] - p.cost,
-                       p.currency)
-            for p in state.positions
-            if p.currency != base and p.ticker in tbl.index
-            and _known(tbl.at[p.ticker, "pnl"])}
+        effect = {}
+        for p in state.positions:
+            paid = p.paid_in or {p.currency: p.cost_native}
+            if set(paid) == {base} or p.ticker not in tbl.index \
+                    or not _known(tbl.at[p.ticker, "pnl"]):
+                continue
+            today = sum(native * spot(ccy, base)[0] for ccy, native in paid.items())
+            effect[p.ticker] = (today - p.cost, "+".join(sorted(paid)))
     except Exception as exc:  # noqa: BLE001 — a rate lookup, best-effort
         obs.warn("chat.currency_effect_unavailable",
                  error_type=type(exc).__name__, error=str(exc)[:200])

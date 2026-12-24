@@ -135,7 +135,7 @@ class _Place(TypedDict):
     currency: str | None
 
 
-def _profile(symbol: str) -> _Place:
+def profile(symbol: str) -> _Place:
     """Yahoo's sector, country and quote currency for a symbol, from the
     profile memo the metrics pull just filled (`data.profiles`) — no request
     of its own. A fund has no sector or country; GBp reads as GBP."""
@@ -169,7 +169,7 @@ def _symbol(ticker: str) -> str:
     return ticker
 
 
-def _gather(
+def gather(
     symbols: list[str],
 ) -> tuple[dict[str, tuple[str | None, dict | None]], set[str]]:
     """Kind and metrics per symbol, fetched side by side, and the symbols that
@@ -502,7 +502,7 @@ def returns(account, ccy: str, names: str) -> ReviewReturns:
     """
     asked = parse_tickers(names, MAX_RETURNS, "names")
     etfs = {
-        name: None if is_crypto(name) else SECTOR_ETFS.get(_profile(name)["sector"] or "")
+        name: None if is_crypto(name) else SECTOR_ETFS.get(profile(name)["sector"] or "")
         for name in asked
     }
     benchmarks = list(dict.fromkeys([INDEX, *(etf for etf in etfs.values() if etf)]))
@@ -822,7 +822,7 @@ def judge(
     outside_symbols = {c: _symbol(c) for c in candidates}
 
     with clock("gather"):
-        facts, late = _gather(
+        facts, late = gather(
             list(held_symbols.values()) + list(outside_symbols.values())
         )
     pending = len(late)
@@ -910,7 +910,7 @@ def judge(
     # concentration starts, a cut too dear in tax is staged, and what the
     # sales free is spread — outside any sector already full — before a row
     # is drawn.
-    places = {label: _profile(symbol_of(label)) for label in held_labels}
+    places = {label: profile(symbol_of(label)) for label in held_labels}
     sectors = {label: places[label]["sector"] for label in held_labels}
     names = sum(engine.company(kind_of(label)) for label in held_labels)
     rows = [
@@ -1061,7 +1061,7 @@ def judge(
             was=was(ticker, symbol),
             limits=limits,
         )
-        outside.append((ticker, symbol, kind, _profile(symbol), verdict))
+        outside.append((ticker, symbol, kind, profile(symbol), verdict))
     placed, _ = engine.place_outside(
         [(w, v) for (w, _), v in zip(staged, judged, strict=True)],
         [sectors[label] for label in held_labels],

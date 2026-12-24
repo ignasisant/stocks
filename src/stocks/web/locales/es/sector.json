@@ -115,5 +115,12 @@
   "sector.funds_in": "Rentabilidad en {ccy}, dividendos incluidos.",
   "sector.funds_in_since": "Rentabilidad en {ccy}, dividendos incluidos, desde el {date}, primer día de tu cartera.",
   "sector.funds_disclosed": "Cada fondo publica sus diez mayores posiciones.",
-  "sector.funds_etf_taxed": "Salir de un ETF es una venta que tributa; entre fondos, no."
+  "sector.funds_etf_taxed": "Salir de un ETF es una venta que tributa; entre fondos, no.",
+  "sector.add_label": "Añadir otras empresas al ranking",
+  "sector.added_label": "Empresas que has añadido",
+  "sector.added_badge": "Añadida",
+  "sector.not_added_sector": "{ticker} está en {sector}: añádela allí.",
+  "sector.not_added_unknown": "{ticker} no tiene cifras de empresa que ordenar.",
+  "sector.not_added_late": "{ticker} aún se está cargando. Recarga en un minuto.",
+  "sector.added_place": "{ticker}: puesto {n} de {total} por puntuación."
 }

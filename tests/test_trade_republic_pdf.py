@@ -7,6 +7,8 @@ rows whose date, type word and amounts wrap over two or three lines.
 
 # ruff: noqa: E501 — statement lines are kept whole, as pdfplumber gives them.
 
+import pytest
+
 from stocks.portfolio import revolut_pdf, trade_republic_pdf
 from stocks.portfolio.trade_republic_pdf import (
     CONTRADICTS,
@@ -256,3 +258,62 @@ def test_a_glued_quantity_without_the_balance_before_is_not_guessed():
     res = parse_lines(lines)
     assert not res.transactions
     assert res.skipped[0]["reason"] == trade_republic_pdf.GLUED
+
+
+# As pdfplumber gives today's Spanish statement (a real one of 2026-12-10,
+# names and figures changed): the type word is "Operar", and after a long name
+# it falls between "quantity:" and the quantity.
+OPERAR = [
+    "FECHA TIPO DESCRIPCIÓN ENTRADA SALIDA BALANCE",
+    "12 nov Buy trade US0231351067 AMAZON.COM INC. DL-,01, quantity:",
+    "Operar 1.501,00 € 8.499,00 €",
+    "2026 7.654321",
+    "13 nov",
+    "Operar Buy trade US0378331005 APPLE INC., quantity: 2.5 501,00 € 7.998,00 €",
+    "2026",
+    "09 dic Sell trade US0231351067 AMAZON.COM INC. DL-,01, quantity:",
+    "Operar 999,99 € 8.997,99 €",
+    "2026 5.12345",
+    "RESUMEN DEL BALANCE",
+]
+
+
+def test_the_type_word_between_the_label_and_the_quantity():
+    res = parse_lines(OPERAR)
+    assert not res.skipped
+    assert [(t.date, t.ticker, t.action, t.quantity) for t in res.transactions] == [
+        ("2026-11-12", "US0231351067", "buy", 7.654321),
+        ("2026-11-13", "US0378331005", "buy", 2.5),
+        ("2026-12-09", "US0231351067", "sell", 5.12345),
+    ]
+    assert res.transactions[0].note == "trade_republic AMAZON.COM INC. DL-,01"
+
+
+def test_a_type_word_of_another_language_does_not_hide_the_quantity():
+    res = parse_lines([line.replace("Operar", "Negociar") for line in OPERAR])
+    assert [t.quantity for t in res.transactions] == [7.654321, 2.5, 5.12345]
+
+
+def test_a_booking_copied_out_of_the_pdf_and_pasted():
+    """What the same reader tried next, and got "columns could not be matched"."""
+    from stocks.portfolio import autodetect
+
+    pasted = """09 dic
+2026
+Operar
+Sell trade US0231351067 AMAZON.COM INC. DL-,01, quantity:
+5.12345
+999,99 € 8.997,99 €"""
+    found, _, _ = autodetect._parsers("pasted.csv", pasted.encode())
+    assert found and found.platform == "trade_republic"
+    (sale,) = found.result.transactions
+    assert (sale.date, sale.ticker, sale.action, sale.quantity) == (
+        "2026-12-09", "US0231351067", "sell", 5.12345)
+    assert sale.price == pytest.approx(999.99 / 5.12345)
+    assert not found.result.skipped
+
+
+def test_the_csv_export_is_not_taken_for_copied_text():
+    header = "datetime,category,type,symbol,name,shares,price,amount,currency"
+    row = "2026-12-09,TRADING,BUY,US0231351067,Amazon,1,200,-200,EUR"
+    assert not trade_republic_pdf.is_copied(header + chr(10) + row)

@@ -672,6 +672,7 @@ export type CohortRow = {
   "judged": CohortJudged | null;
   "size": string | null;
   "growth": boolean;
+  "added": boolean;
 };
 
 export type CoinHarvest = {
@@ -2725,6 +2726,12 @@ export type NewsFeed = {
   "filings": FeedFiling[];
 };
 
+export type NotAdded = {
+  "ticker": string;
+  "reason": string;
+  "sector": string | null;
+};
+
 export type Offer = {
   "id": string;
   "owner": string;
@@ -3790,6 +3797,7 @@ export type SectorCohort = {
   "ascending": boolean;
   "podium": string[];
   "rows": CohortRow[];
+  "not_added": NotAdded[];
   "tech_podium": string[];
   "tech_rows": CohortRow[];
   "metric_keys": string[];

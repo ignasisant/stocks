@@ -62,7 +62,7 @@ tax replay (see stocks.portfolio.tax). `*_native` stays in the trade currency.
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import date as _date
 from datetime import timedelta as _timedelta
 
@@ -136,6 +136,19 @@ class Position:
     cost: float
     cost_native: float
     currency: str
+    # What was paid in each currency, for a holding paid in more than one (the
+    # same share at a dollar broker and a euro one); empty otherwise. Two
+    # currencies do not add up, so `currency` is then the reporting one and
+    # `cost_native` is `cost`.
+    paid_in: dict[str, float] = field(default_factory=dict)
+    # The listing's currency when it is known not to be `currency`: a US share
+    # partly paid in euros is still priced in dollars.
+    quoted: str = ""
+
+    @property
+    def price_currency(self) -> str:
+        """What a price of it is in while its listing is unknown."""
+        return self.quoted or self.currency
 
     @property
     def avg_cost(self) -> float:
@@ -190,14 +203,33 @@ def build(
         prefetch(((t.date, t.currency) for t in transactions), quote=base)
         to_base = converter(base)
     if matching == "s104":
-        return _build_s104(transactions, to_base)
+        positions, realized = _build_s104(transactions, to_base)
+        positions = _one_currency(positions, transactions, base)
+        return _with_quote(positions, transactions), realized
     if matching == "average":
-        return _build_average(transactions, to_base, base)
+        positions, realized = _build_average(transactions, to_base, base)
+        positions = _one_currency(positions, transactions, base)
+        return _with_quote(positions, transactions), realized
     lots, realized = _matched(transactions, to_base,
                               newest_first=matching == "lifo", switches=switches)
-    positions = [_aggregate(t, q) for t, q in lots.items() if _total_qty(q) > 1e-9]
+    positions = [
+        _aggregate(t, q, base) for t, q in lots.items() if _total_qty(q) > 1e-9
+    ]
     positions.sort(key=lambda p: p.ticker)
-    return positions, realized
+    return _with_quote(positions, transactions), realized
+
+
+def _with_quote(
+    positions: list[Position], transactions: list[Transaction]
+) -> list[Position]:
+    """Each position told when its price is in dollars and its basis is not."""
+    traded = transfers.traded_in(transactions)
+    return [
+        replace(p, quoted="USD")
+        if traded.get(p.ticker) == "USD" and p.currency != "USD" and "." not in p.ticker
+        else p
+        for p in positions
+    ]
 
 
 def open_lots(
@@ -469,9 +501,9 @@ def _return_capital(holdings, tx: Transaction, to_base: ToBase, currency: str) -
             over += cut - h.cost
             h.cost = h.cost_native = 0.0
             continue
-        native = (
-            tx.price * part if tx.currency == currency else h.cost_native * cut / h.cost
-        )
+        # A lot knows its own currency: one name can be held in two.
+        own = getattr(h, "currency", currency)
+        native = tx.price * part if tx.currency == own else h.cost_native * cut / h.cost
         h.cost -= cut
         h.cost_native = max(0.0, h.cost_native - native)
     return over
@@ -506,14 +538,36 @@ def _capital_excess(tx: Transaction, over: float, buy_date: str) -> list[Realize
     ]
 
 
-def _aggregate(ticker: str, queue: deque[Lot]) -> Position:
+def _aggregate(ticker: str, queue: deque[Lot], base: str) -> Position:
+    paid: dict[str, float] = defaultdict(float)
+    for lot in queue:
+        paid[lot.currency] += lot.cost_native
+    cost = sum(lot.cost for lot in queue)
+    mixed = len(paid) > 1
     return Position(
         ticker=ticker,
         quantity=sum(lot.quantity for lot in queue),
-        cost=sum(lot.cost for lot in queue),
-        cost_native=sum(lot.cost_native for lot in queue),
-        currency=queue[0].currency if queue else "EUR",
+        cost=cost,
+        cost_native=cost if mixed else sum(paid.values()),
+        currency=base if mixed else next(iter(paid), "EUR"),
+        paid_in=dict(paid) if mixed else {},
     )
+
+
+def _one_currency(
+    positions: list[Position], transactions: list[Transaction], base: str
+) -> list[Position]:
+    """`_aggregate`'s rule for an averaged holding: bought in two currencies,
+    its native cost is a sum of unlike money, so the reporting one stands in.
+    No lot is left to say what was paid in each (`paid_in` stays empty)."""
+    bought: dict[str, set[str]] = defaultdict(set)
+    for tx in transactions:
+        if tx.action == "buy":
+            bought[tx.ticker].add(tx.currency)
+    return [
+        replace(p, currency=base, cost_native=p.cost) if len(bought[p.ticker]) > 1 else p
+        for p in positions
+    ]
 
 
 def _total_qty(queue: deque[Lot]) -> float:

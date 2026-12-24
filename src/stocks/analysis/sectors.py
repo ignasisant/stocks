@@ -381,7 +381,7 @@ def _usd_rate(currency: str | None) -> float | None:
         return None
 
 
-def _with_cap_usd(rows: list[dict]) -> list[dict]:
+def with_cap_usd(rows: list[dict]) -> list[dict]:
     """Copies of `rows` carrying `market_cap_usd`. Yahoo states the cap in
     the quote currency's major unit (pounds for a pence line), so only the
     rate applies. Kept here, not in `compute_metrics`: no score reads it."""
@@ -531,7 +531,7 @@ def scan_sector(
     cohort = list(dict.fromkeys([*etf_candidates(sector),
                                  *(s.upper() for s in extra)]))
     fetched = fetch_metrics_many(cohort, drop_funds=True) if cohort else []
-    metrics = _identify(_with_cap_usd(_one_class(fetched)))
+    metrics = _identify(with_cap_usd(_one_class(fetched)))
     # The technical table keeps to the same names: one class per company.
     twins = {r.get("ticker") for r in fetched} - {r.get("ticker") for r in metrics}
     cohort = [t for t in cohort if t not in twins]
@@ -592,7 +592,7 @@ def _scan_growth(growth: tuple[str, ...], cohort: set[str]) -> list[dict]:
                  error_type=type(exc).__name__, error=str(exc)[:200])
         return []
     rows = _identify(
-        [r for r in _with_cap_usd(rows) if in_growth_band(r.get("market_cap_usd"))])
+        [r for r in with_cap_usd(rows) if in_growth_band(r.get("market_cap_usd"))])
     if rows:
         frames.fill_gaps(rows)
     return rows
