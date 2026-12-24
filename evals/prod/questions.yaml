@@ -579,6 +579,18 @@
     - Points to the earnings calendar page
   opens: earnings
 
+# ------------------------------------------------------------------ shared
+
+- id: shared-invite
+  area: shared
+  kind: howto
+  message: "¿Cómo dejo que mi hermano vea mi cartera sin que vea cuánto dinero tengo?"
+  goals:
+    - Says it is done from Settings, under sharing the portfolio, by typing his exact email
+    - Names the percentages-only choice as the one that shows no amounts
+    - Says he has to accept and that it can be stopped at any time
+  opens: profile
+
 # Rated down in prod 2026-11-08: read fourteen days forward, answered that
 # nothing had been reported. 2026-11-09 the reader showed the recap they
 # expected: the book against the index, then each print with its quarter,

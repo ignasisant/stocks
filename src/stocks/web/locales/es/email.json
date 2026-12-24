@@ -69,5 +69,7 @@
   "email.unsub_button": "Darse de baja",
   "email.unsub_done_title": "Te has dado de baja",
   "email.unsub_done_body": "No más correos de los viernes. Puedes reactivarlo en Ajustes, Notificaciones.",
-  "email.unsub_invalid": "Este enlace no es válido. Desactiva el correo en Ajustes, Notificaciones."
+  "email.unsub_invalid": "Este enlace no es válido. Desactiva el correo en Ajustes, Notificaciones.",
+  "email.circle_subject": "{owner} ha compartido una cartera contigo en MyBrainStock",
+  "email.circle_text": "{owner} quiere compartir su cartera contigo en MyBrainStock. Inicia sesión con esta dirección de correo para aceptar: {url}"
 }

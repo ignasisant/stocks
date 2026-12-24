@@ -42,6 +42,8 @@ const ANSWERS = "answers";
 const META = "meta";
 /** The one URL a kept copy may never answer, because it decides who reads. */
 const WHO = "/api/v1/me";
+/** Somebody else's book: theirs to take back, so no copy stays on this device. */
+const THEIRS = "/api/v1/sharing/view/";
 const MAX_ENTRIES = 150;
 const MAX_AGE_MS = 7 * 86_400_000;
 /** What the device stowed for itself, under keys no URL can collide with. */
@@ -99,10 +101,11 @@ export function setShelf(next: Shelf | null): void {
  * Whether a screen opening may be shown the kept copy of `url`.
  *
  * Exported for `shell/api`, which asks before reading the shelf so `/me`
- * always goes to the network.
+ * always goes to the network, and so does a book shared with the reader: a
+ * kept copy would still be on screen after its owner stopped sharing it.
  */
 export function keepable(url: string): boolean {
-  return url !== WHO;
+  return url !== WHO && !url.startsWith(THEIRS);
 }
 
 /**
@@ -116,7 +119,7 @@ export function landed(url: string, body: unknown): void {
   }
   const s = shelf;
   const gate = ready;
-  if (!s || !gate) return;
+  if (!s || !gate || !keepable(url)) return;
   gate
     .then((ok) => (ok ? s.write({ url, at: Date.now(), body }) : undefined))
     .catch(() => undefined);

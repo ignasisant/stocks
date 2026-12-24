@@ -36,6 +36,9 @@ const LINES: Record<string, string> = {
   // The start card's plan and notifications nodes: a name with no path draws
   // nothing, and those two steps were empty circles.
   flag: "M5 21V4M5 4h11l-2 4 2 4H5",
+  // Shared with me: two people, the second behind the first.
+  group:
+    "M3 20c.8-3.2 3-5 6-5s5.2 1.8 6 5M5.5 8a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0M16 5.2a3.5 3.5 0 0 1 0 6.6M18 15.3c1.7.6 3 2.2 3.7 4.7",
   notifications: "M6 17v-6a6 6 0 0 1 12 0v6M4 17h16M10 20.5a2 2 0 0 0 4 0",
   menu: "M4 6h16M4 12h16M4 18h16",
   side_panel:

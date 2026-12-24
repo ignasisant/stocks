@@ -1,0 +1,235 @@
+/*
+ * Shared with me: the inbox and a read-only book.
+ *
+ * Full width of the main column (no cap on the page); only a sentence of copy
+ * keeps a measure. Laid out by container queries on `ag-main`, so it narrows
+ * with the chat drawer rather than with the window. Colours, radii and sizes
+ * are the `--ag-*` properties the document carries.
+ */
+
+.sh-title {
+  margin: 0 0 0.5rem;
+  font-family: var(--ag-font-display);
+  font-size: var(--ag-fs-2xl);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: var(--ag-track-2xl);
+  text-wrap: balance;
+}
+
+.sh-lead,
+.sh-note,
+.sh-empty {
+  max-width: 68ch;
+  margin: 0 0 1rem;
+  color: var(--ag-text-secondary);
+  text-wrap: pretty;
+}
+
+.sh-note {
+  font-size: var(--ag-fs-sm);
+}
+
+.sh-back {
+  display: inline-flex;
+  margin: 0 0 0.75rem;
+  text-decoration: none;
+}
+
+.sh-acts .pr-btn,
+.sh-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.sh-table + .sh-note {
+  margin-top: 0.7rem;
+}
+
+.sh-count {
+  margin-left: 0.5rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: var(--ag-surface-hover);
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+  font-weight: 600;
+}
+
+.sh-banner {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--ag-border-field);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-surface-brand-band);
+  color: var(--ag-text-primary);
+  font-size: var(--ag-fs-md);
+  font-weight: 600;
+}
+
+.sh-banner svg {
+  flex: none;
+}
+
+.sh-sub {
+  display: block;
+  margin: 0.4rem 0 0.4rem;
+  font-weight: 600;
+}
+
+.sh-see {
+  display: grid;
+  gap: 0.4rem 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.sh-see li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  line-height: 1.4;
+}
+
+.sh-see svg {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.sh-see .ok svg {
+  color: var(--ag-up);
+}
+
+.sh-see .no {
+  color: var(--ag-text-secondary);
+}
+
+.sh-emptycard {
+  max-width: 68ch;
+}
+
+.sh-lists {
+  display: grid;
+  gap: 1rem;
+}
+
+.sh-card {
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-lg);
+  background: var(--ag-surface-raised);
+  padding: 1rem 1.1rem;
+}
+
+.sh-card > h2 {
+  margin: 0 0 0.6rem;
+  font-size: var(--ag-fs-lg);
+  font-weight: 600;
+}
+
+.sh-rows {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sh-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.sh-who {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sh-meta {
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+}
+
+.sh-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.sh-table {
+  margin-top: 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-lg);
+  background: var(--ag-surface-raised);
+}
+
+.sh-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.sh-table th,
+.sh-table td {
+  padding: 0.6rem 0.8rem;
+  border-bottom: 1px solid var(--ag-border);
+  text-align: left;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.sh-table thead th {
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+}
+
+.sh-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.sh-table .num {
+  text-align: right;
+}
+
+.sh-table .tone-up {
+  color: var(--ag-up);
+}
+
+.sh-table .tone-down {
+  color: var(--ag-down);
+}
+
+/* A phone: the first column keeps its place while the figures scroll. */
+@container ag-main (max-width: 40rem) {
+  /* The symbol and its logo are enough on a phone: the name would push
+     the return off the screen. */
+  .sh-table .ag-tick-name {
+    display: none;
+  }
+  .sh-table th:first-child {
+    position: sticky;
+    left: 0;
+    background: var(--ag-surface-raised);
+  }
+  .sh-row {
+    align-items: flex-start;
+  }
+}
+
+@media (pointer: coarse) {
+  .sh-acts .pr-btn {
+    min-height: 44px;
+  }
+}

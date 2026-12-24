@@ -25,6 +25,7 @@ import {
 import type { Jurisdictions } from "./data";
 import { ConnectorCard } from "./ConnectorCard";
 import { Sessions } from "./Sessions";
+import { CircleCard } from "./CircleCard";
 import { SharedLinks } from "./SharedLinks";
 import { DeleteAccount } from "./DeleteAccount";
 import { residenceClash } from "../../shell/residence";
@@ -451,6 +452,10 @@ export function Preferences({
           <Sessions />
           <SharedLinks />
         </Card>
+        {/* Named people who may read the book, owner side: invite, change
+            what they see, stop. A signed-in account's own choice, so the
+            owner of the deployment (the CLI's book) has it too. */}
+        <CircleCard />
         {/* The other half of the promise the privacy policy makes: the data
             can be taken out, and it can be erased. Never offered to the
             owner: that "account" is the repo-root files the CLI shares, and

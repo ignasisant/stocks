@@ -69,5 +69,7 @@
   "email.unsub_button": "Unsubscribe",
   "email.unsub_done_title": "You are unsubscribed",
   "email.unsub_done_body": "No more Friday emails. Turn it back on in Settings, Notifications.",
-  "email.unsub_invalid": "This link is not valid. Turn the email off in Settings, Notifications."
+  "email.unsub_invalid": "This link is not valid. Turn the email off in Settings, Notifications.",
+  "email.circle_subject": "{owner} shared a portfolio with you on MyBrainStock",
+  "email.circle_text": "{owner} wants to share their portfolio with you on MyBrainStock. Sign in with this email address to accept: {url}"
 }

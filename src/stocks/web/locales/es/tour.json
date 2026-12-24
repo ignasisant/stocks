@@ -337,5 +337,10 @@
   "tour.walk_today_kpis_h": "Tu cartera frente al índice",
   "tour.walk_today_kpis_b": "Con el mismo dinero, desde tu primer día, para que una ventana corta no la favorezca.",
   "tour.walk_today_tabs_h": "Una sección cada vez",
-  "tour.walk_today_tabs_b": "Alertas, noticias, insiders, macro: abre una pestaña para ver toda la lista."
+  "tour.walk_today_tabs_b": "Alertas, noticias, insiders, macro: abre una pestaña para ver toda la lista.",
+  "tour.shared_title": "Carteras compartidas",
+  "tour.shared_body": "Invita a alguien por email desde **Ajustes** y elige qué ve: solo porcentajes o todo. Lo que otros comparten contigo se abre en **Compartidas conmigo**.",
+  "tour.shared_cta": "Abrir Compartidas conmigo",
+  "tour.news_2026_12_shared_title": "Comparte tu cartera",
+  "tour.news_2026_12_shared_body": "Invita a alguien por email, elige qué ve y deja de compartir cuando quieras."
 }
