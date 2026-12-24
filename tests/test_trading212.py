@@ -121,3 +121,16 @@ def test_a_split_is_the_ratio_of_its_two_rows():
     assert split.date == "2024-10-09"
     # Half a pair says no ratio: left to the validation, as before.
     assert [s["ticker"] for s in result.skipped] == ["MSFT"]
+
+
+def test_the_isin_and_name_beside_a_code_come_along():
+    """Without the ISIN a euro "SAN" (Santander) read as Sanofi's."""
+    text = (
+        "Action,Time,ISIN,Ticker,Name,No. of shares,Price / share,"
+        "Currency (Price / share),Exchange rate,Total,Currency (Total),ID\n"
+        "Market buy,2025-02-27 10:00:00,ES0113900J37,SAN,Banco Santander,"
+        "20,6.20,EUR,1,124.00,EUR,E0\n"
+    )
+    result = trading212.parse_csv(text)
+    assert result.isins == {"SAN": "ES0113900J37"}
+    assert result.names == {"SAN": "Banco Santander"}

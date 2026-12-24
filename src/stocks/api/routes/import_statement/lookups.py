@@ -156,6 +156,12 @@ class _Lookup:
     def __call__(self, ticker: str) -> bool | None:
         if ticker in self.answers:
             return self.answers[ticker]
+        # A code the map places has its answer: `_listed` would say True
+        # whatever the quote check said, and Yahoo quotes the line, not the
+        # bare code. Asking anyway cost a file of European ETFs 14 seconds.
+        if symbols.code_symbol(ticker):
+            self.answers[ticker] = True
+            return True
         answer = self._ask(ticker)
         if answer is not True:
             listed = self._listed(ticker)

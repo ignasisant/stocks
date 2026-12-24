@@ -30,6 +30,7 @@ from collections.abc import Callable, Iterable
 from stocks import atomic
 from stocks.config import DATA_DIR
 from stocks.data import openfigi
+from stocks.data.crypto import is_crypto
 from stocks.data.http import get_json
 from stocks.fuzzy import MIN_QUERY
 
@@ -357,7 +358,11 @@ def symbol_for_isin(isin: str) -> str | None:
     if not is_isin(key):
         return None
     cache = _load_isin_cache()
-    if hit := cache.get(key):
+    hit = cache.get(key)
+    if hit and hit.endswith(".IR") and (sec := openfigi.known(key)):
+        # Kept before an Irish ETF stopped having a "home" in Dublin.
+        hit = None if openfigi.irish_etf(sec) else hit
+    if hit:
         if on_floor(hit) and key not in _floor_rechecked and _open_end_known(key):
             # Cached before funds were looked up by price: a floor quote is a
             # dealer's, and the fund's own NAV line may be findable now. Only
@@ -700,7 +705,10 @@ def code_symbol(code: str) -> str | None:
 
     No network, ever: this sits in `fetch.resolve`, under every price lookup.
     """
-    return _load_code_cache().get((code or "").strip().upper())
+    key = (code or "").strip().upper()
+    # A coin's pair is its own line. "AVAX-EUR" was once searched for as a code
+    # and kept as AVAX-EUR.PA, an exchange-traded note with another price.
+    return None if is_crypto(key) else _load_code_cache().get(key)
 
 
 def resolved_codes() -> dict[str, str]:
@@ -735,6 +743,27 @@ def _home_by_isin(
         if symbol != found and (vet is None or vet(symbol) is True):
             return symbol
     return None
+
+
+def is_line_of(code: str, currency: str, isin: str) -> bool | None:
+    """Whether the map's answer for `code` is a line of `isin`; None when
+    nothing here can say (no mapped line, or no registry entry for the ISIN).
+
+    Only the search's own answer is judged: an alias written by hand stays."""
+    line = code_symbol(code)
+    if not line or on_floor(line):
+        return None
+    lines = openfigi.candidates(isin, _VENUES.get(currency.upper(), ()))
+    if not lines or line == symbol_for_isin(isin):
+        return None if not lines else True
+    return line in lines
+
+
+def line_of_isin(
+    isin: str, currency: str, vet: Callable[[str], bool | None] | None = None
+) -> str | None:
+    """The line `isin` trades under in `currency` (`_home_by_isin`)."""
+    return _home_by_isin(isin, _VENUES.get(currency.upper(), ()), vet)
 
 
 def _home_by_name(
@@ -816,7 +845,7 @@ def symbol_for_code(
     cur = (currency or "").strip().upper()
     wanted = _normalized(key, cur)
     venues = _VENUES.get(cur) or (("",) if cur == "USD" and wanted != key else ())
-    if not venues or not _CODE_RE.match(wanted):
+    if not venues or not _CODE_RE.match(wanted) or is_crypto(key):
         return None
     hit = code_symbol(key)
     homing = bool(isin or vet) and key not in _code_settled

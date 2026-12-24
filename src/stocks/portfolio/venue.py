@@ -53,7 +53,7 @@ COIN_TOLERANCE = 0.25
 
 # Lines Yahoo quotes in the minor unit (London pence, JSE cents, TASE agorot)
 # while brokers book either unit under one code.
-_MINOR_UNIT = {"GBP", "GBX", "ZAR", "ZAC", "ILS", "ILA"}
+MINOR_UNIT = {"GBP", "GBX", "ZAR", "ZAC", "ILS", "ILA"}
 
 # The major unit an exchange rate is published for; `agrees` scales by 100.
 _MAJOR = {"GBX": "GBP", "ZAC": "ZAR", "ILA": "ILS"}
@@ -148,7 +148,7 @@ def agrees(
 ) -> bool | None:
     """Whether `symbol` closed near every sampled fill; None when no sampled
     day has a close at all (unlisted there, or Yahoo could not be asked)."""
-    units = (1.0, 0.01, 100.0) if currency in _MINOR_UNIT else (1.0,)
+    units = (1.0, 0.01, 100.0) if currency in MINOR_UNIT else (1.0,)
     seen = False
     for day, price in samples:
         last = close(symbol, day)

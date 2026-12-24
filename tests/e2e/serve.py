@@ -107,6 +107,9 @@ def _seal_accounts(root: Path) -> None:
     from stocks.web import shares
 
     shares.SHARES_DIR = root / "shares"
+    from stocks.portfolio import circle
+
+    circle.INBOX_DIR = root / "circle"
     insiders.FORM4_CACHE = root / "form4.json"
     insiders.clear_form4_cache()
 

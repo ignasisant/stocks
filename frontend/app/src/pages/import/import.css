@@ -2872,10 +2872,16 @@
   min-height: 44px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
 }
 
 .im-where[open] > summary {
   color: var(--ag-text-primary);
+}
+
+.im-where[open] > summary .im-glyph,
+.ims-under[open] > summary .im-glyph {
+  transform: rotate(180deg);
 }
 
 /* What the batch moves: one row per figure so no amount is ever cut short, the

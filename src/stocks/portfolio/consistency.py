@@ -101,6 +101,10 @@ Kind = Literal[
     # split or unit to explain it: probably another company. The reader is
     # asked which it is (import), and answers in `import.ticker_answer`.
     "ticker_doubt",
+    # One row of a statement whose price is a power of ten off its day's close,
+    # or the only fill of its name that is nowhere near one: a comma read
+    # wrong. The reader is asked before the import (`price_doubts`).
+    "price_doubt",
     # Half a merger: a `merger_out` or `merger_in` with no partner on its day
     # (one of the pair deleted), or two pairs one day the ratio cannot tell
     # apart. Left out of the replay rather than guessed (mergers.resolve).

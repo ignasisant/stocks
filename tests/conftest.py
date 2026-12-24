@@ -701,12 +701,13 @@ def _no_ticker_doubts():
     module level, before this runs).
     Restored by hand for the reason `_own_free_llm_counter` gives.
     """
-    from stocks.api.routes.import_statement import doubts
+    from stocks.api.routes.import_statement import doubts, price_doubts
 
-    before = doubts.find
+    before, priced = doubts.find, price_doubts.find
     doubts.find = lambda rows: {}
+    price_doubts.find = lambda rows: {}
     yield
-    doubts.find = before
+    doubts.find, price_doubts.find = before, priced
 
 
 # --------------------------------------------------------------- the session

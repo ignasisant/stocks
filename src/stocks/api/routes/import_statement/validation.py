@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 from fastapi import HTTPException, status
@@ -24,6 +25,7 @@ from stocks.portfolio import (
     demo,
     ledger,
     positions,
+    starter,
     transfers,
     venue,
 )
@@ -107,6 +109,9 @@ def _money(
     (`quote_unit`): buys less sales is what the batch adds to the book's value.
     """
     today = datetime.now(UTC).date().isoformat()
+    # One request a currency for the whole statement. Day by day, a hundred
+    # trade dates outlast the budget and the page loses every total.
+    fx.prefetch(((c.tx.date, quote_unit(c.tx.currency)[0] or "") for c in rows), base)
     out: list[tuple[float | None, float | None]] = []
     for checked in rows:
         tx = checked.tx
@@ -221,9 +226,84 @@ def _real_rows(account) -> list:
 
 RELABEL_BUDGET_S = 12.0  # every listing check one statement makes, together
 _RELABEL_WORKERS = 4
+ISIN_BUDGET_S = 8.0  # every ISIN of one statement placed, together
+_ISIN_WORKERS = 8
+# How far a fill sits from the mapped line's close before the map is taken to
+# mean another company: the doubt's band, not the one a venue is picked on.
+_DENIED = 0.2
 
 
-def _relabels(rows: list, prior: list) -> dict[tuple[str, str], str]:
+def _isin_moves(rows: list, isins: dict[str, str]) -> dict[tuple[str, str], str]:
+    """The bare codes whose own ISIN says the shared map means another company.
+
+    The map holds one line per code for every account, and a code is not one
+    company: "SAN" is Sanofi in Paris and Santander in Madrid, whichever was
+    imported first. The ISIN printed beside it settles that without a price,
+    so those rows are read under the ISIN's line and the map is left alone.
+    A code nothing maps yet is placed by its ISIN on the way.
+    """
+    keys = [k for k in venue.keys(rows, []) if k[0] in isins]
+    if not keys or fetch.throttle_remaining() > 0:
+        return {}
+
+    def ask(key: tuple[str, str]) -> str | None:
+        code, currency = key
+        sampled = venue.samples(key, rows)
+
+        def vet(symbol: str) -> bool | None:
+            return venue.agrees(symbol, sampled, currency, fetch.close_on)
+
+        if fetch.resolve(code) == code:
+            symbols.symbol_for_code(
+                code, currency, isin=isins[code], vet=vet if sampled else None
+            )
+            return None
+        if symbols.is_line_of(code, currency, isins[code]) is not False:
+            return None
+        return symbols.line_of_isin(isins[code], currency, vet if sampled else None)
+
+    pool = ThreadPoolExecutor(max_workers=min(len(keys), _ISIN_WORKERS))
+    try:
+        asked = {pool.submit(ask, key): key for key in keys}
+        done, _ = wait(asked, timeout=ISIN_BUDGET_S)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    moved: dict[tuple[str, str], str] = {}
+    for future in done:
+        if future.exception() is not None:
+            obs.warn("api.import_isin_failed", ticker=asked[future][0],
+                     error_type=type(future.exception()).__name__)
+        elif symbol := future.result():
+            moved[asked[future]] = symbol
+    if moved:
+        obs.event("api.import_isin_moved", n=len(moved),
+                  codes=sorted(f"{c}/{cur}->{s}" for (c, cur), s in moved.items()))
+    return moved
+
+
+def _same_shares(
+    moved: dict[tuple[str, str], str], prior: list
+) -> dict[tuple[str, str], str]:
+    """The part of `moved` that holds for the book's own rows of the code: its
+    fills closed on that line. Another broker's "SAN" may be the other one."""
+    return {
+        key: symbol
+        for key, symbol in moved.items()
+        if (sampled := venue.samples(key, prior))
+        and _within(
+            lambda symbol=symbol, key=key, sampled=sampled: venue.agrees(
+                symbol, sampled, key[1], fetch.close_on
+            ),
+            LOOKUP_BUDGET_S,
+            None,
+            ticker=key[0],
+        )
+    }
+
+
+def _relabels(
+    rows: list, prior: list, isins: dict[str, str] | None = None
+) -> dict[tuple[str, str], str]:
     """The bare codes this batch, or the book it lands in, really traded as.
 
     `venue.pick` per code, with every question it asks bounded like the
@@ -240,10 +320,19 @@ def _relabels(rows: list, prior: list) -> dict[tuple[str, str], str]:
     def left() -> float:
         return asker.deadline - time.monotonic()
 
-    def quoted(code: str) -> bool:
-        # A code watchlist.yaml (or an earlier search) already maps is
-        # priced as that answer; the hand-written one wins.
-        return fetch.resolve(code) == code and asker._ask(code) is True
+    proven = isins or {}
+
+    def quoted(code: str, currency: str) -> bool:
+        # A code watchlist.yaml maps is priced as that answer: the
+        # hand-written one wins. An earlier search's answer stands too, unless
+        # the fills deny it: it was some other statement's "SAN".
+        line = fetch.resolve(code)
+        if line == code:
+            return asker._ask(code) is True
+        if code in proven or line != symbols.code_symbol(code):
+            return False
+        sampled = venue.samples((code, currency), rows)
+        return venue.agrees(line, sampled, currency, close, _DENIED) is False
 
     def candidates(code: str, currency: str) -> list[str]:
         if left() <= 0:
@@ -265,8 +354,9 @@ def _relabels(rows: list, prior: list) -> dict[tuple[str, str], str]:
             ticker=symbol,
         )
 
-    def usd_rate(currency: str, day: str) -> float | None:
-        if left() <= 0:
+    def usd_rate(code: str, currency: str, day: str) -> float | None:
+        # A mapped code has no bare dollar line to weigh against a venue's.
+        if left() <= 0 or fetch.resolve(code) != code:
             return None
         return _within(
             lambda: fx.rate_on(day, "USD", currency),
@@ -283,10 +373,10 @@ def _relabels(rows: list, prior: list) -> dict[tuple[str, str], str]:
                 key,
                 rows,
                 prior,
-                quoted=quoted,
+                quoted=partial(quoted, currency=key[1]),
                 candidates=candidates,
                 close=close,
-                usd_rate=usd_rate,
+                usd_rate=partial(usd_rate, key[0]),
             ): key
             for key in keys
         }
@@ -335,6 +425,14 @@ def _place_isins(isins: set[str]) -> None:
         _within(lambda: openfigi.securities(isins), LOOKUP_BUDGET_S, None)
 
 
+def _baseline(account, incoming) -> list[ledger.Transaction]:
+    """The book a batch is checked against: without the example's rows, and
+    without the positions typed from memory this batch stands in for."""
+    book = _real_rows(account)
+    gone = {t.id for t in starter.superseded(book, incoming)}
+    return [t for t in book if t.id not in gone]
+
+
 def _validated(account, parsed: ParseResult, *, wipe: bool = False):
     """Validate a read against this account's own ledger and watchlist.
 
@@ -360,15 +458,29 @@ def _validated(account, parsed: ParseResult, *, wipe: bool = False):
     Returns the validation and the tickers Yahoo said it does not list
     (`_Lookup.disowned`).
     """
-    prior = [] if wipe else _real_rows(account)
+    prior = [] if wipe else _baseline(account, parsed.transactions)
     known = known_tickers(account.watchlist, account.db)
     known -= fetch.unlisted(known)
-    moved = _relabels(parsed.transactions, prior)
+    _place_isins(
+        set(parsed.isins.values())
+        | {t.ticker for t in parsed.transactions if symbols.is_isin(t.ticker)}
+    )
+    told = _isin_moves(parsed.transactions, parsed.isins)
+    if told:
+        parsed.transactions = venue.relabeled(parsed.transactions, told)
+        venue.relabel_skipped(parsed.skipped, told)
+        known |= set(told.values())
+    ours = _same_shares(told, prior)
+    prior = venue.relabeled(prior, ours)
+    moved = _relabels(parsed.transactions, prior, parsed.isins)
     if moved:
         parsed.transactions = venue.relabeled(parsed.transactions, moved)
         venue.relabel_skipped(parsed.skipped, moved)
         prior = venue.relabeled(prior, moved)
         known |= set(moved.values())
+    for (code, _), symbol in (*told.items(), *moved.items()):
+        if name := parsed.names.get(code):
+            parsed.names.setdefault(symbol, name)
     currencies: dict[str, str] = {}
     for tx in parsed.transactions:
         currencies.setdefault(tx.ticker, tx.currency)
@@ -377,9 +489,6 @@ def _validated(account, parsed: ParseResult, *, wipe: bool = False):
         for ticker, currency in currencies.items()
     }
     lookup = _Lookup(currencies, parsed.isins, samples)
-    _place_isins(
-        set(parsed.isins.values()) | {t for t in currencies if symbols.is_isin(t)}
-    )
     lookup.home()
     lookup.place()
 
@@ -389,7 +498,7 @@ def _validated(account, parsed: ParseResult, *, wipe: bool = False):
         return lookup(ticker)
 
     validation = validate(parsed, prior, known=known, lookup=listed, splits=_splits)
-    validation.relabeled = moved
+    validation.relabeled = {**ours, **moved}
     return validation, lookup.disowned
 
 

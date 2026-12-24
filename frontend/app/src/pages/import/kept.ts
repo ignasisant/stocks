@@ -19,7 +19,7 @@
  */
 
 import type { Outcome, Preview, Staged } from "./api";
-import type { Fix } from "./fixes";
+import type { Review } from "./doubts";
 import type { WipeChoice } from "./Wipe";
 
 /**
@@ -35,8 +35,8 @@ type Kept = {
   platform: string;
   answer?: { platform: string; wipe: boolean; outcome: Promise<Outcome<Preview>> };
   anchor?: Anchor;
-  /** The reader's word on the tickers of one reading (`fixes.ts`). */
-  fixes?: { reading: string; list: Fix[] };
+  /** The review of one reading, as far as the reader has answered it. */
+  review?: { reading: string; state: Review; total: number };
 };
 
 let kept: Kept | null = null;
@@ -60,7 +60,9 @@ export function keep(staged: Staged | null, wipe: WipeChoice, platform: string):
 
 /** Drop the answer: something wrote, and it was validated against the old book. */
 export function forget(): void {
-  if (kept) delete kept.answer;
+  if (!kept) return;
+  delete kept.answer;
+  delete kept.review;
 }
 
 /**
@@ -88,15 +90,15 @@ export function preview(
 }
 
 /**
- * The tickers the reader corrected on `reading`, for the way back. They
- * outlive `forget`: a preview asked again reads the same bytes to the same
- * names, and the reader should not have to correct them twice.
+ * The review of `reading` as the reader left it, for the way back. It goes with
+ * the answer it was made of: a write moves the book, and a lot checked against
+ * the old one has to be checked again.
  */
-export const fixesOf = (reading: string): Fix[] =>
-  kept?.fixes?.reading === reading ? kept.fixes.list : [];
+export const reviewOf = (reading: string): { state: Review; total: number } | null =>
+  kept?.review?.reading === reading ? kept.review : null;
 
-export function keepFixes(reading: string, list: Fix[]): void {
-  if (kept) kept.fixes = { reading, list };
+export function keepReview(reading: string, state: Review, total: number): void {
+  if (kept) kept.review = { reading, state, total };
 }
 
 const plainClick = (event: MouseEvent) =>

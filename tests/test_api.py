@@ -919,6 +919,14 @@ WRITES = {
     # again, and a token that could set it would retire an announcement the
     # account never saw.
     ("/v1/onboarding/seen", "post"),
+    # Which app an account with no book sees: "I don't invest yet" opens the
+    # smaller one. Refuses anything but that, and a book overrules it.
+    ("/v1/onboarding/start", "post"),
+    # The rows of a preview as the reader corrected them, judged again. Writes
+    # nothing: a POST because the rows are its body.
+    ("/v1/import/recheck", "post"),
+    # One mail, to the account's own address, with the link back to the import.
+    ("/v1/import/reminder", "post"),
     # A page's first-visit tip marked read: gone on every device, so a token
     # that could set it would clear a newcomer's guide they never read.
     ("/v1/onboarding/tips/{screen}", "post"),

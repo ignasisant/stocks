@@ -53,7 +53,7 @@ def test_a_real_statement_that_reads_commits_and_undoes(page: Page, sign_in, pat
     sign_in()
     page.goto("/import")
     page.locator("#im-file").set_input_files(str(path))
-    commit = page.get_by_role("button", name="Confirm into the portfolio")
+    commit = page.get_by_role("button", name="Yes, save")
     try:
         commit.wait_for(timeout=40_000)
     except Exception:

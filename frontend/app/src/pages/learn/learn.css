@@ -877,3 +877,68 @@
   font-weight: 600;
   font-size: var(--ag-fs-lg);
 }
+
+/* ---- What there is to try without a book (`Lite`) ---- */
+
+.lr-try {
+  margin-top: 24px;
+}
+
+.lr-try h2 {
+  margin: 0 0 12px;
+  font-size: var(--ag-fs-lg);
+}
+
+.lr-try-rows {
+  display: grid;
+  gap: 12px;
+}
+
+@container ag-main (min-width: 47.5rem) {
+  .lr-try-rows {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.lr-try-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-lg);
+  background: var(--ag-surface-raised);
+  color: var(--ag-text-primary);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.lr-try-row svg {
+  flex: none;
+  color: var(--ag-brand-accent);
+}
+
+.lr-try-row span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lr-try-row b {
+  font-weight: 600;
+}
+
+.lr-try-row small {
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+}
+
+@media (hover: hover) {
+  .lr-try-row:hover {
+    background: var(--ag-surface-hover);
+  }
+}

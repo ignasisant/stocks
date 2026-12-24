@@ -10,7 +10,7 @@
  */
 
 import { known, useLang, useT } from "../../shell/i18n";
-import type { Issue } from "./api";
+import type { Issue, Row } from "./api";
 import { formatter } from "../../shell/numbers";
 
 export function useVocabulary() {
@@ -52,6 +52,9 @@ export function useVocabulary() {
       maximumFractionDigits: places,
     }).format(value);
 
+  /** What the reader writes between units and cents. */
+  const mark = formatter(lang, { minimumFractionDigits: 1 }).format(1.5).charAt(1);
+
   /** A fraction as a signed percentage, one place: 0.1234 -> "+12,3 %". */
   const pct = (value: number) =>
     formatter(lang, {
@@ -92,6 +95,42 @@ export function useVocabulary() {
     }
   };
 
+  /** A share's price or a payment, to the cent and no further than it needs. */
+  const price = (value: number, currency: string) => {
+    const shape = {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: Math.abs(value) < 10 ? 4 : 2,
+    };
+    try {
+      return formatter(lang, { style: "currency", currency, ...shape }).format(value);
+    } catch {
+      return `${formatter(lang, shape).format(value)} ${currency}`;
+    }
+  };
+
+  /** Shares, with only the decimals they have: "5", "0,1234". */
+  const shares = (value: number) =>
+    formatter(lang, { minimumFractionDigits: 0, maximumFractionDigits: 6 }).format(
+      value,
+    );
+
+  /** One row in words: "Buy 5 at $234.40", "Dividend · $4.34". */
+  const said = (row: Pick<Row, "action" | "quantity" | "price" | "currency">) => {
+    const verb = action(row.action);
+    const name = verb.charAt(0).toUpperCase() + verb.slice(1);
+    const at = price(row.price, row.currency);
+    if (row.quantity > 0 && row.price > 0 && row.action !== "dividend")
+      return t("import.rv_row_at", {
+        action: name,
+        n: shares(row.quantity),
+        price: at,
+      });
+    if (row.action === "split")
+      return t("import.rv_row_n", { action: name, n: shares(row.quantity) });
+    if (row.price > 0) return t("import.rv_row_n", { action: name, n: at });
+    return t("import.rv_row_n", { action: name, n: shares(row.quantity) });
+  };
+
   /** An ISO instant as the page has always printed it: `2026-09-18 14:03 UTC`. */
   const when = (iso: string) => {
     const at = new Date(iso);
@@ -103,7 +142,21 @@ export function useVocabulary() {
     );
   };
 
-  return { action, column, issue, issues, money, num, pct, tn, when };
+  return {
+    action,
+    column,
+    issue,
+    issues,
+    money,
+    num,
+    pct,
+    price,
+    mark,
+    said,
+    shares,
+    tn,
+    when,
+  };
 }
 
 /** The platform's "where to find the export" line, in the reader's language.

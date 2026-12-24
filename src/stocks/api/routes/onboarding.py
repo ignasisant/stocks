@@ -232,6 +232,34 @@ def seen(body: Seen, account: Writer, caller: Who) -> Onboarding:
     return state(account, caller)
 
 
+# ---------------------------------------------------------------- the start
+
+
+class StartAt(BaseModel):
+    """Which of the two first screens a new account is on."""
+
+    model_config = {"extra": "forbid"}
+
+    to: Literal["gate", "lite"] = Field(
+        description="`lite` is \"I don't invest yet\"; `gate` goes back to the import."
+    )
+
+
+class Started(BaseModel):
+    start: Literal["gate", "lite"] | None = Field(
+        description="Null when the whole app is open: a book, or an older account."
+    )
+
+
+@router.post("/start", response_model=Started, summary="Import first, or look around")
+def choose_start(body: StartAt, account: Writer) -> Started:
+    """Open the lessons, watchlist and tickers without a book, or go back."""
+    stored = onboarding.choose_start(account.prefs, body.to)
+    now = onboarding.start(stored, account.db)
+    obs.event("start.chosen", to=body.to, start=now or "open")
+    return Started.model_validate({"start": now})
+
+
 # ------------------------------------------------------------ first-run wizard
 # What the full-screen first-run flow (`Welcome`) tells the log: which screen a
 # newcomer saw, and whether they answered it, skipped it or finished. It is the

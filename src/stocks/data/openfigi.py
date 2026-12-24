@@ -440,6 +440,12 @@ def _rank(sec: Security, exchanges: tuple[str, ...]) -> list[Listing]:
     )
 
 
+def irish_etf(sec: Security) -> bool:
+    """An ETF domiciled in Ireland: registered in Dublin, traded elsewhere.
+    Its Dublin line (EQQQ.IR) is one Yahoo spells and has no prices for."""
+    return sec.isin.startswith("IE") and sec.type == "ETP"
+
+
 def home(isin: str) -> str | None:
     """The Yahoo symbol of the ISIN's primary listing, or None.
 
@@ -450,7 +456,7 @@ def home(isin: str) -> str | None:
     key = (isin or "").strip().upper()
     exchanges = HOME.get(key[:2])
     sec = securities([key]).get(key) if exchanges else None
-    if not sec or not exchanges or sec.open_end:
+    if not sec or not exchanges or sec.open_end or irish_etf(sec):
         return None
     found = _rank(sec, exchanges)
     return found[0].symbol if found else None
@@ -475,6 +481,8 @@ def candidates(isin: str, venues: tuple[str, ...]) -> list[str]:
             if EXCHANGES.get(item.exch) != suffix or item.symbol in out:
                 continue
             if item.exch in ("GF", "GS", "GM", "GD", "GH", "GI"):
+                continue
+            if item.exch == "ID" and irish_etf(sec):
                 continue
             if item.exch == "US" and not key.startswith("US"):
                 continue

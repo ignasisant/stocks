@@ -117,6 +117,15 @@ class Prefs(BaseModel):
     # (`web.onboarding.first_book`): the tour offered on Home until taken or
     # turned down, and the pages whose first-visit tip is still owed.
     tour_offer: bool = False
+    start: Literal["gate", "lite"] | None = Field(
+        default=None,
+        description=(
+            "How much of the app a new account sees while it has no book: "
+            "`gate` is one screen asking for it, `lite` the lessons, the "
+            "watchlist and any ticker. Null is the whole app. Changed through "
+            "`POST /onboarding/start`; read-only here."
+        ),
+    )
     page_tips: list[str] = Field(
         default_factory=list,
         description="Pages still owed their first-visit tip; read-only here.",

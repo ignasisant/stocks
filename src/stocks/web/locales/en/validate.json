@@ -19,5 +19,6 @@
   "validate.split_unresolved": "{ticker} had a split on {date} (+{added} shares) that could not be applied — its position is wrong until you add the split by hand",
   "validate.holdings_mismatch": "your statement says you hold {stated} {ticker} but its trades add up to {held} — a split or a trade is probably missing; check before importing",
   "validate.total_mismatch": "shares × price never matches the total on your {currency} trades — check that {currency} is the currency of the price",
-  "validate.ticker_doubt": "the price on {date} is far from where {ticker} closed that day — check it is the company you traded"
+  "validate.ticker_doubt": "the price on {date} is far from where {ticker} closed that day — check it is the company you traded",
+  "validate.price_doubt": "{ticker} closed at {close} on {date}, not near the {price} this row says — check the price"
 }

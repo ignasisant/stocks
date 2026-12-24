@@ -19,5 +19,6 @@
   "validate.split_unresolved": "{ticker} ha avuto uno split il {date} (+{added} azioni) che non è stato possibile applicare — la posizione è errata finché non aggiungi lo split a mano",
   "validate.holdings_mismatch": "il tuo estratto dice che possiedi {stated} {ticker} ma le operazioni sommano {held} — probabilmente manca uno split o un'operazione; controlla prima di importare",
   "validate.total_mismatch": "nelle tue operazioni in {currency}, azioni × prezzo non dà il totale — controlla che il prezzo sia in {currency}",
-  "validate.ticker_doubt": "il prezzo del {date} è lontano dalla chiusura di {ticker} quel giorno — controlla che sia la società che hai negoziato"
+  "validate.ticker_doubt": "il prezzo del {date} è lontano dalla chiusura di {ticker} quel giorno — controlla che sia la società che hai negoziato",
+  "validate.price_doubt": "{ticker} ha chiuso a {close} il {date}, lontano dai {price} di questa riga — controlla il prezzo"
 }

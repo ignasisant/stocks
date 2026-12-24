@@ -679,3 +679,11 @@ def test_us_isin_name_search_never_lands_on_another_issuer(monkeypatch, isin_cac
     )
     # "tripadvisor" is not "trip": the ISIN's own first line stands.
     assert symbols.symbol_for_isin("US89677Q1076") == "TCOMN.MX"
+
+
+def test_a_coins_pair_is_never_a_brokers_code(monkeypatch):
+    """AVAX-EUR was searched for and kept as an exchange-traded note's line."""
+    monkeypatch.setattr(symbols, "_load_code_cache", lambda: {"AVAX-EUR": "AVAX-EUR.PA"})
+    monkeypatch.setattr(symbols, "_quotes", lambda *a, **k: pytest.fail("searched"))
+    assert symbols.code_symbol("AVAX-EUR") is None
+    assert symbols.symbol_for_code("AVAX-EUR", "EUR") is None

@@ -51,6 +51,9 @@ class ParseResult:
     # table). Not the rows' own: the ISIN names the security a broker code
     # stands for, which is how its home listing is found (symbols.symbol_for_code).
     isins: dict[str, str] = field(default_factory=dict)
+    # ticker -> what the statement calls it, for the preview to show while no
+    # source of the app's own knows the name.
+    names: dict[str, str] = field(default_factory=dict)
     # code -> shares the statement itself says are held at its end (a holdings
     # table). What the trades must add up to: validate() warns when they do not.
     holdings: dict[str, float] = field(default_factory=dict)
@@ -69,6 +72,24 @@ class ParseResult:
     def summary(self) -> str:
         n = len(self.transactions)
         return f"{n} importable, {len(self.skipped)} skipped"
+
+
+# The parsers that note a row "<broker> <the instrument's name>".
+_NAMING = ("degiro ", "clicktrade ", "trade_republic ")
+
+
+def printed_names(result: ParseResult) -> dict[str, str]:
+    """ticker -> the name the statement prints for it, column or note."""
+    names = dict(result.names)
+    for tx in result.transactions:
+        if tx.ticker in names or tx.action not in ("buy", "sell"):
+            continue
+        for prefix in _NAMING:
+            if (tx.note or "").startswith(prefix):
+                name = tx.note.removeprefix(prefix).strip()
+                if name:
+                    names[tx.ticker] = name
+    return names
 
 
 # ------------------------------------------------------------------ primitives
@@ -376,6 +397,11 @@ def parse_rows(
             result.skipped.append(entry)
             continue
         result.transactions.append(tx)
+        if "name" in col and (name := row.text("name")):
+            result.names.setdefault(tx.ticker, name)
+        isin = row.upper("isin") if "isin" in col else ""
+        if isin != tx.ticker.upper() and is_isin(isin):
+            result.isins.setdefault(tx.ticker, isin)
     return result
 
 

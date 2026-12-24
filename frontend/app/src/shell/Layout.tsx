@@ -45,7 +45,9 @@ import "./shell.css";
 import { ApiError, isTransient } from "./api";
 import { Icon } from "./Icon";
 import { SignIn } from "./signin";
-import { useBank } from "./session";
+import { useBank, useSession } from "./session";
+import { BringBar } from "./Bring";
+import { LITE, LITE_BOTTOM } from "./start";
 import type { Query } from "./useApi";
 import { ActivityBanner, Skeleton, StaleNotice, WaitingFor } from "./Loading";
 import { AmbientLight } from "./ambient";
@@ -125,7 +127,10 @@ function Nav() {
   // reader learns where the section lives and not only what it does. On the
   // phone bar an entry kept in the sheet rings "More" instead.
   const guide = useSyncExternalStore(onGuideStop, guideStop);
-  const guideInSheet = guide !== null && guide !== ASSISTANT && !BOTTOM.includes(guide);
+  // Somebody who does not invest yet has the pages that need no book.
+  const lite = useSession().prefs.start === "lite";
+  const bottom = lite ? LITE_BOTTOM : BOTTOM;
+  const guideInSheet = guide !== null && guide !== ASSISTANT && !bottom.includes(guide);
   const [folded, setFolded] = useState(storedFold);
   // On a desktop the search field lives in the rail, under the brand; on a
   // phone the rail is the bottom bar and the field stays above the page.
@@ -243,7 +248,10 @@ function Nav() {
   // its own, then Portfolio, Market and Account. Bank joins the Account group
   // only for a reader `/me` says is on its allowlist — for everyone else the
   // page stays reachable by URL and absent from the rail.
-  const groups = sections(PAGES, useBank() ? ["bank"] : []);
+  const bank = useBank();
+  const groups = lite
+    ? sections(PAGES.filter((entry) => LITE.includes(entry.slug)))
+    : sections(PAGES, bank ? ["bank"] : []);
   return (
     <nav
       className="ag-nav"
@@ -295,7 +303,7 @@ function Nav() {
                 "ag-nav-item",
                 entry.slug === page ? "ag-nav-on" : "",
                 entry.slug === guide ? "ag-nav-guide" : "",
-                BOTTOM.includes(entry.slug) ? "" : "ag-nav-extra",
+                bottom.includes(entry.slug) ? "" : "ag-nav-extra",
               ]
                 .filter(Boolean)
                 .join(" ")}
@@ -372,7 +380,7 @@ function Nav() {
             data-leaving={morePresence.leaving ? "" : undefined}
           >
             {groups.map((group) => {
-              const extra = group.pages.filter((entry) => !BOTTOM.includes(entry.slug));
+              const extra = group.pages.filter((entry) => !bottom.includes(entry.slug));
               if (!extra.length) return null;
               return (
                 <div className="ag-nav-group" key={group.section ?? "top"}>
@@ -417,7 +425,7 @@ export const MAIN_ID = "ag-main";
  * would push a history entry (and `popstate`), which the router would read as
  * a step; so it focuses the column itself.
  */
-function SkipLink() {
+export function SkipLink() {
   const t = useT();
   return (
     <a
@@ -446,13 +454,8 @@ export function TopActions({ children }: { children: ReactNode }) {
   return slot ? createPortal(children, slot) : null;
 }
 
-export function Layout({ children }: { children: ReactNode }) {
-  // While the next screen's code is still arriving the one on screen stays
-  // (`useRoute` moves in a transition); the column says so, and dims once the
-  // wait is long enough to notice (`styles.css`).
-  const { pending } = useRoute();
-  const phone = usePhone();
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
+/** What this device tells the account, and hears from it, whatever is drawn. */
+export function useDevice(): void {
   // A Home Screen app lives in the background for hours: coming back to it
   // asks for today's figures, and so does its own pull (`shell/resume`).
   useReloadOnReturn();
@@ -460,6 +463,17 @@ export function Layout({ children }: { children: ReactNode }) {
   const lang = useLang();
   useDeviceClaim(shippedLang(lang) as Claim["lang"]);
   useZoneSync();
+}
+
+export function Layout({ children }: { children: ReactNode }) {
+  // While the next screen's code is still arriving the one on screen stays
+  // (`useRoute` moves in a transition); the column says so, and dims once the
+  // wait is long enough to notice (`styles.css`).
+  const { pending, page } = useRoute();
+  const lite = useSession().prefs.start === "lite";
+  const phone = usePhone();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useDevice();
   return (
     <div className="ag-shell">
       <SkipLink />
@@ -483,6 +497,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <div className="ag-top-actions" ref={setSlot} />
         </div>
         <StaleNotice />
+        {lite && page !== "import" && <BringBar />}
         {/* Inside the page column, above the body: when the tour is parked
             this is where its strip sits, on every page. The modal itself is
             fixed-position, so where it mounts does not move it. */}
@@ -496,13 +511,19 @@ export function Layout({ children }: { children: ReactNode }) {
         <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
       </main>
       <Drawer />
-      <Suspense fallback={null}>
-        <ProfilePrompt />
-      </Suspense>
+      {/* Questions about how the reader invests, and what they make of an app
+          they have hardly seen: not for somebody who does not invest yet. */}
+      {!lite && (
+        <Suspense fallback={null}>
+          <ProfilePrompt />
+        </Suspense>
+      )}
       <InstallNudge />
-      <Suspense fallback={null}>
-        <RatePrompt />
-      </Suspense>
+      {!lite && (
+        <Suspense fallback={null}>
+          <RatePrompt />
+        </Suspense>
+      )}
       <FeedbackReply />
       <ActivityBanner />
       <PullRefresh />

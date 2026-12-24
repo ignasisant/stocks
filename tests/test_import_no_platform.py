@@ -82,6 +82,8 @@ def test_the_preview_names_the_positions_a_commit_would_open(
 def test_the_page_can_log_its_actions_and_nothing_else(client, account, signed_in):
     ok = signed_in.post("/v1/import/event", json={"action": "override", "detail": "revolut>degiro"})
     assert ok.status_code == 204
+    for action in ("gate", "type_open"):  # where a new account stops
+        assert signed_in.post("/v1/import/event", json={"action": action}).status_code == 204
     bad = signed_in.post("/v1/import/event", json={"action": "anything"})
     assert bad.status_code == 422
     free = signed_in.post("/v1/import/event", json={"action": "paste", "detail": "<script>"})

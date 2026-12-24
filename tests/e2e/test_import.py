@@ -2,8 +2,8 @@
 
 The example statement is the one input every machine has (it ships in
 `web/assets`), and its bytes go through the same staging slot a file picker
-fills (Sample.tsx), so this is the real pipeline — upload, parse, tiered
-preview, commit, last-import record, undo — without a fixture file of our own.
+fills (Sample.tsx), so this is the real pipeline — upload, parse, the
+review, commit, last-import record, undo — without a fixture file of our own.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ def test_the_example_statement_goes_in_and_comes_back_out(page: Page, sign_in):
     expect(page.get_by_role("heading", level=1)).to_have_text("Import transactions")
 
     page.get_by_role("button", name="Load an example statement").click()
-    commit = page.get_by_role("button", name="Confirm into the portfolio")
+    commit = page.get_by_role("button", name="Yes, save")
     expect(commit).to_be_enabled(timeout=15_000)
     commit.click()
 

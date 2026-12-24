@@ -1523,3 +1523,14 @@ def test_each_money_column_is_read_in_the_currency_its_header_names(mapped):
            for t in llm_map.apply_mapping(grid, mapping).transactions]
     assert got == [("AAPL", 150.0, "USD", 0.0), ("BA", 18.0, "GBP", 0.0),
                    ("AAPL", 0.39, "EUR", 0.0), ("MSFT", 400.0, "EUR", 1.0)]
+
+
+def test_degiros_portfolio_report_is_read_by_its_isins_not_its_currencies():
+    assert holdings(
+        "Producto,Symbol/ISIN,Cantidad,Precio de cierre,Valor local,,Valor en EUR\n"
+        'APPLE INC,US0378331005,10,"234,40",USD,"2344,00","2100,00"\n'
+        'ISHARES CORE MSCI WORLD,IE00B4L5Y983,20,"98,00",EUR,"1960,00","1960,00"\n'
+    ) == [
+        ("US0378331005", "", 10.0, "USD", None),
+        ("IE00B4L5Y983", "", 20.0, "EUR", None),
+    ]
