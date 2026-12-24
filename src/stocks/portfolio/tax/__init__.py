@@ -73,6 +73,9 @@ __all__ = [
 PeriodFn = Callable[
     [list[RealizedSale], str, Acquisitions, TaxSettings | None], TaxPeriod
 ]
+SettleFn = Callable[
+    [TaxPeriod, list[RealizedSale], Acquisitions, Sequence[Payment]], None
+]
 FlagsFn = Callable[[float, TaxSettings | None], list[ReportingFlag]]
 
 
@@ -124,6 +127,11 @@ class Jurisdiction:
     # else they are a separate schedule this tab does not model, and passing
     # them changes nothing.
     dividends_in_base: bool = False
+    # What only the whole book can say about a period once its dividends are
+    # known: Spain's losses brought from earlier years, its custody charges
+    # and its foreign tax credit. Called with the period to complete, every
+    # sale, every acquisition and every payment.
+    _settle: SettleFn | None = None
     # Whether a switch from one investment fund to another defers the gain:
     # Spain's traspaso (art. 94 LIRPF). The tax replay then passes
     # `positions.build(switches=True)` and the marked switches carry their
@@ -185,6 +193,8 @@ class Jurisdiction:
             out.dividends = sum(
                 p.gross for p in dividends if covers(period, p.date, self.year_start)
             )
+        if self._settle:
+            self._settle(out, realized, buy_dates, dividends)
         return out
 
     def fiscal_year(
@@ -237,6 +247,7 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
         repurchase_window="2m",
         _window=es.WINDOW,
         _reaches=es.REACHES,
+        _settle=es.settle,
         dividends_in_base=True,
         defers_fund_switches=True,
     ),

@@ -218,6 +218,13 @@ def test_a_receipt_answers_for_the_quarter_it_was_paid_in_and_no_other():
     ]
 
 
+def test_a_receipt_answers_for_the_ex_date_just_before_it():
+    """The quarter before is inside the window too, and is the real gap."""
+    book = [tx("2026-09-30", "AVGO", "dividend", price=2.6)]
+    owed = _owed("2026-06-22", "2026-09-21", ticker="AVGO")
+    assert [p.ex_date for p in dv.unbooked(owed, book)] == ["2026-06-22"]
+
+
 def test_one_receipt_never_answers_for_two_payments():
     """A monthly payer that skipped a month stays one row short, not zero."""
     book = [
@@ -412,3 +419,32 @@ def test_no_history_for_a_book_that_was_paid_is_a_failed_download_not_no_payers(
                 loader._entitled("db", 0.0, "EUR")
         else:
             assert loader._entitled("db", 0.0, "EUR")[2] == []
+
+
+def test_shares_held_under_an_isin_or_only_as_an_arrival_are_owed_theirs(monkeypatch):
+    """The histories are keyed by symbol; the ledger's raw labels are not."""
+    from types import SimpleNamespace
+
+    from stocks.loaders import dividends as loader
+
+    def row(day, ticker, action, quantity, note, tid):
+        return Transaction(
+            date=day, ticker=ticker, action=action, quantity=quantity,
+            price=50.0, currency="USD", note=note, id=tid,
+        )
+
+    book = [
+        row("2024-01-02", "US1912161007", "buy", 100, "degiro COCA-COLA", 1),
+        row("2024-02-01", "US1912161007", "transfer_out", 100, "degiro", 2),
+        row("2024-02-20", "KO", "transfer_in", 100, "ibkr snapshot US1912161007", 3),
+        row("2024-02-20", "PEP", "transfer_in", 10, "ibkr snapshot US7134481081", 4),
+    ]
+    monkeypatch.setattr(
+        loader, "ledger_state", lambda *a: SimpleNamespace(txs=book)
+    )
+    monkeypatch.setattr(
+        loader, "dividend_histories",
+        lambda tickers: {t: DividendHistory(t, KO.payments[:1], "USD") for t in tickers},
+    )
+    _, _, owed = loader._entitled("db", 0.0, "EUR")
+    assert [(p.ticker, p.shares) for p in owed] == [("KO", 100.0), ("PEP", 10.0)]

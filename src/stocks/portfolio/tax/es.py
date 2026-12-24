@@ -12,24 +12,28 @@ Key rules encoded:
   computable as the replacement shares are later sold, which the shared
   `repurchases` machinery re-integrates. Only as many shares as were bought
   back are blocked: a partial buy-back defers that proportion of the loss.
-* Losses offset gains within the savings base; any excess carries forward 4
-  years (surfaced as a note, not auto-applied across years here).
+* Losses offset gains within the savings base; any excess is set off against
+  the next 4 years as far as each allows (art. 49), oldest first.
 * Dividends (rendimientos del capital mobiliario) join the same base, gross.
   The two halves net separately: a net capital loss offsets at most 25% of
   the year's dividends (art. 49.1 LIRPF), and the rest of it carries forward.
-  Withholding is a credit against the tax, not a lower base — the Dividends
-  tab reads it.
+  Custody charges come off the dividends (art. 26.1.a). Foreign withholding is
+  a credit against the tax, not a lower base (art. 80).
 * Modelo 720 / foreign-asset reporting flag (> 50.000 EUR held abroad).
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import ClassVar
 
 from stocks.portfolio.positions import RealizedSale
 from stocks.portfolio.tax.base import (
     Acquisitions,
+    Kpi,
     Note,
+    Payment,
     ReportingFlag,
     TaxPeriod,
     TaxSettings,
@@ -94,46 +98,192 @@ def tax_on_savings_base(base: float, year: int) -> float:
     return progressive_tax(base, brackets_for(year))
 
 
+# (year a loss was booked, what is left of it), oldest first.
+Carried = tuple[tuple[int, float], ...]
+
+
+@dataclass(frozen=True)
+class Settlement:
+    """One ejercicio's savings base once every loss has been set off."""
+
+    # What is left to tax of each half.
+    gains_base: float
+    income_base: float
+    # Losses on sales, this year's and earlier ones, taken off the dividends.
+    cross_offset: float
+    # Earlier years' losses used this year, whichever half they came off.
+    brought: float
+    # Still open for the years ahead: losses on sales, and dividend shortfalls.
+    gains_left: Carried
+    income_left: Carried
+
+    @property
+    def base(self) -> float:
+        return self.gains_base + self.income_base
+
+
+def settle_year(
+    year: int, gains: float, income: float, gains_in: Carried, income_in: Carried
+) -> Settlement:
+    """Set the year's losses off in the order art. 49 LIRPF gives.
+
+    The two halves, sales and dividends, net apart. A negative one then takes
+    at most `CROSS_OFFSET` of the other's positive balance. What earlier years
+    left comes next in that same order: against its own half, then within
+    whatever the one cap has left. Nothing may be saved for later: each step
+    takes all it can. A loss is good for the `CARRYFORWARD_YEARS` after its own.
+    """
+    left = [max(gains, 0.0), max(income, 0.0)]
+    # How much of each half the other's losses may still take.
+    room = [CROSS_OFFSET * left[0], CROSS_OFFSET * left[1]]
+    crossed = [0.0, 0.0]
+
+    def across(loss: float, half: int) -> float:
+        """Take `loss` off the other `half`, up to the cap; what remains."""
+        used = min(loss, room[half], left[half])
+        room[half] -= used
+        left[half] -= used
+        crossed[half] += used
+        return loss - used
+
+    fresh = [across(max(-gains, 0.0), 1), across(max(-income, 0.0), 0)]
+    brought = 0.0
+    kept: list[list[tuple[int, float]]] = [[], []]
+    alive = [
+        [(y, loss) for y, loss in carried if y < year <= y + CARRYFORWARD_YEARS]
+        for carried in (gains_in, income_in)
+    ]
+    # Every balance meets its own half before any of them crosses over.
+    for own, losses in enumerate(alive):
+        for i, (y, loss) in enumerate(losses):
+            used = min(loss, left[own])
+            left[own] -= used
+            brought += used
+            losses[i] = (y, loss - used)
+    for own, losses in enumerate(alive):
+        for y, loss in losses:
+            rest = across(loss, 1 - own)
+            brought += loss - rest
+            if rest > _CENT and year < y + CARRYFORWARD_YEARS:
+                kept[own].append((y, rest))
+        if fresh[own] > _CENT:
+            kept[own].append((year, fresh[own]))
+    return Settlement(
+        gains_base=left[0],
+        income_base=left[1],
+        cross_offset=crossed[1],
+        brought=brought,
+        gains_left=tuple(kept[0]),
+        income_left=tuple(kept[1]),
+    )
+
+
+# Below this a balance is rounding, not a loss.
+_CENT = 0.005
+
+
 @dataclass
 class EsTaxPeriod(TaxPeriod):
+    carries_balance: ClassVar[bool] = True
+
+    # Custody and administration of the shares (art. 26.1.a LIRPF), which come
+    # off the dividends before anything is set off.
+    custody_costs: float = 0.0
+    # Foreign tax the treaties let through, and the gross it was charged on.
+    foreign_tax: float = 0.0
+    foreign_income: float = 0.0
+    # Open balances of earlier years, as they reach this one.
+    gains_in: Carried = ()
+    income_in: Carried = ()
+
     @property
     def gains_net(self) -> float:
         """The capital half of the base: gains less every deductible loss."""
         return self.realized_gain - self.deductible_loss - self.recovered_loss
 
     @property
-    def cross_offset(self) -> float:
-        """How much of a net capital loss the year's dividends absorb.
+    def income_net(self) -> float:
+        """The dividend half: what was paid less what holding the shares cost."""
+        return self.dividends - self.custody_costs
 
-        A year only: the cap is on the ejercicio's dividends, and a month is a
-        breakdown of when the result was booked, not a base of its own.
-        """
-        if len(self.period) > 4 or self.gains_net >= 0:
-            return 0.0
-        return min(-self.gains_net, CROSS_OFFSET * self.dividends)
+    @property
+    def _full_year(self) -> bool:
+        """A year only: a month is a breakdown of when the result was booked,
+        not a base of its own, so no cap, balance or credit applies to it."""
+        return len(self.period) == 4
+
+    @property
+    def settlement(self) -> Settlement:
+        return settle_year(
+            self.year, self.gains_net, self.income_net, self.gains_in, self.income_in
+        )
+
+    @property
+    def cross_offset(self) -> float:
+        """How much of its net capital losses the year's dividends absorb."""
+        return self.settlement.cross_offset if self._full_year else 0.0
+
+    @property
+    def brought_forward(self) -> float:
+        """Losses of earlier years set off in this one."""
+        return self.settlement.brought if self._full_year else 0.0
 
     @property
     def net_taxable(self) -> float:
-        """The savings base: capital result plus dividends.
+        """The savings base: capital result plus dividends, losses set off.
 
-        A year whose losses outrun its gains taxes the dividends less the
-        quarter the loss may take, and the rest of the loss is the
-        carryforward. With no dividends that year still reads as the negative
-        net it always did — the same figure as the carryforward.
+        A year with nothing positive in either half reads as the negative net
+        it is; what is left of its losses is the carryforward.
         """
-        if self.cross_offset:
-            return self.dividends - self.cross_offset
-        return self.gains_net + self.dividends
+        plain = self.gains_net + self.income_net
+        if not self._full_year:
+            return plain
+        if self.gains_net <= 0 and self.income_net <= 0:
+            return plain
+        return self.settlement.base
+
+    @property
+    def open_gains(self) -> float:
+        """Without the dividends, which a loss only reaches in part."""
+        if not self._full_year or self.gains_net <= 0:
+            return self.gains_net
+        return self.settlement.gains_base
 
     @property
     def carryforward_loss(self) -> float:
-        if len(self.period) == 4:
-            return max(0.0, -self.gains_net - self.cross_offset)
-        return max(0.0, -self.net_taxable)
+        """Losses still open at the year's end, earlier years' included."""
+        if not self._full_year:
+            return max(0.0, -self.net_taxable)
+        settled = self.settlement
+        return sum(left for _, left in (*settled.gains_left, *settled.income_left))
+
+    @property
+    def foreign_credit(self) -> float:
+        """Double-taxation relief (art. 80 LIRPF): the foreign tax, or what
+        that income is taxed at here if it is less.
+
+        The Spanish side is the year's average savings rate on the part of the
+        *base* that was taxed abroad, not on the gross: the foreign dividends'
+        share of what costs and losses left of the dividends (TEAC 8643/2023).
+        """
+        base = self.net_taxable
+        if not self._full_year or base <= 0 or self.foreign_tax <= 0:
+            return 0.0
+        rate = tax_on_savings_base(base, self.year) / base
+        share = self.foreign_income / self.dividends
+        return min(self.foreign_tax, rate * share * self.settlement.income_base)
 
     @property
     def estimated_tax(self) -> float:
-        return tax_on_savings_base(self.net_taxable, self.year)
+        return tax_on_savings_base(self.net_taxable, self.year) - self.foreign_credit
+
+    def kpis(self) -> list[Kpi]:
+        out = super().kpis()
+        if self.foreign_credit:
+            out.insert(
+                2, Kpi("foreign_credit", self.foreign_credit, "foreign_credit_help")
+            )
+        return out
 
     def notes(self) -> list[Note]:
         out: list[Note] = []
@@ -149,11 +299,60 @@ class EsTaxPeriod(TaxPeriod):
             out.append(
                 Note("dividends_note", {"dividends": f"{self.dividends:,.0f}"})
             )
+        if self.custody_costs:
+            out.append(Note("custody_note", {"costs": f"{self.custody_costs:,.2f}"}))
+        if self.brought_forward:
+            out.append(
+                Note("brought_note", {"brought": f"{self.brought_forward:,.0f}"})
+            )
         if self.cross_offset:
             out.append(
                 Note("cross_offset_note", {"offset": f"{self.cross_offset:,.0f}"})
             )
         return out
+
+
+def settle(
+    out: TaxPeriod,
+    realized: list[RealizedSale],
+    buy_dates: Acquisitions,
+    payments: Sequence[Payment],
+) -> None:
+    """Give a period its custody costs, foreign tax and earlier years' losses.
+
+    The balances are replayed from the first year the book knows, because each
+    year decides what it leaves the next. Losses from before the book, or
+    declared elsewhere, are not in it.
+    """
+    assert isinstance(out, EsTaxPeriod)
+    own = [p for p in payments if p.date.startswith(out.period)]
+    out.custody_costs = sum(p.cost for p in own)
+    out.foreign_tax = sum(p.foreign_tax for p in own)
+    out.foreign_income = sum(p.gross for p in own if p.foreign_tax > 0)
+    if len(out.period) > 4:
+        return
+    days = [s.sell_date for s in realized] + [p.date for p in payments]
+    earlier = sorted({int(d[:4]) for d in days if int(d[:4]) < out.year})
+    if not earlier:
+        return
+    blocks = repurchases(realized, buy_dates, WINDOW, REACHES)
+    gains = dict.fromkeys(earlier, 0.0)
+    income = dict.fromkeys(earlier, 0.0)
+    for s in realized:
+        if (year := int(s.sell_date[:4])) in gains:
+            gains[year] += s.gain + blocks.disallowed(s)
+    for p in payments:
+        if (year := int(p.date[:4])) in income:
+            income[year] += p.gross - p.cost
+    for year in earlier:
+        settled = settle_year(
+            year,
+            gains[year] - blocks.recovered(str(year)),
+            income[year],
+            out.gains_in,
+            out.income_in,
+        )
+        out.gains_in, out.income_in = settled.gains_left, settled.income_left
 
 
 def fiscal_period(

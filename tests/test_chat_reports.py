@@ -295,7 +295,7 @@ def test_dividend_years_carry_the_spanish_credit(tmp_path, monkeypatch):
     found = income.build(db, None, today=TODAY)
     (year,) = found.years
     assert (year.gross, year.withheld, year.unreported) == (150.0, 30.0, 1)
-    assert year.creditable == pytest.approx(22.5)  # 15 % of the gross
+    assert year.creditable == pytest.approx(15.0)  # 15 % of the payment taxed
     line = found.line()
     assert "net received 120.00 EUR" in line and "art. 80 LIRPF" in line
     assert "statement did not report it" in line

@@ -296,7 +296,11 @@ def tax_rules(prefs: dict, today: date | None = None) -> str:
     if jur.carryforward_years is None:
         lines.append("Net losses carry forward indefinitely.")
     elif jur.carryforward_years:
-        lines.append(f"Net losses carry forward {jur.carryforward_years} years.")
+        lines.append(
+            f"Net losses carry forward {jur.carryforward_years} years."
+            + (" The app sets them off by itself, from this ledger's trades only."
+               if jur.code == es.CODE else "")
+        )
     else:
         lines.append("Losses do not carry forward.")
     return (

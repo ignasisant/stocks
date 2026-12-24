@@ -12,7 +12,7 @@ from yfinance.exceptions import YFRateLimitError
 from stocks import loaders, obs
 from stocks.api.deps import Account, Base, reporting_currency
 from stocks.jsonsafe import num as _num
-from stocks.portfolio import dividends, fees
+from stocks.portfolio import dividends, fees, transfers
 from stocks.schemas import (
     BrokerCost,
     DividendMonth,
@@ -233,7 +233,7 @@ def _calendar(
     if ledger_only:
         source = "ledger"
         with obs.swallow("api.dividends_ledger_calendar"):
-            months = dividends.ledger_calendar(txs, base=ccy)
+            months = dividends.ledger_calendar(transfers.normalize(txs), base=ccy)
     else:
         declared: dict[str, str] = {}
         # Announced ex-dates are a refinement: any failure leaves every month
