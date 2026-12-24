@@ -2189,6 +2189,18 @@ def test_every_unplaced_euro_code_is_searched_not_only_the_first_few(monkeypatch
     assert sorted(asked) == codes
 
 
+def test_a_code_the_map_places_is_not_quoted_under_its_bare_name(monkeypatch):
+    """Sixteen European ETFs spent the whole lookup budget on codes already placed."""
+    from stocks.api.routes.import_statement import lookups
+
+    monkeypatch.setattr(symbols, "code_symbol", lambda t: {"SXR8": "SXR8.DE"}.get(t))
+    monkeypatch.setattr(lookups, "_ticker_exists",
+                        lambda t: pytest.fail(f"quoted {t}"))
+    lookup = lookups._Lookup({"SXR8": "EUR"})
+    assert lookup("SXR8") is True
+    assert lookup.disowned == set()
+
+
 # ------------------------------------------- corrected rows, and typed positions
 
 
