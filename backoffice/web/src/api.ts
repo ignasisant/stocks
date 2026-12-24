@@ -31,7 +31,12 @@ export type Note = {
   text: string;
   stars: number | null;
   page: string;
+  id?: string;
+  /** Null on a rating without words; absent in a snapshot from before it. */
+  status?: NoteStatus | null;
 };
+
+export type NoteStatus = "pending" | "doing" | "done";
 
 /** An answer the account rated; `vote` is "up" or "down". */
 export type Rating = {
@@ -73,6 +78,14 @@ export type User = {
   /** As typed in the wizard; empty when not given. */
   name: string;
   birth: string;
+  /** Two-letter code, "" when unknown; `country_from` says how it is known. */
+  country: string;
+  country_from: "tax" | "zone" | "";
+  timezone: string;
+  /** "" while the account keeps the default. */
+  currency: string;
+  /** "" follows the browser. */
+  language: string;
   last_login: string;
   devices: Device[];
   push: number;
@@ -89,11 +102,21 @@ export type User = {
   active_days_30: number;
   active_days: string[];
   launches: number;
+  /** Statements sent to be read, imported or not, in the window. */
+  uploads: number;
+  /** Marks on the way to a book: the first screen, and what was chosen on it. */
+  entry: ("gate" | "type" | "later" | "lite" | "look")[];
+  /** The first-run wizard; null when the logs have none of it. */
+  wizard: Wizard | null;
+  /** A real account that signed up inside the window. */
+  joined: boolean;
   chats: number;
   tokens: number;
   usd: number;
   unpriced: number;
   imports: { ts: string; broker: string; first: boolean }[];
+  /** The last file read had problems and none has been read cleanly since. */
+  import_error: ImportError | null;
   pages: Record<string, number>;
   ai_by_day: { day: string; chats: number; tokens: number }[];
   timeline: TimelineEvent[];
@@ -101,6 +124,46 @@ export type User = {
   thumbs_down: number;
   feedback: Note[];
   ratings: Rating[];
+  /** What broke for them; {} when nothing did, null when it was not read.
+   * Absent in a snapshot from before it. */
+  faults?: Partial<Faults> | null;
+  /** What the owner did about it, kept on this machine. */
+  followup?: Followup | null;
+};
+
+export type FaultKind = "timeout" | "network" | "error" | "freeze";
+
+export type Fault = { ts: string; kind: FaultKind; what: string };
+
+export type Faults = Record<FaultKind | "slow", number> & {
+  /** The ones that broke something (never "slow"), newest first, capped. */
+  recent: Fault[];
+};
+
+export type Followup = {
+  /** When it was last marked as looked after; "" when it is not. */
+  handled: string;
+  note: string;
+};
+
+export type Wizard = {
+  /** Reached the end, left by "skip setup", or stopped at `at`. */
+  state: "done" | "skipped" | "left";
+  /** The last screen it was shown before that. */
+  at: string;
+  shown: string[];
+  /** Questions passed over and never answered. */
+  skipped: string[];
+};
+
+export type ImportError = {
+  ts: string;
+  /** What read the file: a broker, "llm" (the AI) or "" when nothing did. */
+  broker: string;
+  imported: number;
+  flagged: number;
+  rejected: number;
+  skipped: number;
 };
 
 export type Day = {
@@ -160,6 +223,10 @@ export type LogsStatus = {
 /** What the window's signups went on to do. */
 export type Funnel = {
   signups: number;
+  /** Finished the first-run wizard. */
+  wizard: number;
+  /** Opened the import page, or have a book in. */
+  opened: number;
   imported: number;
   asked: number;
   /** Signups whose first week is over, the only ones `returned` can count. */
@@ -282,6 +349,8 @@ export type Snapshot = {
   health?: Health;
   /** "/home" → "Inicio": the app's menu names. */
   sections: Record<string, string>;
+  /** Up to when the news were read; "" before the first time. */
+  seen?: string;
 };
 
 export type RefreshStatus = {
@@ -297,6 +366,37 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`snapshot: HTTP ${res.status}`);
   return (await res.json()) as Snapshot;
+}
+
+export async function markNote(id: string, status: NoteStatus): Promise<void> {
+  const res = await fetch(`/api/feedback/${encodeURIComponent(id)}/status`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) throw new Error(`feedback: HTTP ${res.status}`);
+}
+
+export async function saveFollowup(
+  id: string,
+  change: { handled?: boolean; note?: string },
+): Promise<Followup> {
+  const res = await fetch(`/api/accounts/${encodeURIComponent(id)}/followup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(change),
+  });
+  if (!res.ok) throw new Error(`followup: HTTP ${res.status}`);
+  return (await res.json()) as Followup;
+}
+
+export async function markSeen(at: string): Promise<void> {
+  const res = await fetch("/api/seen", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ at }),
+  });
+  if (!res.ok) throw new Error(`seen: HTTP ${res.status}`);
 }
 
 export async function startRefresh(): Promise<RefreshStatus> {

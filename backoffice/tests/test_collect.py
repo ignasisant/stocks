@@ -99,6 +99,46 @@ def test_imports_and_book_feed_the_portfolio_figures():
     assert data["daily"][-3]["imports"] == 1
 
 
+def test_a_failed_import_shows_until_a_file_is_read_cleanly():
+    bad = line(
+        "2026-12-01T10:00:00Z",
+        "ana",
+        "import.parse",
+        ok=False,
+        platform="llm",
+        imported=1467,
+        flagged=186,
+        rejected=0,
+        skipped=89,
+    )
+    done = line("2026-12-01T10:05:00Z", "ana", "import.committed", broker="trading212")
+    clean = line("2026-12-02T10:00:00Z", "ana", "import.parse", ok=True)
+    assert by_id(fold([row("ana")], [bad, done]))["ana"]["import_error"] == {
+        "ts": "2026-12-01T10:00:00Z",
+        "broker": "llm",
+        "imported": 1467,
+        "flagged": 186,
+        "rejected": 0,
+        "skipped": 89,
+    }
+    assert by_id(fold([row("ana")], [bad, done, clean]))["ana"]["import_error"] is None
+    assert by_id(fold([row("bob")]))["bob"]["import_error"] is None
+
+
+@pytest.mark.parametrize(
+    ("event", "extra", "failed"),
+    [
+        ("import.crashed", {}, True),
+        ("import.refused", {"why": "unreadable"}, True),
+        ("import.refused", {"why": "all_duplicates"}, False),
+        ("import.refused", {"why": "no_broker"}, False),
+    ],
+)
+def test_only_a_refusal_of_the_file_itself_is_an_import_error(event, extra, failed):
+    got = by_id(fold([row("ana")], [line("2026-12-01T10:00:00Z", "ana", event, **extra)]))
+    assert bool(got["ana"]["import_error"]) is failed
+
+
 def test_owner_logs_land_on_the_owner_row():
     rows = [row(collect.OWNER, email="me@x.com")]
     lines = [line("2026-12-03T08:00:00Z", "me_x_com_abc", "chat.answered")]
@@ -244,13 +284,16 @@ def test_feedback_notes_and_votes_per_account_guests_left_out():
             "text": "x" * 900,
             "ts": "2026-12-02",
             "stars": None,
+            "id": "2026-12-02T10-00-00Z-abc123",
+            "status": "pending",
         },
         {"user": "guest", "kind": "idea", "text": "hi"},
     ]
     users = by_id(fold([row("ana")], items=items))
     assert set(users) == {"ana"}
     assert users["ana"]["thumbs_down"] == 1
-    assert len(users["ana"]["feedback"][0]["text"]) == 400
+    note = users["ana"]["feedback"][0]
+    assert len(note["text"]) == 900 and note["status"] == "pending"
 
 
 # ------------------------------------------------------------ accounts
@@ -321,6 +364,33 @@ def test_accounts_read_the_account_files_through_the_cache(tree: Path):
     assert (tree / "backoffice" / "cache" / "ana_x_com_1" / "prefs.json").is_file()
 
 
+def test_the_country_is_the_tax_residence_else_a_guess_from_the_zone(monkeypatch):
+    monkeypatch.setattr(collect, "_zone_countries", lambda: {"Europe/Rome": "IT"})
+    rome = {"timezone": "Europe/Rome"}
+    assert collect._country({**rome, "tax_residence": "ES"}) == ("ES", "tax")
+    assert collect._country(rome) == ("IT", "zone")
+    assert collect._country({"timezone": "Etc/UTC"}) == ("", "")
+    assert collect._country({}) == ("", "")
+
+
+def test_the_profile_an_account_saved_is_read(tree: Path):
+    prefs = {"birth_date": "1983-05-01", "timezone": "Europe/Rome", "currency": "USD"}
+    folder = tree / "users" / "ana_x_com_1"
+    (folder / "prefs.json").write_text(json.dumps({"email": "ana@x.com", **prefs}))
+    ana = collect.accounts()[0][0]
+    assert (ana["birth"], ana["timezone"], ana["currency"], ana["language"]) == (
+        "1983-05-01",
+        "Europe/Rome",
+        "USD",
+        "",
+    )
+
+
+def test_an_account_only_in_the_logs_has_every_field_of_one_with_a_folder(tree: Path):
+    folder = collect.accounts()[0][0]
+    assert set(collect._blank("x")) == set(folder)
+
+
 def test_a_file_the_account_lost_is_dropped_from_the_cache(tree: Path):
     collect.accounts()
     (tree / "users" / "ana_x_com_1" / "last_import.json").unlink()
@@ -381,6 +451,24 @@ def test_logs_top_up_from_the_newest_cached_line(tree: Path):
     assert f'timestamp>"{lines[0]["ts"]}"' in query
     assert [r["user"] for r in lines] == ["ana", "bob"]
     assert status["oldest"] == lines[0]["ts"]
+
+
+def test_a_cache_from_before_import_outcomes_is_read_again_whole(tree: Path):
+    at = recent(5)
+    collect.logs(run=runner([entry(at, "ana", event="import.parse")]))
+    again = runner([entry(at, "ana", event="import.parse", ok=False)])
+    lines, _ = collect.logs(run=again)
+    assert "timestamp>" not in again.calls[0][again.calls[0].index("read") + 1]
+    assert [r["ok"] for r in lines] == [False]
+
+
+def test_a_cache_from_before_wizard_steps_is_read_again_whole(tree: Path):
+    at = recent(5)
+    collect.logs(run=runner([entry(at, "ana", event="wizard.step")]))
+    again = runner([entry(at, "ana", event="wizard.step", step="lang", action="shown")])
+    lines, _ = collect.logs(run=again)
+    assert "timestamp>" not in again.calls[0][again.calls[0].index("read") + 1]
+    assert [r["step"] for r in lines] == ["lang"]
 
 
 def test_logs_failure_is_reported_and_keeps_the_cache(tree: Path):
@@ -617,7 +705,105 @@ def test_the_funnel_follows_the_windows_signups():
         line("2026-12-01T10:05:00Z", "c", "chat.answered"),
     ]
     f = fold(rows, lines)["funnel"]
-    assert f == {"signups": 3, "imported": 1, "asked": 2, "eligible": 2, "returned": 1}
+    assert f == {
+        "signups": 3,
+        "wizard": 0,
+        "opened": 1,
+        "imported": 1,
+        "asked": 2,
+        "eligible": 2,
+        "returned": 1,
+    }
+
+
+def wizard(uid: str, *steps: str) -> list[dict]:
+    """ "lang:shown" → its log line, a second apart, on the day `uid` joined."""
+    return [
+        line(
+            f"2026-12-01T10:00:{i:02}Z",
+            uid,
+            "wizard.step",
+            **dict(zip(("step", "action"), s.split(":"), strict=True)),
+        )
+        for i, s in enumerate(steps)
+    ]
+
+
+def test_the_wizard_says_who_finished_who_skipped_and_where_the_rest_stopped():
+    rows = [row(u, first_seen="2026-12-01T09:00:00+00:00") for u in "abcd"]
+    lines = [
+        *wizard("a", "lang:shown", "lang:answered", "notes:shown", "notes:skipped")
+        + [line("2026-12-01T10:01:00Z", "a", "wizard.step", step="done", action="shown")],
+        # The skip and the last screen it lands on, logged the other way round.
+        *wizard("b", "lang:shown", "you:shown", "done:shown", "all:skipped"),
+        *wizard("c", "lang:shown", "lang:answered", "risk:shown"),
+    ]
+    data = fold(rows, lines)
+    users = by_id(data)
+    assert (users["a"]["wizard"]["state"], users["a"]["wizard"]["skipped"]) == (
+        "done",
+        ["notes"],
+    )
+    assert (users["b"]["wizard"]["state"], users["b"]["wizard"]["at"]) == (
+        "skipped",
+        "you",
+    )
+    assert (users["c"]["wizard"]["state"], users["c"]["wizard"]["at"]) == ("left", "risk")
+    assert users["d"]["wizard"] is None
+    assert data["funnel"]["wizard"] == 1
+
+
+def test_a_question_skipped_then_answered_is_answered_and_a_replay_undoes_nothing():
+    steps = ("you:shown", "you:skipped", "you:shown", "you:answered", "done:shown")
+    lines = wizard("a", *steps, "lang:shown")
+    a = by_id(fold([row("a")], lines))["a"]["wizard"]
+    assert (a["state"], a["skipped"]) == ("done", [])
+
+
+def test_opening_import_counts_with_or_without_a_file():
+    rows = [row(u, first_seen="2026-12-01T09:00:00+00:00") for u in "abc"]
+    lines = [
+        line("2026-12-01T10:00:00Z", "a", page="/import"),
+        line("2026-12-01T10:00:00Z", "b", "import.upload"),
+        line("2026-12-01T10:00:00Z", "c", page="/home"),
+    ]
+    data = fold(rows, lines)
+    assert data["funnel"]["opened"] == 2
+    assert by_id(data)["b"]["uploads"] == 1
+
+
+def test_the_first_screen_counts_as_reaching_the_import_wherever_it_opened():
+    rows = [row(u, first_seen="2026-12-01T09:00:00+00:00") for u in "abcd"]
+    at = "2026-12-01T10:00:00Z"
+    lines = [
+        line(at, "a", "import.ui", page="/", action="gate"),
+        line(at, "a", "import.ui", page="/", action="gate"),
+        line(at, "a", "import.ui", page="/", action="type_open"),
+        line(at, "a", "import.ui", page="/", action="guide", detail="later"),
+        line(at, "a", "start.chosen", page="/", to="lite"),
+        line(at, "d", "start.chosen", page="/", to="look"),
+        # Opening the help, or going back to the gate, is neither.
+        line(at, "b", "import.ui", page="/", action="guide"),
+        line(at, "b", "start.chosen", page="/", to="gate"),
+        # A commit alone is no file sent: typed positions log one too.
+        line(at, "c", "import.upload", page="/", stage="commit"),
+    ]
+    data = fold(rows, lines)
+    users = by_id(data)
+    assert users["a"]["entry"] == ["gate", "type", "later", "lite"]
+    assert users["d"]["entry"] == ["look"]
+    assert (users["b"]["entry"], users["c"]["uploads"]) == ([], 0)
+    assert data["funnel"]["opened"] == 2
+
+
+def test_only_the_windows_real_signups_have_joined():
+    rows = [
+        row("new", first_seen="2026-12-01T09:00:00+00:00"),
+        row("old", first_seen="2026-09-01T09:00:00+00:00"),
+        row("t", email="t@example.com", first_seen="2026-12-01T09:00:00+00:00"),
+    ]
+    users = by_id(fold(rows))
+    assert [u for u in users if users[u]["joined"]] == ["new"]
 
 
 def test_cohorts_count_each_signups_own_weeks():

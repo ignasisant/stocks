@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { User } from "./api.ts";
-import { ago, lastDays } from "./format.ts";
+import { age, ago, countryName, lastDays } from "./format.ts";
 import { groupTimeline } from "./timeline.ts";
-import { counts, reasons, toCsv, visible } from "./users.ts";
+import { counts, mainDevice, reasons, sectionTotals, toCsv, visible } from "./users.ts";
 
 const NOW = Date.parse("2026-12-03T12:00:00Z");
 
@@ -22,6 +22,11 @@ function user(over: Partial<User>): User {
     heard: "",
     name: "",
     birth: "",
+    country: "",
+    country_from: "",
+    timezone: "",
+    currency: "",
+    language: "",
     last_login: "",
     devices: [],
     push: 0,
@@ -34,11 +39,16 @@ function user(over: Partial<User>): User {
     active_days_30: 0,
     active_days: [],
     launches: 0,
+    uploads: 0,
+    entry: [],
+    wizard: null,
+    joined: false,
     chats: 0,
     tokens: 0,
     usd: 0,
     unpriced: 0,
     imports: [],
+    import_error: null,
     pages: {},
     ai_by_day: [],
     timeline: [],
@@ -182,6 +192,26 @@ describe("reasons", () => {
     ).toEqual([]);
   });
 
+  it("a file that failed, whether or not it was imported anyway", () => {
+    const import_error = {
+      ts: "2026-12-02T10:00:00Z",
+      broker: "llm",
+      imported: 1467,
+      flagged: 186,
+      rejected: 0,
+      skipped: 89,
+    };
+    const fresh = user({ first_seen: "2026-12-02T00:00:00Z", import_error });
+    expect(ids(fresh)).toEqual(["importError"]);
+    expect(
+      ids({ ...fresh, book: { transactions: 9, positions: 2, tickers: [] } }),
+    ).toEqual(["importError"]);
+    expect(reasons(fresh, NOW)[0]?.hint).toContain("186 con avisos");
+    expect(
+      ids(user({ import_error: { ...import_error, ts: "2026-11-01T00:00:00Z" } })),
+    ).toEqual([]);
+  });
+
   it("a regular going quiet", () => {
     const fading = user({ active_days_30: 6, last_active: "2026-11-24T10:00:00Z" });
     expect(ids(fading)).toEqual(["fading"]);
@@ -216,8 +246,46 @@ describe("toCsv", () => {
   it("quotes what needs quoting and defuses formulas", () => {
     const csv = toCsv([user({ id: "a", email: '=HYPERLINK("x"),y', chats: 2 })]);
     const [head, row] = csv.trim().split("\r\n");
-    expect(head?.startsWith("email,id,alta,")).toBe(true);
+    expect(head?.startsWith("email,id,nombre,")).toBe(true);
     expect(row?.startsWith(`"'=HYPERLINK(""x""),y",a,`)).toBe(true);
+  });
+});
+
+describe("profile", () => {
+  it("counts whole years, the birthday included", () => {
+    expect(age("1983-12-03", NOW)).toBe(43);
+    expect(age("1983-12-04", NOW)).toBe(42);
+    expect(age("", NOW)).toBeNull();
+    expect(age("nope", NOW)).toBeNull();
+  });
+
+  it("names a country and survives a bad code", () => {
+    expect(countryName("ES")).toBe("España");
+    expect(countryName("?")).toBe("?");
+  });
+
+  it("takes the last device seen that has a name", () => {
+    const d = { sessions: 1, created: 0, seen: 0 };
+    const devices = [
+      { ...d, device: "" },
+      { ...d, device: "Safari · iOS" },
+    ];
+    expect(mainDevice(user({ devices }))).toBe("Safari · iOS");
+    expect(mainDevice(user({}))).toBe("");
+  });
+});
+
+describe("sectionTotals", () => {
+  it("adds up the real accounts, most visited first", () => {
+    const users = [
+      user({ pages: { "/home": 2, "/ticker": 5 } }),
+      user({ pages: { "/home": 4 } }),
+      user({ pages: { "/home": 100 }, test: true }),
+    ];
+    expect(sectionTotals(users)).toEqual([
+      { page: "/home", visits: 6, accounts: 2 },
+      { page: "/ticker", visits: 5, accounts: 1 },
+    ]);
   });
 });
 

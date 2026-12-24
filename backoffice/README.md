@@ -19,6 +19,18 @@ only read:
   are cached in `data/backoffice/logs.jsonl`, so a refresh only fetches newer
   lines.
 
+**Feedback** lists what people wrote, each message marked pending, in progress
+or done. The mark is this machine's (`data/feedback/status/status.json`);
+`stocks feedback --open` and `stocks feedback-status` read and set the same one.
+A message with a reply counts as done until marked otherwise.
+
+**Follow-up** is yours: in an account's panel you can open a draft e-mail in
+your mail program, mark the account as looked after and keep a note. A marked
+account leaves "Requieren atención" until something new happens to it, and
+"Novedades" on Resumen lists what happened since you last marked it as read.
+Both live in `data/backoffice/followups.json`, the only file in that folder a
+refresh cannot rebuild: do not delete it with the caches.
+
 Nothing is written to the bucket or to `data/users/`: `collect.guard()` makes
 every storage writer raise. Account files are copied into
 `data/backoffice/cache/`, which is git-ignored because it holds e-mails.
@@ -30,6 +42,10 @@ cd backoffice
 (cd web && npm install && npm run build)   # once, and after changing web/
 uv run backoffice                          # http://127.0.0.1:8600
 ```
+
+The page opens on **Resumen**, one card per area; each leads to its tab:
+Cuentas (the table, with profile and device), Uso, Captación, IA y opiniones
+and Salud. The address names the tab and the filter (`#cuentas/attention`).
 
 Options:
 

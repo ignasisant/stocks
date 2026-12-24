@@ -256,6 +256,52 @@ def test_a_reply_is_filed_for_the_writer_and_the_last_one_counts(sandbox):
     assert feedback.replies_for("c_d_com_2", now=0.0) == []
 
 
+def test_what_is_not_done_stays_on_the_open_list(sandbox, capsys):
+    """An idea of 8 December was still unread on the 17th, when its writer
+    sent another: a fix or a silence looked the same from here."""
+    from argparse import Namespace
+
+    from stocks import cli
+
+    replied = _filed(sandbox, kind="idea")
+    fixed = feedback.submit("merge my two lines", "idea", sender="c_d_com_2").stem
+    ask = Namespace(kind=[], user="", open=True)
+    cli.cmd_feedback(ask)
+    out = capsys.readouterr().out
+    assert out.count("<pending>") == 2
+
+    feedback.reply(replied, "done")
+    cli.cmd_feedback_status(Namespace(id=fixed, status="doing"))
+    capsys.readouterr()
+    cli.cmd_feedback(ask)
+    out = capsys.readouterr().out
+    assert "import read AMT" not in out and "<doing>" in out
+
+    feedback.set_status(fixed, "done")
+    cli.cmd_feedback(ask)
+    assert "submissions" not in capsys.readouterr().out
+    # A mark outranks the reply: answered, and still being worked on.
+    feedback.set_status(replied, "doing")
+    now = {i["id"]: i["status"] for i in feedback.with_status(feedback.stored())}
+    assert now == {replied: "doing", fixed: "done"}
+
+
+def test_a_status_is_never_filed_under_an_unknown_id_or_name(sandbox):
+    from argparse import Namespace
+
+    from stocks import cli
+
+    fid = _filed(sandbox)
+    with pytest.raises(ValueError):
+        feedback.set_status(fid, "someday")
+    with pytest.raises(feedback.NoSuchFeedback):
+        feedback.set_status("../../x", "done")
+    with pytest.raises(SystemExit):
+        cli.cmd_feedback_status(
+            Namespace(id="2026-01-01T00-00-00Z-aaaaaa", status="done"))
+    assert feedback.marks() == {}
+
+
 def test_nobody_is_answered_who_cannot_be_shown_it(sandbox):
     guest = _filed(sandbox, sender="guest")
     for bad in (guest, "2026-01-01T00-00-00Z-ffffff", "../../prefs", ""):

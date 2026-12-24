@@ -1,6 +1,9 @@
-import type { Health as HealthData } from "./api.ts";
+import type { Health as HealthData, User } from "./api.ts";
 import { Bars } from "./Bars.tsx";
-import { num } from "./format.ts";
+import { broken, faultText } from "./faults.ts";
+import { ago, num } from "./format.ts";
+import { Kpi } from "./Kpi.tsx";
+import { plural, type Metric } from "./metrics.ts";
 
 const ms = (n: number | null | undefined) =>
   n === null || n === undefined
@@ -11,9 +14,6 @@ const ms = (n: number | null | undefined) =>
 
 const mb = (n: number | null | undefined) =>
   n === null || n === undefined ? "—" : `${num(Math.round(n))} MB`;
-
-const plural = (n: number, one: string, many: string) =>
-  `${num(n)} ${n === 1 ? one : many}`;
 
 /** What the browser's own vitals call good, so a figure can be read at a glance. */
 const NAMES: Record<string, string> = {
@@ -29,19 +29,76 @@ const OUTCOMES: Record<string, string> = {
   network: "sin conexión",
 };
 
+/** The four headline figures; none when the health logs were not read. */
+export function healthMetrics(health: HealthData | undefined): Metric[] {
+  if (!health || health.status === "error") return [];
+  const atLeast = health.status === "truncated" ? "≥ " : "";
+  const f = health.freezes;
+  const c = health.calls;
+  const e = health.errors;
+  const last = health.server?.last;
+  return [
+    {
+      label: "Bloqueos de 1 s o más",
+      value: `${atLeast}${num(f?.total ?? 0)}`,
+      sub: f?.total
+        ? `${plural(f.users, "cuenta", "cuentas")} · mediana ${ms(f.p50_ms)} · p95 ${ms(f.p95_ms)}`
+        : "ninguno",
+      bad: !!f?.total,
+    },
+    {
+      label: "Llamadas colgadas o caídas",
+      value: `${atLeast}${num(c?.total ?? 0)}`,
+      sub: c?.total
+        ? `${plural(c.users, "cuenta", "cuentas")} · ${(
+            ["slow", "timeout", "network"] as const
+          )
+            .filter((k) => c.by_outcome[k])
+            .map((k) => `${num(c.by_outcome[k])} ${OUTCOMES[k]}`)
+            .join(" · ")}`
+        : "ninguna",
+      bad: !!c?.total,
+    },
+    {
+      label: `Errores de JavaScript · ${e?.days ?? 7} d`,
+      value: `${atLeast}${num(e?.total ?? 0)}`,
+      sub:
+        (e?.total ? plural(e.users, "cuenta", "cuentas") : "ninguno") +
+        (e?.old_build ? ` · ${num(e.old_build)} de builds antiguos aparte` : ""),
+      bad: !!e?.total,
+    },
+    {
+      label: "Memoria del servidor",
+      value: last ? mb(last.used_mb) : "—",
+      sub: last
+        ? last.limit_mb
+          ? `de ${mb(last.limit_mb)} · ${Math.round((last.used_mb / last.limit_mb) * 100)} %`
+          : "sin límite leído"
+        : "sin muestras",
+      bad: !!last?.limit_mb && last.used_mb / last.limit_mb > 0.8,
+    },
+  ];
+}
+
 /**
  * How the app held up for the people using it: freezes, calls that hung,
  * script errors, page timings, tab memory by age and the server's own memory.
- * Aggregated, never per account — the question is "where is it unhealthy",
- * and an account that met three freezes is one bad tab, not a trend, which is
- * why accounts are counted beside the events.
+ * The question is "where is it unhealthy", and an account that met three
+ * freezes is one bad tab, not a trend: accounts are counted beside the events,
+ * and the last card says which ones they were.
  */
 export function Health({
   health,
   days,
+  users,
+  now,
+  onOpen,
 }: {
   health: HealthData | undefined;
   days: number;
+  users: User[];
+  now: number;
+  onOpen: (id: string) => void;
 }) {
   if (health === undefined) return null;
   if (health.status === "error")
@@ -54,7 +111,6 @@ export function Health({
         </p>
       </section>
     );
-  const atLeast = health.status === "truncated" ? "≥ " : "";
   const daily = health.daily ?? [];
   const dayNames = daily.map((d) => d.day);
   const f = health.freezes;
@@ -62,6 +118,7 @@ export function Health({
   const e = health.errors;
   const last = health.server?.last;
   const seen = (health.vitals?.length ?? 0) + (f?.total ?? 0) + (c?.total ?? 0);
+  const hit = users.filter((u) => broken(u) > 0).sort((a, b) => broken(b) - broken(a));
   const topFreeze = Math.max(1, ...(f?.by_page ?? []).map((p) => p.n));
   const topTab = Math.max(1, ...(health.tabs ?? []).map((t) => t.heap_p95 ?? 0));
 
@@ -77,54 +134,11 @@ export function Health({
       </div>
 
       <dl className="bo-kpis">
-        <Stat
-          label="Bloqueos de 1 s o más"
-          value={`${atLeast}${num(f?.total ?? 0)}`}
-          sub={
-            f?.total
-              ? `${plural(f.users, "cuenta", "cuentas")} · mediana ${ms(f.p50_ms)} · p95 ${ms(f.p95_ms)}`
-              : "ninguno"
-          }
-          bad={!!f?.total}
-        />
-        <Stat
-          label="Llamadas colgadas o caídas"
-          value={`${atLeast}${num(c?.total ?? 0)}`}
-          sub={
-            c?.total
-              ? `${plural(c.users, "cuenta", "cuentas")} · ${(
-                  ["slow", "timeout", "network"] as const
-                )
-                  .filter((k) => c.by_outcome[k])
-                  .map((k) => `${num(c.by_outcome[k])} ${OUTCOMES[k]}`)
-                  .join(" · ")}`
-              : "ninguna"
-          }
-          bad={!!c?.total}
-        />
-        <Stat
-          label={`Errores de JavaScript · ${e?.days ?? 7} d`}
-          value={`${atLeast}${num(e?.total ?? 0)}`}
-          sub={
-            (e?.total ? plural(e.users, "cuenta", "cuentas") : "ninguno") +
-            (e?.old_build ? ` · ${num(e.old_build)} de builds antiguos aparte` : "")
-          }
-          bad={!!e?.total}
-        />
-        <Stat
-          label="Memoria del servidor"
-          value={last ? mb(last.used_mb) : "—"}
-          sub={
-            last
-              ? last.limit_mb
-                ? `de ${mb(last.limit_mb)} · ${Math.round((last.used_mb / last.limit_mb) * 100)} %`
-                : "sin límite leído"
-              : "sin muestras"
-          }
-          bad={!!last?.limit_mb && last.used_mb / last.limit_mb > 0.8}
-        />
+        {healthMetrics(health).map((k) => (
+          <Kpi key={k.label} {...k} />
+        ))}
         {(health.vitals ?? []).map((v) => (
-          <Stat
+          <Kpi
             key={v.metric}
             label={NAMES[v.metric] ?? v.metric}
             value={v.metric === "CLS" ? String(v.p75 ?? "—") : ms(v.p75)}
@@ -169,6 +183,33 @@ export function Health({
       </div>
 
       <div className="bo-health-grid">
+        {hit.length > 0 && (
+          <section className="bo-card bo-health-card">
+            <h3>A quién le ha pasado</h3>
+            <p className="bo-faint">
+              Sin contar las llamadas lentas, que sí respondieron.
+            </p>
+            <ul className="bo-health-list">
+              {hit.map((u) => (
+                <li key={u.id}>
+                  <button
+                    type="button"
+                    className="bo-link"
+                    title={u.label}
+                    onClick={() => onOpen(u.id)}
+                  >
+                    {u.label}
+                  </button>{" "}
+                  {u.id === "owner" && <span className="bo-faint">(tú) </span>}
+                  <span className="bo-faint">
+                    {faultText(u.faults ?? {})} · {ago(u.faults?.recent?.[0]?.ts, now)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {!!f?.by_page.length && (
           <section className="bo-card bo-health-card">
             <h3>Dónde se bloquea</h3>
@@ -271,25 +312,5 @@ export function Health({
         )}
       </div>
     </section>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  sub,
-  bad,
-}: {
-  label: string;
-  value: string;
-  sub: string;
-  bad?: boolean;
-}) {
-  return (
-    <div className={`bo-card bo-kpi${bad ? " bo-kpi-bad" : ""}`}>
-      <dt className="bo-label">{label}</dt>
-      <dd className="bo-kpi-value">{value}</dd>
-      <dd className="bo-faint">{sub}</dd>
-    </div>
   );
 }

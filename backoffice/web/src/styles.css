@@ -98,6 +98,65 @@ input {
   font-size: var(--ag-fs-sm);
 }
 
+/* The tabs share their row with the refresh button, under brand and sources. */
+.bo-tabs {
+  order: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  margin-left: -12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.bo-tabs a {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--ag-radius-pill);
+  color: var(--ag-text-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bo-tabs a[aria-current] {
+  background: var(--ag-surface-hover);
+  color: var(--ag-text-primary);
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .bo-tabs a:hover {
+    color: var(--ag-text-primary);
+  }
+}
+
+.bo-top > .bo-button {
+  order: 1;
+}
+
+/* Forces the row break before the tabs, however wide the window. */
+.bo-top::after {
+  content: "";
+  flex-basis: 100%;
+}
+
+.bo-badge {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--ag-radius-pill);
+  background: var(--ag-warn-fill);
+  color: var(--ag-warn);
+  font-size: var(--ag-fs-xs);
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
 .bo-main {
   container: bo-main / inline-size;
   display: grid;
@@ -151,6 +210,15 @@ td.bo-num {
 
 .bo-warn-text {
   color: var(--ag-warn);
+}
+
+.bo-up-text {
+  color: var(--ag-up);
+}
+
+.bo-down-text {
+  /* The dark theme's --ag-down is a pale pink: pull it back to red. */
+  color: color-mix(in srgb, var(--ag-critical-fill) 60%, var(--ag-down));
 }
 
 .bo-button {
@@ -223,6 +291,12 @@ td.bo-num {
   color: var(--ag-warn);
 }
 
+.bo-tag-down {
+  background: var(--ag-down-tint);
+  /* Leaned to the text for contrast on its own tint, like the green. */
+  color: color-mix(in srgb, var(--ag-down) 70%, var(--ag-text-primary));
+}
+
 .bo-banner {
   margin: 12px 24px 0;
   padding: 10px 14px;
@@ -235,11 +309,6 @@ td.bo-num {
 }
 
 /* ---- overview ---- */
-
-.bo-overview {
-  display: grid;
-  gap: 16px;
-}
 
 .bo-kpis {
   display: grid;
@@ -308,6 +377,13 @@ td.bo-num {
     position: static;
     padding: 10px 16px;
   }
+  /* The tabs take the whole row; the refresh button goes above them. */
+  .bo-tabs {
+    flex-basis: 100%;
+  }
+  .bo-top > .bo-button {
+    order: 0;
+  }
   .bo-main {
     padding: 16px 16px 40px;
   }
@@ -353,6 +429,185 @@ td.bo-num {
   height: 96px;
   display: grid;
   place-items: center;
+}
+
+.bo-bars-bare {
+  align-self: end;
+  padding: 0;
+}
+
+.bo-bars-bare svg,
+.bo-bars-bare .bo-bars-unknown {
+  height: 64px;
+}
+
+/* ---- summary: one card per tab ---- */
+
+.bo-areas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.bo-area {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: 14px;
+  padding: 16px;
+}
+
+.bo-area h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.bo-area h2 a > span {
+  color: var(--ag-text-muted);
+}
+
+@media (hover: hover) {
+  .bo-area h2 a:hover {
+    color: var(--ag-brand-accent);
+  }
+}
+
+/* What is new, one line per account. */
+.bo-news {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 10px;
+  padding: 16px;
+}
+
+.bo-news ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bo-news li {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--ag-rule-soft);
+}
+
+.bo-news li .bo-link {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bo-news-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  overflow-wrap: anywhere;
+}
+
+/* Accounts: the figures on the left, who needs a look on the right. */
+.bo-area-wide {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto auto;
+  gap: 14px 48px;
+}
+
+.bo-area-wide h2 {
+  grid-column: 1 / -1;
+}
+
+.bo-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+
+.bo-figure {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+
+.bo-figure dd {
+  margin: 0;
+}
+
+.bo-waiting a {
+  color: var(--ag-brand-accent);
+  font-size: var(--ag-fs-sm);
+}
+
+.bo-waiting ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bo-waiting li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  border-top: 1px solid var(--ag-rule-soft);
+}
+
+.bo-waiting li .bo-link {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bo-waiting li .bo-tag {
+  flex: none;
+  margin-left: 0;
+}
+
+.bo-waiting li .bo-faint {
+  flex: none;
+  margin-left: auto;
+}
+
+.bo-waiting li .bo-button {
+  flex: none;
+  min-height: 28px;
+  padding: 0 12px;
+  font-size: var(--ag-fs-sm);
+}
+
+@container bo-main (width < 900px) {
+  .bo-areas,
+  .bo-area-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A phone: the name and its date on one line, what happened under them. */
+@container bo-main (width < 520px) {
+  .bo-news li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .bo-news-items {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .bo-waiting li {
+    flex-wrap: wrap;
+    padding: 6px 0;
+  }
+
+  .bo-waiting li .bo-link {
+    flex: 1 1 100%;
+    text-align: left;
+  }
 }
 
 /* ---- users table ---- */
@@ -544,12 +799,18 @@ td.bo-num {
   text-align: center;
 }
 
+/* The votes have a tab of their own: they go first. */
+@container bo-users (width < 1450px) {
+  .bo-col-thumbs {
+    display: none;
+  }
+}
+
 /* Narrower, the drawer still has every figure: the table keeps who, when,
    how often, AI use and portfolio, so Cartera never hides behind a scroll. */
 @container bo-users (width < 1100px) {
-  .bo-col-devices,
-  .bo-col-signup,
-  .bo-col-thumbs {
+  .bo-col-tokens,
+  .bo-col-signup {
     display: none;
   }
   .bo-account {
@@ -561,7 +822,7 @@ td.bo-num {
 }
 
 @container bo-users (width < 820px) {
-  .bo-col-tokens {
+  .bo-col-profile {
     display: none;
   }
   .bo-search {
@@ -660,7 +921,6 @@ td.bo-num {
 }
 
 .bo-list,
-.bo-notes,
 .bo-timeline,
 .bo-meter-list {
   display: grid;
@@ -691,6 +951,32 @@ td.bo-num {
   gap: 10px;
 }
 
+/* One set of columns for every row, so all the bars start and end together. */
+.bo-meters {
+  grid-template-columns: minmax(110px, 1fr) minmax(40px, 2fr) auto;
+}
+
+.bo-meters li {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.bo-meters .bo-num {
+  text-align: right;
+}
+
+.bo-clip,
+.bo-clip .bo-link {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bo-devices {
+  margin-top: 12px;
+}
+
 .bo-meter {
   height: 6px;
   border-radius: 3px;
@@ -702,16 +988,6 @@ td.bo-num {
   display: block;
   height: 100%;
   background: var(--ag-series-1);
-}
-
-.bo-notes li {
-  display: grid;
-  gap: 2px;
-}
-
-.bo-notes q {
-  quotes: none;
-  white-space: pre-wrap;
 }
 
 .bo-timeline li {
@@ -761,6 +1037,9 @@ td.bo-num {
 
 @media (pointer: coarse) {
   .bo-button,
+  .bo-waiting li .bo-button,
+  .bo-tabs a,
+  .bo-waiting li,
   .bo-segmented button,
   .bo-search,
   .bo-table th button {
@@ -774,20 +1053,21 @@ td.bo-num {
 
 /* ---- activation ---- */
 
-.bo-activation {
+.bo-pair {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
 @container bo-main (width < 900px) {
-  .bo-activation {
+  .bo-pair {
     grid-template-columns: 1fr;
   }
 }
 
 .bo-funnel,
 .bo-cohorts,
+.bo-panel,
 .bo-origins {
   display: grid;
   align-content: start;
@@ -866,8 +1146,47 @@ td.bo-num {
   overflow-wrap: anywhere;
 }
 
+/* A small table inside a card: words on the left, figures on the right. */
+.bo-plain {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.bo-plain :is(th, td) {
+  padding: 6px 0 6px 16px;
+  border-bottom: 1px solid var(--ag-rule-soft);
+  font-weight: 400;
+  text-align: left;
+}
+
+.bo-plain :is(th, td).bo-num {
+  text-align: right;
+}
+
+.bo-plain :is(th, td):first-child {
+  padding-left: 0;
+}
+
+/* On a phone the date gives way, so where each signup stopped stays in sight. */
+@container bo-main (width < 520px) {
+  .bo-signups :is(th, td):nth-child(2) {
+    display: none;
+  }
+  .bo-signups .bo-link {
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.bo-plain thead th {
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+}
+
 .bo-funnel h2,
 .bo-cohorts h2,
+.bo-panel h2,
 .bo-origins h2 {
   font-size: var(--ag-fs-md);
 }
@@ -1073,4 +1392,60 @@ td.bo-num {
 /* A figure worth a look: the card keeps its shape, only the number changes. */
 .bo-kpi-bad .bo-kpi-value {
   color: var(--ag-down);
+}
+
+/* Where a message stands, and the list's filter. */
+.bo-note-status,
+.bo-note-filter {
+  justify-self: start;
+}
+
+/* Five filters do not fit half a page, or a phone, in one line. */
+.bo-note-filter {
+  flex-wrap: wrap;
+  border-radius: var(--ag-radius-md);
+}
+
+/* ---- follow-up, in an account's panel ---- */
+
+.bo-below {
+  display: block;
+  font-size: var(--ag-fs-sm);
+}
+
+.bo-follow-why {
+  display: grid;
+  gap: 6px;
+}
+
+.bo-follow-why .bo-tag {
+  margin-left: 0;
+}
+
+.bo-follow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.bo-follow-actions a.bo-button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.bo-follow-note {
+  display: grid;
+  gap: 4px;
+}
+
+.bo-follow-note textarea {
+  padding: 8px 12px;
+  border: 1px solid var(--ag-border-field, var(--ag-border));
+  border-radius: var(--ag-radius-sm);
+  background: var(--ag-surface-raised);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
 }

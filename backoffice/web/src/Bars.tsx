@@ -15,6 +15,8 @@ type Props = {
   format?: (n: number) => string;
   /** "—" instead of bars: the numbers are unknown, not zero. */
   unknown?: boolean;
+  /** Inside a card already: no card of its own. */
+  bare?: boolean;
 };
 
 /** One value per day as bars; pointing at a bar names its day and value. */
@@ -27,6 +29,7 @@ export function Bars({
   total,
   format = num,
   unknown,
+  bare,
 }: Props) {
   const [at, setAt] = useState<number | null>(null);
   const max = Math.max(1, ...values);
@@ -42,7 +45,7 @@ export function Bars({
   const peak = values.reduce((best, v, i) => (v > (values[best] ?? 0) ? i : best), 0);
 
   return (
-    <figure className="bo-card bo-bars">
+    <figure className={bare ? "bo-bars bo-bars-bare" : "bo-card bo-bars"}>
       <figcaption className="bo-bars-head">
         <span className="bo-label">{title}</span>
         <span className="bo-bars-value" aria-live="polite">
