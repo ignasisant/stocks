@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from stocks.cache import ttl_cache
+from stocks.loaders.isins import isin_symbols
 from stocks.portfolio.ledger import all_transactions
 from stocks.portfolio.positions import build
 
@@ -58,12 +59,17 @@ def ledger_state(
     `switches` too: Spain's tax replay carries fund switches across where the
     app's own replay realizes them (`Jurisdiction.defers_fund_switches`).
     """
-    return _ledger_state(db, mtime, base, matching, switches)
+    return _ledger_state(db, mtime, base, matching, switches, isin_symbols(db, mtime))
 
 
 @ttl_cache(_LEDGER_TTL, max_entries=32)
 def _ledger_state(
-    db: str, mtime: float, base: str, matching: str, switches: bool
+    db: str,
+    mtime: float,
+    base: str,
+    matching: str,
+    switches: bool,
+    isins: tuple[str | None, ...],  # in the key only: what `relabel` joins on
 ) -> LedgerState:
     txs = all_transactions(Path(db))
     positions, realized = (

@@ -21,6 +21,7 @@ import { isBoolean, useKept } from "../../shell/viewMemory";
 import { TickerCell, useTickerProfile } from "../../shell/tickers";
 import { DenseRow, type DenseSpec, Responsive } from "../../ui/Rows";
 import { ToggleChip, ToggleRow } from "../../ui/Toggle";
+import { AddTickers } from "../review/AddTickers";
 import { MAX_ADDED, SYMBOL } from "../review/format";
 import { useLabels } from "./labels";
 import {
@@ -101,11 +102,16 @@ function Marked({ text }: { text: string }) {
 export function Cohort({
   data,
   held,
+  added,
+  onAdded,
 }: {
   data: SectorCohort;
   /** What the reader already owns, upper-cased: the cohort is the same for
    * every reader, and this is joined on top of it (see routes/sector.py). */
   held: ReadonlySet<string>;
+  /** The names the reader ranks with it, and how they change them. */
+  added: string[];
+  onAdded: (next: string[]) => void;
 }) {
   const t = useT();
   const labels = useLabels();
@@ -250,7 +256,18 @@ export function Cohort({
       <span className="ag-sec-growth" title={t("sector.growth_hint")}>
         {t("sector.growth_badge")}
       </span>
+    ) : row.added ? (
+      <span className="ag-sec-held">{t("sector.added_badge")}</span>
     ) : null;
+
+  // Where each added name lands by the podium's own score: a bank sorted by
+  // ROIC has none and sits at the foot of the table whatever its rank.
+  const scored = data.rows
+    .filter((row) => row.score !== null)
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  const places = scored.flatMap((row, index) =>
+    row.added ? [{ ticker: row.ticker, n: index + 1, total: scored.length }] : [],
+  );
 
   const choosable = (ticker: string) => SYMBOL.test(ticker.toUpperCase());
   const full = picked.length >= MAX_ADDED;
@@ -268,9 +285,32 @@ export function Cohort({
     <section className="ag-sec-card ag-sec-cohort">
       <h2 className="ag-sec-h2">{t("sector.table_title")}</h2>
       <p className="ag-sec-caption">
-        {t("sector.cohort_caption", { n: data.rows.length - grown, etf: data.etf })}
+        {t("sector.cohort_caption", {
+          n: data.rows.filter((row) => !row.growth && !row.added).length,
+          etf: data.etf,
+        })}
         {grown ? ` ${t("sector.growth_caption", { n: grown })}` : null}
       </p>
+
+      <AddTickers
+        added={added}
+        onChange={onAdded}
+        label={t("sector.add_label")}
+        addedLabel={t("sector.added_label")}
+      />
+      {places.map((one) => (
+        <p className="ag-sec-caption" key={one.ticker}>
+          {t("sector.added_place", one)}
+        </p>
+      ))}
+      {(data.not_added ?? []).map((one) => (
+        <p className="ag-sec-caption" role="status" key={one.ticker}>
+          {t(`sector.not_added_${one.reason}`, {
+            ticker: one.ticker,
+            sector: one.sector ? labels.sector(one.sector) : "",
+          })}
+        </p>
+      ))}
 
       {/* Size is a category, not a threshold: its own row of chips, any
           number on, none on meaning every size. */}

@@ -359,7 +359,7 @@ def returns_offline(monkeypatch):
     )
     monkeypatch.setattr(
         review_route,
-        "_profile",
+        "profile",
         lambda s: {
             "sector": "Technology" if s == "ESTC" else None,
             "country": None,

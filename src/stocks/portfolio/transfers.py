@@ -46,12 +46,13 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict, deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import date as _date
 from datetime import timedelta as _timedelta
 from functools import cache
 
+from stocks.data.symbols import is_nav_line
 from stocks.portfolio import ledger, mergers
 from stocks.portfolio.fees import broker_of
 from stocks.portfolio.ledger import Transaction
@@ -153,7 +154,9 @@ def relabel(transactions: list[Transaction]) -> list[Transaction]:
     The label that survives is a tradeable symbol whenever any row carries
     one — it is what prices, what the ticker page links to and what the user
     reads. A book whose every row says ISIN keeps the ISIN, and rows that
-    share no security id are never merged.
+    share no security id are never merged. An ISIN and the symbol it is listed
+    under share one even when no row states both (`_join_isins`): Trade
+    Republic books Caterpillar as US1491231015, Revolut as CAT with no ISIN.
 
     Income printed under the bare code of a listing the book holds ("ASML"
     beside a position in "ASML.AS") takes that listing's label
@@ -163,7 +166,9 @@ def relabel(transactions: list[Transaction]) -> list[Transaction]:
     # re-reads the alias files: asked per row, it was ~40 % of a cold
     # history build (PERF-06). One answer per name for this pass.
     yahoo = cache(_yahoo)
-    sids = [security_id(tx, yahoo) for tx in transactions]
+    sids = _join_isins(
+        transactions, [security_id(tx, yahoo) for tx in transactions], yahoo
+    )
     labels: dict[str, str] = {}
     for tx, sid in zip(transactions, sids, strict=True):
         current = labels.get(sid)
@@ -179,6 +184,58 @@ def relabel(transactions: list[Transaction]) -> list[Transaction]:
     if all(name == t.ticker for t, name in rows):
         return transactions  # nothing to rename; hand back the same rows
     return [t if name == t.ticker else replace(t, ticker=name) for t, name in rows]
+
+
+def _join_isins(
+    transactions: list[Transaction], sids: list[str], yahoo: Callable[[str], str]
+) -> list[str]:
+    """`sids` with a symbol's rows filed under the ISIN that symbol is.
+
+    The proof is the ISIN lookup (local reads only; an ISIN nothing placed yet
+    joins nothing), and three cases are left apart because it is no proof there:
+
+    * two ISINs on one symbol — two share classes, or an old ISIN and its
+      successor — where nothing says which one the symbol's rows are;
+    * a fund's NAV line, which can be borrowed from another class of the fund;
+    * a bare symbol traded in anything but dollars. Bare is Yahoo's spelling of
+      a US listing, so a euro "ALV" is Allianz under a broker's own code, not
+      the Autoliv its spelling resolves to.
+    """
+    symbols = {sid for sid in sids if not _ISIN.fullmatch(sid)}
+    found: dict[str, list[str]] = defaultdict(list)
+    for isin in dict.fromkeys(sid for sid in sids if _ISIN.fullmatch(sid)):
+        if (symbol := yahoo(isin)) in symbols and not is_nav_line(symbol):
+            found[symbol].append(isin)
+    joined = {symbol: isins[0] for symbol, isins in found.items() if len(isins) == 1}
+    if not joined:
+        return sids
+    foreign = {
+        sid
+        for tx, sid in zip(transactions, sids, strict=True)
+        if "." not in sid and tx.action in _TRADED and tx.currency.upper() != "USD"
+    }
+    return [sid if sid in foreign else joined.get(sid, sid) for sid in sids]
+
+
+# Rows whose currency is the one the shares traded in.
+_TRADED = ("buy", "sell", TRANSFER_IN, TRANSFER_OUT)
+
+def traded_in(
+    transactions: Iterable[Transaction], actions: tuple[str, ...] = ("buy", "sell")
+) -> dict[str, str]:
+    """ticker -> the currency its price is taken to be in while its listing is
+    unknown (`data.listing.price_units`): the one it last traded in. A bare
+    symbol that ever traded in dollars is the US listing whatever else paid for
+    it: Caterpillar bought in dollars at one broker and then in euros at
+    another had its $590 read as 590 euros."""
+    out: dict[str, str] = {}
+    dollars = set()
+    for tx in transactions:
+        if tx.action in actions:
+            out[tx.ticker] = tx.currency
+            if tx.currency.upper() == "USD" and "." not in tx.ticker:
+                dollars.add(tx.ticker)
+    return {**out, **dict.fromkeys(dollars, "USD")}
 
 
 # Rows that pay or charge a holding and move no shares.
@@ -375,7 +432,7 @@ def _changes_something(move: Move, by_id: dict[int, Transaction]) -> bool:
     # offer would announce a phantom gain that is not in it.
     if arrival is None:
         return True
-    return any(security_id(t) != security_id(arrival) for t in departures)
+    return len({t.ticker for t in relabel([*departures, arrival])}) > 1
 
 
 def ops(move: Move, transactions: list[Transaction]) -> list[dict]:

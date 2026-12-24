@@ -564,5 +564,7 @@
   "import.rv_done_refused_one": "1 riga non si è potuta salvare.",
   "import.rv_open": "Vedi il mio portafoglio",
   "import.rv_undo": "Annulla l'importazione",
-  "import.rv_undo_sure": "Vengono rimosse le operazioni appena salvate."
+  "import.rv_undo_sure": "Vengono rimosse le operazioni appena salvate.",
+  "import.type_more": "Solo un'operazione o due? Scrivile in chat, o nella pagina del titolo: **⋯ › Aggiungi operazione**.",
+  "import.type_more_title": "Aggiungi operazioni a mano"
 }

@@ -866,7 +866,7 @@ def test_an_account_with_no_import_is_walled_not_judged(client, book, monkeypatc
     ledger.delete_many([t.id for t in ledger.all_transactions(paths.db)], paths.db)
     demo.seed(paths.db)  # a demo book is for looking, not an import
     gathered = []
-    monkeypatch.setattr(route, "_gather", lambda *a: gathered.append(a) or ({}, set()))
+    monkeypatch.setattr(route, "gather", lambda *a: gathered.append(a) or ({}, set()))
     body = _get(client)
     assert body["locked"] is True
     assert body["held"] == [] and body["candidates"] == []

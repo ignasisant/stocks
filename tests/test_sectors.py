@@ -573,6 +573,6 @@ def test_dollar_cap_reads_a_pence_line_in_pounds(monkeypatch):
         {"ticker": "AXTI", "market_cap": 5e8, "currency": "USD"},
         {"ticker": "ODD", "market_cap": 5e8, "currency": None},
     ]
-    out = sectors._with_cap_usd(rows)
+    out = sectors.with_cap_usd(rows)
     assert [r["market_cap_usd"] for r in out] == [1.3e9, 5e8, None]
     assert "market_cap_usd" not in rows[0]  # the fetched rows stay untouched

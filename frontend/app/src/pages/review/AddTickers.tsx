@@ -17,9 +17,14 @@ import { MAX_ADDED, SYMBOL } from "./format";
 export function AddTickers({
   added,
   onChange,
+  label,
+  addedLabel,
 }: {
   added: string[];
   onChange: (next: string[]) => void;
+  /** Another screen's wording for the box and its list. */
+  label?: string;
+  addedLabel?: string;
 }) {
   const t = useT();
   const [note, setNote] = useState<string | null>(null);
@@ -44,7 +49,7 @@ export function AddTickers({
 
   return (
     <div className="ag-rev-add">
-      <p className="ag-rev-add-label">{t("review.add_label")}</p>
+      <p className="ag-rev-add-label">{label ?? t("review.add_label")}</p>
       <Search onPick={pick} placeholder={t("review.add_placeholder")} />
       {note ? (
         <p className="ag-rev-caption ag-rev-add-note" role="status">
@@ -52,7 +57,7 @@ export function AddTickers({
         </p>
       ) : null}
       {added.length > 0 ? (
-        <ul className="ag-rev-added" aria-label={t("review.added_label")}>
+        <ul className="ag-rev-added" aria-label={addedLabel ?? t("review.added_label")}>
           {added.map((symbol) => (
             <li key={symbol}>
               <TickerCell ticker={symbol} name={false} />

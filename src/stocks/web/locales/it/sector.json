@@ -115,5 +115,12 @@
   "sector.funds_in": "Rendimenti in {ccy}, dividendi inclusi.",
   "sector.funds_in_since": "Rendimenti in {ccy}, dividendi inclusi, dal {date}, primo giorno del tuo portafoglio.",
   "sector.funds_disclosed": "Ogni fondo pubblica le sue dieci posizioni maggiori.",
-  "sector.funds_etf_taxed": "Uscire da un ETF è una vendita tassata; tra fondi no."
+  "sector.funds_etf_taxed": "Uscire da un ETF è una vendita tassata; tra fondi no.",
+  "sector.add_label": "Aggiungi altre società alla classifica",
+  "sector.added_label": "Società che hai aggiunto",
+  "sector.added_badge": "Aggiunta",
+  "sector.not_added_sector": "{ticker} è in {sector}: aggiungila lì.",
+  "sector.not_added_unknown": "{ticker} non ha dati societari da ordinare.",
+  "sector.not_added_late": "{ticker} è ancora in caricamento. Ricarica tra un minuto.",
+  "sector.added_place": "{ticker}: posto {n} di {total} per punteggio."
 }

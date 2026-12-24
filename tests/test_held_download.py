@@ -456,14 +456,14 @@ def test_a_fallback_frame_serves_the_render_but_never_the_base(
 def fresh_isins(monkeypatch, tmp_path):
     """A host's own ISIN map and profile memo, empty and off the checkout."""
     from stocks.data import profiles, symbols
-    from stocks.loaders import closes
+    from stocks.loaders import closes, isins
 
     monkeypatch.setattr(symbols, "ISIN_CACHE", tmp_path / "isin_symbols.json")
     monkeypatch.setattr(symbols, "_isin_memo", None)
     monkeypatch.setattr(symbols, "_isin_names", {})
     monkeypatch.setattr(profiles, "PROFILE_CACHE", tmp_path / "profiles.json")
     monkeypatch.setattr(profiles, "_memo", None)
-    monkeypatch.setattr(closes, "_kept_isins", {})
+    monkeypatch.setattr(isins, "_kept_isins", {})
     closes._held_at.cache_clear()
     yield symbols, profiles, closes
     closes._held_at.cache_clear()
@@ -477,6 +477,8 @@ def test_a_books_isin_answers_outlive_the_process(book, yahoo, fresh_isins, monk
     for each one again — seconds an ISIN, and a fund found by price under a
     budget of six a ten minutes. The book keeps its own answers beside its
     prices, and the next process reads them back before anything is asked."""
+    from stocks.loaders import isins
+
     symbols, profiles, closes = fresh_isins
     db = book(("2024-01-02", PICTET), ("2024-01-02", "AAPL"))
     yahoo({PICTET: _bars(300.0), "AAPL": _bars(100.0)})
@@ -490,7 +492,7 @@ def test_a_books_isin_answers_outlive_the_process(book, yahoo, fresh_isins, monk
     monkeypatch.setattr(symbols, "_isin_names", {})
     monkeypatch.setattr(profiles, "PROFILE_CACHE", closes.Path(db).with_name("p2.json"))
     monkeypatch.setattr(profiles, "_memo", None)
-    monkeypatch.setattr(closes, "_kept_isins", {})
+    monkeypatch.setattr(isins, "_kept_isins", {})
     closes._held_at.cache_clear()
     closes._held(db)
 
@@ -512,22 +514,53 @@ def test_a_kept_answer_never_overrides_one_this_process_has(fresh_isins):
 def test_an_unchanged_book_does_not_write_its_answers_again(
     book, yahoo, fresh_isins, monkeypatch
 ):
+    from stocks.loaders import isins
+
     symbols, _, closes = fresh_isins
     db = book(("2024-01-02", PICTET))
     yahoo({PICTET: _bars(300.0)})
     symbols._load_isin_cache()[PICTET] = "0P00006SZ0.F"
     writes: list[dict] = []
-    real = closes.write_entry
+    real = isins.write_entry
 
     def counted(path, entry, disk_max):
-        if path == closes._isins_path(db):
+        if path == isins._isins_path(db):
             writes.append(entry[1])
         real(path, entry, disk_max)
 
-    monkeypatch.setattr(closes, "write_entry", counted)
+    monkeypatch.setattr(isins, "write_entry", counted)
     loaders._held_frames(db, 1.0)
     _refresh(db)
     assert writes == [{PICTET: {"symbol": "0P00006SZ0.F"}}]
+
+
+CAT = "US1491231015"
+
+
+def test_a_symbol_and_its_isin_stay_one_position_after_a_restart(
+    book, yahoo, fresh_isins, monkeypatch
+):
+    """Trade Republic files Caterpillar under its ISIN, Revolut as CAT. The
+    replay joins them once the ISIN is placed, never from an hour-old memo of
+    before, and a restart with an empty map does not split them again."""
+    from stocks.loaders import isins
+
+    symbols, _, closes = fresh_isins
+    db = book(("2024-01-03", CAT))
+    ledger.add_many([Transaction("2024-01-02", "CAT", "buy", 1, 10.0, "USD", 1.0)],
+                    path=closes.Path(db))
+    yahoo({"CAT": _bars(100.0), CAT: _bars(100.0)})
+    held = lambda: [p.ticker for p in loaders.ledger_state(db, 1.0, "USD").positions]  # noqa: E731
+    assert held() == ["CAT", CAT]
+
+    symbols._load_isin_cache()[CAT] = "CAT"
+    assert held() == ["CAT"]
+    loaders._held_frames(db, 1.0)
+
+    monkeypatch.setattr(symbols, "_isin_memo", {})
+    monkeypatch.setattr(isins, "_kept_isins", {})
+    loaders.ledger_state.cache_clear()
+    assert held() == ["CAT"]
 
 
 def test_a_long_sold_name_is_not_reported_as_a_stale_series(book, yahoo, monkeypatch):

@@ -564,5 +564,7 @@
   "import.rv_done_refused_one": "1 fila no se ha podido guardar.",
   "import.rv_open": "Ver mi cartera",
   "import.rv_undo": "Deshacer la importación",
-  "import.rv_undo_sure": "Se quitan las operaciones que acabas de guardar."
+  "import.rv_undo_sure": "Se quitan las operaciones que acabas de guardar.",
+  "import.type_more": "¿Uno o dos movimientos? Escríbelos en el chat, o en la ficha del valor: **⋯ › Añadir operación**.",
+  "import.type_more_title": "Añadir movimientos a mano"
 }

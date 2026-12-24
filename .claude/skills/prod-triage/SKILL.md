@@ -104,7 +104,14 @@ accounts as their test slug: drop both (`stocks imports list` already does).
 uv run stocks feedback
 ```
 
-Prints every submission, oldest first: `[bug|idea|other]`, slug, page (with
+Start with `uv run stocks feedback --open`, whatever the window: everything
+somebody wrote that is not done yet, however old. Each one ends the run as a
+task or a **Decisiones** question, never unmentioned. Mark it as the work moves,
+the same mark the backoffice shows: `stocks feedback-status <id> doing` when a
+fix starts, `done` once it is live or the user turns it down. Draft the
+`stocks feedback-reply` for the user to approve; a reply also counts as done.
+
+`uv run stocks feedback` prints every submission, oldest first: `[bug|idea|other]`, slug, page (with
 query, e.g. `ticker?symbol=AMZN&tab=fees`), the text, and `[screenshot] <path>`
 (fetched from the bucket on demand; open it with Read). It reads local
 `data/feedback/` plus the bucket, which needs `[storage]` pointing at the
@@ -192,7 +199,8 @@ are one task. For each cause, decide:
 Priority: **alta** = wrong numbers or data, a user blocked (import, login,
 chat dead), an alerted event, or an ERROR that repeats. **media** = degraded
 but usable, a wrong or empty AI answer, a background job failing.
-**baja** = cosmetic, a single sighting, an idea.
+**baja** = cosmetic, a single sighting. An idea somebody wrote in is **media**:
+a person is waiting for an answer.
 
 ### The list
 

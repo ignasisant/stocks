@@ -295,14 +295,12 @@ def book_history(
     first = min(t.date for t in held)
     if closes is None:
         months = max(1, (pd.Timestamp.today() - pd.Timestamp(first)).days // 30 + 1)
-        traded_in = {
-            t.ticker: t.currency for t in held if t.action in ("buy", "sell", MERGER_IN)
-        }
+        traded_in = transfers.traded_in(held, ("buy", "sell", MERGER_IN))
         closes = load_closes(tickers, period=f"{months}mo", currencies=traded_in)
     closes = {t: s for t, s in closes.items() if t in set(tickers)}
     # The closes convert at their listing's rate, the cash at the trade's —
     # so the FX paths are the union of both (stocks.data.listing).
-    units = price_units(closes, {t.ticker: t.currency for t in held})
+    units = price_units(closes, transfers.traded_in(held, HELD_ACTIONS))
     fx = {
         ccy: pd.Series(rates_range(first, date.today().isoformat(), ccy, base))
         for ccy in {t.currency for t in held} | {u[0] for u in units.values()}
@@ -515,11 +513,11 @@ def market_values(positions, max_workers: int = 8, base: str = "EUR") -> dict[st
         return {}
 
     units = price_units(
-        [p.ticker for p in positions], {p.ticker: p.currency for p in positions}
+        [p.ticker for p in positions], {p.ticker: p.price_currency for p in positions}
     )
 
     def unit(p) -> tuple[str, float]:
-        return units.get(p.ticker) or (str(p.currency).upper(), 1.0)
+        return units.get(p.ticker) or (str(p.price_currency).upper(), 1.0)
 
     # Warm the spot memo once per currency so nothing races N identical FX
     # fetches for the same pair.
@@ -619,7 +617,7 @@ def market_value_weights_base(
         # (London in pence): scaled to the major one before any FX.
         ccy, scale = quote_unit((meta.get(p.ticker) or {}).get("currency"))
         if ccy is None:
-            ccy, scale = str(p.currency).upper(), 1.0
+            ccy, scale = str(p.price_currency).upper(), 1.0
         if ccy == base.upper():
             rate = 1.0
         else:
@@ -673,7 +671,7 @@ def positions_frame(
         values = market_values(positions, base=base)
     if units is None:
         units = price_units(
-            [p.ticker for p in positions], {p.ticker: p.currency for p in positions}
+            [p.ticker for p in positions], {p.ticker: p.price_currency for p in positions}
         )
     rows = []
     for p in positions:
@@ -684,7 +682,7 @@ def positions_frame(
             {
                 "ticker": p.ticker,
                 "shares": p.quantity,
-                "ccy": (units.get(p.ticker) or (p.currency,))[0],
+                "ccy": (units.get(p.ticker) or (p.price_currency,))[0],
                 "cost": p.cost,
                 "value": value,
                 "pnl": pnl,
@@ -874,7 +872,7 @@ def position_value_frames(
     # not the ledger row's currency (stocks.data.listing).
     units = price_units(
         [p.ticker for p in positions if p.ticker in px.columns],
-        {p.ticker: p.currency for p in positions},
+        {p.ticker: p.price_currency for p in positions},
     )
     fx = fx_frame({u[0] for u in units.values()}, px.index, base)
 

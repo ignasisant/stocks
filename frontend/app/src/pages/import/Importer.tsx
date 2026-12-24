@@ -654,6 +654,19 @@ export function Importer({
             </button>
           </section>
         )}
+
+        {/* A book with trades in it is told where the form for a single one is:
+            nobody looks for it on a company's page. */}
+        {!step && !staged && !result && !stuck && real > 0 && (
+          <section
+            aria-label={t("import.type_more_title")}
+            className="im-card im-empty"
+          >
+            <p className="im-fine">
+              <Rich text={t("import.type_more")} />
+            </p>
+          </section>
+        )}
       </div>
 
       {!solo && (
