@@ -222,6 +222,7 @@ GITHUB_URL = "https://github.com/ignasisant/stocks"
 # the networks' own, so they are not translated.
 SOCIALS = {
     "Instagram": "https://www.instagram.com/mybrainstock.app/",
+    "TikTok": "https://www.tiktok.com/@mybrainstock",
 }
 
 # Q/A pairs in the FAQ section (landing.faq_q1..q8 / faq_a1..a8). `seo.py`
