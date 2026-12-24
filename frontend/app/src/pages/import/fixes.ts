@@ -5,12 +5,9 @@
  * them can be another company (`Preview.doubted`, or a reader who simply sees
  * it). The reader confirms the ticker or picks the line it really was, the
  * server checks that line against the fills (`POST /import/ticker`), and the
- * answer lives here: the preview is not asked again, because the same bytes
+ * rows are renamed here: the preview is not asked again, because the same bytes
  * would be read to the same name. A commit sends the rows back, so the rows it
  * sends are these.
- *
- * The preview itself is never changed: the fixes are a list beside it, and
- * taking one back is dropping it from the list.
  */
 
 import type { Preview, Row } from "./api";
@@ -42,44 +39,17 @@ function fixed(row: Row, fix: Fix): Row {
   };
 }
 
-/** The preview as the reader corrected it: what is shown and what is sent. */
-export function corrected(preview: Preview, fixes: Fix[]): Preview {
-  if (fixes.length === 0) return preview;
-  const importable = fixes.reduce(
-    (rows, fix) => rows.map((row) => fixed(row, fix)),
-    preview.importable,
-  );
+/** The preview with one name put right: what is shown and what is sent. */
+export function corrected(preview: Preview, fix: Fix): Preview {
+  const importable = preview.importable.map((row) => fixed(row, fix));
   const held = new Set(importable.map((row) => row.ticker));
   const doubted = new Set(importable.filter(inDoubt).map((row) => row.ticker));
   return {
     ...preview,
     importable,
+    // A sale refused under the wrong name is that name's sale too.
+    rejected: preview.rejected.map((row) => fixed(row, fix)),
     unlisted: preview.unlisted?.filter((code) => held.has(code)),
     doubted: preview.doubted?.filter((code) => doubted.has(code)),
   };
 }
-
-/**
- * `fixes` with one more answer. A second answer about the same rows replaces
- * the first rather than chaining on it: AMT to MU and then MU to MTE.DE is AMT
- * to MTE.DE, and one that leads back to the code is no fix at all.
- */
-export function answered(fixes: Fix[], fix: Fix): Fix[] {
-  const prior = fixes.find(
-    (old) =>
-      old.currency === fix.currency &&
-      (old.symbol === fix.code || old.code === fix.code),
-  );
-  const rest = fixes.filter((old) => old !== prior);
-  const code = prior?.code ?? fix.code;
-  const whole = { code, currency: fix.currency, symbol: fix.symbol };
-  // Naming the code again undoes a change; said of an untouched code, it is
-  // the reader confirming it.
-  return prior && prior.symbol !== prior.code && fix.symbol === code
-    ? rest
-    : [...rest, whole];
-}
-
-/** The fixes that changed a ticker, which the page lists with their undo. */
-export const changes = (fixes: Fix[]): Fix[] =>
-  fixes.filter((fix) => fix.symbol !== fix.code);

@@ -2187,3 +2187,101 @@ def test_every_unplaced_euro_code_is_searched_not_only_the_first_few(monkeypatch
     lookup = _Lookup({**{c: "EUR" for c in codes}, "AAPL": "USD", "SIE.DE": "EUR"})
     lookup.place()
     assert sorted(asked) == codes
+
+
+# ------------------------------------------- corrected rows, and typed positions
+
+
+def _typed(ticker="AAPL", quantity=10, price=100.0) -> dict:
+    return {"date": "2023-05-02", "ticker": ticker, "action": "buy",
+            "quantity": quantity, "price": price, "currency": "EUR",
+            "note": "#inicio"}
+
+
+def test_corrected_rows_are_read_again_and_nothing_is_written(signed_in, account):
+    first = signed_in.post("/v1/import/preview", json=body(OVERSELL)).json()
+    sale = first["rejected"][0]
+    row = {k: sale[k] for k in ("ticker", "currency", "note")}
+    rows = [
+        {**row, "date": "2024-02-01", "action": "buy", "quantity": 99, "price": 180},
+        {**row, "date": sale["date"], "action": "sell", "quantity": 99, "price": 200},
+    ]
+    again = signed_in.post(
+        "/v1/import/recheck", json={"rows": rows, "platform": "generic"}
+    ).json()
+    assert again["rejected"] == []
+    assert [r["action"] for r in again["importable"]] == ["buy", "sell"]
+    assert again["kind"] == "trades"
+    assert all_transactions(account.db) == []
+
+
+def test_a_token_cannot_recheck(client, account):
+    said = client.post("/v1/import/recheck", params=WHO, headers=AUTH,
+                       json={"rows": [_typed()]})
+    assert said.status_code == 403
+
+
+def _commit(client, **extra):
+    said = client.post("/v1/import/commit", json=extra)
+    assert said.status_code == 200, said.text
+    return said.json()
+
+
+def test_a_statement_replaces_the_typed_position_and_undo_brings_it_back(
+    signed_in, account
+):
+    _commit(signed_in, platform="", filename="typed", rows=[_typed()],
+            broker="manual")
+    (sketch,) = all_transactions(account.db)
+    assert sketch.note == "manual #inicio"
+
+    preview = signed_in.post("/v1/import/preview", json=body()).json()
+    assert preview["replaces"] == ["AAPL"]
+    assert preview["new_positions"] == ["AAPL", "MSFT"]
+    assert _commit(signed_in, **body())["replaced"] == 1
+    assert [t.note for t in all_transactions(account.db)] == [
+        "revolut Apple", "revolut Microsoft"]
+
+    signed_in.delete("/v1/import/last")
+    (back,) = all_transactions(account.db)
+    assert (back.ticker, back.quantity, back.note) == ("AAPL", 10, "manual #inicio")
+
+
+def test_a_partial_statement_leaves_the_typed_position(signed_in, account):
+    _commit(signed_in, platform="", filename="typed", rows=[_typed(quantity=50)],
+            broker="manual")
+    assert signed_in.post("/v1/import/preview", json=body()).json()["replaces"] == []
+    assert _commit(signed_in, **body())["replaced"] == 0
+    assert len(all_transactions(account.db)) == 3
+
+
+# --------------------------------------------------------------- the reminder
+
+
+def test_the_link_goes_to_the_signed_in_address_once_a_day(
+    signed_in, account, monkeypatch
+):
+    from stocks.notify import mail
+
+    sent = []
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://app.example")
+    monkeypatch.setattr(mail, "configured", lambda: True)
+    monkeypatch.setattr(
+        mail, "send", lambda to, *a, **k: sent.append((to, a, k)) or mail.Sent(True)
+    )
+    assert signed_in.get("/v1/import/platforms").json()["can_mail"] is True
+    for _ in range(2):
+        assert signed_in.post("/v1/import/reminder").json() == {"sent": True}
+    (to, (subject, html, text), extra) = sent[0]
+    assert to == EMAIL
+    assert "https://app.example/import" in html and "https://app.example/import" in text
+    assert "import.mail" not in subject + html + text
+    assert sent[1][2]["idempotency_key"] == extra["idempotency_key"]
+
+
+def test_no_sender_means_no_reminder(signed_in, account, monkeypatch):
+    from stocks.notify import mail
+
+    monkeypatch.setattr(mail, "configured", lambda: False)
+    assert signed_in.get("/v1/import/platforms").json()["can_mail"] is False
+    assert signed_in.post("/v1/import/reminder").json() == {"sent": False}

@@ -107,5 +107,10 @@
   "tip.vix": "El VIX mide la volatilidad que el mercado espera en el S&P 500 para los próximos 30 días.",
   "tip.ma200": "La media de 200 sesiones es la referencia de tendencia larga más vigilada.",
   "tip.anchor": "El mercado no sabe a qué precio compraste. Ese precio solo pesa en tu cabeza.",
-  "common.close": "Cerrar"
+  "common.close": "Cerrar",
+  "nav.account": "Cuenta",
+  "nav.bring": "¿Ya inviertes? Trae tu cartera",
+  "nav.locked_title": "Se abre con tu cartera",
+  "nav.locked_body": "Esta página trabaja con tus posiciones.",
+  "nav.locked_cta": "Traer mi cartera"
 }

@@ -62,5 +62,14 @@
   "learn.live_pe": "PER",
   "learn.day_title": "Término del día",
   "learn.day_lesson": "Leer la lección",
-  "learn.day_glossary": "Ver en el glosario"
+  "learn.day_glossary": "Ver en el glosario",
+  "learn.lite_title": "Aprende antes de invertir",
+  "learn.lite_lead": "Lecciones cortas, desde cero.",
+  "learn.lite_try": "Practica sin dinero",
+  "learn.lite_watch": "Sigue un valor",
+  "learn.lite_watch_sub": "Mira cómo se mueve antes de comprar",
+  "learn.lite_ticker": "Abre una ficha",
+  "learn.lite_ticker_sub": "Precio, negocio y cuentas de una empresa",
+  "learn.lite_ask": "Pregunta al asistente",
+  "learn.lite_ask_sub": "«¿Qué es un ETF?»"
 }

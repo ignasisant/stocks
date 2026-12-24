@@ -27,7 +27,7 @@
   "tour.welcome_title": "Benvenuto in MyBrainStock",
   "tour.welcome_body": "MyBrainStock trasforma gli estratti conto del tuo broker nei tuoi numeri reali: rendimento, rischio e imposte, nella tua valuta. Questo tour mostra ogni funzione e ti ci porta.",
   "tour.import_title": "Importa il tuo estratto conto",
-  "tour.import_body": "Trascina un estratto di Revolut, Trading 212, Trade Republic, DEGIRO, IBKR, Saxo o CSV, o collega Trading 212 via API (sola lettura). Rivedi prima e puoi annullare. Nessun file? **Scrivi le operazioni** in chat.",
+  "tour.import_body": "Carica l'estratto del broker (CSV, Excel o PDF) o collega Trading 212. Ti chiediamo **ciò che non torna**, controlli e puoi annullare. Nessun file? **Scrivi le tue posizioni**.",
   "tour.import_cta": "Apri Importa",
   "tour.positions_title": "Portafoglio",
   "tour.positions_body": "I tuoi titoli con prezzo in tempo reale, valore, peso e broker. Le schede in alto aprono rischio, proiezione, imposte, dividendi e commissioni. Si riempie con l'import.",
@@ -326,16 +326,12 @@
   "tour.walk_review_journal_filters_b": "Scegli proposte o regole tue, poi filtra per stato, posto o ticker.",
   "tour.walk_review_journal_entry_h": "Ogni proposta",
   "tour.walk_review_journal_entry_b": "Toccane una per le cifre su cui si basava e come è finita.",
-  "tour.walk_import_drop_h": "Trascina l'estratto",
-  "tour.walk_import_drop_b": "Qualsiasi file del broker: CSV, Excel o PDF. Ancora nulla viene salvato.",
-  "tour.walk_import_ways_h": "Nessun file?",
-  "tour.walk_import_ways_b": "Incolla il testo, collega Trading 212 con una chiave in sola lettura o dillo all'assistente.",
-  "tour.walk_import_steps_h": "Controlli prima di salvare",
-  "tour.walk_import_steps_b": "Vedi ogni riga prima. Correggi ciò che non torna, poi conferma.",
   "tour.walk_today_tools_h": "Rendila tua",
   "tour.walk_today_tools_b": "La matita sceglie cosa copre Oggi, aggiorna la riscrive e la chat ti lascia chiedere.",
   "tour.walk_today_kpis_h": "Il tuo portafoglio contro l'indice",
   "tour.walk_today_kpis_b": "Con gli stessi soldi, dal primo giorno, così una finestra breve non lo favorisce.",
   "tour.walk_today_tabs_h": "Una sezione alla volta",
-  "tour.walk_today_tabs_b": "Avvisi, notizie, insider, macro: apri una scheda per l'elenco completo."
+  "tour.walk_today_tabs_b": "Avvisi, notizie, insider, macro: apri una scheda per l'elenco completo.",
+  "tour.news_2026_12_1_import_title": "Importa, una domanda alla volta",
+  "tour.news_2026_12_1_import_body": "L'importazione ti chiede **ciò che non torna**, una cosa per schermata, e correggi ogni operazione lì."
 }

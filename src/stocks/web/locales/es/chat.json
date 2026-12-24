@@ -191,7 +191,7 @@
   "chat.import_button": "Importar {n}",
   "chat.import_cancel": "Descartar",
   "chat.import_rejected": "{n} rechazadas — no se importan",
-  "chat.import_skipped": "{n} filas omitidas por el lector",
+  "chat.import_skipped": "{n} filas que no son operaciones",
   "chat.import_done": "✅ Importadas {n} transacciones. Tu cartera tiene ahora {total}.",
   "chat.import_left_out": "{n} filas ya no validan contra tu cartera y se dejaron fuera ({tickers}).",
   "chat.import_undo_hint": "Puedes deshacer este lote desde la página de Importar.",

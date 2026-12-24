@@ -54,13 +54,6 @@ export const PAGE_TOURS: Record<string, Walk> = {
       { id: "tabs", anchor: "td-tabs" },
     ],
   },
-  import: {
-    steps: [
-      { id: "drop", anchor: "im-drop" },
-      { id: "ways", anchor: "im-ways" },
-      { id: "steps", anchor: "im-steps" },
-    ],
-  },
   plan: {
     home: "profile",
     steps: [

@@ -39,7 +39,6 @@ def test_there_is_no_broker_to_pick_before_the_file(page: Page, sign_in):
     # The chips live folded under "where do I get my statement".
     expect(page.get_by_text("Where do I get my statement?")).to_be_visible()
     expect(page.locator(".im-where .im-chip").first).not_to_be_visible()
-    expect(page.get_by_role("list", name="Import steps")).to_contain_text("Statement")
     expect(page.get_by_text("Platform", exact=True)).to_have_count(0)
 
 
@@ -51,13 +50,16 @@ def test_a_revolut_file_is_named_and_can_be_overruled(page: Page, sign_in):
     page.get_by_role("button", name="Not it? Change").click()
     page.get_by_label("Read as").select_option(label="Detect automatically")
     expect(page.get_by_text("Read as Revolut.")).to_be_visible(timeout=20_000)
-    expect(page.get_by_role("button", name="Confirm into the portfolio")).to_be_enabled()
+    expect(page.get_by_role("button", name="Yes, save")).to_be_enabled()
 
 
 def test_an_unknown_layout_shows_which_column_fed_which_field(page: Page, sign_in):
     sign_in()
     page.goto("/import")
     _drop(page, "mine.csv", LISTING.encode())
+    # It names no broker either, and that is asked before anything is shown.
+    page.get_by_label("Which broker is this from?").select_option(label="Other broker")
+    page.get_by_role("button", name="Continue").click()
     expect(page.get_by_text("New format, read by the AI.")).to_be_visible(timeout=20_000)
     cols = page.locator(".im-readas-cols")
     for field, column in (("Date", "When"), ("Price", "Each"), ("Action", "Did")):
@@ -70,7 +72,7 @@ def test_a_file_that_is_not_a_statement_is_refused_in_words(page: Page, sign_in)
     page.goto("/import")
     _drop(page, "ship.csv", b"order,sku,qty,address\n1001,ABC,2,Calle 1\n1002,DEF,1,Calle 2\n")
     expect(page.get_by_text("No trades found in this file.")).to_be_visible(timeout=20_000)
-    expect(page.get_by_role("button", name="Confirm into the portfolio")).to_have_count(0)
+    expect(page.get_by_role("button", name="Yes, save")).to_have_count(0)
 
 
 def test_the_same_file_twice_is_all_duplicates(page: Page, sign_in):
@@ -80,13 +82,14 @@ def test_the_same_file_twice_is_all_duplicates(page: Page, sign_in):
     # more and it is a statement like any other.
     statement = SAMPLE.read_bytes() + b"\n"
     _drop(page, "revolut.csv", statement)
-    commit = page.get_by_role("button", name="Confirm into the portfolio")
+    commit = page.get_by_role("button", name="Yes, save")
     expect(commit).to_be_enabled(timeout=20_000)
     commit.click()
     expect(page.get_by_text(re.compile(r"^Imported \d+;"))).to_be_visible()
+    page.get_by_role("button", name="Import another").click()
     _drop(page, "revolut.csv", statement)
     expect(page.get_by_text(re.compile("already in your portfolio", re.I)).first).to_be_visible(timeout=20_000)
-    expect(page.get_by_role("button", name="Confirm into the portfolio")).to_be_disabled()
+    expect(page.get_by_role("button", name="Yes, save")).to_have_count(0)
 
 
 def test_a_phone_sees_the_drop_zone_and_no_sideways_scroll(page: Page, sign_in):

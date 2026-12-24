@@ -27,7 +27,7 @@
   "tour.welcome_title": "Welcome to MyBrainStock",
   "tour.welcome_body": "MyBrainStock turns your broker statements into your real numbers: returns, risk and tax, in your own currency. This tour shows each feature and takes you to it.",
   "tour.import_title": "Import your statement",
-  "tour.import_body": "Drop a statement from Revolut, Trading 212, Trade Republic, DEGIRO, IBKR, Saxo or any CSV, or link Trading 212 with a read-only API key. Review it first; undo anytime. No file? **Type your trades** in the chat.",
+  "tour.import_body": "Upload your broker statement (CSV, Excel or PDF) or link Trading 212. We ask about **whatever looks off**, you check it, and can undo. No file? **Type your positions**.",
   "tour.import_cta": "Open Import",
   "tour.positions_title": "Portfolio",
   "tour.positions_body": "Your holdings with live prices, value, weight and broker. The tabs above open risk, projection, tax, dividends and fees. It fills in once you import.",
@@ -326,16 +326,12 @@
   "tour.walk_review_journal_filters_b": "Pick proposals or your own rules, then filter by state, place or ticker.",
   "tour.walk_review_journal_entry_h": "Each proposal",
   "tour.walk_review_journal_entry_b": "Tap one for the figures it rested on and what became of it.",
-  "tour.walk_import_drop_h": "Drop your statement",
-  "tour.walk_import_drop_b": "Any broker file: CSV, Excel or PDF. Nothing is saved yet.",
-  "tour.walk_import_ways_h": "No file?",
-  "tour.walk_import_ways_b": "Paste the text, link Trading 212 with a read-only key, or tell the assistant.",
-  "tour.walk_import_steps_h": "You check before it saves",
-  "tour.walk_import_steps_b": "Every row shown first. Fix what looks off, then confirm.",
   "tour.walk_today_tools_h": "Make it yours",
   "tour.walk_today_tools_b": "The pencil picks what Today covers, refresh rewrites it, and the chat bubble asks about it.",
   "tour.walk_today_kpis_h": "Your book against the index",
   "tour.walk_today_kpis_b": "On the same money, from your first day, so a short window can't flatter it.",
   "tour.walk_today_tabs_h": "One section at a time",
-  "tour.walk_today_tabs_b": "Alerts, news, insiders, macro: open any tab for the whole list."
+  "tour.walk_today_tabs_b": "Alerts, news, insiders, macro: open any tab for the whole list.",
+  "tour.news_2026_12_1_import_title": "Import, one question at a time",
+  "tour.news_2026_12_1_import_body": "The import asks about **whatever looks off**, one thing per screen, and you can correct any operation right there."
 }

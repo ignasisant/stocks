@@ -107,5 +107,10 @@
   "tip.vix": "The VIX measures the volatility the market expects in the S&P 500 over the next 30 days.",
   "tip.ma200": "The 200-day average is the most watched long-term trend line.",
   "tip.anchor": "The market doesn't know what you paid. That price only weighs in your head.",
-  "common.close": "Close"
+  "common.close": "Close",
+  "nav.account": "Account",
+  "nav.bring": "Already investing? Bring your portfolio",
+  "nav.locked_title": "Opens with your portfolio",
+  "nav.locked_body": "This page works with your positions.",
+  "nav.locked_cta": "Bring my portfolio"
 }

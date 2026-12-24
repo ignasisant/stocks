@@ -7,7 +7,7 @@ that batch — "clear last import" — without touching the rest of the ledger.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from stocks import userstore
@@ -23,6 +23,9 @@ class ImportRecord:
     tx_ids: list[int]
     wiped: bool = False  # ledger was wiped right before this import
     platform: str = "revolut"  # platforms.py key; default covers pre-field records
+    # Positions typed from memory this statement took the place of
+    # (portfolio.starter), as ledger rows: an undo writes them back.
+    replaced: list[dict] = field(default_factory=list)
 
 
 def imported_on(record: ImportRecord | None) -> str | None:

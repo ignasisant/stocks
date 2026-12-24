@@ -191,7 +191,7 @@
   "chat.import_button": "Import {n}",
   "chat.import_cancel": "Discard",
   "chat.import_rejected": "{n} rejected — not imported",
-  "chat.import_skipped": "{n} rows skipped by the parser",
+  "chat.import_skipped": "{n} rows that aren't operations",
   "chat.import_done": "✅ Imported {n} transactions. Your book now holds {total}.",
   "chat.import_left_out": "{n} rows no longer validate against your book and were left out ({tickers}).",
   "chat.import_undo_hint": "You can undo this batch from the Import page.",

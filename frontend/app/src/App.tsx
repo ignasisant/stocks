@@ -1,5 +1,8 @@
-import { Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
+import { Drawer } from "./chat/Drawer";
 import { ApiError } from "./shell/api";
+import { Bare } from "./shell/Bare";
+import { Locked } from "./shell/Bring";
 import { Broken, Crash } from "./shell/Crash";
 import { browserLang, pinnedLang, Translations, useT } from "./shell/i18n";
 import { onIdle } from "./shell/idle";
@@ -8,8 +11,13 @@ import { BOTTOM, pageFor, preload } from "./shell/pages";
 import { takeRestore, useRoute } from "./shell/router";
 import { holdScroll } from "./shell/settle";
 import { signInHref } from "./shell/signin";
-import { WithSession } from "./shell/session";
+import { useSession, WithSession } from "./shell/session";
+import { LITE_BOTTOM, screenAt } from "./shell/start";
 import { applyTheme, useThemeVersion } from "./shell/themeMode";
+
+// The two screens of an account with no book yet: nobody else pays for them.
+const Gate = lazy(() => import("./pages/import/Gate"));
+const Lite = lazy(() => import("./pages/learn/Lite"));
 
 /** Whether the reader asked for less data (`Save-Data`): then nothing is fetched ahead. */
 function sparing(): boolean {
@@ -71,27 +79,38 @@ function Current() {
   const t = useT();
   const { page, params } = useRoute();
   const entry = pageFor(page);
-  const Page = entry.component;
+  const { start } = useSession().prefs;
+  const screen = screenAt(start, page, params);
+  const Page =
+    screen === "gate"
+      ? Gate
+      : screen === "lite"
+        ? Lite
+        : screen === "locked"
+          ? Locked
+          : entry.component;
+  const label = screen === "gate" ? "import.rv_gate_title" : entry.label;
 
   // The document title is the shell's, not a page's: it is the one piece of
   // chrome a single-page app has to maintain by hand, and a link shared out of
   // here otherwise arrives as a bare "MyBrainStock" whichever screen it points at.
   // Localized, because the title bar is read in the reader's own language.
   useEffect(() => {
-    document.title = `${t(entry.label)} · MyBrainStock`;
-  }, [t, entry.label]);
+    document.title = `${t(label)} · MyBrainStock`;
+  }, [t, label]);
 
   // The tab bar's pages and the chat panel, fetched once the shell is idle
   // after its first paint: the next tap then opens from the module cache
   // rather than the network. Hashed, immutable assets, so the fetch is paid
   // once per deploy. Not on a connection the reader asked to spare.
   useEffect(() => {
-    if (sparing()) return;
+    // Nor the pages a new account cannot open yet.
+    if (sparing() || start === "gate") return;
     return onIdle(() => {
-      for (const slug of BOTTOM) preload(slug);
+      for (const slug of start === "lite" ? LITE_BOTTOM : BOTTOM) preload(slug);
       void import("./chat/Panel").catch(() => undefined);
     });
-  }, []);
+  }, [start]);
 
   // A move to another screen is announced to a screen reader by where focus
   // lands, and a keyboard reader would otherwise keep tabbing from a rail link
@@ -103,7 +122,8 @@ function Current() {
   // rarely tall enough on the first frame (`shell/settle`). Not at the
   // click: the page on screen stays until this one is ready, and would jump.
   const first = useRef(true);
-  const focusKey = `${page}?${params.get("ticker") ?? ""}`;
+  // The gate is one screen under every address, and moves its own focus.
+  const focusKey = screen === "gate" ? "gate" : `${page}?${params.get("ticker") ?? ""}`;
   useEffect(() => {
     if (first.current) {
       first.current = false;
@@ -172,9 +192,15 @@ export default function App() {
       {(session) => (
         <Translations lang={session.prefs.language ?? browser}>
           <ThemeFromAccount theme={session.prefs.theme} />
-          <Layout>
-            <Current />
-          </Layout>
+          {session.prefs.start === "gate" ? (
+            <Bare drawer={<Drawer />}>
+              <Current />
+            </Bare>
+          ) : (
+            <Layout>
+              <Current />
+            </Layout>
+          )}
         </Translations>
       )}
     </WithSession>

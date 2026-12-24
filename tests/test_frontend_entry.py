@@ -28,6 +28,9 @@ DEFERRED = {
     "shell/Welcome.tsx",
     "shell/ProfilePrompt.tsx",
     "shell/RatePrompt.tsx",
+    "pages/import/Gate.tsx",
+    "pages/import/Importer.tsx",
+    "pages/learn/Lite.tsx",
 }
 
 # `import … from "./x"` and `export … from "./x"`, but not `import type` (erased

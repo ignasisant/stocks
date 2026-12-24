@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from stocks import accounts, userprefs
 from stocks.chat import conversations
@@ -60,6 +60,18 @@ PREF_FIRST_BOOK = "first_book_at"
 PREF_OFFER = "tour_offer"
 PREF_TIPS = "page_tips"
 PREF_WALKED = "tour_walked"
+
+# ---------------------------------------------------------------- the start
+# A new account opens on one screen, "bring your portfolio", with no menu:
+# everything else in the app is about a book it does not have. `start` is
+# stamped "gate" by the signup itself (`accounts.stamp_login`) and nowhere
+# else, so an account older than this never meets it. "lite" is the way out
+# for someone who does not invest yet: lessons, the watchlist, any ticker and
+# the assistant. Neither is ever cleared: a book opens the app by being there
+# (`start`), whichever of the five write paths put it in.
+PREF_START = "start"
+START_GATE = "gate"
+START_LITE = "lite"
 
 # A page's spotlight walk (`PAGE_TOURS`): the one-time "here is how this page
 # is used" that dims the page and rings its parts, one at a time. Unlike a tip
@@ -101,7 +113,7 @@ TIPS: dict[str, Tip] = {
 #: (`shell/pageTours.ts`); the server only needs to know which pages exist so
 #: that a slug it was never told about is refused.
 PAGE_TOURS: frozenset[str] = frozenset(
-    {"plan", "review", "review:journal", "import", "today"}
+    {"plan", "review", "review:journal", "today"}
 )
 
 
@@ -163,6 +175,37 @@ def first_rows(paths, *, empty_before: bool) -> bool:
     if not empty_before or not _has_ledger({}, paths):
         return False
     return first_book(paths.prefs)
+
+
+def start(prefs: dict, db) -> str | None:
+    """"gate", "lite", or None for the whole app.
+
+    None for every account not stamped at signup, and for a stamped one with
+    a row of its own in the book. Undoing the import that opened the app puts
+    the gate back while it is still that first try; an account that has had a
+    book for longer and empties it keeps the app it knows.
+    """
+    stored = prefs.get(PREF_START)
+    if stored not in (START_GATE, START_LITE):
+        return None
+    try:
+        if demo.has_real(db):
+            return None
+    except Exception:
+        return None  # an unreadable ledger must not lock its reader out
+    first = str(prefs.get(PREF_FIRST_BOOK) or "")
+    yesterday = (datetime.now(UTC).date() - timedelta(days=1)).isoformat()
+    return None if first and first < yesterday else stored
+
+
+def choose_start(prefs_path, to: str) -> dict:
+    """Move a stamped account between the gate and the lite app; the prefs as
+    stored after it. One that was never stamped is left as it is."""
+    with accounts.prefs_lock(prefs_path):
+        stored = accounts.stored_prefs(prefs_path)
+        if PREF_START not in stored:
+            return stored
+        return accounts.update_prefs(prefs_path, {PREF_START: to})
 
 
 def guided_pages() -> frozenset[str]:
@@ -931,6 +974,17 @@ RELEASES: tuple[Release, ...] = (
             # where it sits, what it prices in). One card, sent to the page's
             # existing step; each card's detail is app-features.md.
             News(slug="deeper", icon="query_stats", step="market"),
+        ),
+    ),
+    Release(
+        version="2026.12.1",
+        date="2026-12",
+        items=(
+            # The import rebuilt under the reader: one question per screen
+            # where there was a table of everything, and every row can be
+            # corrected in place. The new account's first screen is the same
+            # flow and is announced to nobody: they have seen no other.
+            News(slug="import", icon="upload_file", step="import"),
         ),
     ),
 )

@@ -62,5 +62,14 @@
   "learn.live_pe": "P/E",
   "learn.day_title": "Termine del giorno",
   "learn.day_lesson": "Leggi la lezione",
-  "learn.day_glossary": "Vedi nel glossario"
+  "learn.day_glossary": "Vedi nel glossario",
+  "learn.lite_title": "Impara prima di investire",
+  "learn.lite_lead": "Lezioni brevi, da zero.",
+  "learn.lite_try": "Fai pratica senza soldi",
+  "learn.lite_watch": "Segui un titolo",
+  "learn.lite_watch_sub": "Guarda come si muove prima di comprare",
+  "learn.lite_ticker": "Apri una scheda",
+  "learn.lite_ticker_sub": "Prezzo, attività e conti di un'azienda",
+  "learn.lite_ask": "Chiedi all'assistente",
+  "learn.lite_ask_sub": "«Cos'è un ETF?»"
 }

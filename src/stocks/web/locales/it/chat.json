@@ -191,7 +191,7 @@
   "chat.import_button": "Importa {n}",
   "chat.import_cancel": "Scarta",
   "chat.import_rejected": "{n} respinte — non importate",
-  "chat.import_skipped": "{n} righe saltate dal parser",
+  "chat.import_skipped": "{n} righe che non sono operazioni",
   "chat.import_done": "✅ Importate {n} operazioni. Il tuo libro ora ne contiene {total}.",
   "chat.import_left_out": "{n} righe non risultano più coerenti con il tuo libro e sono state escluse ({tickers}).",
   "chat.import_undo_hint": "Puoi annullare questo lotto dalla pagina Importa.",

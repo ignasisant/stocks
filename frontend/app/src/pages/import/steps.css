@@ -1,0 +1,557 @@
+/* One import question per screen (`Step`), on the page and on the first screen
+   of a new account. The column is capped: a question, its two answers and a
+   form of six fields read badly at the width of a table. */
+
+.im-body-solo {
+  justify-content: center;
+}
+
+.im-body-solo .im-main {
+  align-items: center;
+}
+
+.ims {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+}
+
+.im-body-solo .ims,
+.im-body-solo .im-main > .im-card {
+  max-width: 600px;
+}
+
+@container ag-main (min-width: 47.5rem) {
+  .im-body-solo .ims {
+    padding: 32px;
+    border: 1px solid var(--ag-border);
+    border-radius: var(--ag-radius-lg);
+    background: var(--ag-surface-raised);
+  }
+}
+
+.ims-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin: -8px 0;
+}
+
+.ims-label {
+  flex: 1;
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+}
+
+.ims-back,
+.ims-link {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--ag-radius-sm);
+  background: none;
+  color: var(--ag-text-secondary);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ims-back {
+  margin-left: -6px;
+  color: var(--ag-brand-accent);
+}
+
+.ims-bar .ims-link {
+  margin-right: -6px;
+}
+
+.ims-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ims-h1 {
+  margin: 0;
+  font-family: var(--ag-font-display);
+  font-size: 1.875rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.ims-h1:focus {
+  outline: none;
+}
+
+.ims-lede {
+  max-width: 48ch;
+  margin: 8px 0 0;
+  color: var(--ag-text-secondary);
+  line-height: 1.5;
+}
+
+.ims-body,
+.ims-part {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ims-part.im-done {
+  padding: 0;
+}
+
+.ims-part.im-done p {
+  margin: 0;
+}
+
+.ims-body[inert] {
+  opacity: 0.6;
+}
+
+.ims-h2 {
+  margin: 0;
+  font-size: var(--ag-fs-md);
+  font-weight: 600;
+}
+
+/* ---- Answers and companies ---- */
+
+.ims-rows {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+}
+
+.ims-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 10px 14px;
+  border: 0;
+  border-top: 1px solid var(--ag-border);
+  background: var(--ag-surface-card);
+  color: var(--ag-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ims-row:first-child {
+  border-top: 0;
+}
+
+.ims-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.ims-row > .im-glyph {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ag-text-muted);
+}
+
+.ims-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ims-row-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ims-row-sub {
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+}
+
+.ims-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 28px;
+}
+
+.ims-mark .ag-tick-logo {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+}
+
+.ims-said {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-surface-card);
+}
+
+/* The operation goes under a name it leaves no room for. */
+.ims-said .ims-row-text {
+  flex: 1 1 8.5rem;
+}
+
+.ims-said-what {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Buttons ---- */
+
+.ims-go,
+.ims-second {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-brand-cta);
+  color: var(--ag-on-brand);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ims-second {
+  min-height: 48px;
+  border-color: var(--ag-border);
+  background: var(--ag-surface-card);
+  color: var(--ag-text-primary);
+}
+
+.ims-quiet {
+  align-self: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--ag-text-secondary);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+:is(.ims-go, .ims-second, .ims-quiet, .ims-link):disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The answer stays in reach however many companies there are. */
+.ims-foot,
+.ims-foot-still {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ims-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--ag-surface-page);
+}
+
+@container ag-main (min-width: 47.5rem) {
+  .im-body-solo .ims-foot {
+    background: var(--ag-surface-raised);
+  }
+}
+
+/* ---- Words ---- */
+
+.ims-note {
+  margin: 0;
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+  line-height: 1.45;
+}
+
+.ims-problem {
+  margin: 0;
+  color: var(--ag-down);
+  font-size: var(--ag-fs-sm);
+}
+
+.ims-problem:empty {
+  display: none;
+}
+
+.ims-ok {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-success-fill);
+  line-height: 1.45;
+}
+
+.ims-url {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-surface-card);
+  font-family: var(--ag-font-mono);
+}
+
+.ims-outs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ims-outs li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+}
+
+.ims-outs span {
+  flex: 1;
+}
+
+.ims-done-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ag-success-fill);
+  color: var(--ag-up);
+}
+
+.ims-more,
+.ims-dupes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ims-under {
+  border-top: 1px solid var(--ag-border);
+}
+
+.ims-under > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  color: var(--ag-text-secondary);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ims-under-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 14px;
+}
+
+/* ---- Forms ---- */
+
+.ims-form,
+.ims-lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px 12px;
+}
+
+.ims-full {
+  grid-column: 1 / -1;
+}
+
+.ims-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ims-field-label {
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+}
+
+/* 16px, or an iPhone zooms the page into the field. */
+.ims-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--ag-text-muted);
+  border-radius: var(--ag-radius-sm);
+  background: var(--ag-surface-page);
+  color: var(--ag-text-primary);
+  font: inherit;
+  font-size: 1rem;
+}
+
+input.ims-input {
+  appearance: none;
+}
+
+.ims-priced {
+  display: flex;
+}
+
+.ims-priced input {
+  border-radius: var(--ag-radius-sm) 0 0 var(--ag-radius-sm);
+}
+
+.ims-priced select {
+  flex: none;
+  width: auto;
+  padding: 0 6px;
+  border-left: 0;
+  border-radius: 0 var(--ag-radius-sm) var(--ag-radius-sm) 0;
+}
+
+.ims-date {
+  position: relative;
+  display: block;
+}
+
+.ims-date-hint {
+  position: absolute;
+  top: 50%;
+  left: 13px;
+  display: none;
+  color: var(--ag-text-secondary);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.ims-date input:invalid:not(:focus),
+.ims-date input:invalid:not(:focus)::-webkit-datetime-edit {
+  color: transparent;
+}
+
+.ims-date input:invalid:not(:focus) + .ims-date-hint {
+  display: block;
+}
+
+.ims-picked {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.ims-lines,
+.ims-lines ol {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ims-lines li {
+  padding: 14px;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-surface-card);
+}
+
+.ims-line-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ims-x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--ag-text-secondary);
+  cursor: pointer;
+}
+
+.ims-x .im-glyph {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---- The file, when it is the one thing on the screen ---- */
+
+.im-drop-big {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 16px;
+  background: var(--ag-accent-band);
+  text-align: center;
+}
+
+.im-drop-big .im-drop-icon {
+  display: none;
+}
+
+.im-drop-big .im-drop-btn {
+  order: -1;
+  justify-content: center;
+  min-height: 52px;
+  border-color: transparent;
+  background: var(--ag-brand-cta);
+  color: var(--ag-on-brand);
+  font-size: var(--ag-fs-base);
+}
+
+.im-drop-big .im-drop-browse {
+  display: none;
+}
+
+.im-drop-big .im-drop-pick {
+  display: inline;
+}
+
+.im-drop-big .im-drop-title {
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+  font-weight: 400;
+}
+
+@media (hover: hover) {
+  .ims-row:hover,
+  .ims-x:hover {
+    background: var(--ag-surface-hover);
+  }
+
+  .ims-quiet:hover,
+  .ims-link:hover {
+    color: var(--ag-text-primary);
+  }
+}

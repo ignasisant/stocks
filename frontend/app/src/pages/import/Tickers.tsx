@@ -5,8 +5,8 @@
  * half remembers comes back as a real ticker all the same: listed, priced,
  * and somebody else's company. The server holds each name to its prices and
  * doubts the ones whose fills sit far from their closes (`Preview.doubted`):
- * those are asked about here (`Doubted`), and any other ticker of such a
- * reading can be called wrong unasked (`Wrong`).
+ * those are asked about here (`Doubted`), and any other company of the lot can
+ * be called wrong unasked (`Rename`).
  *
  * Either way the reader confirms the ticker or names the company it really
  * was and picks its line — the venue picker's search (`Lines`): each line
@@ -22,7 +22,6 @@ import { answerTicker } from "./api";
 import type { Row, TickerWhy } from "./api";
 import { inDoubt } from "./fixes";
 import type { Fix } from "./fixes";
-import { Glyph } from "./Glyph";
 import { tradedAs } from "./lines";
 import type { Traded } from "./lines";
 import { useVocabulary } from "./text";
@@ -51,7 +50,7 @@ export function Doubted({
       {codes.map((code) => {
         const traded = tradedAs(doubtful, code);
         return traded ? (
-          <Ask code={code} key={code} onAnswer={onAnswer} traded={traded} why="doubt" />
+          <Ask code={code} key={code} onAnswer={onAnswer} traded={traded} />
         ) : null;
       })}
     </div>
@@ -59,60 +58,24 @@ export function Doubted({
 }
 
 /**
- * Every other ticker the model gave, behind a fold: a wrong name whose price
- * happened to sit near the right one's is not doubted, and the reader who
- * sees it needs a way to say so.
+ * One company of the lot called wrong unasked: the search that names the right
+ * one. Null where the rows carry no fill a line could be held to.
  */
-export function Wrong({
+export function Rename({
+  code,
   rows,
-  asked,
   onAnswer,
 }: {
+  code: string;
   rows: Row[];
-  /** Tickers asked about elsewhere on the page: doubted, or unpriced. */
-  asked: string[];
   onAnswer: Answer;
 }) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  const codes = [...new Set(rows.map((row) => row.ticker))]
-    .filter((code) => !asked.includes(code))
-    .sort();
-  const named = codes.flatMap((code) => {
-    const traded = tradedAs(rows, code);
-    return traded ? [{ code, traded }] : [];
-  });
-  if (named.length === 0) return null;
-  return (
-    <details
-      className="im-skipped"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-      open={open}
-    >
-      <summary>
-        <Glyph name="down" />
-        <span className="im-h3">{t("import.wrong_title")}</span>
-        <span className="im-fine">{t("import.wrong_note")}</span>
-      </summary>
-      {/* Mounted when opened: a row per ticker of the statement. */}
-      {open && (
-        <div className="im-skipped-body im-venues">
-          {named.map(({ code, traded }) => (
-            <Ask
-              code={code}
-              key={code}
-              onAnswer={onAnswer}
-              traded={traded}
-              why="reader"
-            />
-          ))}
-        </div>
-      )}
-    </details>
-  );
+  const traded = tradedAs(rows, code);
+  if (!traded) return null;
+  return <Search code={code} onAnswer={onAnswer} traded={traded} why="reader" />;
 }
 
-function Ask({
+function Search({
   code,
   traded,
   why,
@@ -124,6 +87,34 @@ function Ask({
   onAnswer: Answer;
 }) {
   const t = useT();
+  const { currency, fills } = traded;
+  return (
+    <Lines
+      code={code}
+      first={null}
+      label={t("import.ticker_query", { code })}
+      onUse={async (symbol) => {
+        await answerTicker(code, currency, fills, symbol, why);
+        onAnswer({ code, currency, symbol });
+      }}
+      refusal={(symbol) => t("import.ticker_refused", { symbol })}
+      skip={code}
+      traded={traded}
+      working={(symbol) => t("import.work_ticker", { symbol })}
+    />
+  );
+}
+
+function Ask({
+  code,
+  traded,
+  onAnswer,
+}: {
+  code: string;
+  traded: Traded;
+  onAnswer: Answer;
+}) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const { currency, fills } = traded;
 
@@ -131,7 +122,7 @@ function Ask({
     onAnswer({ code, currency, symbol: code });
     // Sent for the count of doubts that were wrong themselves; the reader's
     // answer stands on this page whether or not it arrives.
-    void answerTicker(code, currency, fills, "", why).catch(() => undefined);
+    void answerTicker(code, currency, fills, "", "doubt").catch(() => undefined);
   };
 
   return (
@@ -139,7 +130,7 @@ function Ask({
       <div className="im-venue-head im-ask-head">
         {/* With its name: the name is how a reader tells it is the wrong one. */}
         <TickerCell className="im-tick" ticker={code} />
-        {why === "doubt" && <span className="im-fine">{t("import.ticker_ask")}</span>}
+        <span className="im-fine">{t("import.ticker_ask")}</span>
         {open ? (
           <button
             className="im-btn im-btn-text"
@@ -157,28 +148,12 @@ function Ask({
             {t("import.ticker_change")}
           </button>
         )}
-        {why === "doubt" && (
-          <button className="im-btn im-btn-text" onClick={right} type="button">
-            {t("import.ticker_right")}
-          </button>
-        )}
+        <button className="im-btn im-btn-text" onClick={right} type="button">
+          {t("import.ticker_right")}
+        </button>
       </div>
 
-      {open && (
-        <Lines
-          code={code}
-          first={null}
-          label={t("import.ticker_query", { code })}
-          onUse={async (symbol) => {
-            await answerTicker(code, currency, fills, symbol, why);
-            onAnswer({ code, currency, symbol });
-          }}
-          refusal={(symbol) => t("import.ticker_refused", { symbol })}
-          skip={code}
-          traded={traded}
-          working={(symbol) => t("import.work_ticker", { symbol })}
-        />
-      )}
+      {open && <Search code={code} onAnswer={onAnswer} traded={traded} why="doubt" />}
     </div>
   );
 }

@@ -2286,7 +2286,20 @@
   "^TNX": "",
   "^TYX": "",
   "^VIX": "",
-  "_blocked": {},
+  "_blocked": {
+    "AAPL": [
+      "https://financialmodelingprep.com/image-stock/AAPL.png",
+      1798129333.915947
+    ],
+    "MSFT": [
+      "https://financialmodelingprep.com/image-stock/MSFT.png",
+      1798129335.5133162
+    ],
+    "TSM": [
+      "https://financialmodelingprep.com/image-stock/TSM.png",
+      1798130749.394146
+    ]
+  },
   "_v": 3,
   "brand:chat.mistral.ai": "https://www.google.com/s2/favicons?domain=chat.mistral.ai&sz=128",
   "brand:chatgpt.com": "https://www.google.com/s2/favicons?domain=chatgpt.com&sz=128",

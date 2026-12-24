@@ -16,6 +16,7 @@ import { get } from "../../shell/api";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useLang, useT } from "../../shell/i18n";
 import { useRoute } from "../../shell/router";
+import { useSession } from "../../shell/session";
 import { useApi } from "../../shell/useApi";
 import { Tabs } from "../../ui/Tabs";
 import Glossary from "./Glossary";
@@ -32,6 +33,8 @@ export default function Page() {
   const t = useT();
   const lang = useLang();
   const { params, setParams } = useRoute();
+  // The tour walks the whole menu, which an account with no book does not have.
+  const whole = !useSession().prefs.start;
   const curriculum = useApi(() => get<Curriculum>("/learn", { lang }), [lang]);
   const progress = useProgress(
     curriculum.state === "loaded" ? curriculum.data.done : null,
@@ -81,9 +84,11 @@ export default function Page() {
           <>
             {/* The guided tour is a lesson in the app itself; it was Settings'
                 rail card. */}
-            <div className="lr-tour">
-              <TourCard />
-            </div>
+            {whole && (
+              <div className="lr-tour">
+                <TourCard />
+              </div>
+            )}
             <Loaded query={curriculum} skeleton={<Skeleton rows={8} />}>
               {(data) => <Paths curriculum={data} done={progress.done ?? new Set()} />}
             </Loaded>

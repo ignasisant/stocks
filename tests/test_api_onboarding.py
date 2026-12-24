@@ -414,3 +414,81 @@ def test_the_log_takes_the_about_you_step_with_a_token_only(signed_in, account):
     body = {"step": "you", "action": "answered", "value": "both"}
 
     assert signed_in.post("/v1/onboarding/wizard", json=body).status_code == 204
+
+
+# ---------------------------------------------------------------- the start
+# A new account is one screen until it has a book. What must never happen is
+# the other direction: somebody who already uses the app finding it shut.
+
+
+def _stamp(account, **prefs):
+    account.prefs.write_text(json.dumps({"currency": "EUR", **prefs}))
+
+
+def _start(browser):
+    return browser.get("/v1/prefs").json()["start"]
+
+
+def _row(account, note="revolut"):
+    from stocks.portfolio.ledger import Transaction, add
+
+    return add(Transaction("2024-01-02", "AAPL", "buy", 1, 100.0, note=note), account.db)
+
+
+def test_a_signup_opens_on_the_gate_and_an_old_account_never_does(tmp_path):
+    users = tmp_path / "users"
+    new = accounts.paths_for("new@example.com", None, users_dir=users)
+    old = accounts.paths_for("old@example.com", None, users_dir=users)
+    for paths, seeded in ((new, True), (old, False)):
+        paths.root.mkdir(parents=True)
+        accounts.stamp_login(paths, seeded=seeded, persist=lambda p: None)
+    assert onboarding.start(accounts.load_prefs(new.prefs), new.db) == "gate"
+    assert onboarding.start(accounts.load_prefs(old.prefs), old.db) is None
+
+
+def test_ending_the_guide_with_no_book_shuts_nothing(client, account, sign_in):
+    browser = sign_in(client, EMAIL)
+    browser.post("/v1/onboarding/seen", json={"done": True})
+    assert _start(browser) is None
+    assert browser.post("/v1/onboarding/start", json={"to": "gate"}).json() == {
+        "start": None}
+    assert _start(browser) is None
+
+
+def test_the_way_out_and_back(client, account, sign_in):
+    _stamp(account, start="gate")
+    browser = sign_in(client, EMAIL)
+    assert _start(browser) == "gate"
+    assert browser.post("/v1/onboarding/start", json={"to": "lite"}).json() == {
+        "start": "lite"}
+    assert _start(browser) == "lite"
+    assert browser.patch("/v1/prefs", json={"currency": "USD"}).json()["start"] == "lite"
+    browser.post("/v1/onboarding/start", json={"to": "gate"})
+    assert _start(browser) == "gate"
+
+
+def test_a_book_opens_the_app_whoever_wrote_it_and_the_example_does_not(
+    client, account, sign_in
+):
+    _stamp(account, start="gate")
+    browser = sign_in(client, EMAIL)
+    _row(account, note="demo Apple")
+    assert _start(browser) == "gate"
+    _row(account)
+    assert _start(browser) is None
+
+
+def test_emptying_an_old_book_does_not_bring_the_gate_back(client, account, sign_in):
+    from datetime import UTC, datetime
+
+    browser = sign_in(client, EMAIL)
+    _stamp(account, start="gate", first_book_at="2026-01-02")
+    assert _start(browser) is None
+    _stamp(account, start="gate", first_book_at=datetime.now(UTC).date().isoformat())
+    assert _start(browser) == "gate"
+
+
+def test_a_token_cannot_move_the_start(client, account):
+    said = client.post("/v1/onboarding/start", params={"account": EMAIL}, headers=AUTH,
+                       json={"to": "lite"})
+    assert said.status_code == 403

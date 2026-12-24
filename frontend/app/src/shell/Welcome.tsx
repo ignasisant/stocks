@@ -30,6 +30,9 @@
  * was left on, with what was already picked (`welcomeKeep.ts`). It ends on
  * the two ways on, and takes neither by itself: the import, which is the
  * point, and the section guide (`onTour`).
+ *
+ * An account whose first screen is the import (`prefs.start`) gets the short
+ * run: language, name, residence, where it heard of the app, and out.
  */
 
 import { ConnectorOutcome } from "./ConnectorOutcome";
@@ -281,6 +284,9 @@ const IDS: ReadonlySet<string> = new Set<Id>([
   "notes",
 ]);
 
+/** What a new account is asked before its import. */
+const SHORT: readonly Id[] = ["lang", "you", "residence", "source"];
+
 /** The screen a kept place reopens on. The review needs the summary it was
  *  reviewing, which is not kept, so it reopens on the paste. */
 function resumeAt(at: string | undefined): Id {
@@ -316,7 +322,16 @@ export function Welcome({
   const session = useSession();
 
   const firstRun = onFinished !== undefined;
-  const [kept0] = useState(() => (firstRun ? readKept() : null));
+  // A new account answers four questions and lands on its import. How it
+  // invests is asked later, a question a day (`ProfilePrompt`), once there is a
+  // book for the answers to be about.
+  const [short] = useState(() => firstRun && session.prefs.start === "gate");
+  // A place the short run does not have was left by another, longer one on this
+  // device: neither its question nor its answers are this account's.
+  const [kept0] = useState(() => {
+    const left = firstRun ? readKept() : null;
+    return short && left && !SHORT.includes(resumeAt(left.at)) ? null : left;
+  });
   const [at, setAt] = useState<Id>(() => resumeAt(kept0?.at));
   const [places, setPlaces] = useState<Jurisdictions | null>(null);
   const [home, setHome] = useState<string | null>(settings.prefs.tax_residence);
@@ -380,6 +395,8 @@ export function Welcome({
   const finishedRef = useRef(false);
   const latestFinished = useRef(onFinished);
   latestFinished.current = onFinished;
+  const latestClose = useRef(onClose);
+  latestClose.current = onClose;
   useEffect(() => {
     if (!firstRun) return;
     if (at === "done") {
@@ -388,6 +405,7 @@ export function Welcome({
         finishedRef.current = true;
         latestFinished.current?.();
       }
+      if (short) latestClose.current();
       return;
     }
     writeKept({
@@ -406,6 +424,7 @@ export function Welcome({
     });
   }, [
     firstRun,
+    short,
     at,
     name,
     birth,
@@ -423,6 +442,7 @@ export function Welcome({
 
   /** The screens this reader will see, in order; "done" is not counted. */
   const seq = (): Id[] => {
+    if (short) return [...SHORT];
     const ai: Id[] = !uses
       ? []
       : [
@@ -1008,6 +1028,7 @@ export function Welcome({
     body = (
       <div className="ag-wz-chips">
         {(options?.constraints ?? [])
+          .filter((o) => !o.endsWith("_tax"))
           // Tax residence was the second question: do not ask it twice.
           .filter((o) => !(home && (o === "spain_tax" || o === "us_tax")))
           .map((o) => (
@@ -1101,6 +1122,8 @@ export function Welcome({
   }
 
   const last = at === "done";
+  // Its last screen is the import behind it.
+  if (last && short) return null;
   return (
     <div ref={scrim} className="ag-tour-scrim ag-wz-screen">
       <div

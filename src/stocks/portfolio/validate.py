@@ -181,6 +181,11 @@ ISSUE_TEXT = {
         "the price on {date} is far from where {ticker} closed that day — "
         "check it is the company you traded"
     ),
+    # The preview's too (import_statement.price_doubts): one misread number.
+    "validate.price_doubt": (
+        "{ticker} closed at {close} on {date}, not near the {price} this row "
+        "says — check the price"
+    ),
 }
 
 

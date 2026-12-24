@@ -70,6 +70,7 @@ from stocks.api.routes.import_statement import (
     buy_dates,
     example,
     moves,
+    reminder,
     splits,
     statements,
     trading212,
@@ -145,5 +146,6 @@ for _leaf in (
     example,
     buy_dates,
     trading212,
+    reminder,
 ):
     router.include_router(_leaf.router)

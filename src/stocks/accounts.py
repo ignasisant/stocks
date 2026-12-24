@@ -399,6 +399,10 @@ def stamp_login(
         prefs["first_seen"] = now.isoformat(timespec="seconds")
         prefs["first_seen_estimated"] = not seeded
         kind = "signup" if seeded else "login"
+        if seeded:
+            # A new account opens on "bring your portfolio" and nothing else
+            # until it has a book (`web.onboarding.start`).
+            prefs["start"] = "gate"
         if source and not prefs.get("first_source"):
             prefs["first_source"] = source
         if share and not prefs.get("first_share"):

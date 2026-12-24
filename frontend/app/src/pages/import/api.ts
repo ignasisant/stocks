@@ -41,6 +41,8 @@ export type Platforms = {
    *  `file_types` is what it exports, not a limit. Optional for an older
    *  server. */
   accepts?: string[];
+  /** The link to this page can be mailed to the reader (`remind`). */
+  can_mail?: boolean;
 };
 
 export type Issue = {
@@ -141,6 +143,9 @@ export type Preview = {
   /** With `kind` "positions", what the report says is held, undated. Each is
    *  a buy once the reader dates it. Optional for an older server. */
   holdings?: Holding[];
+  /** Companies typed by hand before, whose place this statement takes.
+   *  Optional for an older server. */
+  replaces?: string[];
 };
 
 /** One line of a holdings report: held, never dated. */
@@ -188,6 +193,8 @@ export type Result = {
   tx_ids: number[];
   broker: string;
   imported_at: string;
+  /** Hand-typed positions this statement took the place of. */
+  replaced?: number;
   /** Re-validated at commit time and refused — what it actually did. */
   rejected: Row[];
 };
@@ -370,6 +377,42 @@ export const preview = (platform: string, file: Staged, wipe: boolean) =>
     ),
   );
 
+/** A row as the server takes it back: what it says, not what was said of it. */
+const plain = (row: Row) => ({
+  date: row.date,
+  ticker: row.ticker,
+  action: row.action,
+  quantity: row.quantity,
+  price: row.price,
+  currency: row.currency,
+  fee: row.fee,
+  note: row.note,
+});
+
+/**
+ * Rows the reader corrected, read again as a statement is and writing nothing:
+ * one price put right can leave the lot clean, one purchase taken out can leave
+ * a later sale short. `rows` is the whole lot, not the change.
+ */
+export const recheck = (rows: Row[], from: Preview, wipe: boolean) =>
+  attempt(() =>
+    send("POST", "/import/recheck", {
+      rows: rows.map(plain),
+      platform: from.platform,
+      filename: from.filename,
+      digest: from.digest,
+      wipe,
+    }).then((answer) => answer as Preview),
+  );
+
+/** "I don't invest yet" ("lite"), or back to bringing a portfolio in ("gate"). */
+export const chooseStart = (to: "gate" | "lite") =>
+  send("POST", "/onboarding/start", { to });
+
+/** Mail the signed-in reader the link to this page; false when it did not go. */
+export const remind = () =>
+  send("POST", "/import/reminder").then((answer) => answer.sent);
+
 /**
  * The rows a commit writes: what the book does not hold yet, plus the rows it
  * does when the reader says they really are separate movements.
@@ -399,16 +442,7 @@ export const commit = (
       platform: preview.platform,
       filename: file.filename,
       expect: preview.digest,
-      rows: written(preview, keep).map((row) => ({
-        date: row.date,
-        ticker: row.ticker,
-        action: row.action,
-        quantity: row.quantity,
-        price: row.price,
-        currency: row.currency,
-        fee: row.fee,
-        note: row.note,
-      })),
+      rows: written(preview, keep).map(plain),
       surface: file.surface ?? "import",
       // Said as well as left out of `rows`: the server validates again against
       // the book as it is now, and drops what it holds unless told not to.
@@ -539,7 +573,14 @@ export type UiAction =
   | "guide_broker"
   | "paste"
   | "broker_asked"
-  | "broker_answered";
+  | "broker_answered"
+  | "doubt"
+  | "edited"
+  | "wrong"
+  | "discarded"
+  | "typed"
+  | "gate"
+  | "type_open";
 
 export function note(action: UiAction, detail = "", digest = ""): void {
   send<void>(

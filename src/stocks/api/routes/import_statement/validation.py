@@ -24,6 +24,7 @@ from stocks.portfolio import (
     demo,
     ledger,
     positions,
+    starter,
     transfers,
     venue,
 )
@@ -335,6 +336,14 @@ def _place_isins(isins: set[str]) -> None:
         _within(lambda: openfigi.securities(isins), LOOKUP_BUDGET_S, None)
 
 
+def _baseline(account, incoming) -> list[ledger.Transaction]:
+    """The book a batch is checked against: without the example's rows, and
+    without the positions typed from memory this batch stands in for."""
+    book = _real_rows(account)
+    gone = {t.id for t in starter.superseded(book, incoming)}
+    return [t for t in book if t.id not in gone]
+
+
 def _validated(account, parsed: ParseResult, *, wipe: bool = False):
     """Validate a read against this account's own ledger and watchlist.
 
@@ -360,7 +369,7 @@ def _validated(account, parsed: ParseResult, *, wipe: bool = False):
     Returns the validation and the tickers Yahoo said it does not list
     (`_Lookup.disowned`).
     """
-    prior = [] if wipe else _real_rows(account)
+    prior = [] if wipe else _baseline(account, parsed.transactions)
     known = known_tickers(account.watchlist, account.db)
     known -= fetch.unlisted(known)
     moved = _relabels(parsed.transactions, prior)

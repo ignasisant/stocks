@@ -17,6 +17,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { get, seed } from "./api";
 import { boot } from "./boot";
 import { useApi, type Query } from "./useApi";
+import { startNow } from "./start";
 
 /** What `/me` answers. `sign_in` is null on a deployment with no provider. */
 export type Me = {
@@ -69,6 +70,12 @@ export type Prefs = {
   page_tips?: string[];
   /** Pages whose spotlight walk was taken or closed (`PageTour`). */
   page_tours_seen?: string[];
+  /**
+   * What an account with no book sees (`onboarding.start`): "gate" is the one
+   * screen that brings a portfolio in, "lite" the app for somebody who does
+   * not invest yet, null the whole app.
+   */
+  start?: "gate" | "lite" | null;
   /** Home's cards in the reader's order; null is the default page. */
   home_layout: { id: string; hidden: boolean }[] | null;
   notify_briefing?: boolean;
@@ -221,6 +228,7 @@ export function WithSession({
   if (screen === "wall") return <>{wall(loaded?.sign_in ?? null)}</>;
   if (query.state === "failed") return <>{offline(query.retry, query.error)}</>;
   if (query.state !== "loaded") return <>{pending}</>; // unreachable; narrows T
-  const session = sessionFrom(query.data.me, query.data.prefs, query.reload);
+  const prefs = { ...query.data.prefs, start: startNow(query.data.prefs.start) };
+  const session = sessionFrom(query.data.me, prefs, query.reload);
   return <Current.Provider value={session}>{children(session)}</Current.Provider>;
 }

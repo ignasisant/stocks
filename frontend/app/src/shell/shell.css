@@ -932,3 +932,128 @@
     display: none;
   }
 }
+
+/* ---- An account with no book yet (`Bare`, `Bring`) ---- */
+
+/* With `.ag-shell`, whose own columns come later in the bundle. */
+.ag-shell.ag-bare {
+  --dock: env(safe-area-inset-bottom, 0px);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ag-shell.ag-bare > .ag-main {
+  box-sizing: border-box;
+  min-height: calc(100dvh - 2 * var(--card-gap, 0px));
+  padding-inline: max(1.5rem, env(safe-area-inset-left))
+    max(1.5rem, env(safe-area-inset-right));
+}
+
+.ag-bare-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: 20px;
+}
+
+.ag-bare-brand,
+.ag-bare-acts,
+.ag-bare-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ag-bare-brand {
+  min-height: 44px;
+  gap: 10px;
+  color: var(--ag-text-primary);
+  font-family: var(--ag-font-display);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.ag-bare-act {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: var(--ag-radius-sm);
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* The report button keeps its place in the header without the menu's row. */
+.ag-bare-acts .ag-nav-item {
+  width: auto;
+  min-height: 44px;
+}
+
+.ag-bare-acts .ag-fb-open {
+  width: auto;
+  margin: 0;
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .ag-bare-acts .ag-fb-open {
+    min-height: 44px;
+  }
+}
+
+/* The mark alone where the wordmark would push the buttons onto two lines. */
+@media (max-width: 460px) {
+  .ag-bare-brand span {
+    display: none;
+  }
+}
+
+.ag-bring {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  margin-bottom: 20px;
+  padding: 8px 14px;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-accent-band);
+  color: var(--ag-text-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ag-bring span {
+  flex: 1;
+}
+
+.ag-bring svg {
+  flex: none;
+  color: var(--ag-brand-accent);
+}
+
+.ag-locked {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  max-width: 34rem;
+  margin: 12vh auto 0;
+}
+
+.ag-locked h1,
+.ag-locked p {
+  margin: 0;
+}
+
+.ag-locked p {
+  color: var(--ag-text-secondary);
+}
+
+@media (hover: hover) {
+  .ag-bare-act:hover,
+  .ag-bring:hover {
+    background: var(--ag-surface-hover);
+  }
+}

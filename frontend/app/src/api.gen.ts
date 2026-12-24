@@ -1894,6 +1894,7 @@ export type ImportPlatform = {
 
 export type ImportPlatforms = {
   "platforms": ImportPlatform[];
+  "can_mail": boolean;
   "accepts": string[];
 };
 
@@ -1916,6 +1917,7 @@ export type ImportPreview = {
   "holdings": ImportHolding[];
   "columns": ImportColumn[];
   "new_positions": string[];
+  "replaces": string[];
   "base": string;
   "unlisted": string[];
   "doubted": string[];
@@ -1929,6 +1931,7 @@ export type ImportResult = {
   "tx_ids": number[];
   "broker": string;
   "imported_at": string;
+  "replaced": number;
   "rejected": ImportRow[];
 };
 
@@ -2904,6 +2907,7 @@ export type Prefs = {
   "profile_prompt_off": boolean;
   "rate_prompt_done": boolean;
   "tour_offer": boolean;
+  "start": "gate" | "lite" | null;
   "page_tips": string[];
   "page_tours_seen": string[];
   "home_layout": HomeSlot[] | null;
@@ -3327,8 +3331,20 @@ export type Recents = {
   };
 };
 
+export type Recheck = {
+  "rows": StatementRow[];
+  "platform"?: string;
+  "filename"?: string;
+  "digest"?: string;
+  "wipe"?: boolean;
+};
+
 export type Refreshed = {
   "cleared": boolean;
+};
+
+export type Reminded = {
+  "sent": boolean;
 };
 
 export type Replace = {
@@ -3948,6 +3964,14 @@ export type Start = {
   "lang"?: string | null;
 };
 
+export type StartAt = {
+  "to": "gate" | "lite";
+};
+
+export type Started = {
+  "start": "gate" | "lite" | null;
+};
+
 export type State = {
   "providers": ProviderInfo[];
   "answering": string | null;
@@ -4535,7 +4559,7 @@ export type TrendTables = {
 };
 
 export type UiEvent = {
-  "action": "override" | "replace" | "guide" | "guide_broker" | "paste" | "broker_asked" | "broker_answered";
+  "action": "override" | "replace" | "guide" | "guide_broker" | "paste" | "broker_asked" | "broker_answered" | "doubt" | "edited" | "wrong" | "discarded" | "typed" | "gate" | "type_open";
   "detail"?: string;
   "digest"?: string;
 };
@@ -5095,8 +5119,14 @@ export interface Writes {
   "/import/preview": {
     POST: { body: Upload; answer: ImportPreview };
   };
+  "/import/recheck": {
+    POST: { body: Recheck; answer: ImportPreview };
+  };
   "/import/record": {
     DELETE: { body: undefined; answer: LastImport };
+  };
+  "/import/reminder": {
+    POST: { body: undefined; answer: Reminded };
   };
   "/import/reupload/dismiss": {
     POST: { body: Dismiss; answer: void };
@@ -5142,6 +5172,9 @@ export interface Writes {
   };
   "/onboarding/seen": {
     POST: { body: Seen; answer: Onboarding };
+  };
+  "/onboarding/start": {
+    POST: { body: StartAt; answer: Started };
   };
   "/onboarding/tips/{screen}": {
     POST: { body: undefined; answer: TipsOwed };

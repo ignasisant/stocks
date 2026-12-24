@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -11,11 +12,13 @@ from pydantic import BaseModel, Field
 
 from stocks import accounts, loaders, obs
 from stocks.api.deps import Account, ImportWrite, Writer
-from stocks.api.routes.import_statement import doubts, example
+from stocks.api.routes.import_statement import doubts, example, price_doubts, reminder
 from stocks.api.routes.import_statement.lookups import _within
 from stocks.api.routes.import_statement.upload import (
     BOOK_KEY,
+    MAX_ROWS,
     Commit,
+    StatementRow,
     Upload,
     _decode,
     _held,
@@ -28,6 +31,7 @@ from stocks.api.routes.import_statement.upload import (
 from stocks.api.routes.import_statement.validation import (
     MONEY_BUDGET_S,
     QUOTES_BUDGET_S,
+    _baseline,
     _gains,
     _money,
     _real_rows,
@@ -45,7 +49,10 @@ from stocks.portfolio import (
     diagnostics,
     held,
     last_import,
+    ledger,
+    llm_map,
     platforms,
+    starter,
     venue,
 )
 from stocks.portfolio.ledger import add_many, all_transactions, clear, delete_many
@@ -69,6 +76,7 @@ router = APIRouter(prefix="/import", tags=["import"])
 @router.get("/platforms", response_model=ImportPlatforms, summary="What can be read")
 def registry() -> ImportPlatforms:
     return ImportPlatforms(
+        can_mail=reminder.available(),
         platforms=[
             ImportPlatform(
                 key=platform.key,
@@ -130,6 +138,7 @@ def preview(
         # A parser's symbol is its broker's own; the model's is a name it
         # gave, held here to the prices the rows traded at.
         doubted = doubts.flag(rows) if found.platform == autodetect.LLM_KEY else []
+        price_doubts.flag(rows, doubted)
     except HTTPException:
         raise
     except Exception as exc:
@@ -145,10 +154,31 @@ def preview(
     detected = platforms.detected_broker(importable)
     watch_preview(fp, found, checked, len(checked.fresh), digest,
                   asks_broker=bool(importable or found.holdings) and not detected)
+    return _answer(
+        account,
+        found,
+        checked,
+        rows,
+        filename=body.filename,
+        digest=digest,
+        wipe=body.wipe,
+        unlisted=sorted(disowned & {c.tx.ticker for c in rows}),
+        doubted=doubted,
+    )
+
+
+def _answer(account, found, checked, rows, *, filename: str, digest: str,
+            wipe: bool, unlisted: list[str], doubted: list[str]) -> ImportPreview:
+    """A validated read as the page draws it: every row priced, and what a
+    commit of it would still have to be told."""
+    importable = checked.importable
+    detected = platforms.detected_broker(importable)
     # How each row has done: the book it lands in for a sale's cost, and one
     # bounded quote request for the buys — a throttled Yahoo costs the column,
     # never the preview.
-    prior = [] if body.wipe else venue.relabeled(_real_rows(account), checked.relabeled)
+    prior = [] if wipe else venue.relabeled(
+        _baseline(account, importable), checked.relabeled
+    )
     bought = tuple(sorted({c.tx.ticker for c in rows if c.tx.action == "buy"}))
     prices = (
         _within(lambda: loaders.quotes(bought), QUOTES_BUDGET_S, {}, quotes=len(bought))
@@ -172,7 +202,7 @@ def preview(
         label=found.label,
         kind=found.kind,
         unavailable=found.unavailable,
-        filename=body.filename,
+        filename=filename,
         digest=digest,
         importable=[
             _row(c, gain, cash) for c, gain, cash in zip(rows, gains, money, strict=True)
@@ -188,9 +218,63 @@ def preview(
         holdings=[ImportHolding(**held) for held in found.holdings],
         columns=_columns(found),
         new_positions=_new_positions(checked.fresh, prior),
+        replaces=[] if wipe else sorted(
+            {t.ticker for t in starter.superseded(_real_rows(account), checked.fresh)}
+        ),
         base=base,
-        unlisted=sorted(disowned & {c.tx.ticker for c in rows}),
+        unlisted=unlisted,
         doubted=doubted,
+    )
+
+
+class Recheck(BaseModel):
+    """Rows a reader corrected, or typed, to be read again as a statement is."""
+
+    model_config = {"extra": "forbid"}
+
+    rows: list[StatementRow] = Field(
+        min_length=1,
+        max_length=MAX_ROWS,
+        description="Every row of the batch, corrected ones included.",
+    )
+    platform: str = Field(default="", max_length=64)
+    filename: str = Field(default="", max_length=255)
+    digest: str = Field(default="", max_length=64, pattern=r"^[0-9a-f]*$")
+    wipe: bool = False
+
+
+@router.post("/recheck", response_model=ImportPreview,
+             summary="Read corrected rows again")
+def recheck(account: ImportWrite, body: Annotated[Recheck, ...]) -> ImportPreview:
+    """Validate rows without their file, writing nothing.
+
+    What a reader changes in one row can settle or break another: a missing
+    purchase added makes a refused sale good, and a price corrected no longer
+    needs asking about. The answer is a preview like the file's own, so the
+    page has one shape to draw. Positions typed by hand come through here too.
+    """
+    parsed = ParseResult(transactions=[_statement_row(r) for r in body.rows])
+    checked, disowned = _validated(account, parsed, wipe=body.wipe)
+    rows = [c for c in checked.checked if not c.errors]
+    price_doubts.flag(rows, [])
+    obs.event("import.recheck", rows=len(body.rows), digest=body.digest[:16],
+              rejected=len(checked.rejected), platform=body.platform)
+    found = autodetect.Detected(
+        platform=body.platform or autodetect.LLM_KEY,
+        label="",
+        result=parsed,
+        kind=llm_map.KIND_TRADES,
+    )
+    return _answer(
+        account,
+        found,
+        checked,
+        rows,
+        filename=body.filename,
+        digest=body.digest,
+        wipe=body.wipe,
+        unlisted=sorted(disowned & {c.tx.ticker for c in rows}),
+        doubted=[],
     )
 
 
@@ -272,7 +356,17 @@ UiAction = Literal[
     "paste",  # the paste way opened
     "broker_asked",  # the model-read file asks whose broker it is
     "broker_answered",  # ...and the reader answered
+    # The steps between the file and the book, one screen each.
+    "doubt",  # a question about the file was answered: detail = kind:answer
+    "edited",  # an operation was corrected, added or left out by hand
+    "wrong",  # "something is off" on the check: detail = which
+    "discarded",  # the reader threw the read away: detail = the step
+    "typed",  # positions typed instead of a file: detail = how many
+    # Where a new account stops, before any file: the first screen, the form.
+    "gate",  # "Bring your portfolio" was on screen, once per visit
+    "type_open",  # the form to type positions was opened
 ]
+
 
 class UiEvent(BaseModel):
     """What a reader did on the page that no request of its own records."""
@@ -440,6 +534,9 @@ def commit(
     # import is the one the funnel counts; a wipe-and-reimport is not it, and
     # neither is the example.
     first = not sample and not demo.has_real(account.db)
+    sketched = [] if sample or body.wipe else starter.superseded(
+        _real_rows(account), importable
+    )
     if body.wipe:
         # Past the last refusal: the statement is going in, so the book it
         # replaces can go. `clear` takes the demo rows with it.
@@ -448,6 +545,7 @@ def commit(
         # The first real import is what the demo book was borrowed against: an
         # invented cost basis must never end up mixed into a real one.
         demo.clear(account.db)
+        delete_many([t.id for t in sketched if t.id is not None], account.db)
     ids = add_many(platforms.stamp_broker(importable, origin), account.db)
     if first and ids:
         # A newcomer's own book is in: offer the tour, owe the page tips.
@@ -468,6 +566,7 @@ def commit(
             tx_ids=ids,
             wiped=body.wipe,
             platform=read_by,
+            replaced=[{**asdict(t), "id": None} for t in sketched],
         ),
         account.last_import,
     )
@@ -491,6 +590,7 @@ def commit(
         tx_ids=ids,
         broker=origin,
         imported_at=stamped,
+        replaced=len(sketched),
         rejected=[_row(c) for c in checked.rejected],
     )
 
@@ -557,6 +657,9 @@ def undo(account: Writer) -> LastImport:
             status_code=status.HTTP_404_NOT_FOUND, detail="no import to undo"
         )
     removed = delete_many(record.tx_ids, account.db)
+    if record.replaced:
+        # What the reader had typed before this statement took its place.
+        add_many([ledger.Transaction(**row) for row in record.replaced], account.db)
     last_import.forget(account.last_import)
     # The one write a reader makes to say an import was wrong: without it a
     # commit followed by a second, different one reads as two imports.

@@ -35,6 +35,10 @@ class ImportPlatform(BaseModel):
 
 class ImportPlatforms(BaseModel):
     platforms: list[ImportPlatform] = Field(default_factory=list)
+    can_mail: bool = Field(
+        default=False,
+        description="`POST /import/reminder` can reach this reader by email.",
+    )
     accepts: list[str] = Field(
         default_factory=list,
         description=(
@@ -246,6 +250,14 @@ class ImportPreview(BaseModel):
             "line of yet — what \"2 new positions\" on the confirm button counts."
         ),
     )
+    replaces: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Tickers whose hand-typed starting position (`portfolio.starter`) "
+            "this statement accounts for: a commit takes the typed row out, "
+            "and an undo puts it back."
+        ),
+    )
     base: str = Field(
         default="EUR",
         description="The reader's currency, which `cash` and `worth` are in.",
@@ -287,6 +299,9 @@ class ImportResult(BaseModel):
     )
     broker: str
     imported_at: str
+    replaced: int = Field(
+        default=0, description="Hand-typed starting rows this statement replaced."
+    )
     rejected: list[ImportRow] = Field(
         default_factory=list,
         description=(

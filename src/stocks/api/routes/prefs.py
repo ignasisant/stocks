@@ -18,6 +18,7 @@ as it was.
 from __future__ import annotations
 
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Response, status
@@ -202,9 +203,11 @@ class PrefsPatch(BaseModel):
         return float(value)
 
 
-def _view(stored: dict) -> Prefs:
-    """The settings a client renders, and nothing else."""
+def _view(stored: dict, db: Path | None = None) -> Prefs:
+    """The settings a client renders, and nothing else. `db` is the account's
+    ledger, which decides whether a new account is past its first screen."""
     return Prefs(
+        start=_start(stored, db),
         currency=str(stored.get("currency") or "EUR"),
         display_name=stored.get("display_name") or None,
         birth_date=stored.get("birth_date") or None,
@@ -232,6 +235,16 @@ def _view(stored: dict) -> Prefs:
         timezone=stored.get("timezone") if valid_zone(stored.get("timezone")) else None,
         schedules={job: ScheduleSlot(**s) for job, s in slots(stored).items()},
     )
+
+
+def _start(stored: dict, db: Path | None) -> Literal["gate", "lite"] | None:
+    """How much of the app a new account sees (`onboarding.start`)."""
+    match onboarding.start(stored, db) if db else None:
+        case "gate":
+            return "gate"
+        case "lite":
+            return "lite"
+    return None
 
 
 def _theme(stored: object) -> Literal["dark", "light", "system"] | None:
@@ -280,7 +293,7 @@ def current(account: UserPaths, who: Caller) -> Prefs:
         # of the read-only rule a reader can see: this route does not open the
         # file it would otherwise be tempted to write.
         return _view({})
-    return _view(accounts.load_prefs(account.prefs))
+    return _view(accounts.load_prefs(account.prefs), account.db)
 
 
 @router.patch("/prefs", response_model=Prefs, summary="Change some of them")
@@ -301,7 +314,7 @@ def update(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="send at least one setting to change",
         )
-    return _view(accounts.update_prefs(account.prefs, changes))
+    return _view(accounts.update_prefs(account.prefs, changes), account.db)
 
 
 @router.put(
@@ -325,7 +338,7 @@ def save_schedule(account: Writer, job: str, body: ScheduleSlot) -> Prefs:
         merged[job] = {"time": body.time, "days": body.days, "close": body.close}
         return _view(accounts.update_prefs(
             account.prefs, {f"notify_{job}": body.on, PREFS_KEY: merged},
-        ))
+        ), account.db)
 
 
 # --------------------------------------------------------- the investor profile
