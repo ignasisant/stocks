@@ -99,6 +99,9 @@ def subtitles(
     accent = cfg.get('brand', {}).get('accent', '#A98EF7') if sub.get('karaoke', True) else None
     quiet = [(p['start'], p['start'] + p['duration']) for p in parts if not p.get('captions', True)]
     burned = [c for c in cues if not any(a <= c['start'] < b for a, b in quiet)]
+    # `burn: false`: the clips draw their own captions; the cues and the SRT are still written.
+    if not sub.get('burn', True):
+        burned = []
     accent = sub.get('highlight', accent) if accent else None
     write_ass(
         burned, ass, sub['font'], sub['size'], accent,
