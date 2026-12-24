@@ -145,3 +145,13 @@ def test_the_review_wall_names_the_page_it_locks(lang: str) -> None:
     """The import wall on "Sell or add" promised "your plan", another page."""
     page = _catalog(lang, "common.json")["nav.review"].lower()
     assert page in _catalog(lang, "review.json")["review.locked_title"].lower()
+
+
+def test_no_catalog_file_states_a_key_twice():
+    # json keeps the last one in silence: a second "chat.report_ask" once
+    # replaced the copy of a prompt nobody meant to touch.
+    for path in sorted(LOCALES.glob("*/*.json")):
+        keys = [k for k, _ in json.loads(path.read_text(encoding="utf-8"),
+                                         object_pairs_hook=list)]
+        twice = {k for k in keys if keys.count(k) > 1}
+        assert not twice, f"{path.parent.name}/{path.name}: {sorted(twice)}"

@@ -188,7 +188,11 @@ _IMPORT_OBJECT = re.compile(
 _IMPORT_QUESTION = re.compile(
     r"\bc[oó]mo\b|\bhow\b|\bd[oó]nde\b|\bwhere\b|\bqu[eé] (?:fichero|archivo|"
     r"extracto|formato)\b|\bwhich (?:file|statement|format)\b|\bdeshac|"
-    r"\bdeshag|\bundo\b|\brevert|\bequivoc|\bmistake\b|\bwrong\b",
+    r"\bdeshag|\bundo\b|\brevert|\bequivoc|\bmistake\b|\bwrong\b|"
+    # Nor is saying that one failed: the file is not what is missing.
+    r"\berror\b|\bfall[aóo]|\bno (?:me |se |lo )*(?:dej|pued|le[eoy]|funcion|"
+    r"import|consig|reconoc)|\bfail|\b(?:can'?t|cannot|won'?t|doesn'?t|"
+    r"didn'?t|not)\b",
     re.IGNORECASE,
 )
 

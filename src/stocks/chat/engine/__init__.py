@@ -52,6 +52,7 @@ from stocks.chat import (
     reports,
     review,
     stopping,
+    support,
     whatif,
 )
 from stocks.chat import brief as ticker_brief
@@ -77,6 +78,8 @@ from stocks.chat.engine.actions import (
     _reports_step,
     _sale_step,
     _simulate_sale,
+    _support,
+    _support_step,
     _tax_year,
     _tr,
     action_context,
@@ -125,6 +128,7 @@ from stocks.chat.engine.proposals import (
     _open_proposal,
     _proposal,
     _proposed,
+    _report_turn,
     _rules_asked,
     _typed_verdict,
     settle_proposal,
@@ -521,6 +525,16 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
     # the answer above it was wrong, or ask it again (chat/review.py).
     signal = review.check_question(history) if review.wanted(prefs) else None
 
+    # Asked for a person, or to tell the team: the report in the reader's own
+    # words, on a card only they send. Before a provider is resolved, so it
+    # is there for a reader whose free messages have run out.
+    if confirm_actions:
+        for_team, words = support.asked(message, history[:-1])
+        if for_team:
+            return None, _report_turn(words, history=history, lang=lang,
+                                      chat_path=chat_path, thread=thread,
+                                      turn_id=turn_id)
+
     # Asked to import: there is nothing to execute and nothing worth asking a
     # model, since the statement itself is what an import needs and this
     # surface cannot receive one. Answered before a provider is even resolved
@@ -739,7 +753,7 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
         # ("crea criterios de entrada para mi plan" names both).
         wrote = _entry_builder(message, prefs, lang, told) if one else None
         (skills, evidence, sale, chart, mix, losses, moved, ahead, paid,
-         planned, drafted) = in_parallel(
+         planned, helped, drafted) = in_parallel(
             lambda: (_brief_skills(prefs, asked_for) if asked_for is not None
                      else resolve_skills(prefs, provider, key, history,
                                          context=context + view)),
@@ -764,6 +778,8 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
             lambda: _income(message, db, prefs_path, lang, told),
             lambda: (_plan_builder(message, prefs, db, lang, told)
                      if one and wrote is None else None),
+            lambda: (_support(message, history[:-1], db, prefs, lang, told)
+                     if one and asked_for is None else None),
             # A company met for the first time this month gets its notes
             # drafted beside the research, on the cheapest model.
             lambda: (ticker_brief.draft_dossier(provider, key, asked_for.facts)
@@ -778,6 +794,9 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
         hard = getattr(skills, "hard", None)
         skills = skills or []
         evidence = evidence or agent.Evidence(ok=False)
+        if helped is None and support.GUIDE in skills:
+            helped = _support(message, history[:-1], db, prefs, lang, told,
+                              routed=True)
         hits, quotes, pages = [], [], ""
         # The reader's own report dates or dividends are the app's to give:
         # the web has nothing to add to them and a search costs the turn its
@@ -786,7 +805,10 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
         # So is a plan built from the reader's own answers.
         own = (isinstance(ahead, reports.Ahead) or isinstance(paid, income.Income)
                or isinstance(planned, plan_builder.Known)
-               or isinstance(wrote, entry_builder.Known))
+               or isinstance(wrote, entry_builder.Known)
+               # The router's word, not the patterns': "no me sale a cuenta
+               # comprar" reads like a fault, and still wants the web.
+               or (isinstance(helped, support.Case) and support.GUIDE in skills))
         if nowhere:
             pass
         elif not evidence.ok:
@@ -810,7 +832,8 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
                 # reached them, and "how do I undo an import?" was answered
                 # with a delete button that does not exist (prod eval
                 # 2026-10-29). The search abstains on anything else.
-                lambda: knowledge.lookup(message),
+                lambda: ([] if isinstance(helped, support.Case)
+                         else knowledge.lookup(message)),
                 timeout=timeout_s,
                 tick=watching,
             )
@@ -875,6 +898,12 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
                     message, [q for q in quotes if q.ticker not in read],
                     watchlist, db, prefs, lang, told, timeout_s, watching,
                     also=[t for t in about if t not in read], asked=bool(named))
+        if isinstance(helped, support.Case) and helped.docs:
+            from stocks.chat import knowledge
+
+            evidence.calls.append(llm.ToolCall(
+                "lookup_knowledge", {"query": message},
+                knowledge.block(list(helped.docs))))
         if vetting is not None and (said := vetting.refusal()):
             raise guard.Blocked(said)
     except guard.Blocked as refused:
@@ -926,6 +955,8 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
                               reports.Ahead, income.Income, plan_builder.Known,
                               entry_builder.Known)):
             msgs[-1]["content"] += found.line(lang)
+    if isinstance(helped, support.Case):
+        msgs[-1]["content"] += helped.line(lang)
     # Last, after augmentation: the page extracts and quotes just stapled onto
     # the newest turn are the biggest thing in the request (llm/tokens.py).
     msgs = tokens.fit(msgs, system=system)
@@ -981,6 +1012,8 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
         steps.append(_reports_step(ahead, lang))
     if isinstance(paid, income.Income):
         steps.append(_income_step(paid, lang))
+    if isinstance(helped, support.Case):
+        steps.append(_support_step(helped, lang))
     if isinstance(losses, harvest.Harvest):
         steps.append(_harvest_step(losses, lang))
         # Nothing to draw when there is nothing to realise: the prose says so.
@@ -1024,7 +1057,9 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
         debate=kept_sides,
         learned=learned,
         recalled=recalled,
-        report=({"kind": signal[0], "answer": signal[1]} if signal else {}),
+        # Not under a support answer, which offers the team itself.
+        report=({"kind": signal[0], "answer": signal[1]}
+                if signal and not isinstance(helped, support.Case) else {}),
         learning=learning,
         thread=thread,
         profile=profile.name,

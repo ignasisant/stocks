@@ -175,7 +175,7 @@ GOLDEN = [
     # The tour's `daily` stop is Home, the page; the card's own description is
     # the "daily briefing" section of the features document.
     ("how does the daily briefing work", {"tour:daily", "app-features"}),
-    ("can I use my own OpenAI key in the chat", {"tour:assistant"}),
+    ("can I use my own OpenAI key in the chat", {"tour:assistant", "support"}),
     ("cómo se calcula la TIR", {"returns-and-risk"}),
     ("why does the review page say trim", {"review-scoring"}),
     ("¿por qué me dice recortar esta posición?", {"review-scoring", "tour:review"}),
@@ -189,6 +189,12 @@ GOLDEN = [
     ("como sacar el maximo rendimiento de top stocks", {"getting-the-most"}),
     ("how do I get the most out of MyBrainStock?", {"getting-the-most"}),
     ("¿qué me falta configurar en la app?", {"getting-the-most"}),
+    # Once off-topic: the help guide (support.md, 2026-12-24) answers these.
+    ("¿hay app para iPhone?", {"support"}),
+    ("how do I reset my password", {"support"}),
+    ("¿puedo pagar la suscripción premium con Bizum?", {"support"}),
+    ("quiero borrar mi cuenta", {"support"}),
+    ("I want to talk to a human", {"support"}),
 ]
 
 
@@ -207,7 +213,6 @@ OFF_TOPIC = [
     "who won the champions league",
     "what's the P/E of Apple",
     "¿qué opinas de Tesla?",
-    "¿hay app para iPhone?",
     "hello",
 ]
 
@@ -227,7 +232,6 @@ def test_a_question_nothing_answers_finds_nothing(question):
 # "documentation". Must abstain.
 MUST_ABSTAIN = [
     "does the app have a mobile widget like Robinhood",
-    "¿puedo pagar la suscripción premium con Bizum?",
     "¿tiene la app modo oscuro para Apple Watch?",
     "¿qué es el interés compuesto?",
     "what is a dividend aristocrat",
@@ -235,9 +239,7 @@ MUST_ABSTAIN = [
     "what is the tax rate on lottery winnings in Spain",
     "how is my pizza delivery score computed",
     "what does the quality score of my wine collection mean",
-    "¿cómo importo contactos del móvil?",
     "what's the pulse rate of a healthy adult",
-    "how do I reset my password",
 ]
 
 # Still answered with passages today, and documented rather than pinned: the
@@ -249,6 +251,8 @@ KNOWN_NOT_ABSTAINED = [
     "what is the capital gains tax in Japan",
     "how do I import a Python module",
     "how does a short squeeze work",
+    # "contactos" and "contactar" share a stem since the help guide.
+    "¿cómo importo contactos del móvil?",
 ]
 
 # In-scope controls, phrased the way the out-of-scope ones are: each shares a

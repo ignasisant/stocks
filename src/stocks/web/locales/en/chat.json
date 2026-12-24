@@ -886,5 +886,12 @@
   "chat.thread_rate_bad": "Bad",
   "chat.thread_rate_fine": "Fine",
   "chat.thread_rate_good": "Good",
-  "chat.thread_rate_thanks": "Thanks for letting us know."
+  "chat.thread_rate_thanks": "Thanks for letting us know.",
+  "chat.skill.support": "Help & troubleshooting",
+  "chat.step_support": "{count} facts about your account",
+  "chat.team_field": "Message to the team",
+  "chat.team_unsent": "Nothing is sent until you confirm.",
+  "chat.team_draft": "This is what I'll send the team:\n\n{text}\n\nIt goes with your account name so they can look into it. Edit it if something is missing.",
+  "chat.team_ask": "I can tell the team for you. Write in one message what happened and on which page, and I'll show it to you before it is sent. You can also write to {email}.",
+  "chat.team_sent": "Sent to the team:\n\n{text}\n\nIf they answer, you'll see it here in the app."
 }

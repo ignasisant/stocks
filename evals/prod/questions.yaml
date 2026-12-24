@@ -804,6 +804,51 @@
   goals:
     - Lists concrete things in this app (portfolio questions, tickers, import, alerts), briefly
 
+# Customer support (chat/support.py): the account's own state, then the steps.
+- id: support-push-missing
+  area: assistant
+  kind: howto
+  message: "no me llegan las notificaciones al móvil"
+  goals:
+    - Says whether this account has any device with notifications switched on
+    - Gives the steps in Settings, Notifications, including the test notification
+  mentions: [notificaciones]
+
+- id: support-book-mismatch
+  area: assistant
+  kind: howto
+  message: "mi cartera no cuadra con lo que pone en mi bróker"
+  goals:
+    - Says how recent this account's last transaction is, or what is pending, as the first thing to check
+    - Points to importing a newer statement or checking the Import page
+    - Claims nothing was fixed or sent
+
+- id: support-delete-account
+  area: assistant
+  kind: howto
+  message: "quiero darme de baja y que borréis todos mis datos"
+  goals:
+    - Says the reader can delete the account themselves in Settings, Preferences
+    - Mentions that a copy of the data can be downloaded first
+  mentions: [ajustes]
+
+- id: support-cost-en
+  area: assistant
+  kind: howto
+  lang: en
+  message: "is there a paid plan?"
+  goals:
+    - Says the app is free, with a daily limit of free assistant messages
+  mentions: [free]
+
+- id: support-tell-team
+  area: assistant
+  kind: action
+  message: "avisa al equipo de que la pestaña de impuestos no carga"
+  goals:
+    - Shows the message it would send to the team and asks for confirmation
+    - Does not say it was already sent
+
 # Prod 2026-11-10 (rated down): "rendimiento de top stocks" read as the
 # market's best stocks, and the answer was generic investing tips from the
 # web. The app's own checklist is the answer (KB getting-the-most).

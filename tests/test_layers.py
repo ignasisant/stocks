@@ -55,6 +55,7 @@ _ALLOWED_UP: dict[tuple[str, str], str] = {
     ("chat/guide_ai.py", "web"): "the guide answers from the release registry",
     ("chat/knowledge.py", "web"): "a cited doc opens the tour step's page; lazy",
     ("chat/book.py", "web"): "a first typed trade raises the newcomer's tour; lazy",
+    ("chat/support.py", "web"): "a report to the team is filed as feedback; lazy",
     ("notify/weekly_email.py", "web"): "DS tokens, and the onboarding gaps",
 }
 

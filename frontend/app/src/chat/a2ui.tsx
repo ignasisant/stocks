@@ -142,6 +142,20 @@ export const numeric = (text: string) => /^\d*(?:[.,]\d*)?$/.test(text);
 function Field({ part, data, set, disabled }: Draw) {
   const bound = isBinding(part.value) ? part.value.path : "";
   const number = part.variant === "number";
+  if (part.variant === "longText") {
+    return (
+      <label className="ag-a2ui-field ag-a2ui-long">
+        <span>{str(resolve(part.label, data))}</span>
+        <textarea
+          className="ag-chat-input"
+          rows={5}
+          value={str(resolve(part.value, data))}
+          disabled={disabled || !bound}
+          onChange={(event) => bound && set(bound, event.target.value)}
+        />
+      </label>
+    );
+  }
   return (
     <label className="ag-a2ui-field">
       <span>{str(resolve(part.label, data))}</span>

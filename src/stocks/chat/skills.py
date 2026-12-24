@@ -53,7 +53,9 @@ class Skill:
     description: str  # one line; the classifier catalog entry
     body: str  # the framework text injected into the system prompt
     keywords: tuple[str, ...] = ()  # offline fallback vocabulary (see `heuristic`)
-    kind: str = "lens"  # "lens" (pickable) or "industry" (picked by the company)
+    # "lens" (pickable), "industry" (picked by the company) or "app" (help with
+    # the app itself: the router's to pick, never pinned)
+    kind: str = "lens"
     industries: tuple[str, ...] = ()  # Yahoo industry names; "X*" = prefix
 
     def fits(self, industry: str) -> bool:
@@ -91,8 +93,8 @@ def _parse(text: str, path: Path) -> Skill:
     keywords = tuple(k.strip().lower() for k in meta.get("keywords", "").split(",")
                      if k.strip())
     kind = meta.get("kind", "lens")
-    if kind not in ("lens", "industry"):
-        raise ValueError(f"{path.name}: kind must be lens or industry")
+    if kind not in ("lens", "industry", "app"):
+        raise ValueError(f"{path.name}: kind must be lens, industry or app")
     industries = tuple(
         i.strip() for i in meta.get("industries", "").split(",") if i.strip()
     )
@@ -114,7 +116,7 @@ def valid_ids() -> set[str]:
 
 
 def pickable() -> tuple[Skill, ...]:
-    """The skills a reader may pin by hand: every lens, no industry skill."""
+    """The skills a reader may pin by hand: every lens, nothing else."""
     return tuple(s for s in catalog() if s.kind == "lens")
 
 
@@ -172,7 +174,7 @@ _CLASSIFIER_SYSTEM = (
     "You route questions from a stock-tracker chat to analysis skills. List "
     f"at most {MAX_AUTO} skill ids from the catalog that clearly fit the "
     "user's latest message — or an empty list when none clearly applies "
-    "(casual talk, app questions, greetings). Set hard to true when a good "
+    "(casual talk, greetings, how to use a feature). Set hard to true when a good "
     "answer takes reasoning — comparing, valuing, weighing a decision, a "
     "what-if, several steps — and false for a fact, a figure, a definition, "
     "a quick look-up or small talk.\n\nCatalog:\n"

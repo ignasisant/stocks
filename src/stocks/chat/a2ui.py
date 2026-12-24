@@ -258,6 +258,17 @@ def proposal_form(offer: dict, translate) -> list[dict]:
     return surface(sid, [root, *fields], {"form": tools.form_of(act)})
 
 
+def report_form(offer: dict, translate) -> list[dict]:
+    """The edit field under a report to the team (`chat/support.py`): its
+    words, which are all that is sent."""
+    field = component("f_report", "TextField",
+                      label=translate("chat.team_field"),
+                      value=path("/form/report"), variant="longText")
+    root = component("root", "Column", children=["f_report"])
+    text = str((offer.get("args") or {}).get("text") or "")
+    return surface(f"form_{offer['id']}", [root, field], {"form": {"report": text}})
+
+
 def trade_form(offer: dict, translate) -> list[dict]:
     """The figures a reported trade is missing, as a form under its card.
 

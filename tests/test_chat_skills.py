@@ -20,9 +20,13 @@ INDUSTRY_IDS = {
 }
 
 
+# Help with the app itself: the router picks it, nobody pins it.
+APP_IDS = {"support"}
+
+
 def test_catalog_loads_all_skills():
     skills = chat_skills.catalog()
-    assert {s.id for s in skills} == EXPECTED_IDS | INDUSTRY_IDS
+    assert {s.id for s in skills} == EXPECTED_IDS | INDUSTRY_IDS | APP_IDS
     for s in skills:
         assert s.name and s.description and s.body, s.id
 
