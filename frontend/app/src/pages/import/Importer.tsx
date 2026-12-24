@@ -70,8 +70,9 @@ export type GateWays = {
   onOpen: () => void;
   /** A step is under way: the gate must outlast the commit in it. */
   onStep: (on: boolean) => void;
-  /** "I don't invest yet": rejects when it could not be stored. */
-  onNotYet: () => Promise<void>;
+  /** In without a book: "I don't invest yet" ("lite") or "let me look around
+   *  first" ("look"). Rejects when it could not be stored. */
+  onNotYet: (why: "lite" | "look") => Promise<void>;
 };
 
 export function Importer({

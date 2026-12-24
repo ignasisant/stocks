@@ -239,6 +239,14 @@
   color: var(--ag-text-primary);
 }
 
+/* The ways in without a book, side by side while they fit. */
+.ims-outs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 8px;
+}
+
 .ims-quiet {
   align-self: center;
   min-height: 44px;

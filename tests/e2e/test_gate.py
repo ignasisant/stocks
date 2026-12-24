@@ -146,6 +146,17 @@ def test_not_investing_yet_is_a_smaller_app(page: Page, sign_in):
     expect(page.locator("#im-file")).to_be_attached()
 
 
+def test_looking_first_lands_on_the_watchlist(page: Page, sign_in):
+    sign_in(GATE)
+    page.goto("/home")
+    _click(page, "Let me look around first")
+    expect(page).to_have_url(re.compile("/watchlist"))
+    expect(page.locator(".ag-nav").get_by_role("link", name="Learn", exact=True)
+           ).to_be_visible()
+    expect(page.get_by_role("link", name="Already investing? Bring your portfolio")
+           ).to_be_visible()
+
+
 @pytest.mark.parametrize("size", [(390, 844), (1360, 860)])
 def test_the_first_screen_fits(page: Page, sign_in, size):
     """The way in is on screen without a scroll, and as wide as it should be."""

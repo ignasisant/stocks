@@ -2,10 +2,9 @@
  * "Bring your portfolio": the one screen an account with no book sees.
  *
  * The whole app reads the reader's positions, and without them it is a menu of
- * empty pages. So until there is a book there is one thing to do and four ways
- * to do it: the file, the file later, two or three positions typed, or saying
- * there is nothing to bring yet, which opens a smaller app that does not need
- * them. No way is a dead end, and none is more than one press away.
+ * empty pages. So until there is a book there is one thing to do and five ways
+ * out: the file, the file later, two or three positions typed, or looking around
+ * first and not investing yet, which open a smaller app that does not need them. No way is a dead end, and none is more than one press away.
  */
 
 import { useState } from "react";
@@ -37,18 +36,18 @@ export function Bring({
   quiet: boolean;
   onLater: () => void;
   onType: () => void;
-  /** "I don't invest yet". Rejects when it could not be stored. */
-  onNotYet: () => Promise<void>;
+  /** In without a book, and why. Rejects when it could not be stored. */
+  onNotYet: (why: "lite" | "look") => Promise<void>;
 }) {
   const t = useT();
   const phone = usePhone();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const notYet = async () => {
+  const notYet = async (why: "lite" | "look") => {
     setBusy(true);
     setFailed(false);
     try {
-      await onNotYet();
+      await onNotYet(why);
     } catch {
       setFailed(true);
       setBusy(false);
@@ -89,14 +88,24 @@ export function Bring({
           <Ways connect={connect} onPaste={onPaste} />
         </div>
       </details>
-      <button
-        className="ims-quiet"
-        disabled={busy}
-        onClick={() => void notYet()}
-        type="button"
-      >
-        {t("import.rv_not_yet")}
-      </button>
+      <div className="ims-outs">
+        <button
+          className="ims-quiet"
+          disabled={busy}
+          onClick={() => void notYet("look")}
+          type="button"
+        >
+          {t("import.rv_look")}
+        </button>
+        <button
+          className="ims-quiet"
+          disabled={busy}
+          onClick={() => void notYet("lite")}
+          type="button"
+        >
+          {t("import.rv_not_yet")}
+        </button>
+      </div>
       {failed && (
         <p className="ims-problem" role="alert">
           {t("common.failed")}

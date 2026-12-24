@@ -240,8 +240,12 @@ class StartAt(BaseModel):
 
     model_config = {"extra": "forbid"}
 
-    to: Literal["gate", "lite"] = Field(
-        description="`lite` is \"I don't invest yet\"; `gate` goes back to the import."
+    to: Literal["gate", "lite", "look"] = Field(
+        description=(
+            "`lite` is \"I don't invest yet\", `look` \"let me look around first\" "
+            "from somebody who does: both open the smaller app, and the log tells "
+            "them apart. `gate` goes back to the import."
+        )
     )
 
 
@@ -254,7 +258,8 @@ class Started(BaseModel):
 @router.post("/start", response_model=Started, summary="Import first, or look around")
 def choose_start(body: StartAt, account: Writer) -> Started:
     """Open the lessons, watchlist and tickers without a book, or go back."""
-    stored = onboarding.choose_start(account.prefs, body.to)
+    stored = onboarding.choose_start(
+        account.prefs, "gate" if body.to == "gate" else "lite")
     now = onboarding.start(stored, account.db)
     obs.event("start.chosen", to=body.to, start=now or "open")
     return Started.model_validate({"start": now})
