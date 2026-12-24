@@ -1235,6 +1235,9 @@ def cmd_feedback(args: argparse.Namespace) -> None:
     items = feedback.latest_ratings(items)
     if args.kind:
         items = [it for it in items if it.get("kind") in args.kind]
+    items = feedback.with_status(items)
+    if getattr(args, "open", False):
+        items = [it for it in items if it.get("status") in ("pending", "doing")]
     if args.user:
         items = [it for it in items
                  if args.user in str(it.get("user", ""))
@@ -1245,6 +1248,8 @@ def cmd_feedback(args: argparse.Namespace) -> None:
     for it in items:
         head = f"{it.get('ts', '?')}  [{it.get('kind', '?'):<5}]"
         head += f"  {it.get('user', '?')}  ({it.get('page', '-')})  {it.get('lang', '')}"
+        if it.get("status"):
+            head += f"  <{it['status']}>"
         if it.get("kind") == "rating":
             # A thumbs on an answer: what it was pressed on is the report.
             head += f"  {it.get('vote', '?')}"
@@ -1359,6 +1364,16 @@ def cmd_review_answer(args: argparse.Namespace) -> None:
         print(f"  · {st.get('tool', '')} {st.get('arg', '')}".rstrip())
     for url in answer.get("web") or []:
         print(f"  ↳ {url}")
+
+
+def cmd_feedback_status(args: argparse.Namespace) -> None:
+    """Mark where one submission stands, as the backoffice does."""
+    from stocks.web import feedback
+
+    if not any(it["id"] == args.id for it in feedback.stored()):
+        raise SystemExit(f"no feedback with id {args.id}")
+    feedback.set_status(args.id, args.status)
+    print(f"{args.id}: {args.status}")
 
 
 def cmd_feedback_expire(args: argparse.Namespace) -> None:
@@ -2079,7 +2094,15 @@ def build_parser() -> argparse.ArgumentParser:
                            "answers buries the one bug report")
     p_fb.add_argument("--user", default="",
                       help="only submissions whose account slug contains this")
+    p_fb.add_argument("--open", action="store_true",
+                      help="only what somebody wrote and is not done yet")
     p_fb.set_defaults(func=cmd_feedback)
+
+    p_fs = sub.add_parser(
+        "feedback-status", help="mark a submission pending, doing or done")
+    p_fs.add_argument("id", help="the id `stocks feedback` prints")
+    p_fs.add_argument("status", choices=("pending", "doing", "done"))
+    p_fs.set_defaults(func=cmd_feedback_status)
 
     p_fe = sub.add_parser(
         "feedback-expire",

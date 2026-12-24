@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from backoffice import collect
 
@@ -33,6 +36,19 @@ def fonts_dir() -> Path:
     import stocks.web
 
     return Path(stocks.web.__file__).parent / "assets" / "fonts"
+
+
+class Mark(BaseModel):
+    status: Literal["pending", "doing", "done"]
+
+
+class Followup(BaseModel):
+    handled: bool | None = None
+    note: str | None = Field(default=None, max_length=collect.NOTE_MAX)
+
+
+class Seen(BaseModel):
+    at: datetime
 
 
 class Refresh:
@@ -101,12 +117,35 @@ def create(days: int = collect.DAYS, dist: Path = DIST) -> FastAPI:
             raise HTTPException(status_code=404, detail="no snapshot yet; refreshing")
         # The old one is served meanwhile; the page follows the refresh.
         refresh.if_stale(data)
-        return data
+        # Joined on every read: a refresh rebuilds the snapshot without them.
+        kept = collect.followups()
+        for user in data["users"]:
+            user["followup"] = kept["accounts"].get(user.get("id"))
+        return {**data, "seen": kept["seen"]}
 
     @app.post("/api/refresh", status_code=202)
     def start_refresh() -> dict:
         refresh.start()
         return refresh.status()
+
+    @app.post("/api/feedback/{feedback_id}/status")
+    def feedback_status(feedback_id: str, mark: Mark) -> dict:
+        if not collect.set_feedback_status(feedback_id, mark.status):
+            raise HTTPException(status_code=404, detail="no such message")
+        return {"id": feedback_id, "status": mark.status}
+
+    @app.post("/api/accounts/{uid}/followup")
+    def followup(uid: str, change: Followup) -> dict:
+        row = collect.set_followup(uid, handled=change.handled, note=change.note)
+        if row is None:
+            raise HTTPException(status_code=404, detail="no such account")
+        return row
+
+    @app.post("/api/seen")
+    def seen(mark: Seen) -> dict:
+        at = mark.at.isoformat()
+        collect.set_seen(at)
+        return {"seen": at}
 
     @app.get("/api/head", include_in_schema=False)
     def tokens() -> HTMLResponse:

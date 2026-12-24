@@ -78,3 +78,32 @@ export function lastDays(today: string, days: number): string[] {
     new Date(end - (days - 1 - i) * DAY_MS).toISOString().slice(0, 10),
   );
 }
+
+/** Whole years since a "YYYY-MM-DD" birth date; null without a valid one. */
+export function age(birth: string, now = Date.now()): number | null {
+  const born = birth ? toDate(birth) : null;
+  if (!born) return null;
+  const today = new Date(now);
+  const before = today.getMonth() - born.getMonth() || today.getDate() - born.getDate();
+  return today.getFullYear() - born.getFullYear() - (before < 0 ? 1 : 0);
+}
+
+const regions = new Intl.DisplayNames("es-ES", { type: "region" });
+const languages = new Intl.DisplayNames("es-ES", { type: "language" });
+
+/** "ES" → "España"; a code the browser does not know stays as it is. */
+export function countryName(code: string): string {
+  try {
+    return regions.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+export function languageName(code: string): string {
+  try {
+    return languages.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}

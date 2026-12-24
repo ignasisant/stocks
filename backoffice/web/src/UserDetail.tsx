@@ -1,33 +1,50 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import type { Rating, Snapshot, User } from "./api.ts";
+import type { Snapshot, User } from "./api.ts";
 import { Bars } from "./Bars.tsx";
-import { ago, big, day, full, lastDays, money, num } from "./format.ts";
+import { broken, faultText, places } from "./faults.ts";
+import { FollowUp, type Follow } from "./FollowUp.tsx";
+import {
+  age,
+  ago,
+  big,
+  countryName,
+  day,
+  full,
+  languageName,
+  lastDays,
+  money,
+  num,
+} from "./format.ts";
+import { NoteItem, RatingItem, type Mark } from "./Opinions.tsx";
+import { wizardOutcome } from "./signups.ts";
 import { groupTimeline } from "./timeline.ts";
-import { imported, neverImported } from "./users.ts";
-
-/** The reasons the app's 👎 offers, as it words them. */
-const REASONS: Record<string, string> = {
-  made_up: "Supuso en vez de buscarlo",
-  wrong: "Datos o cifras incorrectos",
-  missed: "No respondió a lo que pregunté",
-  other: "Otro motivo",
-};
+import { imported, importErrorText, neverImported } from "./users.ts";
 
 const NO_BROWSER =
   "El navegador no se identificó: un script, una prueba o un cliente sin user-agent";
 
 const hour = new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit" });
 
+const NONE = "sin respuesta";
+
 const TICKERS_SHOWN = 24;
 const SECTIONS_SHOWN = 10;
+const PLACES_SHOWN = 8;
 
-type Props = { user: User; data: Snapshot; now: number; onClose: () => void };
+type Props = {
+  user: User;
+  data: Snapshot;
+  now: number;
+  onClose: () => void;
+  onMark: Mark;
+  onFollow: Follow;
+};
 
 /** Newest first; the rest wait behind a button so the activity stays in reach. */
 const RATINGS_SHOWN = 5;
 
-export function UserDetail({ user: u, data, now, onClose }: Props) {
+export function UserDetail({ user: u, data, now, onClose, onMark, onFollow }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [allRatings, setAllRatings] = useState(false);
 
@@ -36,6 +53,9 @@ export function UserDetail({ user: u, data, now, onClose }: Props) {
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
 
+  const years = age(u.birth, now);
+  // Its folder was read: a blank preference is the default, not an unknown.
+  const read = u.setup !== null;
   const days = lastDays(data.today, data.days);
   const byDay = new Map(u.ai_by_day.map((d) => [d.day, d]));
   const sections = Object.entries(u.pages).slice(0, SECTIONS_SHOWN);
@@ -90,50 +110,39 @@ export function UserDetail({ user: u, data, now, onClose }: Props) {
           </button>
         </header>
 
-        <dl className="bo-facts">
-          <Fact label="Alta" title={full(u.first_seen)}>
-            {u.first_seen ? `${u.estimated ? "≈ " : ""}${day(u.first_seen, now)}` : "—"}
-          </Fact>
-          <Fact label="Origen">{u.source || "sin etiqueta"}</Fact>
-          <Fact label="Nombre">{u.name || "sin respuesta"}</Fact>
-          <Fact label="Nacimiento">{u.birth || "sin respuesta"}</Fact>
-          <Fact label="Nos conoció por">{u.heard || "sin respuesta"}</Fact>
-          <Fact label="Último uso" title={full(u.last_active)}>
-            {ago(u.last_active, now)}
-          </Fact>
-          <Fact label="Días activos">
-            {u.active_days_30} en {data.days} d · {u.active_days_7} en 7 d
-          </Fact>
-          <Fact label="Aperturas de la app">{num(u.launches)}</Fact>
-          <Fact label="Último inicio de sesión">
-            {u.last_login ? day(u.last_login, now) : "—"}
-          </Fact>
-          <Fact label="Push">
-            {u.push
-              ? `${u.push} dispositivo${u.push === 1 ? "" : "s"}`
-              : u.gone
-                ? "—"
-                : "No"}
-          </Fact>
-          <Fact label="Zonas de compra">
-            {u.setup ? (u.setup.buy_zones ? num(u.setup.buy_zones) : "No") : "—"}
-          </Fact>
-          <Fact label="Checklist de entrada">
-            {u.setup ? (u.setup.checklist ? num(u.setup.checklist) : "No") : "—"}
-          </Fact>
-          <Fact label="Reglas de salida">
-            {u.setup ? (u.setup.exit_rules ? num(u.setup.exit_rules) : "No") : "—"}
-          </Fact>
-          <Fact label="Mi plan">{u.setup ? (u.setup.plan ? "Sí" : "No") : "—"}</Fact>
-          <Fact label="Resumen diario">
-            {u.setup ? (u.setup.briefing ? "Activado" : "Apagado") : "—"}
-          </Fact>
-        </dl>
+        {!u.pseudonym && <FollowUp user={u} now={now} onFollow={onFollow} />}
 
-        {u.devices.length > 0 && (
-          <section>
-            <h3>Dispositivos</h3>
-            <ul className="bo-list">
+        <section>
+          <h3>Perfil</h3>
+          <dl className="bo-facts">
+            <Fact label="Nombre">{u.name || NONE}</Fact>
+            <Fact label="Edad" title={u.birth && `Nacimiento: ${u.birth}`}>
+              {years === null ? NONE : `${years} años`}
+            </Fact>
+            <Fact
+              label="País"
+              title={
+                u.country_from === "zone"
+                  ? "Deducido de la zona horaria de su navegador"
+                  : "Su residencia fiscal"
+              }
+            >
+              {u.country
+                ? `${u.country_from === "zone" ? "≈ " : ""}${countryName(u.country)}`
+                : "—"}
+            </Fact>
+            <Fact label="Zona horaria">{u.timezone || "—"}</Fact>
+            <Fact label="Idioma">
+              {u.language ? languageName(u.language) : read ? "el del navegador" : "—"}
+            </Fact>
+            <Fact label="Moneda">
+              {u.currency || (read ? "EUR (sin elegir)" : "—")}
+            </Fact>
+            <Fact label="Nos conoció por">{u.heard || NONE}</Fact>
+            <Fact label="Enlace de origen">{u.source || "sin etiqueta"}</Fact>
+          </dl>
+          {u.devices.length > 0 ? (
+            <ul className="bo-list bo-devices">
               {u.devices.map((d) => (
                 <li key={d.device}>
                   <span title={d.device ? undefined : NO_BROWSER}>
@@ -148,8 +157,60 @@ export function UserDetail({ user: u, data, now, onClose }: Props) {
                 </li>
               ))}
             </ul>
-          </section>
-        )}
+          ) : (
+            <p className="bo-faint bo-devices">
+              Dispositivo desconocido: sin sesión abierta.
+            </p>
+          )}
+        </section>
+
+        <section>
+          <h3>Uso</h3>
+          <dl className="bo-facts">
+            <Fact label="Alta" title={full(u.first_seen)}>
+              {u.first_seen
+                ? `${u.estimated ? "≈ " : ""}${day(u.first_seen, now)}`
+                : "—"}
+            </Fact>
+            <Fact label="Asistente inicial">{wizardOutcome(u.wizard).text}</Fact>
+            <Fact label="Último uso" title={full(u.last_active)}>
+              {ago(u.last_active, now)}
+            </Fact>
+            <Fact label="Días activos">
+              {u.active_days_30} en {data.days} d · {u.active_days_7} en 7 d
+            </Fact>
+            <Fact label="Aperturas de la app">{num(u.launches)}</Fact>
+            <Fact label="Último inicio de sesión">
+              {u.last_login ? day(u.last_login, now) : "—"}
+            </Fact>
+          </dl>
+        </section>
+
+        <section>
+          <h3>Configuración</h3>
+          <dl className="bo-facts">
+            <Fact label="Push">
+              {u.push
+                ? `${u.push} dispositivo${u.push === 1 ? "" : "s"}`
+                : u.gone
+                  ? "—"
+                  : "No"}
+            </Fact>
+            <Fact label="Resumen diario">
+              {u.setup ? (u.setup.briefing ? "Activado" : "Apagado") : "—"}
+            </Fact>
+            <Fact label="Mi plan">{u.setup ? (u.setup.plan ? "Sí" : "No") : "—"}</Fact>
+            <Fact label="Zonas de compra">
+              {u.setup ? (u.setup.buy_zones ? num(u.setup.buy_zones) : "No") : "—"}
+            </Fact>
+            <Fact label="Checklist de entrada">
+              {u.setup ? (u.setup.checklist ? num(u.setup.checklist) : "No") : "—"}
+            </Fact>
+            <Fact label="Reglas de salida">
+              {u.setup ? (u.setup.exit_rules ? num(u.setup.exit_rules) : "No") : "—"}
+            </Fact>
+          </dl>
+        </section>
 
         <section>
           <h3>Cartera</h3>
@@ -199,7 +260,51 @@ export function UserDetail({ user: u, data, now, onClose }: Props) {
           ) : (
             <p className="bo-warn-text">Nunca ha importado su cartera.</p>
           )}
+          {u.import_error && (
+            <p className="bo-down-text">
+              Error importación {ago(u.import_error.ts, now)}:{" "}
+              {importErrorText(u.import_error)}.
+            </p>
+          )}
         </section>
+
+        {u.faults && (
+          <section>
+            <h3>Fallos de la app</h3>
+            {broken(u) > 0 ? (
+              <>
+                <p>
+                  <span className="bo-down-text">{faultText(u.faults)}</span>
+                  {u.faults.recent?.[0] && (
+                    <span className="bo-faint">
+                      {" "}
+                      · el último, {ago(u.faults.recent[0].ts, now)}
+                    </span>
+                  )}
+                </p>
+                <ul className="bo-health-list">
+                  {places(u.faults.recent ?? [])
+                    .slice(0, PLACES_SHOWN)
+                    .map((p) => (
+                      <li key={`${p.kind}|${p.what}`}>
+                        <code>{p.what}</code>{" "}
+                        <span className="bo-faint">{faultText({ [p.kind]: p.n })}</span>
+                      </li>
+                    ))}
+                </ul>
+              </>
+            ) : (
+              <p>Ninguno en {data.days} días.</p>
+            )}
+            {!!u.faults.slow && (
+              <p className="bo-faint">
+                Además, {num(u.faults.slow)} llamada{u.faults.slow === 1 ? "" : "s"}{" "}
+                lenta
+                {u.faults.slow === 1 ? "" : "s"}, que sí respondieron.
+              </p>
+            )}
+          </section>
+        )}
 
         <section>
           <h3>IA</h3>
@@ -268,16 +373,15 @@ export function UserDetail({ user: u, data, now, onClose }: Props) {
         <section>
           <h3>Mensajes de feedback</h3>
           {u.feedback.length > 0 ? (
-            <ul className="bo-notes">
+            <ul className="bo-ratings">
               {u.feedback.map((n) => (
-                <li key={`${n.ts}-${n.kind}`}>
-                  <span className="bo-faint">
-                    {day(n.ts, now)} · {n.kind}
-                    {n.stars ? ` · ${"★".repeat(n.stars)}` : ""}
-                    {n.page ? ` · ${data.sections[n.page] ?? n.page}` : ""}
-                  </span>
-                  {n.text && <q>{n.text}</q>}
-                </li>
+                <NoteItem
+                  key={`${n.ts}-${n.kind}`}
+                  note={n}
+                  sections={data.sections}
+                  now={now}
+                  onMark={onMark}
+                />
               ))}
             </ul>
           ) : (
@@ -319,30 +423,6 @@ export function UserDetail({ user: u, data, now, onClose }: Props) {
         </section>
       </div>
     </dialog>
-  );
-}
-
-function RatingItem({ rating: r, now }: { rating: Rating; now: number }) {
-  const down = r.vote === "down";
-  return (
-    <li className={down ? "bo-rating bo-rating-down" : "bo-rating"}>
-      <span className="bo-faint">
-        <span aria-label={down ? "No útil" : "Útil"}>{down ? "👎" : "👍"}</span>{" "}
-        <time dateTime={r.ts} title={full(r.ts)}>
-          {day(r.ts, now)}
-        </time>
-        {r.reason && ` · ${REASONS[r.reason] ?? r.reason}`}
-        {r.provider && ` · ${r.provider}`}
-      </span>
-      {r.question && <q className="bo-rating-q">{r.question}</q>}
-      {r.text && <p className="bo-rating-note">«{r.text}»</p>}
-      {r.answer && (
-        <details>
-          <summary>Respuesta</summary>
-          <p className="bo-rating-answer">{r.answer}</p>
-        </details>
-      )}
-    </li>
   );
 }
 

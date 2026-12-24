@@ -26,11 +26,14 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import threading
+import zoneinfo
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +49,8 @@ OUT_DIR = DATA_DIR / "backoffice"
 CACHE_DIR = OUT_DIR / "cache"
 SNAPSHOT_FILE = OUT_DIR / "snapshot.json"
 LOG_FILE = OUT_DIR / "logs.jsonl"
+# What the owner wrote here: the one file a refresh cannot rebuild.
+FOLLOWUP_FILE = OUT_DIR / "followups.json"
 
 DAYS = 30
 # A snapshot older than this is rebuilt on its own the next time it is read.
@@ -88,7 +93,25 @@ _FIELDS = (
     "vote",
     # Where a signup came from (web.attribution), a token, never a person.
     "src",
+    # How reading a statement went (`diagnostics.report`), and why one was refused.
+    "ok",
+    "imported",
+    "flagged",
+    "rejected",
+    "skipped",
+    "why",
+    # A screen of the first-run wizard and what was done on it. Not `value`: the
+    # answer is not needed to say where someone stopped.
+    "step",
+    "action",
+    # What was done on the way to a book: `import.ui` and `start.chosen`.
+    "detail",
+    "stage",
+    "to",
 )
+# A refused upload that is a file nobody could use. The other reasons (all
+# duplicates, no broker chosen yet…) are the page asking, not failing.
+REFUSED_FILE = frozenset({"unreadable", "nothing_importable"})
 # What the timeline shows.
 TIMELINE_EVENTS = frozenset(
     {
@@ -254,6 +277,28 @@ def _count(db: Path) -> int:
         return 0
 
 
+@cache
+def _zone_countries() -> dict[str, str]:
+    """ "Europe/Madrid" -> "ES", from the system's own table; {} without one."""
+    for root in zoneinfo.TZPATH:
+        try:
+            text = (Path(root) / "zone.tab").read_text(encoding="utf-8")
+        except OSError:
+            continue
+        cells = (ln.split("\t") for ln in text.splitlines() if not ln.startswith("#"))
+        return {c[2]: c[0] for c in cells if len(c) > 2}
+    return {}
+
+
+def _country(prefs: dict) -> tuple[str, str]:
+    """The account's country code and what says so: its tax residence, which the
+    reader chose ("tax"), else its browser's time zone, a guess ("zone")."""
+    if residence := str(prefs.get("tax_residence") or ""):
+        return residence.upper(), "tax"
+    guess = _zone_countries().get(str(prefs.get("timezone") or ""), "")
+    return guess, "zone" if guess else ""
+
+
 def _account(label: str, folder: Path) -> dict:
     prefs = _json(folder / "prefs.json")
     push = _json(folder / "push.json", "subscriptions")
@@ -278,6 +323,7 @@ def _account(label: str, folder: Path) -> dict:
     decisions = journal.load(folder / journal.FILE)
     buys = journal.criteria(decisions, side="buy")
     exits = journal.criteria(decisions, side="exit")
+    country, country_from = _country(prefs)
     return {
         "id": label,
         "email": str(prefs.get("email") or ""),
@@ -287,12 +333,20 @@ def _account(label: str, folder: Path) -> dict:
         "heard": str(prefs.get("heard_from") or ""),
         "name": str(prefs.get("display_name") or ""),
         "birth": str(prefs.get("birth_date") or ""),
+        "country": country,
+        "country_from": country_from,
+        "timezone": str(prefs.get("timezone") or ""),
+        "currency": str(prefs.get("currency") or ""),
+        "language": str(prefs.get("language") or ""),
         "last_login": str(prefs.get("last_seen") or ""),
         "devices": live,
         "push": len(push),
         "import": {
             "at": str(record.get("imported_at") or ""),
-            "broker": str(record.get("platform") or ""),
+            # Positions typed on the import page leave a record too, named so.
+            "broker": "manual"
+            if record.get("filename") == "typed"
+            else str(record.get("platform") or ""),
             "rows": len(record.get("tx_ids") or []),
         }
         if record
@@ -421,6 +475,17 @@ def _read_log_file() -> list[dict]:
     return out
 
 
+def _outdated(lines: list[dict]) -> bool:
+    """Whether the cache was written before `_FIELDS` asked how imports went, or
+    which screen of the wizard a line is about."""
+    return any(
+        (r.get("event") == "import.parse" and "ok" not in r)
+        or (r.get("event") == "import.refused" and "why" not in r)
+        or (r.get("event") == "wizard.step" and "step" not in r)
+        for r in lines
+    )
+
+
 def logs(days: int = DAYS, run: Runner = _gcloud) -> tuple[list[dict], dict]:
     """The window's lines, topped up from Cloud Logging; and how that went.
 
@@ -430,7 +495,8 @@ def logs(days: int = DAYS, run: Runner = _gcloud) -> tuple[list[dict], dict]:
     """
     cached = _read_log_file()
     cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
-    since = cached[-1]["ts"] if cached else None
+    outdated = _outdated(cached)
+    since = cached[-1]["ts"] if cached and not outdated else None
     status: dict = {"status": "ok", "error": "", "oldest": "", "fetched": 0}
     try:
         fresh = fetch_logs(since, days, run)
@@ -438,6 +504,8 @@ def logs(days: int = DAYS, run: Runner = _gcloud) -> tuple[list[dict], dict]:
         if len(fresh) >= LOG_LIMIT:
             status["status"] = "truncated"
             cached = []  # a gap between the cache and the new lines is worse
+        elif outdated:
+            cached = []  # the whole window was just read again
     except (LogsError, ValueError) as exc:
         fresh = []
         status.update(status="error", error=str(exc)[:500])
@@ -458,11 +526,95 @@ def logs(days: int = DAYS, run: Runner = _gcloud) -> tuple[list[dict], dict]:
 # ------------------------------------------------------------------- feedback
 
 
+# A mark and a refresh both write the snapshot.
+_snapshot_lock = threading.Lock()
+
+
 def feedback() -> list[dict]:
     """Every submission, each chat answer's thumbs reduced to its last vote."""
     from stocks.web import feedback as store  # web layer: only needed here
 
-    return store.latest_ratings(store.stored())
+    return store.with_status(store.latest_ratings(store.stored()))
+
+
+def set_feedback_status(feedback_id: str, status: str) -> bool:
+    """Mark a message of the cached snapshot; False when it holds none by that
+    id. The mark is a file on this machine (`feedback.set_status`), never the
+    bucket's; the snapshot is patched too, or a reload would undo it on screen
+    until the next refresh."""
+    from stocks.web import feedback as store
+
+    with _snapshot_lock:
+        data = cached()
+        notes = [
+            note
+            for user in (data or {}).get("users", [])
+            for note in user.get("feedback", [])
+            if note.get("id") == feedback_id and note.get("status")
+        ]
+        if not notes:
+            return False
+        store.set_status(feedback_id, status)
+        for note in notes:
+            note["status"] = status
+        atomic.write_json(SNAPSHOT_FILE, data)
+    return True
+
+
+# ---------------------------------------------------------------- follow-up
+
+# Kept on this machine, never in the bucket: when each account was last looked
+# after and a note on it, and how far the owner has read the news.
+NOTE_MAX = 2000
+_followup_lock = threading.Lock()
+
+
+def followups() -> dict:
+    """{"seen": iso, "accounts": {id: {"handled": iso, "note": text}}}"""
+    try:
+        data = json.loads(FOLLOWUP_FILE.read_text())
+    except FileNotFoundError:
+        data = {}
+    # Anything else (a damaged file) raises: read as empty, the next mark would
+    # write over every note.
+    return {"seen": data.get("seen", ""), "accounts": data.get("accounts", {})}
+
+
+def _write_followups(data: dict) -> None:
+    FOLLOWUP_FILE.parent.mkdir(parents=True, exist_ok=True)
+    atomic.write_json(FOLLOWUP_FILE, data, indent=2, ensure_ascii=False)
+
+
+def set_followup(
+    uid: str,
+    *,
+    handled: bool | None = None,
+    note: str | None = None,
+    now: datetime | None = None,
+) -> dict | None:
+    """Mark an account looked after (or not) and/or keep a note on it. None
+    leaves that part as it was; the answer is None when no such account is in
+    the snapshot."""
+    if not any(u.get("id") == uid for u in (cached() or {}).get("users", [])):
+        return None
+    with _followup_lock:
+        data = followups()
+        row = {"handled": "", "note": "", **data["accounts"].get(uid, {})}
+        if handled is not None:
+            row["handled"] = (now or datetime.now(UTC)).isoformat() if handled else ""
+        if note is not None:
+            row["note"] = note.strip()[:NOTE_MAX]
+        if row["handled"] or row["note"]:
+            data["accounts"][uid] = row
+        else:
+            data["accounts"].pop(uid, None)
+        _write_followups(data)
+    return row
+
+
+def set_seen(at: str) -> None:
+    with _followup_lock:
+        _write_followups({**followups(), "seen": at})
 
 
 # ------------------------------------------------------------------- snapshot
@@ -486,6 +638,14 @@ def _blank(uid: str) -> dict:
         "first_seen": "",
         "estimated": False,
         "source": "",
+        "heard": "",
+        "name": "",
+        "birth": "",
+        "country": "",
+        "country_from": "",
+        "timezone": "",
+        "currency": "",
+        "language": "",
         "last_login": "",
         "devices": [],
         "push": 0,
@@ -614,6 +774,26 @@ def unmask(lines: list[dict], slugs: Iterable[str], key: bytes | None) -> list[d
     ]
 
 
+def import_failure(line: dict) -> dict | None:
+    """What an import line says went wrong, or None when nothing did."""
+    event = line.get("event")
+    failed = (
+        (event == "import.parse" and line.get("ok") is False)
+        or (event == "import.refused" and line.get("why") in REFUSED_FILE)
+        or event == "import.crashed"
+    )
+    if not failed:
+        return None
+    return {
+        "ts": str(line["ts"]),
+        "broker": str(line.get("platform") or ""),
+        **{
+            k: int(line.get(k) or 0)
+            for k in ("imported", "flagged", "rejected", "skipped")
+        },
+    }
+
+
 def fold(
     rows: list[dict],
     owner_slug: str | None,
@@ -646,11 +826,15 @@ def fold(
             "usd": 0.0,
             "unpriced": 0,
             "imports": [],
+            "import_error": None,
             "pages": Counter(),
             "last": 0.0,
             "first": "",
             "timeline": [],
             "launches": 0,
+            "uploads": 0,
+            "entry": [],
+            "wizard": None,
             "by_day": defaultdict(lambda: {"chats": 0, "tokens": 0}),
         }
     )
@@ -718,6 +902,21 @@ def fold(
                     "first": bool(line.get("first")),
                 }
             )
+        elif failure := import_failure(line):
+            p["import_error"] = failure
+        elif event == "import.parse":
+            # A file read cleanly since: whatever failed before is solved.
+            p["import_error"] = None
+        elif event == "import.upload":
+            # The commit is logged as one too: its file was already counted.
+            if line.get("stage") != "commit":
+                p["uploads"] += 1
+        elif event in ("import.ui", "start.chosen"):
+            mark = entry_mark(line)
+            if mark and mark not in p["entry"]:
+                p["entry"].append(mark)
+        elif event == "wizard.step":
+            p["wizard"] = wizard_step(p["wizard"], line)
         elif event == "app.launch":
             p["launches"] += 1
         elif event == "auth.signup":
@@ -766,7 +965,10 @@ def fold(
                 {
                     "ts": ts,
                     "kind": str(it.get("kind") or ""),
-                    "text": str(it.get("text") or "")[:400],
+                    # Whole: the ask is often in the last sentence.
+                    "text": str(it.get("text") or ""),
+                    "id": str(it.get("id") or ""),
+                    "status": it.get("status"),
                     "stars": it.get("stars"),
                     "page": section(it.get("page")),
                 }
@@ -816,11 +1018,15 @@ def fold(
                 "active_days_30": len(p["days"]) if p else 0,
                 "active_days": sorted(p["days"]) if p else [],
                 "launches": p["launches"] if p else 0,
+                "uploads": p["uploads"] if p else 0,
+                "entry": p["entry"] if p else [],
+                "wizard": p["wizard"] if p else None,
                 "chats": p["chats"] if p else 0,
                 "tokens": p["tokens"] if p else 0,
                 "usd": round(p["usd"], 4) if p else 0.0,
                 "unpriced": p["unpriced"] if p else 0,
                 "imports": p["imports"] if p else [],
+                "import_error": p["import_error"] if p else None,
                 "pages": dict(p["pages"].most_common()) if p else {},
                 "ai_by_day": [{"day": d, **v} for d, v in sorted(p["by_day"].items())]
                 if p
@@ -848,6 +1054,7 @@ def fold(
     # an account the copy has not caught up with.
     for r in out:
         r["deleted"] = r["gone"] and source == "bucket"
+        r["joined"] = not r["test"] and signup_day(r) >= first_day
     kept = [r for r in known if not r["deleted"]]
 
     daily = {
@@ -940,9 +1147,54 @@ def fold(
             ],
         },
         "daily": list(daily.values()),
-        **activation([r for r in real if signup_day(r) >= first_day], signup_day, today),
+        **activation([r for r in out if r["joined"]], signup_day, today),
         "users": out,
     }
+
+
+def entry_mark(line: dict) -> str:
+    """What a line says was done on the way to a book, "" for anything else.
+
+    gate: a new account's first screen, "bring your portfolio"; type: the form
+    to type positions; later: "I don't have it here"; lite: "I don't invest yet";
+    look: "I want to look around first".
+    """
+    if line.get("event") == "start.chosen":
+        return str(line["to"]) if line.get("to") in ("lite", "look") else ""
+    action = line.get("action")
+    if action == "guide" and line.get("detail") == "later":
+        return "later"
+    return {"gate": "gate", "type_open": "type"}.get(str(action), "")
+
+
+def wizard_step(so_far: dict | None, line: dict) -> dict:
+    """An account's way through the first-run wizard, one more line in.
+
+    state: "done" (reached the last screen), "skipped" (left by the header's
+    "skip setup") or "left" (neither: it stopped at `at`, the last screen it
+    was shown). Skipping lands on the last screen too, so it wins over "done",
+    in whatever order the two lines arrive. Finishing is final: reading the
+    wizard again later does not undo it.
+    """
+    w = so_far or {"state": "left", "at": "", "shown": [], "skipped": []}
+    step, action = str(line.get("step") or ""), str(line.get("action") or "")
+    if step == "all":
+        if action == "skipped":
+            w["state"] = "skipped"
+    elif step == "done":
+        if w["state"] == "left":
+            w["state"] = "done"
+    elif action == "shown":
+        if w["state"] == "left":
+            w["at"] = step
+        if step not in w["shown"]:
+            w["shown"].append(step)
+    elif action == "skipped" and step not in w["skipped"]:
+        w["skipped"].append(step)
+    # Went back and answered it after all.
+    elif action == "answered" and step in w["skipped"]:
+        w["skipped"].remove(step)
+    return w
 
 
 def activation(
@@ -950,8 +1202,10 @@ def activation(
 ) -> dict:
     """What the window's signups went on to do, and week by week who came back.
 
-    funnel: of the signups, how many imported, asked the AI, and — among
-    those whose first week is over — used the app again after it.
+    funnel: of the signups, how many finished the first-run wizard, reached the
+    import (its page, or the screen a new account opens on; a book in counts,
+    however it got there), have a book, asked the
+    AI, and — among those whose first week is over — used the app again after it.
     cohorts: signups grouped by the week (Monday) they joined; cell k is how
     many were active in their own k-th week, of those who have reached it.
     """
@@ -966,6 +1220,12 @@ def activation(
     ripe = [r for r in cohort if start(r) + timedelta(days=7) <= today]
     funnel = {
         "signups": len(cohort),
+        "wizard": sum(1 for r in cohort if (r["wizard"] or {}).get("state") == "done"),
+        "opened": sum(
+            1
+            for r in cohort
+            if imported(r) or r["uploads"] or r["entry"] or r["pages"].get("/import")
+        ),
         "imported": sum(1 for r in cohort if imported(r)),
         "asked": sum(1 for r in cohort if r["chats"] > 0),
         "eligible": len(ripe),
@@ -1210,6 +1470,9 @@ HEALTH_TOP = 5
 #: Errors count only this recent: a bug fixed three weeks ago is not news.
 ERROR_DAYS = 7
 VITALS = ("LCP", "INP", "CLS", "TTFB")
+# What an account can run into, and how many of them its row keeps.
+FAULTS = ("slow", "timeout", "network", "error", "freeze")
+FAULTS_KEPT = 50
 
 
 def health_filter() -> str:
@@ -1463,6 +1726,53 @@ def health(
     }
 
 
+def faults(
+    lines: Iterable[dict],
+    *,
+    today: date | None = None,
+    days: int = DAYS,
+) -> dict[str, dict]:
+    """The same failures `health` totals, by the account that met them.
+
+    `slow` is counted but never listed: the answer came. `recent` holds the
+    ones that broke something, newest first: a call that got no answer
+    ("network", "timeout"), a script error or a freeze.
+    """
+    today = today or datetime.now(UTC).date()
+    first_day = (today - timedelta(days=days - 1)).isoformat()
+    errors_from = (today - timedelta(days=min(ERROR_DAYS, days) - 1)).isoformat()
+    last_day = today.isoformat()
+    out: dict[str, dict] = {}
+    for line in lines:
+        user, day = str(line.get("user") or ""), str(line["ts"])[:10]
+        if not user or not first_day <= day <= last_day:
+            continue
+        event = line.get("event")
+        what = str(line.get("where") or "home").split("?", 1)[0] or "home"
+        if event == "client.request":
+            kind, what = str(line.get("outcome") or ""), str(line.get("path") or "?")
+        elif event == "client.freeze":
+            kind = "freeze"
+        elif (
+            event == "client.error"
+            and day >= errors_from
+            and not line.get("stale_bundle")
+        ):
+            kind = "error"
+        else:
+            continue
+        if kind not in FAULTS:
+            continue
+        row = out.setdefault(user, {**dict.fromkeys(FAULTS, 0), "recent": []})
+        row[kind] += 1
+        if kind != "slow":
+            row["recent"].append({"ts": line["ts"], "kind": kind, "what": what})
+    for row in out.values():
+        row["recent"].sort(key=lambda r: r["ts"], reverse=True)
+        del row["recent"][FAULTS_KEPT:]
+    return out
+
+
 def snapshot(
     days: int = DAYS,
     run: Runner = _gcloud,
@@ -1494,9 +1804,10 @@ def _snapshot(
     progress("logs")
     lines, log_status = logs(days, run)
     key = pseudonym_key()
-    lines = unmask(
-        lines, [r["id"] for r in rows] + ([owner_slug] if owner_slug else []), key
-    )
+    slugs = [r["id"] for r in rows] + ([owner_slug] if owner_slug else [])
+    # A deleted account has no folder: only its older lines still name it.
+    slugs += [str(ln["user"]) for ln in lines if ln.get("user")]
+    lines = unmask(lines, slugs, key)
     progress("feedback")
     try:
         items, fb_error = feedback(), ""
@@ -1516,14 +1827,22 @@ def _snapshot(
     progress("health")
     try:
         seen_health, cut_health = pending_health.result()
+        seen_health = unmask(seen_health, slugs, key)
         hl = health(seen_health, days=days)
+        broke = faults(seen_health, days=days)
+        if owner_slug in broke:
+            broke[OWNER] = broke.pop(owner_slug)
         hl["status"] = "truncated" if cut_health else "ok"
     except ReadOnly:
         raise
     except Exception as exc:  # noqa: BLE001 — the page without health beats none
         hl = {"status": "error", "error": f"{type(exc).__name__}: {exc}"[:300]}
+        broke = None
     src = source()
     data = fold(rows, owner_slug, lines, items, days=days, source=src)
+    for u in data["users"]:
+        # None: not read. {}: read, and nothing went wrong.
+        u["faults"] = None if broke is None else broke.get(u["id"], {})
     data.update(
         sections=section_names(),
         generated_at=datetime.now(UTC).isoformat(),
@@ -1535,8 +1854,21 @@ def _snapshot(
         health=hl,
     )
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    atomic.write_json(SNAPSHOT_FILE, data)
+    with _snapshot_lock:
+        _remark(data)
+        atomic.write_json(SNAPSHOT_FILE, data)
     return data
+
+
+def _remark(data: dict) -> None:
+    """The marks set while this snapshot was being built, over what it read."""
+    from stocks.web import feedback as store
+
+    marked = store.marks()
+    for user in data.get("users", []):
+        for note in user.get("feedback", []):
+            if note.get("status"):
+                note["status"] = marked.get(note.get("id"), note["status"])
 
 
 def stale(data: dict, now: datetime | None = None) -> bool:

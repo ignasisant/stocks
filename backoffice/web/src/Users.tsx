@@ -1,11 +1,25 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 
 import type { Snapshot, User } from "./api.ts";
-import { ago, big, day, daysSince, full, lastDays, num } from "./format.ts";
 import {
+  age,
+  ago,
+  big,
+  countryName,
+  day,
+  daysSince,
+  full,
+  lastDays,
+  num,
+} from "./format.ts";
+import { ReasonTag, Tag } from "./Tag.tsx";
+import {
+  cameBack,
   counts,
   FILTERS,
+  handledAt,
   imported,
+  mainDevice,
   neverImported,
   reasons,
   toCsv,
@@ -18,6 +32,8 @@ import {
 type Props = {
   data: Snapshot;
   now: number;
+  filter: Filter;
+  onFilter: (filter: Filter) => void;
   openId: string | null;
   onOpen: (id: string) => void;
 };
@@ -29,6 +45,7 @@ const COLUMNS: {
   num?: boolean;
 }[] = [
   { key: "label", label: "Cuenta" },
+  { key: null, label: "Perfil", className: "bo-col-profile" },
   { key: "last_active", label: "Último uso" },
   { key: "active_days_30", label: "Días activos" },
   { key: "chats", label: "Preguntas IA", num: true },
@@ -36,11 +53,9 @@ const COLUMNS: {
   { key: null, label: "Valoraciones", className: "bo-col-thumbs" },
   { key: "positions", label: "Cartera" },
   { key: "first_seen", label: "Alta", className: "bo-col-signup" },
-  { key: null, label: "Dispositivos", className: "bo-col-devices" },
 ];
 
-export function Users({ data, now, openId, onOpen }: Props) {
-  const [filter, setFilter] = useState<Filter>("all");
+export function Users({ data, now, filter, onFilter, openId, onOpen }: Props) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>({ key: "last_active", desc: true });
 
@@ -78,7 +93,7 @@ export function Users({ data, now, openId, onOpen }: Props) {
               type="button"
               title={f.hint}
               aria-pressed={filter === f.id}
-              onClick={() => setFilter(f.id)}
+              onClick={() => onFilter(f.id)}
             >
               {f.label} <span className="bo-count">{tally[f.id]}</span>
             </button>
@@ -217,11 +232,21 @@ function Row({
             </Tag>
           )}
           {why.map((r) => (
-            <Tag key={r.id} tone="warn" title={r.hint}>
-              {r.label}
-            </Tag>
+            <ReasonTag key={r.id} reason={r} />
           ))}
+          {handledAt(u) && (
+            <Tag
+              tone={cameBack(u) ? "up" : undefined}
+              title={`Atendida ${full(handledAt(u))}${u.followup?.note ? `\n${u.followup.note}` : ""}`}
+            >
+              atendida {ago(handledAt(u), now)}
+              {cameBack(u) && " · volvió"}
+            </Tag>
+          )}
         </span>
+      </td>
+      <td className="bo-col-profile">
+        <Profile user={u} now={now} />
       </td>
       <td title={full(u.last_active)} className={quiet > 14 ? "bo-muted" : undefined}>
         {ago(u.last_active, now)}
@@ -287,7 +312,9 @@ function Row({
         ) : !neverImported(u) ? (
           <Nil />
         ) : (
-          <span className="bo-warn-text">Sin importar</span>
+          <span className={u.import_error ? "bo-down-text" : "bo-warn-text"}>
+            {u.import_error ? "Error importación" : "Sin importar"}
+          </span>
         )}
       </td>
       <td
@@ -300,33 +327,40 @@ function Row({
       >
         {u.first_seen ? `${u.estimated ? "≈ " : ""}${day(u.first_seen, now)}` : <Nil />}
       </td>
-      <td
-        className="bo-col-devices"
-        title={u.devices
-          .map((d) => `${d.device || "Sin navegador conocido"} (${d.sessions})`)
-          .join("\n")}
-      >
-        {u.devices.length ? num(u.devices.length) : <Nil />}
-        {u.push > 0 && <Tag title="Recibe notificaciones push">push</Tag>}
-      </td>
     </tr>
   );
 }
 
 const Nil = () => <span className="bo-faint">—</span>;
 
-function Tag({
-  children,
-  tone,
-  title,
-}: {
-  children: ReactNode;
-  tone?: "up" | "warn";
-  title?: string;
-}) {
+/** Age and country over the device: what is known of the person, at a glance. */
+function Profile({ user: u, now }: { user: User; now: number }) {
+  const years = age(u.birth, now);
+  const guess = u.country_from === "zone";
+  const who = [
+    years !== null && `${years} años`,
+    u.country && `${guess ? "≈ " : ""}${countryName(u.country)}`,
+  ].filter(Boolean);
+  const device = mainDevice(u);
+  const more = u.devices.length - 1;
+  if (!who.length && !device) return <Nil />;
   return (
-    <span className={tone ? `bo-tag bo-tag-${tone}` : "bo-tag"} title={title}>
-      {children}
+    <span className="bo-stack">
+      <span title={guess ? "País deducido de su zona horaria" : undefined}>
+        {who.length ? who.join(" · ") : <Nil />}
+      </span>
+      {device && (
+        <span
+          className="bo-faint"
+          title={u.devices
+            .map((d) => `${d.device || "Sin navegador conocido"} (${d.sessions})`)
+            .join("\n")}
+        >
+          {device}
+          {more > 0 && ` +${more}`}
+          {u.push > 0 && <Tag title="Recibe notificaciones push">push</Tag>}
+        </span>
+      )}
     </span>
   );
 }

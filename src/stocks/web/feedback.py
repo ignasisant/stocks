@@ -424,6 +424,67 @@ _memo: dict[str, tuple[float, list[dict]]] = {}
 _memo_lock = threading.Lock()
 
 
+# Where a submission stands with us. Kept on the operator's machine and never
+# in the bucket: the backoffice sets it, and it may only read production.
+STATUSES = ("pending", "doing", "done")
+_status_lock = threading.Lock()
+
+
+def _status_path() -> Path:
+    return FEEDBACK_DIR / "status" / "status.json"
+
+
+def marks() -> dict[str, str]:
+    try:
+        rows = json.loads(_status_path().read_text())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(rows, dict):
+        return {}
+    return {k: v for k, v in rows.items() if v in STATUSES}
+
+
+def set_status(feedback_id: str, status: str) -> None:
+    """Mark one submission `pending`, `doing` or `done`."""
+    if not _ID.fullmatch(feedback_id):
+        raise NoSuchFeedback(feedback_id)
+    if status not in STATUSES:
+        raise ValueError(f"not a status: {status}")
+    with _status_lock:
+        path = _status_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        atomic.write_json(path, {**marks(), feedback_id: status}, indent=2)
+
+
+def tracked(item: dict) -> bool:
+    """Whether somebody wrote this to us, as opposed to pressing a rating."""
+    return item.get("kind") != "rating" and bool(str(item.get("text") or "").strip())
+
+
+def with_status(items: list[dict]) -> list[dict]:
+    """`items`, the written ones carrying their `status`: the one marked, else
+    `done` once their writer has had a reply, else `pending`. An idea from 8
+    December went unread because nothing said it was still waiting."""
+    marked = marks()
+    replied: dict[str, set[str]] = {}
+    out = []
+    for it in items:
+        if not tracked(it):
+            out.append(it)
+            continue
+        slug, fid = str(it.get("user") or ""), str(it.get("id") or "")
+        status = marked.get(fid)
+        if status is None:
+            if slug not in replied:
+                known = slug not in ("", "guest")
+                replied[slug] = (
+                    {str(r.get("id")) for r in _read_replies(slug)} if known else set()
+                )
+            status = "done" if fid in replied[slug] else "pending"
+        out.append({**it, "status": status})
+    return out
+
+
 class NoSuchFeedback(LookupError):
     """The id names no stored submission, or one nobody can be answered at."""
 

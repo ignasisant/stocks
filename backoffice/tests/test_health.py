@@ -207,3 +207,47 @@ def test_fetch_reads_only_the_health_events_and_reports_a_cut():
     assert cut is False and len(rows) == 1 and rows[0]["duration_ms"] == 1500
     assert '"client.freeze"' in seen[0][3] and '"mem.sample"' in seen[0][3]
     assert "jsonPayload.heap_mb" in seen[0][-1]
+
+
+def test_faults_name_the_account_and_add_up_to_the_totals():
+    lines = [
+        line("client.request", user="ana", outcome="network", path="/onboarding"),
+        line("client.request", user="ana", outcome="slow", path="/portfolio"),
+        line("client.request", user="leo", outcome="timeout", path="/movers"),
+        line("client.freeze", user="leo", where="portfolio", duration_ms=1200),
+        line("client.error", user="leo", where="home?installed=1", exc="TypeError"),
+        # Neither the totals nor the account take an old build's error.
+        line("client.error", user="leo", exc="TypeError", stale_bundle=True),
+        # Out of the window, or nobody's.
+        line("client.request", "2026-11-01", user="ana", outcome="network"),
+        line("client.vital", user="ana", metric="LCP", duration_ms=900),
+    ]
+    got = collect.faults(lines, today=TODAY, days=3)
+    h = build(lines)
+    assert set(got) == {"ana", "leo"}
+    assert (got["ana"]["network"], got["ana"]["slow"]) == (1, 1)
+    assert [r["what"] for r in got["ana"]["recent"]] == ["/onboarding"]
+    assert {r["kind"]: r["what"] for r in got["leo"]["recent"]} == {
+        "timeout": "/movers",
+        "freeze": "portfolio",
+        "error": "home",
+    }
+    calls = ("slow", "timeout", "network")
+    assert sum(r[k] for r in got.values() for k in calls) == h["calls"]["total"]
+    assert sum(r["error"] for r in got.values()) == h["errors"]["total"]
+    assert sum(r["freeze"] for r in got.values()) == h["freezes"]["total"]
+
+
+def test_faults_keep_the_newest_and_count_them_all():
+    n = collect.FAULTS_KEPT + 5
+    lines = [
+        {
+            **line("client.request", user="ana", outcome="network", path=f"/{i}"),
+            "ts": f"2026-12-10T10:{i // 60:02}:{i % 60:02}Z",
+        }
+        for i in range(n)
+    ]
+    ana = collect.faults(lines, today=TODAY, days=3)["ana"]
+    assert ana["network"] == n
+    assert len(ana["recent"]) == collect.FAULTS_KEPT
+    assert ana["recent"][0]["what"] == f"/{n - 1}"
