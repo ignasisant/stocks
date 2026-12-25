@@ -355,8 +355,11 @@ export function Review({
   const money = batch.base ? moneyOf(going) : null;
   const manual = batch.skipped.filter((row) => row.manual === true).length;
   const replaced = batch.replaces ?? [];
-  const from =
-    batch.label || platforms.find((p) => p.key === state.broker)?.label || "";
+  // The broker the reader named says more than "generic CSV" does.
+  const named =
+    platforms.find((p) => p.key === state.broker)?.label ||
+    (state.broker === "other" ? "" : state.broker);
+  const from = batch.platform === "generic" ? named || "" : batch.label || named || "";
   const missing =
     going.length === 0
       ? t(dupes.length > 0 ? "import.all_duplicates" : "import.no_importable")
@@ -455,6 +458,9 @@ export function Review({
               {t("import.rv_no")}
             </button>
           </div>
+          {batch.prices_unasked && (
+            <p className="ims-note">{t("import.rv_prices_unasked")}</p>
+          )}
           <p className="ims-note">{t("import.rv_nothing_yet")}</p>
         </>
       )}
@@ -803,7 +809,7 @@ function Question({
     t("import.rv_broker_q"),
     null,
     <>
-      <BrokerField onChange={setOrigin} platforms={platforms} preview={batch} />
+      <BrokerField asked onChange={setOrigin} platforms={platforms} preview={batch} />
       <button
         className="ims-go"
         disabled={origin === ""}

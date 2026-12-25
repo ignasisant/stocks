@@ -20,13 +20,25 @@
  * through this very flow rather than through a route of their own.
  */
 
+import { useState } from "react";
 import { Loaded, Skeleton } from "../../shell/Layout";
+import { useRoute } from "../../shell/router";
+import { useSession } from "../../shell/session";
 import { useApi } from "../../shell/useApi";
 import { listPlatforms } from "./api";
 import { Head, Importer } from "./Importer";
 
+const noStep = () => {};
+
 export default function Page() {
   const platforms = useApi(() => listPlatforms(), []);
+  const session = useSession();
+  const { go } = useRoute();
+  // Somebody in the smaller app who comes back for the import gets the one
+  // screen a new account gets, not the page for a book that already exists.
+  // Held for the visit: the first commit ends "lite", and the screen that says
+  // so must not turn into another under the reader.
+  const [bring] = useState(() => session.prefs.start === "lite");
   return (
     <div className="im-page">
       <Loaded
@@ -40,7 +52,22 @@ export default function Page() {
       >
         {(data) =>
           data.platforms.length > 0 ? (
-            <Importer accepts={data.accepts ?? []} platforms={data.platforms} />
+            <Importer
+              accepts={data.accepts ?? []}
+              canMail={bring ? data.can_mail : undefined}
+              gate={
+                bring
+                  ? {
+                      onStep: noStep,
+                      onOpen: () => {
+                        go("portfolio");
+                        session.reload();
+                      },
+                    }
+                  : undefined
+              }
+              platforms={data.platforms}
+            />
           ) : (
             <Head />
           )

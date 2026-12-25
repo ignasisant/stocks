@@ -139,7 +139,7 @@ def preview(
         # A parser's symbol is its broker's own; the model's is a name it
         # gave, held here to the prices the rows traded at.
         doubted = doubts.flag(rows) if found.platform == autodetect.LLM_KEY else []
-        price_doubts.flag(rows, doubted)
+        priced = price_doubts.review(rows, doubted)
     except HTTPException:
         raise
     except Exception as exc:
@@ -165,6 +165,7 @@ def preview(
         wipe=body.wipe,
         unlisted=sorted(disowned & {c.tx.ticker for c in rows}),
         doubted=doubted,
+        prices_unasked=priced.unasked,
     )
 
 
@@ -179,7 +180,8 @@ def _names(result: ParseResult) -> dict[str, str]:
 
 
 def _answer(account, found, checked, rows, *, filename: str, digest: str,
-            wipe: bool, unlisted: list[str], doubted: list[str]) -> ImportPreview:
+            wipe: bool, unlisted: list[str], doubted: list[str],
+            prices_unasked: bool = False) -> ImportPreview:
     """A validated read as the page draws it: every row priced, and what a
     commit of it would still have to be told."""
     importable = checked.importable
@@ -236,6 +238,7 @@ def _answer(account, found, checked, rows, *, filename: str, digest: str,
         names=_names(found.result),
         unlisted=unlisted,
         doubted=doubted,
+        prices_unasked=prices_unasked,
     )
 
 
@@ -268,7 +271,7 @@ def recheck(account: ImportWrite, body: Annotated[Recheck, ...]) -> ImportPrevie
     parsed = ParseResult(transactions=[_statement_row(r) for r in body.rows])
     checked, disowned = _validated(account, parsed, wipe=body.wipe)
     rows = [c for c in checked.checked if not c.errors]
-    price_doubts.flag(rows, [])
+    priced = price_doubts.review(rows, [])
     obs.event("import.recheck", rows=len(body.rows), digest=body.digest[:16],
               rejected=len(checked.rejected), platform=body.platform)
     found = autodetect.Detected(
@@ -287,6 +290,7 @@ def recheck(account: ImportWrite, body: Annotated[Recheck, ...]) -> ImportPrevie
         wipe=body.wipe,
         unlisted=sorted(disowned & {c.tx.ticker for c in rows}),
         doubted=[],
+        prices_unasked=priced.unasked,
     )
 
 

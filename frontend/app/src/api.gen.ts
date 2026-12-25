@@ -1959,6 +1959,7 @@ export type ImportPreview = {
   "base": string;
   "unlisted": string[];
   "doubted": string[];
+  "prices_unasked": boolean;
 };
 
 export type ImportResult = {

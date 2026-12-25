@@ -36,14 +36,16 @@ export function Bring({
   quiet: boolean;
   onLater: () => void;
   onType: () => void;
-  /** In without a book, and why. Rejects when it could not be stored. */
-  onNotYet: (why: "lite" | "look") => Promise<void>;
+  /** In without a book, and why. Rejects when it could not be stored.
+   *  Absent for an account already in without one: it has taken that way. */
+  onNotYet?: (why: "lite" | "look") => Promise<void>;
 }) {
   const t = useT();
   const phone = usePhone();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const notYet = async (why: "lite" | "look") => {
+    if (!onNotYet) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -88,24 +90,26 @@ export function Bring({
           <Ways connect={connect} onPaste={onPaste} />
         </div>
       </details>
-      <div className="ims-outs">
-        <button
-          className="ims-quiet"
-          disabled={busy}
-          onClick={() => void notYet("look")}
-          type="button"
-        >
-          {t("import.rv_look")}
-        </button>
-        <button
-          className="ims-quiet"
-          disabled={busy}
-          onClick={() => void notYet("lite")}
-          type="button"
-        >
-          {t("import.rv_not_yet")}
-        </button>
-      </div>
+      {onNotYet && (
+        <div className="ims-outs">
+          <button
+            className="ims-quiet"
+            disabled={busy}
+            onClick={() => void notYet("look")}
+            type="button"
+          >
+            {t("import.rv_look")}
+          </button>
+          <button
+            className="ims-quiet"
+            disabled={busy}
+            onClick={() => void notYet("lite")}
+            type="button"
+          >
+            {t("import.rv_not_yet")}
+          </button>
+        </div>
+      )}
       {failed && (
         <p className="ims-problem" role="alert">
           {t("common.failed")}

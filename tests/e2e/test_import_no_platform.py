@@ -85,7 +85,7 @@ def test_the_same_file_twice_is_all_duplicates(page: Page, sign_in):
     commit = page.get_by_role("button", name="Yes, save")
     expect(commit).to_be_enabled(timeout=20_000)
     commit.click()
-    expect(page.get_by_text(re.compile(r"^Imported \d+;"))).to_be_visible()
+    expect(page.get_by_text(re.compile(r"^(Imported \d+;|\d+ trades? saved\.)"))).to_be_visible()
     page.get_by_role("button", name="Import another").click()
     _drop(page, "revolut.csv", statement)
     expect(page.get_by_text(re.compile("already in your portfolio", re.I)).first).to_be_visible(timeout=20_000)

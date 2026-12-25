@@ -168,3 +168,12 @@ export function platformHint(
   const key = `import.hint_${platform.key}`;
   return known(t, key) ? t(key) : platform.hint;
 }
+
+/** The platform's name, in the reader's language where it is not a brand. */
+export function platformLabel(
+  t: (key: string, vars?: Record<string, string | number>) => string,
+  platform: { key: string; label: string },
+): string {
+  const key = `import.platform_${platform.key}`;
+  return known(t, key) ? t(key) : platform.label;
+}

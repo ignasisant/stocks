@@ -61,9 +61,9 @@ def test_a_real_statement_that_reads_commits_and_undoes(page: Page, sign_in, pat
     if not commit.is_enabled():
         pytest.skip("commit asks something first (broker): " + page.locator(".im-warn, .im-line-warn").first.inner_text()[:80])
     commit.click()
-    receipt = page.get_by_text(re.compile(r"^Imported \d+; your portfolio now holds \d+\.$"))
+    receipt = page.get_by_text(re.compile(r"^(Imported \d+; your portfolio now holds \d+|\d+ trades? saved)\.$"))
     receipt.wait_for(timeout=40_000)
-    n = int(re.search(r"Imported (\d+)", receipt.inner_text()).group(1))
+    n = int(re.search(r"(\d+)", receipt.inner_text()).group(1))
     page.goto("/portfolio")
     page.wait_for_timeout(1500)
     assert "No transactions yet" not in page.locator("body").inner_text()

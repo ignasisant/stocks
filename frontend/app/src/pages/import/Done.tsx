@@ -29,6 +29,12 @@ export type Booked = {
   base: string | null;
 };
 
+/** A first import has nothing to add to: one number says it. */
+function doneKey(imported: number, total: number): string {
+  if (total > imported) return "import.done_sentence";
+  return imported === 1 ? "import.done_first_one" : "import.done_first";
+}
+
 export function Committed({
   booked,
   gaps,
@@ -129,7 +135,7 @@ export function Committed({
             <Refreshable>
               <p>
                 <Rich
-                  text={t("import.done_sentence", {
+                  text={t(doneKey(result.imported, count.total), {
                     n: vocab.num(result.imported, 0),
                     // Until the book is read again this is its count from before.
                     total: vocab.num(Math.max(count.total, result.imported), 0),

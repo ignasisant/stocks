@@ -71,8 +71,9 @@ export type GateWays = {
   /** A step is under way: the gate must outlast the commit in it. */
   onStep: (on: boolean) => void;
   /** In without a book: "I don't invest yet" ("lite") or "let me look around
-   *  first" ("look"). Rejects when it could not be stored. */
-  onNotYet: (why: "lite" | "look") => Promise<void>;
+   *  first" ("look"). Rejects when it could not be stored. Absent where the
+   *  reader already took one of them and came back for the import. */
+  onNotYet?: (why: "lite" | "look") => Promise<void>;
 };
 
 export function Importer({
@@ -544,7 +545,8 @@ export function Importer({
     );
 
   // Who reached this screen, against who got past it.
-  const gated = gate !== undefined;
+  // Only the first screen of a new account counts as "the gate was shown".
+  const gated = gate?.onNotYet !== undefined;
   useEffect(() => {
     if (gated) note("gate");
   }, [gated]);

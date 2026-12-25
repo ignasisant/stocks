@@ -16,6 +16,17 @@ type Match = { ticker: string; name: string; kind: string; exchange: string };
 const MIN_QUERY = 2;
 const LISTED = 5;
 
+/** A row the search only guessed at ("open ASDFGH") names no listing: a
+ *  position cannot be booked under what was typed. */
+const listed = (match: Match) => match.kind !== "analyze";
+
+/** The guess stays when it is all there is: the worldwide search may be down,
+ *  and "IBE.MC" typed whole is still the reader's own listing. */
+function offered(matches: Match[]): Match[] {
+  const real = matches.filter(listed);
+  return real.length > 0 ? real : matches;
+}
+
 /** The mark of a company in a row that is itself a button. */
 export function Mark({ ticker }: { ticker: string }) {
   const profile = useTickerProfile(ticker);
@@ -61,8 +72,9 @@ export function Company({
   useEffect(() => {
     if (term.length < MIN_QUERY) return;
     let live = true;
-    findTickers<Match>(term, { limit: LISTED }).then(
-      ({ matches }) => live && setFound({ term, matches }),
+    findTickers<Match>(term, { limit: LISTED + 1 }).then(
+      ({ matches }) =>
+        live && setFound({ term, matches: offered(matches).slice(0, LISTED) }),
       () => live && setFound({ term, matches: null }),
     );
     return () => {

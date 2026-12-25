@@ -13,6 +13,7 @@ import { useState } from "react";
 import { useT } from "../../shell/i18n";
 import { note } from "./api";
 import type { Platform, Preview } from "./api";
+import { platformLabel } from "./text";
 
 export function ReadAs({
   preview,
@@ -74,7 +75,12 @@ export function ReadAs({
         </>
       ) : (
         <p className="im-readas-line">
-          {t("import.read_as_line", { label: preview.label || preview.platform })}{" "}
+          {t("import.read_as_line", {
+            label: platformLabel(t, {
+              key: preview.platform,
+              label: preview.label || preview.platform,
+            }),
+          })}{" "}
           {!changing && (
             <button className="im-link" onClick={() => setChanging(true)} type="button">
               {t("import.read_not_this")}
@@ -98,7 +104,7 @@ export function ReadAs({
               <option value="">{t("import.read_auto")}</option>
               {platforms.map((entry) => (
                 <option key={entry.key} value={entry.key}>
-                  {entry.label}
+                  {platformLabel(t, entry)}
                 </option>
               ))}
             </select>
@@ -107,14 +113,19 @@ export function ReadAs({
       )}
       {fresh.length > 0 && (
         <p className="im-fine">
-          {t("import.read_new_positions", {
-            n: fresh.length,
-            names: fresh
-              .slice(0, 5)
-              // An ISIN names nothing to its reader.
-              .map((ticker) => preview.names?.[ticker] ?? ticker)
-              .join(", "),
-          })}
+          {t(
+            fresh.length === 1
+              ? "import.read_new_position"
+              : "import.read_new_positions",
+            {
+              n: fresh.length,
+              names: fresh
+                .slice(0, 5)
+                // An ISIN names nothing to its reader.
+                .map((ticker) => preview.names?.[ticker] ?? ticker)
+                .join(", "),
+            },
+          )}
         </p>
       )}
     </section>
