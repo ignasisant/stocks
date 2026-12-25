@@ -348,8 +348,14 @@ _BASES_LIVE = 4
 _BASES_ON_DISK = 10
 
 
+# Bumped when what a download hands over changes for bars already kept: a
+# refresh only lays a month over them, so an old base would never learn it.
+# 2: splits Yahoo stamped and never applied (`data.split_fold`).
+_BASE_VERSION = 2
+
+
 def _base_path(db: str) -> Path:
-    return disk_path("held_base", (db,))
+    return disk_path("held_base", (db, _BASE_VERSION))
 
 
 def _stored_base(db: str) -> tuple | None:

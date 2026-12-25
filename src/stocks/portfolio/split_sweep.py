@@ -9,8 +9,9 @@ the warm cron and writes what it finds through the edit journal, so the
 reader's Undo takes it back, and a split taken back is never written again.
 
 A scan asks Yahoo once per name, so it runs only when the book changed since
-the last one (row count and highest id), or a week after it. The stamp lives
-next to the ledger and in the bucket, because the warm wakes a cold instance.
+the last one (row count and highest id) or the rule did (`RULE`), or a week
+after it. The stamp lives next to the ledger and in the bucket, because the
+warm wakes a cold instance.
 A scan Yahoo throttled or left blank is not stamped: the names it skipped
 proposed nothing and must be asked again.
 """
@@ -30,6 +31,10 @@ from stocks.portfolio.positions import open_lots
 
 STAMP = "splits_checked.json"
 RECHECK_DAYS = 7
+# Bumped when the scan can find what it used to miss, so every book is asked
+# again on the next warm and not up to a week later.
+# 2: splits Yahoo stamped and never applied (`data.split_fold`).
+RULE = 2
 
 
 def declined(db: Path | str, ticker: str | None = None) -> set[tuple[str, str]]:
@@ -52,7 +57,7 @@ def declined(db: Path | str, ticker: str | None = None) -> set[tuple[str, str]]:
 
 
 def _fingerprint(rows: list) -> str:
-    return f"{len(rows)}:{max((t.id or 0) for t in rows)}"
+    return f"{RULE}:{len(rows)}:{max((t.id or 0) for t in rows)}"
 
 
 def _stamp_path(db: Path) -> Path:
