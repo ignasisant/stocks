@@ -384,6 +384,16 @@ def test_the_tool_browses_a_document_then_a_section():
                               {"doc": "tax-spain", "section": "nope"})
 
 
+def test_a_question_asked_of_one_document_is_searched_in_it():
+    """Prod eval 2026-12-24: doc and query together brought the headings alone,
+    and the answer sent the reader to DEGIRO's activity statement."""
+    out = toolbox.executor(Context())(
+        "lookup_knowledge", {"doc": "importing", "query": "¿qué fichero subo DEGIRO?"})
+    assert "- Preview, then commit" in out  # the sections, to read further
+    assert "DEGIRO: Activity, Transactions, Export, CSV" in out
+    assert len(out) <= toolbox.MAX_RESULT_CHARS + 40
+
+
 def test_the_tool_says_when_nothing_matches(monkeypatch):
     monkeypatch.setattr(knowledge, "lookup", lambda q: [])
     out = toolbox.executor(Context())("lookup_knowledge", {"query": "anything"})

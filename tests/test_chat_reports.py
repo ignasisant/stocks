@@ -328,6 +328,21 @@ def test_every_year_booked_is_in_the_income_and_its_total(tmp_path, monkeypatch)
     assert "MSFT 15.62" in line and "OLD" not in line
 
 
+def test_how_many_dividends_is_answered_in_money_and_on_its_tab():
+    """Prod eval 2026-12-24: "¿Cuántos dividendos he cobrado?" was answered "10
+    dividendos", with no amount, over a button to the tax tab: the block called
+    the page "the Income tab", which no page is."""
+    from stocks.chat import navigate
+
+    year = income.Year(2026, 10.0, 0.0, 0.0, 0.0, 2, 0, ())
+    line = income.Income(currency="EUR", spanish=False, years=(year,)).line()
+    assert "Income tab" not in line
+    assert "portfolio/dividends" in line
+    assert navigate.target("portfolio/dividends") == {
+        "page": "portfolio", "tab": "dividends"}
+    assert "the answer is the money" in line
+
+
 def test_one_year_of_dividends_needs_no_total():
     year = income.Year(2026, 10.0, 0.0, 0.0, 0.0, 1, 0, ())
     line = income.Income(currency="EUR", spanish=False, years=(year,)).line()

@@ -608,7 +608,11 @@ def _lookup_knowledge(args: dict, ctx: Context) -> str:
         if not toc:
             return f"No document {doc!r}. The documents are:\n{knowledge.manifest()}"
         if not heading:
-            return toc
+            # A question asked of one document is a search inside it. Only the
+            # headings came back, and the answer named the one DEGIRO file the
+            # import refuses (prod eval 2026-12-24).
+            hits = knowledge.within(doc, query, limit=2) if query else []
+            return _cap(f"{toc}\n\n{knowledge.block(hits)}") if hits else toc
         whole = knowledge.section(doc, heading)
         if whole is None:
             return f"No section {heading!r} in {doc}. {toc}"
