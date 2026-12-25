@@ -9,8 +9,8 @@
 
 import type { SharedPosition } from "../../api.gen";
 import type { Profile } from "../../shell/tickers";
-import { findRows } from "../review/filter";
-import { sectorKey } from "../sentiment/format";
+import { findRows } from "../../shell/find";
+import { sectorKey } from "../../shell/sectors";
 
 export type Result = "all" | "up" | "down";
 export const RESULTS = ["all", "up", "down"] as const;

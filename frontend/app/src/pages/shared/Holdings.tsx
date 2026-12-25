@@ -2,7 +2,7 @@
  * The positions of a shared book: heaviest first, in any order the reader
  * picks, with a search and filters over them.
  *
- * The table is the portfolio's own (`portfolio/ui.tsx`), so somebody else's
+ * The table is the portfolio's own (`ui/Table.tsx`), so somebody else's
  * book reads like one's own: sortable heads on a wide page, a sort control and
  * one row a ticker on a phone. What it offers follows the grant: no returns
  * shared, no "in profit" to filter by and no column to sort on.
@@ -11,16 +11,15 @@
 import type { SharedBook, SharedPosition } from "../../api.gen";
 import { get } from "../../shell/api";
 import { DASH, money, percent } from "../../shell/format";
-import { useLang, useT } from "../../shell/i18n";
+import { maybe, useLang, useT } from "../../shell/i18n";
 import { TickerCell, useProfiles } from "../../shell/tickers";
 import { useApi } from "../../shell/useApi";
 import { useNarrow } from "../../shell/useNarrow";
 import { among, isString, useKept } from "../../shell/viewMemory";
 import { Segmented } from "../../ui/Segmented";
 import { ToggleChip } from "../../ui/Toggle";
-import { ShareBar, Signed, Table, Chip, type Column } from "../portfolio/ui";
-import "../portfolio/portfolio.css";
-import { maybe } from "../sentiment/format";
+import { Chip, toneOf } from "../../ui/Kpi";
+import { ShareBar, Signed, Table, type Column } from "../../ui/Table";
 import {
   RESULTS,
   filterRows,
@@ -253,7 +252,12 @@ export function Holdings({ book }: { book: SharedBook }) {
             wrap: true,
             badge: (row) =>
               row.pnl_pct == null ? null : (
-                <Chip value={row.pnl_pct} text={pct(row.pnl_pct, true) ?? ""} />
+                <Chip
+                  chip={{
+                    text: pct(row.pnl_pct, true) ?? "",
+                    tone: toneOf(row.pnl_pct),
+                  }}
+                />
               ),
             value: (row) =>
               (amounts ? cash(row.amounts?.value) : pct(row.weight)) ?? DASH,

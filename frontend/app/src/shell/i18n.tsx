@@ -135,6 +135,22 @@ export function known(
 }
 
 /**
+ * `t(key)`, or nothing when the catalogs have no entry for it.
+ *
+ * `useT` returns the key itself for a miss, which is the right default for a
+ * hardcoded key — a dotted key on screen is a bug report that writes itself —
+ * and the wrong one for keys built from upstream data, where Yahoo inventing a
+ * new sector spelling tomorrow must print that spelling and not
+ * `sentiment.sector_whatever`.
+ */
+export function maybe(
+  t: (key: string, slots?: Record<string, string | number>) => string,
+  key: string,
+): string | undefined {
+  return known(t, key) ? t(key) : undefined;
+}
+
+/**
  * What is drawn inside reads numbers and dates in `lang`, the copy unchanged.
  * For a chart inside a chat answer: the answer is written in the language of
  * the question, which need not be the account's, and a figure on the chart

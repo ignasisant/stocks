@@ -28,6 +28,7 @@ import { ChipMark } from "./Peers";
 import { Card, Note, Segmented } from "./ui";
 import type { CompareLine, CompareOffer, Comparison, SearchMatch } from "./types";
 // The chart and its legend are styled with the portfolio's, as the chat's are.
+import "../../ui/table.css";
 import "../portfolio/portfolio.css";
 import { DASH, percent } from "../../shell/format";
 
