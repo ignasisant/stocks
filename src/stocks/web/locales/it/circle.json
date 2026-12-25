@@ -134,5 +134,19 @@
   "circle.twr_short": "TWR",
   "circle.open_of": "Apri il portafoglio di {owner}",
   "circle.leave_of": "Smetti di vedere il portafoglio di {owner}",
-  "circle.sees_of": "Cosa vede {who}"
+  "circle.sees_of": "Cosa vede {who}",
+  "circle.kpi_top": "Le {n} maggiori",
+  "circle.find": "Cerca in questo portafoglio",
+  "circle.find_ph": "Cerca azienda, simbolo o settore",
+  "circle.result": "Risultato",
+  "circle.result_all": "Tutte",
+  "circle.result_up": "In guadagno",
+  "circle.result_down": "In perdita",
+  "circle.sector": "Settore",
+  "circle.sector_all": "Tutti i settori",
+  "circle.also_mine": "Le ho anch'io ({n})",
+  "circle.found": "{shown} di {total} posizioni · {pct} del portafoglio",
+  "circle.found_count": "{shown} di {total} posizioni",
+  "circle.found_none": "Nessuna posizione corrisponde.",
+  "circle.clear": "Rimuovi filtri"
 }

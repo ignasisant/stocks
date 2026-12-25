@@ -1,0 +1,1 @@
+function e(e){return e.toLowerCase().replaceAll(` `,`_`)}export{e as t};

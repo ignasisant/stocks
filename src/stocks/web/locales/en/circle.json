@@ -134,5 +134,19 @@
   "circle.twr_short": "TWR",
   "circle.open_of": "Open {owner}'s portfolio",
   "circle.leave_of": "Stop seeing {owner}'s portfolio",
-  "circle.sees_of": "What {who} sees"
+  "circle.sees_of": "What {who} sees",
+  "circle.kpi_top": "Top {n} positions",
+  "circle.find": "Search this portfolio",
+  "circle.find_ph": "Search company, symbol or sector",
+  "circle.result": "Result",
+  "circle.result_all": "All",
+  "circle.result_up": "In profit",
+  "circle.result_down": "At a loss",
+  "circle.sector": "Sector",
+  "circle.sector_all": "All sectors",
+  "circle.also_mine": "I hold them too ({n})",
+  "circle.found": "{shown} of {total} positions · {pct} of the portfolio",
+  "circle.found_count": "{shown} of {total} positions",
+  "circle.found_none": "No position matches.",
+  "circle.clear": "Clear filters"
 }

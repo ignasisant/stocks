@@ -37,12 +37,19 @@ export type Profile = {
   logo: string | null;
   /** The asset kind, when the server has one on file without asking Yahoo. */
   asset?: string | null;
+  is_crypto?: boolean;
+  is_fund?: boolean;
+  /** Yahoo's sector, when the server has one on file. */
+  sector?: string | null;
 };
 
 /** The route's own cap. Asking for more is a 422, not a truncated answer. */
 const CHUNK = 50;
 
 const cache = new Map<string, Profile>();
+// Neither name nor logo, but a sector or a kind on file: `useProfiles` groups by
+// it, and a cell goes on drawing the bare symbol.
+const nameless = new Map<string, Profile>();
 // Asked and answered with nothing. Kept apart from `cache` so a symbol nobody
 // has a logo for is not asked about again on every table that mentions it.
 const answered = new Set<string>();
@@ -53,7 +60,11 @@ const listeners = new Set<() => void>();
 let queue = new Set<string>();
 let scheduled = false;
 
+// Counts the answers landed, for a reader of many tickers at once.
+let landed = 0;
+
 function announce() {
+  landed += 1;
   for (const listener of listeners) listener();
 }
 
@@ -74,6 +85,8 @@ async function ask(batch: string[]) {
     });
     for (const profile of answer.profiles) {
       if (profile.logo || profile.name) cache.set(profile.ticker, profile);
+      else if (profile.sector || profile.is_fund || profile.is_crypto)
+        nameless.set(profile.ticker, profile);
     }
   } catch {
     // A logo is decoration on a link that already works, but one failed
@@ -150,6 +163,30 @@ export function useTickerProfile(ticker: string): Profile | null {
     if (key) request(key);
   }, [key]);
   return value;
+}
+
+/**
+ * What is known of a whole list, for a page that filters or groups it: asks
+ * for each once, redraws as answers land, and hands back the lookup.
+ */
+export function useProfiles(tickers: string[]): (ticker: string) => Profile | null {
+  const version = () => landed;
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    version,
+    version,
+  );
+  const wanted = [...new Set(tickers.map((one) => one.trim().toUpperCase()))].join(",");
+  useEffect(() => {
+    for (const key of wanted.split(",")) if (key) request(key);
+  }, [wanted]);
+  return (ticker) => {
+    const key = ticker.trim().toUpperCase();
+    return cache.get(key) ?? nameless.get(key) ?? null;
+  };
 }
 
 /**

@@ -30,6 +30,10 @@
   font-size: var(--ag-fs-sm);
 }
 
+.ag-kpis + .sh-note {
+  margin-top: 0.7rem;
+}
+
 .sh-back {
   display: inline-flex;
   margin: 0 0 0.75rem;
@@ -44,7 +48,7 @@
   text-decoration: none;
 }
 
-.sh-table + .sh-note {
+.sh-holdings + .sh-note {
   margin-top: 0.7rem;
 }
 
@@ -167,48 +171,40 @@
   gap: 0.5rem;
 }
 
-.sh-table {
+/* ---- positions: search and filters over the portfolio's table ---- */
+
+.sh-holdings {
   margin-top: 1rem;
-  overflow-x: auto;
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-lg);
-  background: var(--ag-surface-raised);
 }
 
-.sh-table table {
-  width: 100%;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
+.sh-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.75rem;
+  margin: 0 0 0.75rem;
 }
 
-.sh-table th,
-.sh-table td {
-  padding: 0.6rem 0.8rem;
-  border-bottom: 1px solid var(--ag-border);
-  text-align: left;
-  font-weight: 400;
-  white-space: nowrap;
+.sh-find .ag-search-field {
+  flex: 1 1 14rem;
+  max-width: 22rem;
 }
 
-.sh-table thead th {
+.sh-find .pf-dropdown {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  font-size: var(--ag-fs-md);
+}
+
+.sh-found {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 0.75rem;
   color: var(--ag-text-secondary);
-  font-size: var(--ag-fs-sm);
-}
-
-.sh-table tbody tr:last-child > * {
-  border-bottom: 0;
-}
-
-.sh-table .num {
-  text-align: right;
-}
-
-.sh-table .tone-up {
-  color: var(--ag-up);
-}
-
-.sh-table .tone-down {
-  color: var(--ag-down);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- people: one row a person, the two directions side by side ---- */
@@ -395,20 +391,27 @@
   }
 }
 
-/* A phone: the first column keeps its place while the figures scroll. */
 @container ag-main (max-width: 40rem) {
-  /* The symbol and its logo are enough on a phone: the name would push
-     the return off the screen. */
-  .sh-table .ag-tick-name {
-    display: none;
-  }
-  .sh-table th:first-child {
-    position: sticky;
-    left: 0;
-    background: var(--ag-surface-raised);
-  }
   .sh-row {
     align-items: flex-start;
+  }
+  .sh-find .ag-search-field {
+    flex-basis: 100%;
+    max-width: none;
+    scroll-margin-top: 0.75rem;
+  }
+  /* The sector and "also mine" share a line under the result. */
+  .sh-find .pf-dropdown {
+    flex: 1 1 8rem;
+    width: 0;
+  }
+  .sh-found {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    font-size: var(--ag-fs-md);
+  }
+  .sh-found .pr-btn {
+    flex: none;
   }
 }
 
@@ -416,7 +419,14 @@
   .sh-acts .pr-btn,
   .sh-acts .pr-select,
   .sh-tools .pr-btn,
-  .sh-seg button {
+  .sh-seg button,
+  .sh-found .pr-btn,
+  .sh-find .pf-dropdown {
     min-height: 44px;
+  }
+  /* 16px, or iOS zooms the page when the field opens. */
+  .sh-find .pf-dropdown,
+  .sh-find .ag-search-field {
+    font-size: 16px;
   }
 }

@@ -1,0 +1,1 @@
+var e=e=>e.normalize(`NFD`).replace(/[\u0300-\u036f]/g,``).toLowerCase();function t(t,n,r){let i=e(n.trim());return i?t.filter(t=>[t.ticker,t.symbol,...r(t)].some(t=>!!t&&e(t).includes(i))):t}export{t};
