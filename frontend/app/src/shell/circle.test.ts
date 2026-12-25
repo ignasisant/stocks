@@ -5,10 +5,13 @@ import {
   PERCENT,
   dropJoin,
   errorKey,
+  cutKey,
   facetsOf,
+  hueOf,
   isAddress,
   joinLink,
   pendingJoin,
+  peopleOf,
   presetOf,
   seesKey,
   shortDate,
@@ -176,5 +179,72 @@ describe("the words on a row", () => {
     expect(shortDate("2026-12-12T10:00:00Z", "en")).toBe("Dec 12");
     expect(shortDate(null, "en")).toBe("");
     expect(shortDate("nonsense", "en")).toBe("");
+  });
+});
+
+describe("the two directions, one row a person", () => {
+  const grant = (
+    id: string,
+    viewer: string | null,
+    status: string,
+    created = "2026-12-01",
+  ) => ({ id, viewer, preset: "percent", facets: PERCENT, status, created }) as never;
+  const offer = (id: string, owner: string, status: string, created = "2026-12-01") =>
+    ({ id, owner, preset: "all", facets: ALL, status, created }) as never;
+
+  it("joins what I give and what I am given by address, case ignored", () => {
+    const rows = peopleOf(
+      [grant("g1", "Bea@Sample.Test", "accepted")],
+      [offer("o1", "bea@sample.test", "accepted")],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.out?.id).toBe("g1");
+    expect(rows[0]?.inn?.id).toBe("o1");
+  });
+
+  it("keeps a person who is on one side only", () => {
+    const rows = peopleOf(
+      [grant("g1", "out@sample.test", "pending")],
+      [offer("o1", "in@sample.test", "accepted")],
+    );
+    expect(rows.map((p) => [p.email, !!p.inn, !!p.out])).toEqual([
+      ["in@sample.test", true, false],
+      ["out@sample.test", false, true],
+    ]);
+  });
+
+  it("leaves a link nobody took out of the people", () => {
+    expect(
+      peopleOf([grant("g1", null, "open"), grant("g2", null, "expired")], []),
+    ).toEqual([]);
+  });
+
+  it("shows the live row when one address has two", () => {
+    const rows = peopleOf(
+      [
+        grant("old", "bea@sample.test", "pending", "2026-12-01"),
+        grant("live", "bea@sample.test", "accepted", "2026-11-01"),
+      ],
+      [],
+    );
+    expect(rows[0]?.out?.id).toBe("live");
+  });
+
+  it("puts an invitation waiting on me first", () => {
+    const rows = peopleOf(
+      [],
+      [
+        offer("o1", "ana@sample.test", "accepted"),
+        offer("o2", "zoe@sample.test", "pending"),
+      ],
+    );
+    expect(rows.map((p) => p.email)).toEqual(["zoe@sample.test", "ana@sample.test"]);
+  });
+
+  it("names a cut and gives an address a steady colour", () => {
+    expect(cutKey(PERCENT, "percent")).toBe("circle.cut_pct");
+    expect(cutKey(ALL)).toBe("circle.cut_all");
+    expect(hueOf("bea@sample.test")).toBe(hueOf("bea@sample.test"));
+    expect(hueOf("bea@sample.test")).toBeLessThan(360);
   });
 });

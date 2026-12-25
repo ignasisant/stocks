@@ -15,5 +15,5 @@
   "notify.push_test_body": "This device will get your daily summary, price alerts and finished answers.",
   "notify.briefing_change": "Change time",
   "notify.circle_title": "Someone shared their portfolio with you",
-  "notify.circle_body": "{owner} invited you to see it. Open Shared with me to accept."
+  "notify.circle_body": "{owner} invited you to see it. Open Shared portfolios to accept."
 }

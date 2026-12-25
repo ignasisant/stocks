@@ -206,14 +206,14 @@ def test_an_emailed_invitation_is_found_from_the_gate(
     page.goto("/home")
     expect(_title(page, "Bring your portfolio")).to_be_visible()
     # Nobody has shared anything yet, so nothing says so.
-    expect(page.get_by_role("link", name="Shared with me")).to_have_count(0)
+    expect(page.get_by_role("link", name="Shared portfolios")).to_have_count(0)
     mine = _as(page, "GET", "/me")["email"]
     _as(owner, "POST", "/sharing/grants", {"email": mine, "preset": "percent"})
     page.goto("/home")
-    page.get_by_role("link", name="Shared with me").click()
+    page.get_by_role("link", name="Shared portfolios").click()
     _click(page, "Accept")
     expect(_title(page, "Bring your portfolio")).to_have_count(0)
     # And the smaller app keeps it in its menu.
     page.goto("/home")
     _click(page, "I don't invest yet")
-    expect(page.locator(".ag-nav").get_by_text("Shared with me")).to_have_count(1)
+    expect(page.locator(".ag-nav").get_by_text("Shared portfolios")).to_have_count(1)

@@ -1,8 +1,8 @@
 /**
  * Shared with me: the portfolios other people let this account read.
  *
- * Two views on one URL. Without a query it is the inbox — invitations to
- * accept or decline, and the portfolios already accepted. `?grant=<id>` opens
+ * Two views on one URL. Without a query it is the people (`People.tsx`): who
+ * shows this account their book and who is shown this one. `?grant=<id>` opens
  * one of them, read only. What a book shows is decided on the server, by the
  * grant (`api/routes/circle.py`): this page draws whatever fields arrive and
  * never asks for more, so a field the owner kept back is simply not there.
@@ -34,10 +34,10 @@ import {
   errorKey,
   pendingJoin,
   youSeeKey,
-  shortDate,
   summaryKey,
 } from "../../shell/circle";
 import { Icon } from "../../shell/Icon";
+import { People } from "./People";
 
 export default function Page() {
   const { params } = useRoute();
@@ -46,7 +46,7 @@ export default function Page() {
   // card (accepted, declined, dead) is what lets the inbox show again.
   const [join, setJoin] = useState(pendingJoin);
   if (grant) return <BookView id={grant} />;
-  if (!join) return <Inbox />;
+  if (!join) return <People />;
   return (
     <Join
       token={join}
@@ -154,143 +154,6 @@ function seeing(f: Facets): [boolean, string][] {
     [f.performance, f.performance ? "circle.see_returns" : "circle.see_no_returns"],
     [f.amounts, f.amounts ? "circle.see_amounts" : "circle.see_no_amounts"],
   ];
-}
-
-// ------------------------------------------------------------------ inbox
-
-function Inbox() {
-  const t = useT();
-  const query = useQuery(() => get<Offer[]>("/sharing/with-me"), []);
-  return (
-    <>
-      <h1 className="sh-title">{t("nav.shared")}</h1>
-      <p className="sh-lead">{t("circle.page_sub")}</p>
-      <Loaded query={query}>
-        {(offers, reload) => <Offers offers={offers} reload={reload} />}
-      </Loaded>
-    </>
-  );
-}
-
-function Offers({ offers, reload }: { offers: Offer[]; reload: () => void }) {
-  const t = useT();
-  const lang = useLang();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  const act = (id: string, run: () => Promise<unknown>) => {
-    setBusy(id);
-    setFailure(null);
-    run().then(
-      () => {
-        setBusy(null);
-        reload();
-      },
-      (error: unknown) => {
-        setBusy(null);
-        setFailure(t(errorKey(error)));
-      },
-    );
-  };
-  const accept = (id: string) =>
-    act(id, () =>
-      send<Offer>("POST", `/sharing/with-me/${encodeURIComponent(id)}/accept`),
-    );
-  const leave = (id: string) =>
-    act(id, () => send("DELETE", `/sharing/with-me/${encodeURIComponent(id)}`));
-
-  const pending = offers.filter((o) => o.status === "pending");
-  const accepted = offers.filter((o) => o.status === "accepted");
-  if (offers.length === 0)
-    return (
-      <section className="sh-card sh-emptycard">
-        <h2>{t("circle.empty_title")}</h2>
-        <p className="sh-lead">{t("circle.empty")}</p>
-      </section>
-    );
-  return (
-    <div className="sh-lists">
-      {pending.length > 0 && (
-        <section className="sh-card" aria-labelledby="sh-pending">
-          <h2 id="sh-pending">
-            {t("circle.pending_title")}
-            <span className="sh-count">{pending.length}</span>
-          </h2>
-          <ul className="sh-rows">
-            {pending.map((o) => (
-              <li key={o.id} className="sh-row">
-                <span className="sh-who">
-                  <b>{o.owner}</b>
-                  <span className="sh-meta">
-                    {t("circle.invites_you")} · {t(youSeeKey(o.facets, o.preset))}
-                  </span>
-                </span>
-                <span className="sh-acts">
-                  <button
-                    type="button"
-                    className="pr-btn pr-btn-p"
-                    disabled={busy !== null}
-                    onClick={() => accept(o.id)}
-                  >
-                    {t("circle.accept")}
-                  </button>
-                  <button
-                    type="button"
-                    className="pr-btn"
-                    disabled={busy !== null}
-                    onClick={() => leave(o.id)}
-                  >
-                    {t("circle.decline")}
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {accepted.length > 0 && (
-        <section className="sh-card" aria-labelledby="sh-accepted">
-          <h2 id="sh-accepted">
-            {t("circle.accepted_title")}
-            <span className="sh-count">{accepted.length}</span>
-          </h2>
-          <ul className="sh-rows">
-            {accepted.map((o) => (
-              <li key={o.id} className="sh-row">
-                <span className="sh-who">
-                  <b>{o.owner}</b>
-                  <span className="sh-meta">
-                    {t("circle.sub_accepted", {
-                      date: shortDate(o.accepted ?? o.created, lang),
-                      sees: t(youSeeKey(o.facets, o.preset)),
-                    })}
-                  </span>
-                </span>
-                <span className="sh-acts">
-                  <Link
-                    page="shared"
-                    params={{ grant: o.id }}
-                    className="pr-btn pr-btn-p"
-                  >
-                    {t("circle.open")}
-                  </Link>
-                  <button
-                    type="button"
-                    className="pr-btn"
-                    disabled={busy !== null}
-                    onClick={() => leave(o.id)}
-                  >
-                    {t("circle.leave")}
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <Failure message={failure} />
-    </div>
-  );
 }
 
 // ------------------------------------------------------------------- book

@@ -978,7 +978,7 @@ RELEASES: tuple[Release, ...] = (
             # where it sits, what it prices in). One card, sent to the page's
             # existing step; each card's detail is app-features.md.
             News(slug="deeper", icon="query_stats", step="market"),
-            # A page to go to ("Shared with me") and a capability that did not
+            # A page to go to ("Shared portfolios") and a capability that did not
             # exist: letting named people read your book. One card.
             News(slug="shared", icon="group", step="shared"),
         ),
