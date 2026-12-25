@@ -197,6 +197,97 @@ def test_the_swap_between_sec_and_world_survives_flattening():
     assert [row.ticker for row in ordered][:2] == ["MIPS.ST", "VIPS"]
 
 
+EURO = (".MC", ".DE", ".AS", ".PA")
+
+
+def _ranked(q, *, sec, world, own=(), lines=None, limit=20):
+    return [
+        row.ticker
+        for row in search.ranked(
+            q,
+            search.account_catalog([]),
+            crypto=lambda _q: [],
+            funds=lambda _q: [],
+            sec=lambda _q: sec,
+            world=lambda _q: world,
+            own=own,
+            lines=(lambda _q: lines) if lines is not None else None,
+            limit=limit,
+        )
+    ]
+
+
+def test_the_readers_line_follows_the_share_it_is_a_line_of():
+    """Wherever that share is drawn, here in the SEC tier, and inside the five
+    rows a picker shows."""
+    sec = [("SAN", "Banco Santander, S.A."), ("BSBR", "Banco Santander Brasil")]
+    sec += [(f"S{i}", f"Santander Other {i}") for i in range(4)]
+    order = _ranked(
+        "SANTANDER",
+        sec=sec,
+        world=[("SAN", "Banco Santander, S.A.", "NYSE")],
+        own=EURO,
+        lines={"SAN": ("SAN.MC", "Banco Santander, S.A.", "Madrid")},
+        limit=6,
+    )
+    assert order[:3] == ["SAN", "SAN.MC", "BSBR"]
+
+
+def test_a_line_already_drawn_is_not_drawn_twice():
+    order = _ranked(
+        "SANTANDER",
+        sec=[("SAN", "Banco Santander, S.A.")],
+        world=[("SAN.MC", "Banco Santander, S.A.", "Madrid")],
+        own=EURO,
+        lines={"SAN": ("SAN.MC", "Banco Santander, S.A.", "Madrid")},
+    )
+    assert order.count("SAN.MC") == 1
+
+
+TELEFONICA_SEC = [("VIV", "Telefonica Brasil S.A."), ("TELFY", "Telefonica S A")]
+TELEFONICA = [
+    ("TEF.MC", "Telefónica, S.A.", "Madrid"),
+    ("VIV", "Telefônica Brasil", "NYSE"),
+]
+
+
+def test_the_lookups_first_answer_leads_when_it_is_on_the_readers_exchanges():
+    """The SEC tier nails "telefonica" with Telefonica Brasil, and TEF.MC sat
+    behind it and the OTC lines."""
+    order = _ranked("TELEFONICA", sec=TELEFONICA_SEC, world=TELEFONICA, own=EURO)
+    assert order[:3] == ["TEF.MC", "VIV", "TELFY"]
+
+
+def test_without_the_readers_exchanges_the_sec_tier_keeps_its_lead():
+    order = _ranked("TELEFONICA", sec=TELEFONICA_SEC, world=TELEFONICA)
+    assert order[:3] == ["VIV", "TELFY", "TEF.MC"]
+
+
+def test_only_the_lookups_first_answer_can_lead():
+    """A leveraged product on a European exchange, further down Yahoo's list,
+    must not climb above the company it tracks."""
+    order = _ranked(
+        "NVIDIA",
+        sec=[("NVDA", "NVIDIA CORP")],
+        world=[
+            ("NVDA", "NVIDIA Corporation", "NASDAQ"),
+            ("3NVD.MI", "3x Nvidia", "Milan"),
+        ],
+        own=(".MI",),
+    )
+    assert order[:2] == ["NVDA", "3NVD.MI"]
+
+
+def test_a_typed_symbol_the_sec_tier_holds_keeps_the_lead():
+    order = _ranked(
+        "SAN",
+        sec=[("SAN", "Banco Santander, S.A.")],
+        world=[("SAN.PA", "Sanofi", "Paris")],
+        own=EURO,
+    )
+    assert order[:2] == ["SAN", "SAN.PA"]
+
+
 def test_the_analyze_row_is_last_and_carries_no_name():
     rows = search.ranked(
         "ZZQQ",

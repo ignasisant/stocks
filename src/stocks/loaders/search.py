@@ -76,8 +76,9 @@ WORLD_MEMO = SharedMemo(DATA_DIR / "symbol_search.json", ttl=30 * 86400.0, cap=5
 
 
 # Bumped when the rows a search keeps change, so a month-old answer kept under
-# the old rules is not served: v2 keeps a fund's NAV lines (MUTUALFUND).
-_WORLD_KEY_VERSION = "v2"
+# the old rules is not served: v2 keeps a fund's NAV lines (MUTUALFUND), v3
+# each share's other lines (`symbols.search_lines`).
+_WORLD_KEY_VERSION = "v3"
 
 
 def _world_key(query: str) -> str:
@@ -102,18 +103,50 @@ def world_matches(query: str) -> list[tuple[str, str, str]]:
         return []
     shared = not symbols.is_isin(key)
     if shared and (hit := WORLD_MEMO.get(_world_key(key))) is not None:
-        for symbol, _, _, quote_type in hit:
+        for symbol, _, _, quote_type, _ in hit:
             funds.remember(symbol, quote_type)  # the row's label, as on a miss
-        return [(s, n, x) for s, n, x, _ in hit]
+        return [(s, n, x) for s, n, x, _, of in hit if not of]
     try:
-        rows = symbols.search_rows(key, limit=6)
+        lines = symbols.search_lines(key, limit=6)
     except Exception:
         return []
-    if shared and rows:
-        WORLD_MEMO.put(_world_key(key), rows)
+    if shared and lines:
+        WORLD_MEMO.put(_world_key(key), lines)
+    rows = [row[:4] for row in lines if not row[4]]
     if not shared and not any(not symbols.on_floor(s) for s, _, _, _ in rows):
         rows = [*_fund_by_isin(key), *rows]
     return [(s, n, x) for s, n, x, _ in rows]
+
+
+def world_lines(query: str, currency: str) -> dict[str, tuple[str, str, str]]:
+    """The line of each share `world_matches` listed that a reader holding
+    `currency` buys: `{listed symbol: (symbol, name, exchange)}`.
+
+    Yahoo ranks the New York line of Santander first, and `world_matches`
+    keeps one row an issuer, so a euro reader was offered SAN in dollars and
+    never SAN.MC. The first line in Yahoo's order on the reader's exchanges is
+    the one given, and none for a share already listed on one of them.
+
+    Read from the shared answer `world_matches` kept, never asked for: the
+    answer is the same for every reader, and only this pick depends on who
+    reads. An ISIN has no shared answer and gets none.
+    """
+    from stocks.data import symbols
+
+    key = query.strip().upper()
+    venues = symbols.venues_in(currency)
+    if not venues or symbols.is_isin(key):
+        return {}
+    found: dict[str, tuple[str, str, str]] = {}
+    for symbol, name, exchange, _, of in WORLD_MEMO.get(_world_key(key)) or ():
+        if (
+            of
+            and of not in found
+            and symbols.line_suffix(symbol) in venues
+            and symbols.line_suffix(of) not in venues
+        ):
+            found[of] = (symbol, name, exchange)
+    return found
 
 
 def _fund_by_isin(isin: str) -> list[tuple[str, str, str, str]]:

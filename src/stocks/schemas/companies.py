@@ -151,6 +151,14 @@ class SearchMatch(BaseModel):
         description="favorite | held | '' — only own-list rows carry one.",
     )
     exchange: str = Field(default="", description="Venue, worldwide rows only.")
+    line_of: str = Field(
+        default="",
+        description=(
+            "The ticker of the row just above, when this row is the same share "
+            "on an exchange of the reader's currency (SAN.MC under SAN). Drawn "
+            "with that row, whatever tier answered it."
+        ),
+    )
     asset: str | None = Field(
         default=None,
         description=(

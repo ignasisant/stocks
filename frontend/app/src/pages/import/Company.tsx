@@ -27,6 +27,14 @@ function offered(matches: Match[]): Match[] {
   return real.length > 0 ? real : matches;
 }
 
+/** Where a row lists. The SEC's map names no exchange, and its rows are all
+ *  American lines in dollars: said, so "SAN" reads apart from "SAN.MC · Madrid"
+ *  beside it. */
+function market(t: ReturnType<typeof useT>, match: Match): string {
+  if (match.exchange) return match.exchange;
+  return match.kind === "sec" ? t("import.rv_company_us") : "";
+}
+
 /** The mark of a company in a row that is itself a button. */
 export function Mark({ ticker }: { ticker: string }) {
   const profile = useTickerProfile(ticker);
@@ -162,7 +170,7 @@ export function Company({
               <span className="ims-row-text">
                 <span className="ims-row-title">{match.name || match.ticker}</span>
                 <span className="ims-row-sub">
-                  {[match.ticker, match.exchange].filter(Boolean).join(" · ")}
+                  {[match.ticker, market(t, match)].filter(Boolean).join(" · ")}
                 </span>
               </span>
             </button>

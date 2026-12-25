@@ -151,6 +151,7 @@ from stocks.loaders.search import (
     related,
     sec_matches,
     sec_title,
+    world_lines,
     world_matches,
 )
 
@@ -272,6 +273,7 @@ __all__ = [
     "valuation",
     "watchlist_closes",
     "window_closes",
+    "world_lines",
     "world_matches",
     "WORLD_MEMO",
 ]

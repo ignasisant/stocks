@@ -3781,6 +3781,7 @@ export type SearchMatch = {
   "kind": string;
   "mark": string;
   "exchange": string;
+  "line_of": string;
   "asset": string | null;
 };
 

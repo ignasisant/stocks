@@ -452,6 +452,7 @@
   "import.rv_company": "Company",
   "import.rv_company_hint": "Apple, AAPL or ISIN",
   "import.rv_company_none": "We can't find that company. Try its ticker or ISIN.",
+  "import.rv_company_us": "US · USD",
   "import.rv_companies": "Companies in this statement",
   "import.rv_change": "Change",
   "import.rv_currency": "Currency",

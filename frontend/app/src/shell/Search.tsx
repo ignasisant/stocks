@@ -35,6 +35,8 @@ type Match = {
   /** favorite | held | "" — own-list rows only. */
   mark: string;
   exchange: string;
+  /** The row above, when this is the same share on the reader's own market. */
+  line_of?: string;
   /**
    * What kind of thing the symbol is (`shell/assets.ts`), or "fund" when the
    * server knows no more than that. Null when nothing on file says — no pill
@@ -424,10 +426,12 @@ function Found({
   }
   // One run per tier: a listbox may hold only options and groups, so the
   // caption becomes the group's name rather than a paragraph between rows.
+  // Another line of the row above stays in that row's run, whatever tier it
+  // came from: a caption of its own would cut the tier in two around it.
   const runs: { kind: string; start: number; rows: Match[] }[] = [];
   rows.forEach((match, index) => {
     const last = runs[runs.length - 1];
-    if (last && last.kind === match.kind) last.rows.push(match);
+    if (last && (last.kind === match.kind || match.line_of)) last.rows.push(match);
     else runs.push({ kind: match.kind, start: index, rows: [match] });
   });
   return (
