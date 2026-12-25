@@ -21,7 +21,7 @@ from yfinance.exceptions import YFRateLimitError
 
 from stocks import atomic, obs
 from stocks.config import DATA_DIR, ticker_aliases
-from stocks.data import funds, profiles, twelvedata
+from stocks.data import funds, profiles, split_fold, twelvedata
 from stocks.data.crypto import COINGECKO_IDS, is_currency_pair, split_pair
 from stocks.data.fx import rates_range
 from stocks.data.http import get_json
@@ -664,6 +664,9 @@ def info(ticker: str) -> dict:
 # raising — the caller's fallback is the plain oversell error it would have
 # shown anyway.
 _splits_memo: dict[str, list[tuple[str, float]]] = {}
+# symbol -> the day of the last split its bars carry unapplied
+# (`data.split_fold`), as `splits` last read them.
+_unapplied: dict[str, str] = {}
 _splits_lock = threading.Lock()
 
 # Lookups below Yahoo left without an answer: throttled, failed, or no bars at
@@ -811,7 +814,9 @@ def splits(ticker: str) -> list[tuple[str, float]]:
     """[(YYYY-MM-DD, ratio), …] for `ticker`, oldest first; [] when unknown.
 
     Ratios are Yahoo's: 20.0 for a 20-for-1 forward split, 0.1 for a 1-for-10
-    reverse one.
+    reverse one. So are the days, except for a split Yahoo stamped and never
+    applied to its bars: that one is dated where the bars step, since a fill
+    on a day between the two is already in the new shares.
     """
     key = resolve(ticker)
     if split_pair(key):
@@ -858,15 +863,24 @@ def splits(ticker: str) -> list[tuple[str, float]]:
         _not_answered()
         obs.warn("yahoo.splits_blank", ticker=key)
         return []  # not cached: a blank is not an answer
-    series = bars["Stock Splits"] if "Stock Splits" in bars else pd.Series(dtype=float)
+    _, late = split_fold.fold(bars)
     events = [
-        (str(when.date()), float(ratio))
-        for when, ratio in zip(pd.DatetimeIndex(series.index), series, strict=True)
-        if ratio and float(ratio) > 0
+        (str(late.get(when, when).date()), ratio)
+        for when, ratio in split_fold.stamped(bars)
     ]
     events.sort()
     with _splits_lock:
         _splits_memo[key] = events
+    if late:
+        obs.warn_once(
+            "yahoo.split_unapplied", key, ticker=key, splits=[str(d.date()) for d in late]
+        )
+        with _close_lock:
+            _unapplied[key] = str(max(late).date())
+            # Read before the split was known to be missing from the bars.
+            for memo in (_close_memo, _range_memo):
+                for asked_for in [k for k in memo if k[0] == key]:
+                    del memo[asked_for]
     return events
 
 
@@ -888,17 +902,23 @@ def close_on(ticker: str, day: str) -> float | None:
     (see portfolio.fees): a pre-split execution divided by this close gives
     the split factor the ledger is missing, and a dividend adjustment would
     blur that ratio by years of yield.
+
+    Where `splits` found one Yahoo never applied to the bars, the window runs
+    on past it, so the bars themselves say whether it is still missing.
     """
     key = (resolve(ticker), day)
     with _close_lock:
         if key in _close_memo:
             return _close_memo[key]
+        late = _unapplied.get(key[0], "")
     if unaskable(key[0]) or unlisted({ticker, key[0]}):
         return None
     if throttle_remaining():
         return _close_fallback(ticker, key[0], day)
     start = (pd.Timestamp(day) - pd.Timedelta(days=10)).date().isoformat()
     end = (pd.Timestamp(day) + pd.Timedelta(days=1)).date().isoformat()
+    if late >= day:
+        end = (pd.Timestamp(late) + pd.Timedelta(days=10)).date().isoformat()
     asked = yf.Ticker(key[0])
     try:
         df = retry(
@@ -922,6 +942,7 @@ def close_on(ticker: str, day: str) -> float | None:
         obs.warn("yahoo.close_on_blank", ticker=key[0])
         return _close_fallback(ticker, key[0], day)  # not cached, as above
     close, bar = None, None
+    df, _ = split_fold.fold(df)
     if "Close" in df:
         series = df["Close"].dropna()
         series = series[series.index.map(lambda ts: str(pd.Timestamp(ts).date()) <= day)]
@@ -1005,6 +1026,7 @@ def fetch_history(ticker: str, period: str = "1y", interval: str = "1d") -> pd.D
         blank = _eod_fallback([ticker], {ticker: symbol}, period, False, None)
         if blank and ticker in blank:
             return blank[ticker]
+    df, _ = split_fold.fold(df)
     df.index.name = "Date"
     first = _first_trade(handle) if not df.empty else None
     if first:
@@ -1132,6 +1154,7 @@ def fetch_many(
                 interval=interval,
                 group_by="ticker",
                 auto_adjust=auto_adjust,
+                actions=True,  # in the same response; `split_fold` reads them
                 progress=False,
                 threads=min(DOWNLOAD_THREADS, len(symbols)),
             )
@@ -1177,7 +1200,9 @@ def fetch_many(
             )
         except KeyError:
             continue
-        df = df.dropna(how="all")
+        prices = [c for c in df.columns if c not in split_fold.ACTIONS]
+        df, _ = split_fold.fold(df.dropna(how="all", subset=prices))
+        df = df[prices]
         if not df.empty:
             df.index.name = "Date"
             out[t] = df
