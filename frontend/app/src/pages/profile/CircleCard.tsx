@@ -13,7 +13,7 @@
  * not buried in a policy.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Facets, Grant, LinkMade } from "../../api.gen";
 import { get, send } from "../../shell/api";
 import { useLang, useT } from "../../shell/i18n";
@@ -130,6 +130,13 @@ export function CircleCard() {
   const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const reload = query.state === "loaded" ? query.reload : () => undefined;
+  // "Invite someone" on the shared page lands here (`#compartir`): the card is
+  // far down the tab, so it is brought into view once it has its list.
+  const ready = query.state === "loaded";
+  useEffect(() => {
+    if (!ready || window.location.hash !== "#compartir") return;
+    document.getElementById("compartir")?.scrollIntoView({ block: "start" });
+  }, [ready]);
 
   const run = (key: string, call: () => Promise<unknown>, done?: () => void) => {
     setBusy(key);
@@ -227,7 +234,7 @@ export function CircleCard() {
   };
 
   return (
-    <Card title={t("circle.card_title")} sub={t("circle.card_sub")}>
+    <Card id="compartir" title={t("circle.card_title")} sub={t("circle.card_sub")}>
       <div className="pr-circle">
         <p className="pr-circle-priv">
           <Icon name="lock" size={16} />

@@ -52,6 +52,7 @@ type Identity = {
 /** The anchors that name a tab: the section words, not the tab ids. */
 const ANCHORS: Record<string, string> = {
   preferencias: "prefs",
+  compartir: "prefs",
   avisos: "notify",
   apps: "mcp",
 };

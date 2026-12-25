@@ -1,5 +1,5 @@
 /*
- * Shared with me: the inbox and a read-only book.
+ * Shared portfolios: the people (both directions) and a read-only book.
  *
  * Full width of the main column (no cap on the page); only a sentence of copy
  * keeps a measure. Laid out by container queries on `ag-main`, so it narrows
@@ -211,6 +211,190 @@
   color: var(--ag-down);
 }
 
+/* ---- people: one row a person, the two directions side by side ---- */
+
+.sh-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.sh-tools .pr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.sh-seg {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-surface-raised);
+}
+
+.sh-seg button {
+  min-height: 34px;
+  padding: 0 0.7rem;
+  border: 1px solid transparent;
+  border-radius: calc(var(--ag-radius-md) - 2px);
+  background: none;
+  color: var(--ag-text-secondary);
+  font: inherit;
+  font-size: var(--ag-fs-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sh-seg button[aria-pressed="true"] {
+  border-color: var(--ag-border-field);
+  background: var(--ag-surface-brand-band);
+  color: var(--ag-text-primary);
+}
+
+.sh-seg button span {
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.sh-seg button:focus-visible {
+  outline: 2px solid var(--ag-brand-accent);
+  outline-offset: 1px;
+}
+
+.sh-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sh-person {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--ag-border);
+}
+
+.sh-person:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.sh-person:last-child {
+  padding-bottom: 0;
+}
+
+.sh-face {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  min-width: 0;
+}
+
+.sh-face b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sh-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: hsl(var(--sh-hue) 45% 38%);
+  color: var(--ag-on-brand);
+  font-size: var(--ag-fs-md);
+  font-weight: 600;
+}
+
+.sh-dirs {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sh-dir {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.9rem;
+  min-width: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-surface-sunken);
+}
+
+.sh-dir-off {
+  border: 1px dashed var(--ag-border-field);
+  background: none;
+}
+
+.sh-txt {
+  display: grid;
+  flex: 1 1 11rem;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.sh-ask {
+  font-size: var(--ag-fs-md);
+  overflow-wrap: anywhere;
+}
+
+.sh-way {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+}
+
+.sh-val {
+  font-weight: 600;
+}
+
+.sh-dir .sh-acts {
+  align-items: center;
+}
+
+.sh-dir .tone-up {
+  color: var(--ag-up);
+}
+
+.sh-dir .tone-down {
+  color: var(--ag-down);
+}
+
+.sh-quiet {
+  border-color: transparent;
+  background: none;
+}
+
+.sh-wait {
+  display: inline-block;
+  width: 4.5rem;
+  height: 0.7em;
+  margin-right: 0.4rem;
+  border-radius: 999px;
+  background: var(--ag-surface-hover);
+  vertical-align: middle;
+}
+
+@container ag-main (min-width: 56rem) {
+  .sh-dirs {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
 /* A phone: the first column keeps its place while the figures scroll. */
 @container ag-main (max-width: 40rem) {
   /* The symbol and its logo are enough on a phone: the name would push
@@ -229,7 +413,10 @@
 }
 
 @media (pointer: coarse) {
-  .sh-acts .pr-btn {
+  .sh-acts .pr-btn,
+  .sh-acts .pr-select,
+  .sh-tools .pr-btn,
+  .sh-seg button {
     min-height: 44px;
   }
 }

@@ -7,7 +7,7 @@
  * own language, and anything unmatched falls back to the generic line.
  */
 
-import type { Facets } from "../api.gen";
+import type { Facets, Grant, Offer } from "../api.gen";
 import { ApiError } from "./api";
 
 export const PRESETS = ["percent", "all", "custom"] as const;
@@ -135,4 +135,66 @@ export function dropJoin(): void {
 /** The address an owner hands out for a token. */
 export function joinLink(origin: string, token: string): string {
   return `${origin}/shared#join=${token}`;
+}
+
+// ------------------------------------------------------------ people, both ways
+
+/** One person and the two directions with them: what they let this account
+ * read (`inn`, an offer) and what this account lets them read (`out`, a
+ * grant). Either can be missing; the two never depend on each other. */
+export type Person = { email: string; inn: Offer | null; out: Grant | null };
+
+/** An accepted row says more than a pending one, and a newer more than an older. */
+function better<T extends { status: string; created: string }>(a: T | null, b: T): T {
+  if (a === null) return b;
+  const rank = (row: T) => (row.status === "accepted" ? 1 : 0);
+  if (rank(a) !== rank(b)) return rank(a) > rank(b) ? a : b;
+  return b.created > a.created ? b : a;
+}
+
+/**
+ * The owner's list and the viewer's list joined by address, one row a person.
+ *
+ * A link nobody has taken (`viewer` null, `open` or `expired`) is nobody yet:
+ * it stays in Settings, where links are made. Two rows for one address (an
+ * invitation and a link they took) show as the one that is live. Those who are
+ * waiting on the reader come first, then by address.
+ */
+export function peopleOf(grants: Grant[], offers: Offer[]): Person[] {
+  const byEmail = new Map<string, Person>();
+  const at = (raw: string) => {
+    const email = raw.trim().toLowerCase();
+    let person = byEmail.get(email);
+    if (!person) {
+      person = { email, inn: null, out: null };
+      byEmail.set(email, person);
+    }
+    return person;
+  };
+  for (const offer of offers) {
+    const person = at(offer.owner);
+    person.inn = better(person.inn, offer);
+  }
+  for (const grant of grants) {
+    if (!grant.viewer) continue;
+    if (grant.status !== "pending" && grant.status !== "accepted") continue;
+    const person = at(grant.viewer);
+    person.out = better(person.out, grant);
+  }
+  const waiting = (p: Person) => (p.inn?.status === "pending" ? 0 : 1);
+  return [...byEmail.values()].sort(
+    (a, b) => waiting(a) - waiting(b) || a.email.localeCompare(b.email),
+  );
+}
+
+/** The noun for a cut, as a row's headline: what is shown, not who sees it. */
+export function cutKey(facets: Facets, preset?: string): string {
+  return seesKey(facets, preset).replace("circle.sees_", "circle.cut_");
+}
+
+/** A steady hue for an address, so a face keeps its colour between visits. */
+export function hueOf(email: string): number {
+  let sum = 0;
+  for (const ch of email) sum = (sum * 31 + (ch.codePointAt(0) ?? 0)) % 360;
+  return sum;
 }
