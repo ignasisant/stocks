@@ -7,25 +7,18 @@
  * grant (`api/routes/circle.py`): this page draws whatever fields arrive and
  * never asks for more, so a field the owner kept back is simply not there.
  *
- * Full width, tickers as logo + link like everywhere, percentages tight, money
- * only where the grant sent it.
+ * Full width, percentages tight, money only where the grant sent it. The
+ * positions, with their order, search and filters, are `Holdings.tsx`.
  */
 
 import { useState } from "react";
 import "./shared.css";
-import type {
-  Facets,
-  LinkPreview,
-  Offer,
-  SharedBook,
-  SharedPosition,
-} from "../../api.gen";
+import type { Facets, LinkPreview, Offer, SharedBook } from "../../api.gen";
 import { ApiError, get, send } from "../../shell/api";
 import { Loaded } from "../../shell/Layout";
 import { useLang, useT } from "../../shell/i18n";
 import { DASH, money, percent } from "../../shell/format";
 import { Link, navigate, useRoute } from "../../shell/router";
-import { TickerCell } from "../../shell/tickers";
 import { useApi as useQuery } from "../../shell/useApi";
 import { Failure } from "../../ui/Settings";
 import { Kpi, KpiGrid, toneOf } from "../../ui/Kpi";
@@ -37,7 +30,12 @@ import {
   summaryKey,
 } from "../../shell/circle";
 import { Icon } from "../../shell/Icon";
+import { Holdings } from "./Holdings";
+import { topWeight } from "./rows";
 import { People } from "./People";
+
+/** The biggest few, whose joint weight says how concentrated a book is. */
+const TOP = 5;
 
 export default function Page() {
   const { params } = useRoute();
@@ -176,7 +174,7 @@ function BookView({ id }: { id: string }) {
       {gone ? (
         <p className="sh-empty">{t("circle.gone")}</p>
       ) : (
-        <Loaded query={query}>{(book) => <Book book={book} />}</Loaded>
+        <Loaded query={query}>{(book) => <Book key={book.grant} book={book} />}</Loaded>
       )}
     </>
   );
@@ -192,21 +190,26 @@ function Book({ book }: { book: SharedBook }) {
     money(v, { lang, currency: book.base }) ?? DASH;
   const perf = book.performance;
   const amounts = book.amounts;
+  const top = book.positions.length > TOP ? topWeight(book.positions, TOP) : null;
   const withAmounts = book.positions.some((p) => p.amounts);
 
   return (
     <>
       <h1 className="sh-title">{t("circle.title_of", { owner: book.owner })}</h1>
-      <p className="sh-lead">
-        {t(summaryKey(f))} · {t("circle.positions", { n: book.count })}
-      </p>
+      {/* The banner says what is shown and the tiles how many; a book that
+          shares only its count has no tiles, so the line says it. */}
+      {f.composition === "count" && (
+        <p className="sh-lead">
+          {t(summaryKey(f))} · {t("circle.positions", { n: book.count })}
+        </p>
+      )}
       <div className="sh-banner" role="note">
         <Icon name="lock" size={16} />
         <span>
           {t("circle.read_only", { owner: book.owner })} · {t(youSeeKey(f))}
         </span>
       </div>
-      {(perf || amounts) && (
+      {(perf || amounts || top !== null) && (
         <KpiGrid>
           {amounts && (
             <>
@@ -235,115 +238,19 @@ function Book({ book }: { book: SharedBook }) {
               />
             </>
           )}
-          {!amounts && (
-            <Kpi label={t("circle.kpi_positions")} value={String(book.count)} />
+          <Kpi label={t("circle.kpi_positions")} value={String(book.count)} />
+          {top !== null && (
+            <Kpi label={t("circle.kpi_top", { n: TOP })} value={pct(top)} />
           )}
         </KpiGrid>
       )}
       {book.unpriced > 0 && (
         <p className="sh-note">{t("circle.unpriced", { n: book.unpriced })}</p>
       )}
-      {book.positions.length > 0 && (
-        <div
-          className="sh-table"
-          role="region"
-          aria-label={t("circle.positions", { n: book.count })}
-        >
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{t("circle.col_holding")}</th>
-                <th scope="col" className="num">
-                  {t("circle.col_weight")}
-                </th>
-                {f.performance && (
-                  <>
-                    <th scope="col" className="num">
-                      {t("circle.col_total")}
-                    </th>
-                    <th scope="col" className="num">
-                      {t("circle.col_day")}
-                    </th>
-                    <th scope="col" className="num">
-                      {t("circle.col_week")}
-                    </th>
-                    <th scope="col" className="num">
-                      {t("circle.col_month")}
-                    </th>
-                  </>
-                )}
-                {withAmounts && (
-                  <>
-                    <th scope="col" className="num">
-                      {t("circle.col_cost")}
-                    </th>
-                    <th scope="col" className="num">
-                      {t("circle.col_value")}
-                    </th>
-                    <th scope="col" className="num">
-                      {t("circle.col_gain")}
-                    </th>
-                  </>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {book.positions.map((p) => (
-                <Row
-                  key={p.ticker}
-                  p={p}
-                  perf={f.performance}
-                  amounts={withAmounts}
-                  pct={pct}
-                  cash={cash}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {book.positions.length > 0 && <Holdings book={book} />}
       {!withAmounts && book.positions.length > 0 && (
         <p className="sh-note">{t("circle.no_amounts")}</p>
       )}
     </>
-  );
-}
-
-function Row({
-  p,
-  perf,
-  amounts,
-  pct,
-  cash,
-}: {
-  p: SharedPosition;
-  perf: boolean;
-  amounts: boolean;
-  pct: (v: number | null | undefined, signed?: boolean) => string;
-  cash: (v: number | null | undefined) => string;
-}) {
-  const tone = (v: number | null | undefined) => `tone-${toneOf(v)}`;
-  return (
-    <tr>
-      <th scope="row">
-        <TickerCell ticker={p.ticker} />
-      </th>
-      <td className="num">{pct(p.weight)}</td>
-      {perf && (
-        <>
-          <td className={`num ${tone(p.pnl_pct)}`}>{pct(p.pnl_pct, true)}</td>
-          <td className={`num ${tone(p.day_pct)}`}>{pct(p.day_pct, true)}</td>
-          <td className={`num ${tone(p.week_pct)}`}>{pct(p.week_pct, true)}</td>
-          <td className={`num ${tone(p.month_pct)}`}>{pct(p.month_pct, true)}</td>
-        </>
-      )}
-      {amounts && (
-        <>
-          <td className="num">{cash(p.amounts?.cost)}</td>
-          <td className="num">{cash(p.amounts?.value)}</td>
-          <td className={`num ${tone(p.amounts?.pnl)}`}>{cash(p.amounts?.pnl)}</td>
-        </>
-      )}
-    </tr>
   );
 }
