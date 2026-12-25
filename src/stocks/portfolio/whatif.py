@@ -147,7 +147,7 @@ class Replay:
 def replay(*, db: Path, prefs_path: Path, today: date | None = None) -> Replay | None:
     """The account's ledger replayed under its tax residence's matching rule
     and currency, or None without a ledger."""
-    from stocks.portfolio import dividends, tax
+    from stocks.portfolio import dividends, tax, transfers
     from stocks.portfolio.ledger import all_transactions
     from stocks.portfolio.positions import build
     from stocks.portfolio.tax import prefs as tax_prefs
@@ -158,6 +158,11 @@ def replay(*, db: Path, prefs_path: Path, today: date | None = None) -> Replay |
     txs = all_transactions(db) if db.exists() else []
     if not txs:
         return None
+    # One name per security settled now, on the rows the account really has. A
+    # simulated sale is evidence of nothing, but relabelled along with them it
+    # counted as some: in euros under a bare US symbol it read as another
+    # company's code, and the ISIN rows it was selling fell out of the position.
+    txs = transfers.relabel(txs)
     positions, realized = build(txs, base=jur.currency, matching=jur.matching,
                                 switches=jur.defers_fund_switches)
     day = (today or date.today()).isoformat()

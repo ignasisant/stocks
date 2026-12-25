@@ -14,6 +14,7 @@ from datetime import date
 import pytest
 
 from stocks.chat import a2ui, whatif
+from stocks.portfolio import positions, transfers
 from stocks.portfolio.ledger import Transaction, add_many
 
 TODAY = date(2026, 9, 29)
@@ -65,6 +66,47 @@ def test_a_buy_booked_today_is_held_when_today_s_sale_replays(book):
     sale = _sale(book)
     assert (sale.held, sale.shares) == (25.0, 25.0)
     assert sale.gain == pytest.approx(25 * 150.0 - 2200.0 - 700.0)
+
+
+@pytest.fixture
+def two_brokers(tmp_path, monkeypatch):
+    """One share under two names: a symbol in dollars at one broker, the bare
+    ISIN in euros at the other. The replay joins them into one position."""
+    monkeypatch.setattr(
+        transfers, "_yahoo", lambda t: {"US67066G1040": "NVDA"}.get(t, t.upper()))
+    monkeypatch.setattr(positions, "prefetch", lambda *a, **kw: None)
+    monkeypatch.setattr(
+        positions, "converter", lambda base="EUR": lambda amount, ccy, day: amount)
+    db = tmp_path / "portfolio.db"
+    prefs = tmp_path / "prefs.json"
+    prefs.write_text(json.dumps({"tax_residence": "ES"}))
+    add_many([
+        Transaction("2025-01-02", "US67066G1040", "buy", 6, 200.0, "EUR"),
+        Transaction("2025-02-03", "NVDA", "buy", 2, 300.0, "USD"),
+        Transaction("2026-09-22", "US67066G1040", "buy", 1, 160.0, "EUR"),
+    ], db)
+    return whatif.replay(db=db, prefs_path=prefs, today=TODAY)
+
+
+@pytest.mark.parametrize("currency", ["EUR", "USD"])
+def test_a_sale_in_another_currency_keeps_the_two_brokers_shares_joined(
+    two_brokers, currency
+):
+    """Prod 2026-12-25: the harvest sells in the book's euros, and a euro row
+    under a bare US symbol read as another company's own code, which split
+    the position back in two: "sell of 8.69 exceeds held 2.35", a 500."""
+    sale = two_brokers.scenario("NVDA", 9, 150.0, currency)
+    assert (sale.held, sale.shares) == (9.0, 9.0)
+    assert sale.gain == pytest.approx(9 * 150.0 - (6 * 200 + 2 * 300 + 160))
+
+
+def test_part_of_a_joined_holding_sells_the_oldest_lot_of_either_broker(two_brokers):
+    """No error gave this one away: two shares fit in the dollar lot alone,
+    so the split position sold those (-300) and not the older ones."""
+    sale = two_brokers.scenario("NVDA", 2, 150.0, "EUR")
+    assert sale.gain == pytest.approx(-100.0)
+    # The share bought last week under the ISIN defers the loss of one of them.
+    assert sale.blocked == pytest.approx(50.0)
 
 
 def test_a_count_is_asked_with_the_holding_s_size(book):
