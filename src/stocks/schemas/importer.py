@@ -288,6 +288,14 @@ class ImportPreview(BaseModel):
             "statement the model read, and only where the closes could be asked."
         ),
     )
+    prices_unasked: bool = Field(
+        default=False,
+        description=(
+            "The rows' prices could not be held to their days' closes (Yahoo "
+            "cooling down, or out of time), so a misread price was not asked "
+            "about. The page says so before the reader confirms."
+        ),
+    )
 
 
 class ImportResult(BaseModel):

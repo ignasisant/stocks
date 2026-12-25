@@ -19,8 +19,10 @@ own. A gap the size of a later split is the split's. In a currency quoted in
 hundredths (pence), a hundredfold is the unit.
 
 One bulk request for the whole statement, bounded, and nothing when Yahoo is
-throttled: "could not ask" is not a doubt. A warning, never an error: the row
-still imports, and the reader is asked about it first.
+throttled: "could not ask" is not a doubt. It is not a pass either: `review`
+says so (`Reviewed.unasked`) and the page tells the reader the prices were not
+held to the market, rather than confirming a book nobody checked. A warning,
+never an error: the row still imports, and the reader is asked about it first.
 """
 
 from __future__ import annotations
@@ -41,8 +43,11 @@ from stocks.portfolio.validate import Checked, Issue
 
 ISSUE = "validate.price_doubt"
 # The bulk download's own clock. Under the page's patience: the preview has
-# lookups of its own before this one.
-BUDGET_S = 6.0
+# lookups of its own before this one. Six seconds was what a warm host needs;
+# a cold one with fifty names ran past it and the check vanished unsaid.
+BUDGET_S = 9.0
+# What the wait around it adds, so the download's own verdict is the one read.
+_GRACE_S = 1.0
 # The most names one statement is priced for; the rest are not doubted. They go
 # in one bulk request, so this caps its size and not a count of round trips.
 MAX_NAMES = 150
@@ -146,8 +151,19 @@ def _in_units(closed, currency: str):
     return close
 
 
-def find(rows: list[Checked]) -> dict[int, PriceDoubt]:
-    """`id(row)` -> `PriceDoubt`, for the rows whose own day denies them."""
+@dataclass(frozen=True)
+class Reviewed:
+    """What holding a statement's prices to the market came to."""
+
+    doubted: int  # rows warned about
+    unasked: bool  # there were prices to hold, and the closes could not be had
+
+
+def find(rows: list[Checked]) -> dict[int, PriceDoubt] | None:
+    """`id(row)` -> `PriceDoubt`, for the rows whose own day denies them.
+
+    None when there were prices to ask about and no close came back: Yahoo is
+    cooling down, or the download ran out of time."""
     names: dict[venue.Key, list[Checked]] = {}
     for c in rows:
         tx = c.tx
@@ -156,8 +172,10 @@ def find(rows: list[Checked]) -> dict[int, PriceDoubt]:
         ):
             names.setdefault((tx.ticker, tx.currency), []).append(c)
     names = dict(sorted(names.items())[:MAX_NAMES])
-    if not names or fetch.throttle_remaining() > 0:
+    if not names:
         return {}
+    if fetch.throttle_remaining() > 0:
+        return None
     oldest = min(c.tx.date for group in names.values() for c in group)
     bars = _within(
         lambda: fetch.fetch_many(
@@ -169,10 +187,12 @@ def find(rows: list[Checked]) -> dict[int, PriceDoubt]:
             trip=False,
             alert=False,
         ),
-        BUDGET_S,
+        BUDGET_S + _GRACE_S,
         {},
         names=len(names),
     )
+    if not any(not frame.empty for frame in bars.values()):
+        return None
     found: dict[int, PriceDoubt] = {}
     for (ticker, currency), group in names.items():
         if ticker not in bars or bars[ticker].empty:
@@ -212,13 +232,22 @@ def _said(value: float) -> str:
 
 
 def flag(rows: list[Checked], doubted: list[str]) -> int:
-    """Warn on each row whose price is doubted; how many there were. A name
-    already in doubt (`doubts`) gets one question, not two."""
+    """Warn on each row whose price is doubted; how many there were."""
+    return review(rows, doubted).doubted
+
+
+def review(rows: list[Checked], doubted: list[str]) -> Reviewed:
+    """Warn on each row whose price is doubted, and say whether the market
+    could be asked at all. A name already in doubt (`doubts`) gets one
+    question, not two."""
     try:
         found = find([c for c in rows if c.tx.ticker not in doubted])
     except Exception as exc:  # noqa: BLE001 — a check, never the preview's failure
         obs.error("api.import_price_doubt_failed", exc)
-        return 0
+        return Reviewed(0, True)
+    if found is None:
+        obs.warn("import.price_doubts_unasked", rows=len(rows))
+        return Reviewed(0, True)
     if len(found) > MAX_ROWS:
         obs.warn("import.price_doubts_many", n=len(found), rows=len(rows))
     hit = [c for c in rows if id(c) in found][:MAX_ROWS]
@@ -246,4 +275,4 @@ def flag(rows: list[Checked], doubted: list[str]) -> int:
             key=c.tx.date,
             off=round(c.tx.price / doubt.close, 3),
         )
-    return len(hit)
+    return Reviewed(len(hit), False)

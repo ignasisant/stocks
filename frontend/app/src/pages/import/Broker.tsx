@@ -39,9 +39,12 @@ export function BrokerField({
   preview,
   onChange,
   disabled = false,
+  asked = false,
 }: {
   platforms: Platform[];
   preview: Preview;
+  /** The screen's own title already asks: the label is for a screen reader. */
+  asked?: boolean;
   /** The origin as the ledger stores it; "" until one is named. */
   onChange: (origin: string) => void;
   disabled?: boolean;
@@ -65,7 +68,7 @@ export function BrokerField({
 
   return (
     <div className="im-broker">
-      <label className="im-label" htmlFor="im-broker">
+      <label className={asked ? "ag-sr" : "im-label"} htmlFor="im-broker">
         {t("import.broker")}
       </label>
       <div className="im-broker-row">

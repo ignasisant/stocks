@@ -27,10 +27,10 @@ def test_the_example_statement_goes_in_and_comes_back_out(page: Page, sign_in):
     commit.click()
 
     receipt = page.get_by_text(
-        re.compile(r"^Imported \d+; your portfolio now holds \d+\.$")
+        re.compile(r"^(Imported \d+; your portfolio now holds \d+|\d+ trades? saved)\.$")
     )
     expect(receipt).to_be_visible()
-    imported = int(re.search(r"Imported (\d+)", receipt.inner_text()).group(1))
+    imported = int(re.search(r"(\d+)", receipt.inner_text()).group(1))
     assert imported > 0
 
     # The book the portfolio draws is the one just committed, and it says the

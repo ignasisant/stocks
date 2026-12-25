@@ -22,7 +22,7 @@ import { note } from "./api";
 import type { Platform } from "./api";
 import { Eyebrow } from "./Card";
 import { Glyph } from "./Glyph";
-import { platformHint } from "./text";
+import { platformHint, platformLabel } from "./text";
 import { Way } from "./Way";
 
 /** The session key the pasted text waits under until read in. */
@@ -262,7 +262,7 @@ export function Guide({ platforms }: { platforms: Platform[] }) {
                 />
               ) : null}
             </span>
-            {p.label}
+            {platformLabel(t, p)}
           </button>
         ))}
       </div>
@@ -270,7 +270,7 @@ export function Guide({ platforms }: { platforms: Platform[] }) {
         (t.has(key) ? (
           <div className="im-guide">
             <p className="im-guide-title">
-              {t("import.guide_title", { platform: entry.label })}
+              {t("import.guide_title", { platform: platformLabel(t, entry) })}
             </p>
             <ol className="im-guide-steps">
               {t(key)

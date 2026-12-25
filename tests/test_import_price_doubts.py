@@ -128,3 +128,18 @@ def test_a_failed_check_never_costs_the_preview(market, monkeypatch):
     rows = [row(3833.0)]
     assert price_doubts.flag(rows, []) == 0
     assert not rows[0].issues
+
+
+def test_a_market_that_could_not_be_asked_is_said_not_passed(market, monkeypatch):
+    """A throttled or timed-out check is not a clean bill: the page tells the
+    reader the prices were not held to the market."""
+    assert price_doubts.review([row(3833.0)], []) == price_doubts.Reviewed(1, False)
+    monkeypatch.setattr(fetch, "throttle_remaining", lambda: 60)
+    assert price_doubts.review([row(3833.0)], []) == price_doubts.Reviewed(0, True)
+    monkeypatch.setattr(fetch, "throttle_remaining", lambda: 0)
+    monkeypatch.setattr(fetch, "fetch_many", lambda *_, **__: {})
+    assert price_doubts.review([row(3833.0)], []) == price_doubts.Reviewed(0, True)
+
+
+def test_a_statement_with_no_prices_has_nothing_unasked(market):
+    assert price_doubts.review([], []) == price_doubts.Reviewed(0, False)

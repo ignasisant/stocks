@@ -128,6 +128,8 @@ export type Preview = {
    * cost with no price until mapped. Optional for an older server.
    */
   unlisted?: string[];
+  /** The prices could not be held to the market: say so before the save. */
+  prices_unasked?: boolean;
   /** When the model read it: which column of the file it took for each field
    *  (`date`, `price`…). Empty when a parser read it. */
   columns?: { field: string; column: string }[];
