@@ -72,9 +72,9 @@ def test_charts_scrub_under_a_finger():
 # Every control measured under 44px at 390px, and where its touch sizing lives.
 _TOUCH_TARGETS = [
     ("pages/portfolio/portfolio.css", ".pf-legend-btn", r"min-height\s*:\s*44px"),
-    ("pages/portfolio/portfolio.css", ".pf-sort-dir", r"min-height\s*:\s*44px"),
+    ("ui/table.css", ".pf-sort-dir", r"min-height\s*:\s*44px"),
     (
-        "pages/portfolio/portfolio.css",
+        "ui/table.css",
         ".pf-sortbar .pf-dropdown",
         r"min-height\s*:\s*44px",
     ),

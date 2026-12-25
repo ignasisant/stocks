@@ -15,8 +15,9 @@
 /** What a figure that could not be computed reads as. Never `0`, never a dash. */
 export const NA = "n/a";
 
+export { maybe } from "../../shell/i18n";
+export { sectorKey } from "../../shell/sectors";
 import { decimal, isNum, percent } from "../../shell/format";
-import { known } from "../../shell/i18n";
 import { formatter, num, numberLang } from "../../shell/numbers";
 
 const GROUPS = {
@@ -107,25 +108,4 @@ export function slug(ticker: string): string {
     .replace(/^\^+/, "")
     .replace(/[^a-z0-9]/g, "_")
     .replace(/^_+|_+$/g, "");
-}
-
-/** A sector name as the catalogs spell it: `Financial Services` to `financial_services`. */
-export function sectorKey(name: string): string {
-  return name.toLowerCase().replaceAll(" ", "_");
-}
-
-/**
- * `t(key)`, or nothing when the catalogs have no entry for it.
- *
- * `useT` returns the key itself for a miss, which is the right default for a
- * hardcoded key — a dotted key on screen is a bug report that writes itself —
- * and the wrong one for keys built from upstream data, where Yahoo inventing a
- * new sector spelling tomorrow must print that spelling and not
- * `sentiment.sector_whatever`.
- */
-export function maybe(
-  t: (key: string, slots?: Record<string, string | number>) => string,
-  key: string,
-): string | undefined {
-  return known(t, key) ? t(key) : undefined;
 }

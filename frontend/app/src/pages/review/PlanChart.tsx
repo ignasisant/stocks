@@ -23,6 +23,7 @@ import { getCompare } from "../ticker/data";
 import type { Comparison } from "../ticker/types";
 import { INDEX, type ReturnWindow } from "./returns";
 import type { ReviewRow } from "./types";
+import "../../ui/table.css";
 import "../portfolio/portfolio.css";
 import { DASH, percent } from "../../shell/format";
 

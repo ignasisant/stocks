@@ -8,6 +8,7 @@
  */
 
 import { Donut, type Slice } from "../pages/portfolio/charts";
+import "../ui/table.css";
 import "../pages/portfolio/portfolio.css";
 import { countryName } from "../pages/review/countries";
 import { maybe, sectorKey } from "../pages/sentiment/format";
