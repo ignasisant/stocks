@@ -884,6 +884,15 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
                                             market.move_since(quotes))
                 for n, line in enumerate(trace(None, hits, quotes, lang)):
                     told({"id": f"tool_pre{n}", **line, "args": {}})
+            # And so is this year's tax: the research read the trades and
+            # worked the gain out by hand, multiplying by the dollar rate it
+            # should have divided by (prod eval 2026-12-24).
+            if losses is None and not any(
+                    c.name == "harvest_losses" for c in evidence.calls) and (
+                    owed := _tax_year(message, watchlist, db, prefs, prefs_path)):
+                evidence.calls.append(owed)
+                for line in trace(agent.Evidence(calls=[owed]), [], [], lang):
+                    told({"id": "tool_tax", **line, "args": {}})
             # And so are a company's own figures: asked to weigh three, the
             # research searched the web and the answer took their multiples
             # from memory, years old (prod 2026-12-22).

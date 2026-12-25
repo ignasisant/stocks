@@ -2,7 +2,7 @@
 
 "Dividendos netos y doble imposición deducible" is a question about rows the
 reader imported: each dividend carries its gross and the tax withheld at
-source (`portfolio/dividends.py`), and the Income tab sums them. Asked with no
+source (`portfolio/dividends.py`), and the Dividends tab sums them. Asked with no
 such figures in front of it, the model answered "no tengo acceso a tu
 información personal" and wrote a formula in raw LaTeX (local review
 2026-10-29). So the years are summed here and ride on the question, as the
@@ -111,10 +111,13 @@ class Income:
         found = "\n".join(rows) if rows else "- no dividend booked in the ledger"
         return (
             "\n\n---\nThe reader's own dividends, from the payments in their "
-            f"ledger (the Income tab's figures), in {self.currency} at each pay "
+            "ledger (the figures of Portfolio's Dividends tab, "
+            f"portfolio/dividends), in {self.currency} at each pay "
             "date's rate. The ledger records the tax withheld abroad; any "
             "withholding their own country takes on top is not in it. A year not "
-            "listed has none booked. Answer "
+            "listed has none booked. Asked how many or how much in dividends "
+            "(\"cuántos dividendos he cobrado\"), the answer is the money, "
+            "gross and net; the number of payments only goes beside it. Answer "
             "from these figures, and say they come from what was imported:\n"
             + found
         )

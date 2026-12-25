@@ -2093,6 +2093,31 @@ def test_the_fixed_path_reads_the_app_documents(providers, paths, monkeypatch):
     assert "lookup_knowledge" in [s["tool"] for s in reply.steps]
 
 
+@pytest.mark.parametrize("already", [False, True])
+def test_a_researched_answer_carries_this_years_tax_once(
+        providers, paths, monkeypatch, already):
+    # Prod eval 2026-12-24: the research read the trades, never the tax engine,
+    # and the answer worked out 440 € where the tax tab says 231 €.
+    from stocks.chat import toolbox
+    from stocks.llm import ToolCall
+
+    figure = "realised so far this tax year: estimated tax 230.85 EUR"
+    calls = [ToolCall("trade_history", {}, "- sell 15 TSLA @ 235.7 USD")]
+    if already:
+        calls.append(ToolCall("harvest_losses", {}, figure))
+    ran: list[str] = []
+    patch_engine(monkeypatch, "gather_evidence",
+                 lambda *a, **k: engine.agent.Evidence(ok=True, calls=calls))
+    monkeypatch.setattr(toolbox, "executor", lambda ctx: lambda name, args: (
+        ran.append(name) or figure))
+    reply = engine.answer(
+        prefs=dict(BASE_PREFS), lang="es", **paths,
+        message="¿Cuánto tengo que pagar a Hacienda por mis ventas de este año?")
+    assert ran == ([] if already else ["harvest_losses"])
+    assert providers["free"].calls[0][3][-1]["content"].count(figure) == 1
+    assert [s["tool"] for s in reply.steps].count("harvest_losses") == 1
+
+
 def test_the_fixed_path_carries_this_years_tax(providers, paths, monkeypatch):
     # Prod eval 2026-10-29: "¿Cuánto tengo que pagar a Hacienda…?" got the
     # IRPF brackets and "see the tax tab"; the tab's 231 € never reached it.
