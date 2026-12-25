@@ -229,7 +229,7 @@ def test_a_dead_tier_degrades_the_search_instead_of_failing_it(
         raise RuntimeError("Yahoo said no")
 
     _REAL_WORLD.cache_clear()
-    monkeypatch.setattr("stocks.data.symbols.search_rows", boom)
+    monkeypatch.setattr("stocks.data.symbols.search_lines", boom)
     patch_loaders(monkeypatch, "world_matches", _REAL_WORLD)
     assert [m["ticker"] for m in find(client, "AAPL") if m["kind"] == "watch"] == ["AAPL"]
 
@@ -279,11 +279,12 @@ def _yahoo(monkeypatch, answer):
 
     calls = []
 
-    def rows(q, limit=6):
+    def lines(q, limit=6):
         calls.append(q)
-        return answer
+        # A row with no fifth field is an issuer's own, as most of them are.
+        return [row if len(row) == 5 else (*row, "") for row in answer]
 
-    monkeypatch.setattr(symbols, "search_rows", rows)
+    monkeypatch.setattr(symbols, "search_lines", lines)
     _REAL_WORLD.cache_clear()
     return calls
 
@@ -320,6 +321,95 @@ def test_an_isin_never_reaches_the_shared_memo(monkeypatch):
     _REAL_WORLD("US81762P1021")
     assert len(calls) == 2
     assert loaders.WORLD_MEMO.items() == []
+
+
+# ------------------------------------------------------ the reader's own line
+
+# What Yahoo answers "santander" with, as `symbols.search_lines` keeps it: the
+# New York line first, and Madrid and London as lines of the same share.
+SANTANDER = [
+    ("SAN", "Banco Santander, S.A.", "NYSE", "EQUITY", ""),
+    ("SAN.MC", "Banco Santander, S.A.", "Madrid", "EQUITY", "SAN"),
+    ("BNC.L", "Banco Santander, S.A.", "London", "EQUITY", "SAN"),
+    ("BSBR", "Banco Santander (Brasil) S.A.", "NYSE", "EQUITY", ""),
+]
+SANTANDER_SEC = [
+    ("SAN", "Banco Santander, S.A."),
+    ("BSBR", "Banco Santander (Brasil) S.A."),
+    ("BKZHF", "Santander Bank Polska SA/ADR"),
+    ("BSAC", "Banco Santander Chile"),
+    ("BCDRF", "Banco Santander, S.A."),
+    ("BKZHY", "Santander Bank Polska SA/ADR"),
+]
+
+
+def _santander(monkeypatch):
+    patch_loaders(monkeypatch, "sec_matches", lambda q: SANTANDER_SEC)
+    patch_loaders(monkeypatch, "world_matches", _REAL_WORLD)
+    return _yahoo(monkeypatch, SANTANDER)
+
+
+def test_a_euro_reader_is_offered_the_madrid_line_of_a_share_listed_in_new_york(
+    client, account, token, monkeypatch
+):
+    """The picker asks for six and draws five. Madrid was a duplicate of the
+    New York line and was never among them: a Spanish reader typing the name
+    of their own bank was offered it in dollars."""
+    _santander(monkeypatch)
+    found = find(client, "santander", limit=6)
+    assert [m["ticker"] for m in found][:2] == ["SAN", "SAN.MC"]
+    madrid = found[1]
+    assert (madrid["kind"], madrid["exchange"]) == ("world", "Madrid")
+    assert madrid["line_of"] == "SAN"  # drawn with the row it is a line of
+    assert "BNC.L" not in [m["ticker"] for m in found]  # one line, the reader's
+
+
+def test_a_dollar_reader_keeps_the_list_as_it_was(client, account, token, monkeypatch):
+    account.prefs.write_text(json.dumps({"currency": "USD"}))
+    _santander(monkeypatch)
+    tickers = [m["ticker"] for m in find(client, "santander", limit=6)]
+    assert tickers[0] == "SAN"
+    assert "SAN.MC" not in tickers
+
+
+def test_the_shared_answer_is_the_same_whoever_asks(monkeypatch):
+    """One memo for every account: the lines are kept whole, and which one a
+    reader is shown is picked after the read."""
+    calls = _yahoo(monkeypatch, SANTANDER)
+    assert [t for t, _, _ in _REAL_WORLD("santander")] == ["SAN", "BSBR"]
+    assert loaders.world_lines("santander", "EUR") == {
+        "SAN": ("SAN.MC", "Banco Santander, S.A.", "Madrid")
+    }
+    assert loaders.world_lines("santander", "GBP") == {
+        "SAN": ("BNC.L", "Banco Santander, S.A.", "London")
+    }
+    assert loaders.world_lines("santander", "USD") == {}
+    assert calls == ["SANTANDER"]  # the lines are read, never asked for
+
+
+def test_a_share_already_on_the_readers_exchange_gets_no_second_line(monkeypatch):
+    _yahoo(
+        monkeypatch,
+        [
+            ("IBE.MC", "Iberdrola, S.A.", "Madrid", "EQUITY", ""),
+            ("IBE1.DE", "Iberdrola, S.A.", "XETRA", "EQUITY", "IBE.MC"),
+        ],
+    )
+    _REAL_WORLD("iberdrola")
+    assert loaders.world_lines("iberdrola", "EUR") == {}
+
+
+def test_an_answer_kept_under_the_old_rules_is_not_read(monkeypatch):
+    """Production holds a month of answers with one row an issuer and four
+    fields a row. They are asked again rather than read as having no lines."""
+    import hashlib
+
+    old = hashlib.sha256(b"v2:SANTANDER").hexdigest()[:24]
+    loaders.WORLD_MEMO.put(old, [("SAN", "Banco Santander, S.A.", "NYSE", "EQUITY")])
+    calls = _yahoo(monkeypatch, SANTANDER)
+    _REAL_WORLD("santander")
+    assert calls == ["SANTANDER"]
+    assert "SAN" in loaders.world_lines("santander", "EUR")
 
 
 # --------------------------------------------------------------- the recents

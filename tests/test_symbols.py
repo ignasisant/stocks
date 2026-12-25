@@ -60,6 +60,63 @@ def test_collapses_every_venue_of_one_issuer(monkeypatch):
     assert search_symbols("mips") == [("MIPS.ST", "Mips AB (publ)", "Stockholm")]
 
 
+# Yahoo's answer to "santander", in its order: New York first.
+SANTANDER = [
+    quote("SAN", "Banco Santander SA", long="Banco Santander, S.A.", exch="NYSE"),
+    quote(
+        "SAN.MC",
+        "BANCO SANTANDER S.A.",
+        long="Banco Santander, S.A.",
+        exch="Madrid Stock Exchange CATS",
+    ),
+    quote("BSBR", "Banco Santander Brasil SA", exch="NYSE"),
+    quote("BSD2.F", "BCO SANTANDER", long="Banco Santander, S.A.", exch="Frankfurt"),
+    quote("BNC.L", "BANCO SANTANDER SA", long="Banco Santander, S.A.", exch="London"),
+]
+
+
+def test_a_share_keeps_its_other_lines_beside_the_row_that_stands_for_it(monkeypatch):
+    """New York led and Madrid was dropped as its duplicate, so the line a
+    European reader holds was nowhere in the answer."""
+    serve(monkeypatch, SANTANDER)
+    assert [(row[0], row[2], row[4]) for row in symbols.search_lines("santander")] == [
+        ("SAN", "NYSE", ""),
+        ("SAN.MC", "Madrid", "SAN"),
+        ("BNC.L", "London", "SAN"),
+        ("BSBR", "NYSE", ""),
+    ]
+
+
+def test_a_floor_is_never_one_of_a_shares_lines(monkeypatch):
+    serve(monkeypatch, SANTANDER)
+    assert "BSD2.F" not in [row[0] for row in symbols.search_lines("santander")]
+
+
+def test_the_list_of_issuers_is_what_it_was(monkeypatch):
+    """Chat and the sector screen name companies: one row each, as before."""
+    serve(monkeypatch, SANTANDER)
+    assert [t for t, _, _ in search_symbols("santander")] == ["SAN", "BSBR"]
+
+
+def test_a_funds_share_classes_are_not_lines_of_it(monkeypatch):
+    serve(
+        monkeypatch,
+        [
+            quote("0P0000A.F", "", long="Pictet-Security P EUR", qtype="MUTUALFUND"),
+            quote("0P0000B.F", "", long="Pictet-Security P EUR Acc", qtype="MUTUALFUND"),
+        ],
+    )
+    assert [row[0] for row in symbols.search_lines("pictet security")] == ["0P0000A.F"]
+
+
+def test_the_readers_exchanges_follow_the_currency_and_leave_the_floors_out():
+    euro = symbols.venues_in("eur")
+    assert ".MC" in euro and ".DE" in euro
+    assert not set(euro) & {".F", ".SG", ".MU"}
+    assert symbols.venues_in("USD") == ()
+    assert symbols.venues_in("") == ()
+
+
 def test_skips_non_tradable_quote_types(monkeypatch):
     serve(monkeypatch, [MIPS[-1]])  # the future alone
     assert search_symbols("mips") == []

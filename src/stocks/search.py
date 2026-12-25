@@ -53,6 +53,9 @@ Named = list[tuple[str, str]]
 Marked = list[tuple[str, str, str]]
 Located = list[tuple[str, str, str]]
 Tiers = tuple[Marked, Named, Named, Named, Located, str | None]
+# Another line of a listed symbol, as `(symbol, name, exchange)`, by the
+# symbol it is a line of.
+Lines = Mapping[str, tuple[str, str, str]]
 
 
 @dataclass(frozen=True)
@@ -172,9 +175,23 @@ def tiers(
     and would have suppressed the one real answer (MIPS.ST). It is deduped
     against them instead, and `world_first` decides which of the two leads.
     """
+    return _gather(raw, catalog, crypto=crypto, funds=funds, sec=sec, world=world)[0]
+
+
+def _gather(
+    raw: str,
+    catalog: Catalog,
+    *,
+    crypto: Callable[[str], Named],
+    funds: Callable[[str], Named],
+    sec: Callable[[str], Named],
+    world: Callable[[str], Located],
+) -> tuple[Tiers, str]:
+    """`tiers`, and the symbol the worldwide lookup ranked first ("" for none),
+    which the dedup against the other tiers would otherwise lose."""
     q = raw.strip().upper()
     if not q:
-        return [], [], [], [], [], None
+        return ([], [], [], [], [], None), ""
 
     labels = catalog.labels
     watch = own_matches(q, catalog)
@@ -189,10 +206,12 @@ def tiers(
         | {t for t, _ in baskets}
         | {t for t, _ in filers}
     )
-    venues = [(t, n, x) for t, n, x in world(q) if t not in seen]
+    listed = world(q)
+    venues = [(t, n, x) for t, n, x in listed if t not in seen]
     known = seen | {t for t, _, _ in venues}
     analyze = q if (q not in known and SYMBOL.fullmatch(q)) else None
-    return watch[:8], coins[:4], baskets[:4], filers[:6], venues[:3], analyze
+    lead = listed[0][0] if listed else ""
+    return (watch[:8], coins[:4], baskets[:4], filers[:6], venues[:3], analyze), lead
 
 
 @dataclass(frozen=True)
@@ -204,6 +223,8 @@ class Match:
     kind: str
     mark: str = ""
     exchange: str = ""
+    # The row above this one, when this is the same share on another market.
+    line_of: str = ""
 
 
 def ranked(
@@ -215,29 +236,76 @@ def ranked(
     sec: Callable[[str], Named],
     world: Callable[[str], Located],
     limit: int = 20,
+    own: Sequence[str] = (),
+    lines: Callable[[str], Lines] | None = None,
 ) -> list[Match]:
     """`tiers`, flattened into the exact order the dropdown draws them.
 
     Including the SEC/worldwide swap, which is the one part of the order that
     depends on the answers rather than on the tier — see `world_first`.
+
+    `own` and `lines` are the reader's: the exchange suffixes of the currency
+    they hold, and the line of a listed share on one of them. Without them the
+    order is the same for everybody.
+
+    - A share listed on another market is followed by the reader's line of
+      it: Santander's SAN (New York, dollars) by SAN.MC for a euro reader.
+      After it, not before, because the same rule puts Apple's Frankfurt line
+      beside AAPL, and that one is not where the company lists.
+    - When the worldwide lookup's first answer is on the reader's own
+      exchanges, it leads even a SEC tier that nailed the query: "telefonica"
+      nails Telefonica Brasil, and TEF.MC sat behind it and two OTC lines. A
+      typed symbol the SEC tier holds keeps the lead.
     """
-    watch, coins, baskets, filers, venues, analyze = tiers(
+    q = raw.strip().upper()
+    (watch, coins, baskets, filers, venues, analyze), lead = _gather(
         raw, catalog, crypto=crypto, funds=funds, sec=sec, world=world
     )
     rows = [Match(t, n, WATCH, mark=m) for t, n, m in watch]
     rows += [Match(t, n, CRYPTO) for t, n in coins]
     rows += [Match(t, n, FUND) for t, n in baskets]
-    groups = (
-        [Match(t, n, WORLD, exchange=x) for t, n, x in venues],
-        [Match(t, n, SEC) for t, n in filers],
-    )
-    if not world_first(raw.strip().upper(), filers):
-        groups = groups[::-1]
-    for group in groups:
-        rows += group
+    listed = [Match(t, n, WORLD, exchange=x) for t, n, x in venues]
+    filed = [Match(t, n, SEC) for t, n in filers]
+    if world_first(q, filers):
+        rows += listed + filed
+    else:
+        home = _leads(q, lead, listed, filers, own)
+        rows += listed[:home] + filed + listed[home:]
+    if lines is not None and rows:
+        rows = _with_lines(rows, lines(q))
     if analyze:
         rows.append(Match(analyze, "", ANALYZE))
     return rows[:limit]
+
+
+def _suffix(ticker: str) -> str:
+    return ticker[ticker.rfind(".") :] if "." in ticker else ""
+
+
+def _leads(
+    q: str, lead: str, listed: list[Match], filers: Named, own: Sequence[str]
+) -> int:
+    """How many worldwide rows go above a SEC tier that nailed the query: one,
+    when the lookup's first answer is on the reader's exchanges; else none."""
+    if not listed or listed[0].ticker != lead or _suffix(lead) not in own:
+        return 0
+    return 0 if any(t == q for t, _ in filers) else 1
+
+
+def _with_lines(rows: list[Match], lines: Lines) -> list[Match]:
+    """Each row followed by the reader's line of the same share, if it has one
+    that is not already drawn."""
+    drawn = {row.ticker for row in rows}
+    out: list[Match] = []
+    for row in rows:
+        out.append(row)
+        line = lines.get(row.ticker)
+        if line and line[0] not in drawn:
+            drawn.add(line[0])
+            out.append(
+                Match(line[0], line[1], WORLD, exchange=line[2], line_of=row.ticker)
+            )
+    return out
 
 
 def _norm_name(s: str) -> str:

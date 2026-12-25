@@ -15,6 +15,7 @@ from fastapi import APIRouter, Body, Query
 from stocks import accounts, loaders, search
 from stocks.api.deps import Account, Writer
 from stocks.config import load_watchlist
+from stocks.data import symbols
 from stocks.schemas import Recents, SearchMatch, SearchResults
 
 router = APIRouter(tags=["search"])
@@ -47,6 +48,8 @@ def find(
     a box can draw the local rows in milliseconds while the full answer is on
     its way. Its "analyze" row is a guess the worldwide tier may contradict.
     """
+    # The currency the book is read in says whose exchanges are the reader's.
+    currency = accounts.reporting_currency(account)
     rows = search.ranked(
         q,
         _catalog(account),
@@ -55,6 +58,8 @@ def find(
         sec=loaders.sec_matches,
         world=loaders.world_matches if world else lambda _q: [],
         limit=limit,
+        own=symbols.venues_in(currency),
+        lines=(lambda asked: loaders.world_lines(asked, currency)) if world else None,
     )
     return SearchResults(
         query=q.strip().upper(),
@@ -66,6 +71,7 @@ def find(
                 kind=row.kind,
                 mark=row.mark,
                 exchange=row.exchange,
+                line_of=row.line_of,
                 asset=_asset(row),
             )
             for row in rows
@@ -79,7 +85,6 @@ def _world_down(q: str, rows) -> bool:
     A memo hit still answers while the host cools down, so a worldwide row
     present means the tier spoke, whatever the cooldown says.
     """
-    from stocks.data import symbols
     from stocks.fuzzy import MIN_QUERY
 
     if len(q.strip()) < MIN_QUERY or any(row.kind == "world" for row in rows):

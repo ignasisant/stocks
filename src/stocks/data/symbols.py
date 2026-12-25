@@ -151,17 +151,40 @@ def search_symbols(query: str, limit: int = 6) -> list[tuple[str, str, str]]:
 def search_rows(query: str, limit: int = 6) -> list[tuple[str, str, str, str]]:
     """`search_symbols` plus each row's Yahoo quoteType, for a caller that keeps
     the answer and must still be able to label the rows (`funds.remember`)."""
+    return [row[:4] for row in search_lines(query, limit) if not row[4]]
+
+
+def search_lines(query: str, limit: int = 6) -> list[tuple[str, str, str, str, str]]:
+    """`search_rows`, plus the other lines of each issuer it kept.
+
+    Rows are `(symbol, name, exchange, quoteType, of)`. `of` is empty on an
+    issuer's own row, the one `search_rows` answers with. On another line of
+    the same share it names that row's symbol, and the line follows it in
+    Yahoo's order: `SAN.MC` (Madrid) comes back as a line of `SAN` (NYSE).
+
+    One row an issuer is right for a list that names companies, and wrong for
+    a reader who holds the share somewhere else. Yahoo ranks the New York line
+    of Santander, BBVA, ASML and SAP first, so the one kept row was the dollar
+    line and the one a European reader owns was dropped as its duplicate. The
+    answer is the same for every reader; which line suits one is the caller's
+    to pick (`venues_in`).
+
+    A floor's line is never kept as one: it is the share quoted thinly under a
+    German code, not a line anybody is asked to choose.
+    """
     from stocks.data import funds
 
-    out: list[tuple[str, str, str, str]] = []
-    seen: list[str] = []
+    kept: list[tuple[str, str, str, str]] = []
+    owners: list[tuple[str, str]] = []  # (issuer name key, the row that owns it)
+    spare: dict[str, list[tuple[str, str, str, str, str]]] = {}
     for row in _quotes(query, max(limit * 3, 12)):
         symbol = str(row.get("symbol") or "").strip()
         if not symbol or row.get("quoteType") not in QUOTE_TYPES:
             continue
+        kind = str(row.get("quoteType"))
         # The quoteType came free with the match; keeping it is what lets the
         # search box label the row (asset_kind.cached) without a lookup.
-        funds.remember(symbol, row.get("quoteType"))
+        funds.remember(symbol, kind)
         # longname first: it is the full legal name, spelled the same on every
         # venue ("Mips AB (publ)"), while shortname is a 30-char truncation of
         # whatever the local exchange prints ("ASML Holding N.V. - New York Re").
@@ -171,18 +194,56 @@ def search_rows(query: str, limit: int = 6) -> list[tuple[str, str, str, str]]:
             short = ""
         long = _clean(str(row.get("longname") or ""))
         name = long or short or symbol
+        venue = _venue(str(row.get("exchDisp") or ""))
         keys = {k for k in (_norm(long), _norm(short)) if k} or {_norm(symbol)}
-        if _is_dup(keys, seen):
-            continue
-        seen.extend(keys)
-        out.append(
-            (symbol, name, str(row.get("exchDisp") or ""), str(row.get("quoteType")))
-        )
+        owner = _owner(keys, owners)
+        if owner is None:
+            owners.extend((key, symbol) for key in keys)
+            kept.append((symbol, name, venue, kind))
+        elif kind == "EQUITY" and not on_floor(symbol):
+            # A fund's other rows are its share classes, not the same line
+            # elsewhere, so only a share has lines.
+            spare.setdefault(owner, []).append((symbol, name, venue, kind, owner))
     # A fund's German floor quote (P3IE.MU for Pictet-Security) is a line
     # nobody trades and Yahoo keeps no prices for; its NAV line is the one to
     # open, so the floors go after it. Shares keep Yahoo's order.
-    out.sort(key=lambda r: r[3] in FUND_TYPES and on_floor(r[0]))
-    return out[:limit]
+    kept.sort(key=lambda r: r[3] in FUND_TYPES and on_floor(r[0]))
+    out: list[tuple[str, str, str, str, str]] = []
+    for row in kept[:limit]:
+        out.append((*row, ""))
+        if row[3] == "EQUITY":
+            out.extend(spare.get(row[0], ()))
+    return out
+
+
+def _owner(keys: set[str], owners: list[tuple[str, str]]) -> str | None:
+    """The kept row these names are another line of (`_is_dup`), or None."""
+    for key, symbol in owners:
+        if _is_dup(keys, [key]):
+            return symbol
+    return None
+
+
+def _venue(name: str) -> str:
+    """Yahoo's exchange name, without the trading system it adds to some:
+    "Madrid Stock Exchange CATS" is Madrid."""
+    return name.removesuffix(" CATS").removesuffix(" Stock Exchange").strip()
+
+
+def venues_in(currency: str) -> tuple[str, ...]:
+    """The exchanges a reader holding `currency` buys on, as Yahoo suffixes.
+
+    No floors: they quote every European share and are nobody's own market.
+    Empty for dollars, where the bare symbol Yahoo ranks first is already the
+    reader's line.
+    """
+    listed = _VENUES.get((currency or "").strip().upper(), ())
+    return tuple(suffix for suffix in listed if suffix not in _FLOORS)
+
+
+def line_suffix(symbol: str) -> str:
+    """The exchange part of a Yahoo symbol (".MC"), empty for a bare one."""
+    return _suffix((symbol or "").strip().upper())
 
 
 # ------------------------------------------------------------------ ISINs

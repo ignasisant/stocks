@@ -452,6 +452,7 @@
   "import.rv_company": "Azienda",
   "import.rv_company_hint": "Apple, AAPL o ISIN",
   "import.rv_company_none": "Non troviamo quell'azienda. Prova con il ticker o l'ISIN.",
+  "import.rv_company_us": "USA · USD",
   "import.rv_companies": "Aziende di questo estratto",
   "import.rv_change": "Cambia",
   "import.rv_currency": "Valuta",
