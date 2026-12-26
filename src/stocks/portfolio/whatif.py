@@ -129,7 +129,15 @@ class Replay:
             return Scenario(symbol, held.quantity, 0.0, price, currency, 0.0, 0.0,
                             tax_before, tax_before, self.currency, self.code,
                             self.year_label)
-        realized, after = self.after([(symbol, count, price, currency)])
+        try:
+            realized, after = self.after([(symbol, count, price, currency)])
+        except ValueError:
+            # The holding counts a row the replay places after today's sale
+            # (a trade dated later than `day`), so on the replay's own day the
+            # sale oversells. `_sell` has already reported `oversold`; with no
+            # sale to measure there is no scenario, and the caller's page or
+            # answer is still served.
+            return None
         # Today's sale replays last, so everything before it matched as it
         # did: the difference between the two replays is this sale's parcels.
         return Scenario(

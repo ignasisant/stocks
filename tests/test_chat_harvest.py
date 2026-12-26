@@ -269,3 +269,27 @@ def test_the_rebalance_surface_is_a_slider_over_the_weight(book, tbl):
     assert view["tax"] == "+€48"
     assert [m["updateDataModel"]["path"] for m in rebalance.moved(moved, _tr)] == [
         "/view", "/target"]
+
+
+def test_a_position_the_replay_cannot_sell_today_is_skipped_not_a_crash(tmp_path, tbl):
+    """Prod 2026-12-25, /v1/portfolio/tax/harvest 500'd three times:
+    "NVDA: sell of … exceeds held …". The open position counted a buy the
+    replay places after today's simulated sale, so selling the whole holding
+    today oversold it. The name is left out of the harvest (the replay still
+    reports `oversold`); the other losses are still weighed."""
+    db = tmp_path / "portfolio.db"
+    prefs = tmp_path / "prefs.json"
+    prefs.write_text(json.dumps({"tax_residence": "ES"}))
+    add_many([
+        Transaction("2025-01-02", "AAPL", "buy", 10, 100.0, "EUR"),
+        Transaction("2026-03-02", "AAPL", "sell", 10, 200.0, "EUR"),
+        Transaction("2025-02-03", "NVO", "buy", 3, 300.0, "EUR"),
+        Transaction("2026-09-30", "NVO", "buy", 7, 300.0, "EUR"),
+        Transaction("2025-02-03", "TTD", "buy", 10, 100.0, "EUR"),
+    ], db)
+    book = whatif.replay(db=db, prefs_path=prefs, today=TODAY)
+
+    assert book.scenario("NVO", 10, 100.0, "EUR") is None
+    found = harvest.build(book, tbl)
+
+    assert [c.ticker for c in found.candidates] == ["TTD"]
