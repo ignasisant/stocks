@@ -200,7 +200,7 @@ def attribution(
     ccy = reporting_currency(account, base)
     db = str(account.db)
     mtime = loaders.db_mtime(db)
-    hist, _, missing = loaders.history(db, mtime, ccy)
+    hist, _, missing = loaders.replay(db, mtime, ccy)
     if hist.empty:
         return Attribution(base=ccy, window=window, missing=missing)
     start = (

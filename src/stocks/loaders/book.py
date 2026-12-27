@@ -198,6 +198,27 @@ def _clear_positions() -> None:
 positions_table.cache_clear = _clear_positions  # ty: ignore[missing-attribute]
 
 
+@_on_download(max_entries=1)
+def replay(db: str, mtime: float, base: str, closes):
+    """`history` with `attrs["legs"]` still on it: the daily shares, value,
+    price and rate of every name the book ever held.
+
+    Only `/portfolio/attribution` reads the legs, and they are fifty times
+    the frame they ride on (35 MB over eight load-test books). So one book
+    is kept, enough for the Portfolio page to replay once for both, and
+    `history` keeps the rest without them.
+    """
+    return book_history(all_transactions(Path(db)), base=base, closes=closes)
+
+
+def _without_legs(obj):
+    """`obj` sharing its data, minus the legs. The TWR carries them too:
+    pandas hands `attrs` on to whatever is computed from a frame."""
+    out = obj.copy(deep=False)
+    out.attrs = {k: v for k, v in obj.attrs.items() if k != "legs"}
+    return out
+
+
 @_on_download
 def history(db: str, mtime: float, base: str, closes):
     """Full-span daily history: (injected-vs-value frame, daily TWR, unpriced).
@@ -207,7 +228,16 @@ def history(db: str, mtime: float, base: str, closes):
     third of a second, and an hour-old copy is what used to show a different
     "Valor de mercado" on Rendimiento real than on Posiciones.
     """
-    return book_history(all_transactions(Path(db)), base=base, closes=closes)
+    hist, twr, missing = replay(db, mtime, base)
+    return _without_legs(hist), _without_legs(twr), missing
+
+
+def _clear_history(clear=history.cache_clear) -> None:
+    clear()
+    replay.cache_clear()
+
+
+history.cache_clear = _clear_history
 
 
 # How far back the fixed basket reaches. The movers card's longest window is a

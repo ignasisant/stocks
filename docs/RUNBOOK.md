@@ -44,6 +44,10 @@ process.
    with the most (`cache_mb` in all, an estimate of the arrays they keep).
    `--event mem.sample` gives the same level every 5 minutes while requests
    come in, with the top five memos in `top` — the climb between steps.
+   Its `malloc_live_mb`, `malloc_free_mb` and `py_blocks` say what the climb
+   is: live buffers, freed heap glibc keeps, or live Python objects. `rss_mb`
+   climbing while all three hold still points at fragmentation, or at
+   memory neither allocator counts.
 5. `--event mem.trim` — after a burst that grew the process 10 MB past the
    last trim (at most every 30 s): `freed_mb` is what the garbage collector
    and `malloc_trim` handed back, `swept` the expired memo entries dropped.

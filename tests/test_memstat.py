@@ -232,3 +232,19 @@ def test_status_says_which_memos_hold_memory():
 
     memory = TestClient(web).get("/status").json()["memory"]
     assert {"cache_mb", "cache_entries", "caches", "rss_mb"} <= memory.keys()
+
+
+def test_footprint_counts_what_a_frame_carries_in_attrs():
+    """A frame's `attrs` can outweigh its columns; leaving them out
+    read 0.8 MB for a memo that held 35 in a local run."""
+    frame = pd.DataFrame({"value": [1.0]})
+    frame.attrs["legs"] = {"AAPL": pd.Series(range(100_000), dtype="float64")}
+    assert cache._bytes(frame, set()) > 800_000
+
+
+def test_heap_says_who_holds_the_memory():
+    heap = memstat.heap_mb()
+    assert heap.keys() <= memstat.snapshot().keys()
+    if heap:  # glibc only
+        assert heap["malloc_live_mb"] > 0
+        assert heap["py_blocks"] > 0
