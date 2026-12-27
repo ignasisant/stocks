@@ -271,6 +271,21 @@ CRYPTO_EXCHANGES: dict[str, tuple[str, str]] = {
 }
 BROKER_NAMES.update({k: name for k, (name, _) in CRYPTO_EXCHANGES.items()})
 
+# Brokers with no parser yet: their files are read by the model, and the reader
+# names them from this list rather than typing. key -> (name, website). A key is
+# what `broker_key` makes of the typed name, so rows booked that way join in.
+# Except ING's: a note that opens with "ING" is as often the share, ING Groep.
+UNPARSED_BROKERS: dict[str, tuple[str, str]] = {
+    "xtb": ("XTB", "xtb.com"),
+    "myinvestor": ("MyInvestor", "myinvestor.es"),
+    "broker_naranja": ("ING (Broker Naranja)", "ing.es"),
+    "renta_4": ("Renta 4", "r4.com"),
+}
+BROKER_NAMES.update({k: name for k, (name, _) in UNPARSED_BROKERS.items()})
+# What the Import page offers beside the platforms it reads: eToro sells shares
+# as well as coins.
+OFFERED_BROKERS = (*UNPARSED_BROKERS, "etoro")
+
 
 def broker_label(key: str) -> str:
     """Display name for a ledger broker prefix; unknown ones title-case."""
@@ -283,9 +298,8 @@ def broker_domain(key: str) -> str | None:
     for p in PLATFORMS:
         if p.key == key:
             return p.domain
-    if key in CRYPTO_EXCHANGES:
-        return CRYPTO_EXCHANGES[key][1]
-    return None
+    named = CRYPTO_EXCHANGES.get(key) or UNPARSED_BROKERS.get(key)
+    return named[1] if named else None
 
 
 # ------------------------------------------------------------ import origin
@@ -301,7 +315,7 @@ OTHER = "other"  # a real origin, just not one this registry parses
 def book_brokers(transactions: list[Transaction]) -> tuple[str, ...]:
     """Origins the book already files trades under that the registry has no
     name for: a broker typed in under `OTHER` on an earlier import (Finizens,
-    MyInvestor…), so the next import from it is a pick, not a retype.
+    say), so the next import from it is a pick, not a retype.
 
     Read off buys and sells, the rows the Custody view groups by broker, so a
     hand-written note on a dividend or a split ("Dividendo", "20:1") is never

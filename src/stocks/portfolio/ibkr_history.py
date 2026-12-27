@@ -22,6 +22,9 @@ same, which is why `ibkr.parse_csv` hands the file here.
   currency conversion as several of these rows, none of them an event in a
   position, and booking them as fees (what a free-form reader does) invents
   costs out of exchange rates.
+
+A file a spreadsheet saved again (";" or tabs between the cells) is read too,
+under stricter rules: see `ibkr_cells`.
 """
 
 from __future__ import annotations
@@ -31,8 +34,9 @@ import io
 import re
 import unicodedata
 
+from stocks.portfolio.ibkr_cells import Cells, delimiter
 from stocks.portfolio.ledger import Transaction
-from stocks.portfolio.statement import ParseResult, parse_date
+from stocks.portfolio.statement import ParseResult
 from stocks.portfolio.statement import money as _money
 
 # "PDD(722304102) Tarifa ADR USD 0.02 por acción": the depositary's charge,
@@ -63,6 +67,7 @@ _COLUMNS = {
     "commission": ("commission", "comision", "comisiones"),
     "net": ("net amount", "importe neto"),
 }
+_NUMBERS = ("quantity", "price", "gross", "commission", "net")
 _REQUIRED = ("date", "type", "symbol", "quantity", "price")
 # What tells this report from the activity statement's Trades table, which
 # shares most column names but has no transaction type and no gross amount.
@@ -123,7 +128,7 @@ def _map(header: list[str]) -> dict[str, int]:
 def is_history(text: str) -> bool:
     """True when the file names a Transaction History, or carries a table with
     that report's columns (so a translated section title cannot hide it)."""
-    for row in csv.reader(io.StringIO(text)):
+    for row in csv.reader(io.StringIO(text), delimiter=delimiter(text)):
         if len(row) < 3:
             continue
         if _norm(row[0]) in SECTIONS:
@@ -141,13 +146,35 @@ def _repair(text: str) -> str:
         return text
 
 
+def _cells(rows: list[list[str]], sep: str) -> Cells:
+    """How this file writes its numbers and dates, from all of them at once."""
+    numbers: list[str] = []
+    dates: list[str] = []
+    cols: dict[str, int] = {}
+    for row in rows:
+        if len(row) < 3:
+            continue
+        kind, rest = row[1].strip(), row[2:]
+        if kind == "Header":
+            cols = _map(rest)
+        elif kind == "Data":
+            numbers += [rest[i] for k in _NUMBERS
+                        if (i := cols.get(k)) is not None and i < len(rest)]
+            if (i := cols.get("date")) is not None and i < len(rest):
+                dates.append(rest[i])
+    return Cells.of(sep, numbers, dates, money)
+
+
 def parse_csv(text: str) -> ParseResult:
     """Parse a Transaction History CSV (no writes). Refuses anything else."""
     result = ParseResult()
+    sep = delimiter(text)
+    rows = list(csv.reader(io.StringIO(text), delimiter=sep))
+    cells = _cells(rows, sep)
     cols: dict[str, int] = {}
     section = ""
     base = ""
-    for line, row in enumerate(csv.reader(io.StringIO(text)), start=1):
+    for line, row in enumerate(rows, start=1):
         if len(row) < 3:
             continue
         name, kind, rest = _norm(row[0]), row[1].strip(), row[2:]
@@ -158,7 +185,7 @@ def parse_csv(text: str) -> ParseResult:
         ):
             section, cols = name, _map(rest)
         elif kind == "Data" and name == section and cols:
-            _row(line, rest, cols, base, result)
+            _row(line, rest, cols, base, result, cells)
     if not all(c in cols for c in _REQUIRED):
         return ParseResult(skipped=[{
             "row": 1,
@@ -166,6 +193,9 @@ def parse_csv(text: str) -> ParseResult:
             "reason": "not an IBKR Transaction History — "
                       "no section with the expected columns",
         }])
+    if cells.refusal:
+        return cells.refused()
+    result.final = cells.resaved
     from stocks.portfolio import ibkr
 
     ibkr._pair_withholding(result)
@@ -173,7 +203,8 @@ def parse_csv(text: str) -> ParseResult:
 
 
 def _row(
-    line: int, row: list[str], cols: dict[str, int], base: str, result: ParseResult
+    line: int, row: list[str], cols: dict[str, int], base: str, result: ParseResult,
+    cells: Cells,
 ) -> None:
     def cell(key: str) -> str:
         i = cols.get(key)
@@ -185,11 +216,13 @@ def _row(
     ticker = cell("symbol").upper()
     ticker = "" if ticker == "-" else ticker
     desc = _repair(cell("description"))
-    net = money(cell("net"))
+    net = cells.shown(cell("net"))
     try:
-        date = parse_date(cell("date"))
+        date = cells.date(cell("date"))
+        if kind in ("dividend", "foreign tax withholding", "other fee"):
+            net = cells.amount(cell("net"))
         if kind in ("buy", "sell"):
-            result.transactions.append(_trade(date, ticker, cell, kind))
+            result.transactions.append(_trade(date, ticker, cell, kind, base, cells))
         elif kind == "dividend":
             if not ticker or net <= 0:
                 raise ValueError(f"cannot read a dividend from {desc!r}")
@@ -228,18 +261,26 @@ def _row(
         })
 
 
-def _trade(date: str, ticker: str, cell, kind: str) -> Transaction:
-    qty, price = abs(money(cell("quantity"))), money(cell("price"))
+def _trade(
+    date: str, ticker: str, cell, kind: str, base: str, cells: Cells
+) -> Transaction:
+    qty, price = abs(cells.money(cell("quantity"))), cells.money(cell("price"))
     if not ticker:
         raise ValueError("missing symbol")
     if qty == 0 or price <= 0:
         raise ValueError(f"trade row with quantity {qty:g} at price {price:g}")
-    gross = abs(money(cell("gross")))
-    commission = abs(money(cell("commission")))
+    gross = abs(cells.money(cell("gross")))
+    commission = abs(cells.amount(cell("commission")))
+    currency = cell("currency").upper() or "USD"
+    if currency == base:
+        cells.settle(kind, cell("quantity"), cell("price"), cell("gross"), ticker)
+    else:
+        cells.settle_abroad(
+            cell("quantity"), cell("price"), cell("gross"), currency, base)
     # Commission arrives in the base currency; the ledger keeps it in the
     # trade's. This row's own gross is the rate that applied to this fill.
     fee = commission * qty * price / gross if gross else commission
     return Transaction(
         date=date, ticker=ticker, action=kind, quantity=qty, price=price,
-        currency=cell("currency").upper() or "USD", fee=round(fee, 6), note="ibkr",
+        currency=currency, fee=round(fee, 6), note="ibkr",
     )

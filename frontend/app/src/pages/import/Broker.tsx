@@ -51,8 +51,9 @@ export function BrokerField({
 }) {
   const t = useT();
   const options = useMemo(() => brands(platforms), [platforms]);
-  // A broker typed under "other" on an earlier import (Finizens, say) is one
-  // the book already knows: offered by name, so it is not retyped differently.
+  // The brokers with no importer yet (XTB, MyInvestor…) and any typed under
+  // "other" on an earlier import (Finizens, say): offered by name, so one
+  // broker is not spelled two ways.
   const known = preview.brokers ?? [];
   const [pick, setPick] = useState("");
   const [typed, setTyped] = useState("");

@@ -169,3 +169,16 @@ def test_clean_note_drops_open_close_marker():
     assert platforms.clean_note("Para abrir ACME") == "ACME"
     assert platforms.clean_note("Para cerrar") == ""
     assert platforms.clean_note("degiro X") == "degiro X"
+
+
+def test_a_share_called_ing_is_not_read_as_the_broker():
+    rows = [_tx("ING Groep NV")]
+    assert platforms.detected_broker(rows) == ""
+    assert platforms.stamp_broker(rows, "xtb")[0].note == "xtb ING Groep NV"
+
+
+def test_the_brokers_offered_have_a_name_and_a_website():
+    for key in platforms.OFFERED_BROKERS:
+        assert key == platforms.broker_key(key)
+        assert platforms.broker_label(key) != key.title()
+        assert platforms.broker_domain(key)

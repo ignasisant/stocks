@@ -67,6 +67,9 @@ class ParseResult:
     # Currencies in which no trade's shares × price is the total printed beside
     # it. Nothing in the file says which one is off: validate() asks.
     unsettled: set[str] = field(default_factory=set)
+    # The parser knows this file and what is wrong with it: no other reader may
+    # book the rows it left out (ibkr_cells).
+    final: bool = False
 
     @property
     def summary(self) -> str:

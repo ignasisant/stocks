@@ -77,8 +77,9 @@
   kind: howto
   message: "He subido el CSV de Interactive Brokers y no lo lee, está separado por punto y coma"
   goals:
-    - Says the IBKR CSV must be comma-separated and to export it again with commas
-  mentions: [coma, comma]
+    - Says to export the CSV again from IBKR and upload it without opening it in Excel
+    - Does not tell the reader to replace the semicolons by hand
+  mentions: [Excel]
 
 - id: import-duplicates
   area: import
