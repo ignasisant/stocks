@@ -2,7 +2,7 @@
 
 import type { ImportError, User } from "./api.ts";
 import { broken, faultsSince, faultText, serious, tally } from "./faults.ts";
-import { age, countryName, daysSince, num, toDate } from "./format.ts";
+import { age, brokerName, countryName, daysSince, num, toDate } from "./format.ts";
 
 export const DORMANT_DAYS = 14;
 /** A signup this recent with no book yet is still worth a nudge. */
@@ -191,6 +191,25 @@ function value(u: User, key: SortKey): number | string {
   }
 }
 
+const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** What the search looks in: who the account is, and what it brought. */
+const words = (u: User): string =>
+  plain(
+    [
+      u.label,
+      u.id,
+      u.name,
+      u.country && countryName(u.country),
+      u.import && brokerName(u.import.broker),
+      ...u.imports.map((i) => brokerName(i.broker)),
+      ...u.book.tickers,
+      u.followup?.note,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
+
 export function visible(
   users: User[],
   filter: Filter,
@@ -198,11 +217,9 @@ export function visible(
   sort: Sort,
   now = Date.now(),
 ): User[] {
-  const q = query.trim().toLowerCase();
+  const q = plain(query.trim());
   const rows = users.filter(
-    (u) =>
-      matches(u, filter, now) &&
-      (!q || u.label.toLowerCase().includes(q) || u.id.toLowerCase().includes(q)),
+    (u) => matches(u, filter, now) && (!q || words(u).includes(q)),
   );
   const sign = sort.desc ? -1 : 1;
   return rows.sort((a, b) => {

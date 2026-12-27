@@ -8,6 +8,7 @@ import {
   age,
   ago,
   big,
+  brokerName,
   countryName,
   day,
   full,
@@ -46,11 +47,15 @@ const RATINGS_SHOWN = 5;
 
 export function UserDetail({ user: u, data, now, onClose, onMark, onFollow }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const [allRatings, setAllRatings] = useState(false);
 
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    // Read from the top: the browser would focus the close button.
+    title.current?.focus();
   }, []);
 
   const years = age(u.birth, now);
@@ -82,7 +87,9 @@ export function UserDetail({ user: u, data, now, onClose, onMark, onFollow }: Pr
       <div className="bo-drawer-body">
         <header className="bo-drawer-head">
           <div>
-            <h2 id="bo-drawer-title">{u.label}</h2>
+            <h2 id="bo-drawer-title" ref={title} tabIndex={-1}>
+              {u.label}
+            </h2>
             {u.id !== "owner" && <p className="bo-faint">{u.id}</p>}
             {u.guessed && (
               <p className="bo-faint">
@@ -227,7 +234,7 @@ export function UserDetail({ user: u, data, now, onClose, onMark, onFollow }: Pr
               {lastImport && (
                 <span className="bo-faint">
                   {" "}
-                  · {lastImport.broker || "?"}, {day(lastImport.ts, now)}
+                  · {brokerName(lastImport.broker) || "?"}, {day(lastImport.ts, now)}
                 </span>
               )}
               <span className="bo-faint">
@@ -244,8 +251,8 @@ export function UserDetail({ user: u, data, now, onClose, onMark, onFollow }: Pr
                 {u.import && (
                   <span className="bo-faint">
                     {" "}
-                    · último import {u.import.broker || "?"}, {day(u.import.at, now)} (
-                    {num(u.import.rows)} filas)
+                    · último import {brokerName(u.import.broker) || "?"},{" "}
+                    {day(u.import.at, now)} ({num(u.import.rows)} filas)
                   </span>
                 )}
               </p>

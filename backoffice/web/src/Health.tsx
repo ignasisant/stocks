@@ -15,6 +15,10 @@ const ms = (n: number | null | undefined) =>
 const mb = (n: number | null | undefined) =>
   n === null || n === undefined ? "—" : `${num(Math.round(n))} MB`;
 
+/** Calls nobody answered; the slow ones did answer and are told apart. */
+const lostCalls = (health: HealthData): number =>
+  (health.calls?.by_outcome.timeout ?? 0) + (health.calls?.by_outcome.network ?? 0);
+
 /** What the browser's own vitals call good, so a figure can be read at a glance. */
 const NAMES: Record<string, string> = {
   LCP: "Primera imagen (LCP)",
@@ -24,10 +28,13 @@ const NAMES: Record<string, string> = {
 };
 
 const OUTCOMES: Record<string, string> = {
-  slow: "lenta",
+  slow: "lenta, respondió",
   timeout: "sin respuesta",
   network: "sin conexión",
 };
+
+/** Red is for what two accounts or more met: one alone is a bad tab. */
+const spread = (users: number | undefined): boolean => (users ?? 0) > 1;
 
 /** The four headline figures; none when the health logs were not read. */
 export function healthMetrics(health: HealthData | undefined): Metric[] {
@@ -37,6 +44,8 @@ export function healthMetrics(health: HealthData | undefined): Metric[] {
   const c = health.calls;
   const e = health.errors;
   const last = health.server?.last;
+  const lost = lostCalls(health);
+  const slow = c?.by_outcome.slow ?? 0;
   return [
     {
       label: "Bloqueos de 1 s o más",
@@ -44,20 +53,21 @@ export function healthMetrics(health: HealthData | undefined): Metric[] {
       sub: f?.total
         ? `${plural(f.users, "cuenta", "cuentas")} · mediana ${ms(f.p50_ms)} · p95 ${ms(f.p95_ms)}`
         : "ninguno",
-      bad: !!f?.total,
+      bad: spread(f?.users),
     },
     {
-      label: "Llamadas colgadas o caídas",
-      value: `${atLeast}${num(c?.total ?? 0)}`,
-      sub: c?.total
-        ? `${plural(c.users, "cuenta", "cuentas")} · ${(
-            ["slow", "timeout", "network"] as const
-          )
-            .filter((k) => c.by_outcome[k])
-            .map((k) => `${num(c.by_outcome[k])} ${OUTCOMES[k]}`)
-            .join(" · ")}`
-        : "ninguna",
-      bad: !!c?.total,
+      label: "Llamadas sin respuesta",
+      value: `${atLeast}${num(lost)}`,
+      sub:
+        [
+          lost > 0 &&
+            c?.lost_users !== undefined &&
+            plural(c.lost_users, "cuenta", "cuentas"),
+          slow > 0 && `${plural(slow, "lenta", "lentas")} aparte`,
+        ]
+          .filter(Boolean)
+          .join(" · ") || "ninguna",
+      bad: lost > 0 && spread(c?.lost_users ?? c?.users),
     },
     {
       label: `Errores de JavaScript · ${e?.days ?? 7} d`,
@@ -65,7 +75,7 @@ export function healthMetrics(health: HealthData | undefined): Metric[] {
       sub:
         (e?.total ? plural(e.users, "cuenta", "cuentas") : "ninguno") +
         (e?.old_build ? ` · ${num(e.old_build)} de builds antiguos aparte` : ""),
-      bad: !!e?.total,
+      bad: spread(e?.users),
     },
     {
       label: "Memoria del servidor",
@@ -129,7 +139,7 @@ export function Health({
         <p className="bo-faint">
           Lo que los navegadores y el servidor contaron en los últimos {days} días.
           Cuentas = cuántas lo vieron: una sola con muchos casos es una pestaña mala, no
-          una tendencia.
+          una tendencia. En rojo, lo que vieron dos o más y lo que pasa de su límite.
         </p>
       </div>
 
@@ -141,7 +151,9 @@ export function Health({
           <Kpi
             key={v.metric}
             label={NAMES[v.metric] ?? v.metric}
-            value={v.metric === "CLS" ? String(v.p75 ?? "—") : ms(v.p75)}
+            value={
+              v.metric === "CLS" ? (v.p75?.toLocaleString("es-ES") ?? "—") : ms(v.p75)
+            }
             sub={`p75 · ${v.good} % bueno · ${num(v.n)} cargas`}
             bad={v.good < 75}
           />
@@ -169,7 +181,7 @@ export function Health({
           values={daily.map((d) => d.failed)}
           color="var(--ag-series-2)"
           unit={(n) => plural(n, "llamada", "llamadas")}
-          total={`${num(c?.total ?? 0)} en ${days} d`}
+          total={`${num(lostCalls(health))} en ${days} d`}
         />
         <Bars
           title="Pico de memoria del servidor"

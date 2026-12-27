@@ -1,6 +1,5 @@
-import { useState, type PointerEvent } from "react";
-
 import { day, num } from "./format.ts";
+import { usePoint } from "./usePoint.ts";
 
 type Props = {
   title: string;
@@ -31,15 +30,9 @@ export function Bars({
   unknown,
   bare,
 }: Props) {
-  const [at, setAt] = useState<number | null>(null);
   const max = Math.max(1, ...values);
   const n = values.length;
-
-  const point = (e: PointerEvent<SVGSVGElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    const i = Math.floor(((e.clientX - box.left) / box.width) * n);
-    setAt(Math.min(n - 1, Math.max(0, i)));
-  };
+  const { at, handlers } = usePoint(n);
 
   const caption = at === null ? total : `${day(days[at])}: ${unit(values[at] ?? 0)}`;
   const peak = values.reduce((best, v, i) => (v > (values[best] ?? 0) ? i : best), 0);
@@ -60,8 +53,7 @@ export function Bars({
           preserveAspectRatio="none"
           role="img"
           aria-label={`${title}: máximo ${unit(values[peak] ?? 0)} el ${day(days[peak])}`}
-          onPointerMove={point}
-          onPointerLeave={() => setAt(null)}
+          {...handlers}
         >
           <line x1="0" x2={n * 10} y1="99.5" y2="99.5" className="bo-axis" />
           {values.map((v, i) => {

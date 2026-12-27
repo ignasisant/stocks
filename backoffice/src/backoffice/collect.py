@@ -10,7 +10,8 @@ Two sources, read and never written:
   ledger opens its database read-write.
 * **Logs** — 30 days of the service's own lines that name an account (the
   request middleware stamps `user` on every one), fetched with `gcloud` and
-  kept in `data/backoffice/logs.jsonl`; a refresh only asks for what is newer.
+  kept in `data/backoffice/logs.jsonl` (landing views and health lines beside
+  it); a refresh only asks for what is newer.
 
 `snapshot()` folds both into one dict the web page renders as is.
 """
@@ -31,7 +32,8 @@ import zoneinfo
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, suppress
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from functools import cache
 from pathlib import Path
@@ -56,7 +58,7 @@ DAYS = 30
 # A snapshot older than this is rebuilt on its own the next time it is read.
 STALE_S = 3600
 #: Accounts read from the bucket at once (`accounts`).
-FETCH_WORKERS = 8
+FETCH_WORKERS = 24
 OWNER = "owner"
 # A month of these lines is ~12k (2026-12); far above that, the oldest days
 # would silently fall off, so hitting it is reported rather than trusted.
@@ -185,13 +187,44 @@ def source() -> str:
     return "bucket" if storage.enabled() else "local"
 
 
-def _labels() -> list[str]:
+def _listing(prefix: str) -> dict[str, str]:
+    """Every bucket key under `prefix` and its ETag, which changes with its body.
+
+    `storage.list_keys` drops the ETags; with them a refresh downloads only what
+    changed since the last one, and never asks for a file an account lacks.
+    """
+    pages = storage._client().get_paginator("list_objects_v2").paginate(
+        Bucket=storage.bucket(), Prefix=prefix
+    )
+    return {o["Key"]: o["ETag"] for page in pages for o in page.get("Contents", [])}
+
+
+def _mirror(key: str, etag: str, dst: Path) -> bool:
+    """Bring one bucket object to `dst` unless that version is there already.
+
+    The ETag sits beside the copy and is written after it: a run cut in between
+    downloads the file again. False when the object is gone from the bucket.
+    """
+    mark = dst.with_name(f"{dst.name}.etag")
+    if dst.is_file() and mark.is_file() and mark.read_text() == etag:
+        return True
+    body = storage.read_key(key)
+    if body is None:
+        return False
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    mark.unlink(missing_ok=True)
+    atomic.write_bytes(dst, body)
+    atomic.write_text(mark, etag)
+    return True
+
+
+def _labels(listed: dict[str, str] | None = None) -> list[str]:
     """Account folder names, bucket first (as `notify.fanout._slugs`)."""
     users = DATA_DIR / "users"
-    if storage.enabled():
+    if listed is not None:
         found = {
             key.split("/")[2]
-            for key in storage.list_keys("data/users/")
+            for key in listed
             if key.endswith("/prefs.json") and len(key.split("/")) == 4
         }
     else:
@@ -210,17 +243,24 @@ def _files(paths: UserPaths) -> dict[str, Path]:
     }
 
 
-def _fetch(label: str, paths: UserPaths) -> Path:
+def _fetch(label: str, paths: UserPaths, listed: dict[str, str] | None = None) -> Path:
     """Copy one account's files into its cache folder; return the folder.
 
-    From the bucket with `storage.read` (which never touches the local file),
-    else from the checkout. A file the source lacks is removed from the cache,
-    so a deleted ledger does not live on here.
+    From the bucket (never touching the local file), only the ones `listed`
+    shows as new; else from the checkout. A file the source lacks is removed
+    from the cache, so a deleted ledger does not live on here.
     """
     folder = CACHE_DIR / label
     folder.mkdir(parents=True, exist_ok=True)
     for name, src in _files(paths).items():
         dst = folder / name
+        if listed is not None and src.is_relative_to(DATA_DIR / "users"):
+            key = f"data/{src.relative_to(DATA_DIR).as_posix()}"
+            if key not in listed or not _mirror(key, listed[key], dst):
+                dst.unlink(missing_ok=True)
+            continue
+        # The owner's files may sit outside data/users, where nothing is listed.
+        dst.with_name(f"{name}.etag").unlink(missing_ok=True)
         if storage.enabled():
             body = storage.read(src)
         else:
@@ -368,16 +408,19 @@ def accounts() -> tuple[list[dict], str | None]:
     """Every account's own files, read; and the owner's log id (its slug)."""
     owner = configured_owner()
     owner_label = slug(owner) if owner else None
-    labels = _labels()
+    listed = _listing("data/users/") if storage.enabled() else None
+    labels = _labels(listed)
     # The owner's own folder is the owner's account: one row ("tú"), not two.
     others = [label for label in labels if label != owner_label]
-    # Six small bucket reads per account, each a round trip: one thread per
-    # account in flight rather than a hundred-odd waits in a row. The replay
+    # Up to six small bucket reads per account, each a round trip: accounts in
+    # parallel rather than a hundred-odd waits in a row. The replay
     # of each ledger stays serial, it is CPU and takes a second in all.
     with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
         folders = list(
             pool.map(
-                lambda label: _fetch(label, paths_in(DATA_DIR / "users" / label)),
+                lambda label: _fetch(
+                    label, paths_in(DATA_DIR / "users" / label), listed
+                ),
                 others,
             )
         )
@@ -396,7 +439,7 @@ def accounts() -> tuple[list[dict], str | None]:
         else owner_paths_.prefs.is_file()
     )
     if has_owner:
-        row = _account(OWNER, _fetch(OWNER, owner_paths_))
+        row = _account(OWNER, _fetch(OWNER, owner_paths_, listed))
         if owner and not row["email"]:
             row["email"] = owner
         rows.append(row)
@@ -523,6 +566,54 @@ def logs(days: int = DAYS, run: Runner = _gcloud) -> tuple[list[dict], dict]:
     return lines, status
 
 
+# How far a top-up reads back over what is kept: a line can reach Cloud Logging
+# some time after the moment it is stamped with.
+OVERLAP = timedelta(hours=1)
+Fetch = Callable[..., tuple[list[dict], bool]]
+
+
+def _since(since: str | None) -> str:
+    return f' AND timestamp>="{since}"' if since else ""
+
+
+def kept_lines(
+    name: str, asks: object, fetch: Fetch, days: int, run: Runner
+) -> tuple[list[dict], bool]:
+    """`fetch`'s lines for the window, reading only what is newer than the last
+    time; and whether the read was cut.
+
+    Kept in OUT_DIR/<name>.jsonl under a first line that says what was asked
+    (`asks`, the days): a change of query or fields reads the whole window
+    again. A failed read raises and leaves the file as it was.
+    """
+    file = OUT_DIR / f"{name}.jsonl"
+    asked = json.dumps({"asks": asks, "days": days})
+    old: list[dict] = []
+    try:
+        head, *body = file.read_text().splitlines()
+        if head == asked:
+            old = [json.loads(ln) for ln in body]
+    except (OSError, ValueError):
+        old = []
+    since = None
+    if old:
+        newest = datetime.fromisoformat(old[-1]["ts"])
+        since = (newest.astimezone(UTC) - OVERLAP).strftime("%Y-%m-%dT%H:%M:%SZ")
+    fresh, cut = fetch(days, run, since) if since else fetch(days, run)
+    if since and not cut:
+        # To the second: what `since` asks for again replaces what was kept.
+        fresh = [r for r in old if r["ts"][:19] < since[:19]] + fresh
+    first = (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
+    lines = [r for r in fresh if r["ts"][:19] >= first]
+    if cut:
+        file.unlink(missing_ok=True)  # half a window is no base to add to
+    else:
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        rows = (json.dumps(r) for r in lines)
+        atomic.write_text(file, "\n".join([asked, *rows]) + "\n")
+    return lines, cut
+
+
 # ------------------------------------------------------------------- feedback
 
 
@@ -534,7 +625,35 @@ def feedback() -> list[dict]:
     """Every submission, each chat answer's thumbs reduced to its last vote."""
     from stocks.web import feedback as store  # web layer: only needed here
 
-    return store.with_status(store.latest_ratings(store.stored()))
+    return store.with_status(store.latest_ratings(_submissions()))
+
+
+def _submissions() -> list[dict]:
+    """`feedback.stored()`, with the bucket's records read at once and kept."""
+    from stocks.web import feedback as store
+
+    if not storage.enabled():
+        return store.stored()
+    prefix, folder = "data/feedback/", CACHE_DIR / "_feedback"
+    items: dict[str, dict] = {}
+    for f in store.FEEDBACK_DIR.glob("*.json"):
+        with suppress(OSError, ValueError):
+            items[f.name] = json.loads(f.read_text())
+    # The .jpg siblings and what sits in folders (replies) are no submissions.
+    wanted = {
+        name: (key, etag)
+        for key, etag in _listing(prefix).items()
+        if (name := key.removeprefix(prefix)).endswith(".json")
+        and "/" not in name
+        and name not in items
+    }
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        got = pool.map(lambda n: _mirror(*wanted[n], folder / n), wanted)
+        there = [n for n, ok in zip(wanted, got, strict=True) if ok]
+    for name in there:
+        with suppress(ValueError):
+            items[name] = json.loads((folder / name).read_text())
+    return [{**items[k], "id": k.removesuffix(".json")} for k in sorted(items)]
 
 
 def set_feedback_status(feedback_id: str, status: str) -> bool:
@@ -1324,13 +1443,15 @@ def visit_filter() -> str:
     )
 
 
-def fetch_visits(days: int = DAYS, run: Runner = _gcloud) -> tuple[list[dict], bool]:
+def fetch_visits(
+    days: int = DAYS, run: Runner = _gcloud, since: str | None = None
+) -> tuple[list[dict], bool]:
     """The window's landing views, oldest first; and whether the read was cut."""
     cmd = [
         "gcloud",
         "logging",
         "read",
-        visit_filter(),
+        visit_filter() + _since(since),
         "--project",
         PROJECT,
         "--freshness",
@@ -1486,14 +1607,16 @@ def health_filter() -> str:
     )
 
 
-def fetch_health(days: int = DAYS, run: Runner = _gcloud) -> tuple[list[dict], bool]:
+def fetch_health(
+    days: int = DAYS, run: Runner = _gcloud, since: str | None = None
+) -> tuple[list[dict], bool]:
     """The window's health lines, oldest first; and whether the read was cut."""
     fields = ",".join(f"jsonPayload.{f}" for f in HEALTH_FIELDS)
     cmd = [
         "gcloud",
         "logging",
         "read",
-        health_filter(),
+        health_filter() + _since(since),
         "--project",
         PROJECT,
         "--freshness",
@@ -1569,6 +1692,7 @@ def health(
     calls: Counter = Counter()
     by_outcome: Counter = Counter()
     call_users: set[str] = set()
+    lost_users: set[str] = set()
     errors: Counter = Counter()
     old_build = 0
     error_users: set[str] = set()
@@ -1606,9 +1730,12 @@ def health(
             outcome = str(line.get("outcome") or "")
             calls[(str(line.get("path") or "?"), outcome)] += 1
             by_outcome[outcome] += 1
-            daily[day]["failed"] += 1
+            # A slow call did answer: it is told apart, not as a failure.
+            daily[day]["failed"] += outcome != "slow"
             if user:
                 call_users.add(user)
+                if outcome != "slow":
+                    lost_users.add(user)
         elif event == "client.error":
             if day not in recent:
                 continue
@@ -1681,6 +1808,7 @@ def health(
         "calls": {
             "total": sum(by_outcome.values()),
             "users": len(call_users),
+            "lost_users": len(lost_users),
             "by_outcome": {
                 k: by_outcome.get(k, 0) for k in ("slow", "timeout", "network")
             },
@@ -1780,29 +1908,47 @@ def snapshot(
 ) -> dict:
     """Read everything, fold it, keep it in SNAPSHOT_FILE; return it."""
     guard()
-    # The two slow Cloud Logging reads (about ten and fifteen seconds each)
-    # do not depend on anything else here: they run while the accounts and the
-    # other reads go on, and each is collected where its page section is built.
-    pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="gcloud")
-    pending_visits = pool.submit(fetch_visits, days, run)
-    pending_health = pool.submit(fetch_health, days, run)
+    if storage.enabled():
+        storage._client()  # built once here: two threads must not race to it
+    # No read depends on another: all go at once, and each is collected where
+    # its part of the page is built.
+    pool = ThreadPoolExecutor(max_workers=5, thread_name_prefix="read")
+    reads = Reads(
+        accounts=pool.submit(accounts),
+        logs=pool.submit(logs, days, run),
+        feedback=pool.submit(feedback),
+        visits=pool.submit(
+            kept_lines, "visits", visit_filter(), fetch_visits, days, run
+        ),
+        health=pool.submit(
+            kept_lines,
+            "health",
+            [health_filter(), HEALTH_FIELDS],
+            fetch_health,
+            days,
+            run,
+        ),
+    )
     try:
-        return _snapshot(days, run, progress, pending_visits, pending_health)
+        return _snapshot(days, progress, reads)
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
 
 
-def _snapshot(
-    days: int,
-    run: Runner,
-    progress: Callable[[str], None],
-    pending_visits: Future,
-    pending_health: Future,
-) -> dict:
+@dataclass
+class Reads:
+    accounts: Future
+    logs: Future
+    feedback: Future
+    visits: Future
+    health: Future
+
+
+def _snapshot(days: int, progress: Callable[[str], None], reads: Reads) -> dict:
     progress("accounts")
-    rows, owner_slug = accounts()
+    rows, owner_slug = reads.accounts.result()
     progress("logs")
-    lines, log_status = logs(days, run)
+    lines, log_status = reads.logs.result()
     key = pseudonym_key()
     slugs = [r["id"] for r in rows] + ([owner_slug] if owner_slug else [])
     # A deleted account has no folder: only its older lines still name it.
@@ -1810,14 +1956,14 @@ def _snapshot(
     lines = unmask(lines, slugs, key)
     progress("feedback")
     try:
-        items, fb_error = feedback(), ""
+        items, fb_error = reads.feedback.result(), ""
     except ReadOnly:
         raise
     except Exception as exc:  # noqa: BLE001 — a page without thumbs beats none
         items, fb_error = [], f"{type(exc).__name__}: {exc}"[:300]
     progress("visits")
     try:
-        seen, cut = pending_visits.result()
+        seen, cut = reads.visits.result()
         vis = visits(seen, days=days)
         vis["status"] = "truncated" if cut else "ok"
     except ReadOnly:
@@ -1826,7 +1972,7 @@ def _snapshot(
         vis = {"status": "error", "error": f"{type(exc).__name__}: {exc}"[:300]}
     progress("health")
     try:
-        seen_health, cut_health = pending_health.result()
+        seen_health, cut_health = reads.health.result()
         seen_health = unmask(seen_health, slugs, key)
         hl = health(seen_health, days=days)
         broke = faults(seen_health, days=days)

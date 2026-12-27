@@ -184,6 +184,15 @@ def test_server_memory_keeps_the_daily_peak_and_the_latest_sample():
     }
 
 
+def test_a_slow_call_did_answer_so_the_day_does_not_count_it_as_failed():
+    outcomes = ("slow", "slow", "timeout", "network")
+    h = build(
+        [line("client.request", user=o, outcome=o, path="/x") for o in outcomes]
+    )
+    assert (h["calls"]["users"], h["calls"]["lost_users"]) == (3, 2)
+    assert sum(d["failed"] for d in h["daily"]) == 2
+
+
 def test_fetch_reads_only_the_health_events_and_reports_a_cut():
     seen: list[list[str]] = []
 

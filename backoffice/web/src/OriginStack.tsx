@@ -1,7 +1,6 @@
-import { useState, type PointerEvent } from "react";
-
 import { day, num } from "./format.ts";
 import type { Slice } from "./origins.ts";
+import { usePoint } from "./usePoint.ts";
 
 const HEIGHT = 180;
 
@@ -17,20 +16,14 @@ export function OriginStack({
   slices: Slice[];
   total: string;
 }) {
-  const [at, setAt] = useState<number | null>(null);
   const n = days.length;
+  const { at, handlers } = usePoint(n);
   const totals = days.map((_, i) =>
     slices.reduce((sum, s) => sum + (s.values[i] ?? 0), 0),
   );
   const max = Math.max(1, ...totals);
   const peak = totals.indexOf(Math.max(...totals));
   const y = (v: number) => HEIGHT - (v / max) * (HEIGHT - 4);
-
-  const point = (e: PointerEvent<SVGSVGElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    const i = Math.floor(((e.clientX - box.left) / box.width) * n);
-    setAt(Math.min(n - 1, Math.max(0, i)));
-  };
 
   return (
     <div>
@@ -44,9 +37,7 @@ export function OriginStack({
           preserveAspectRatio="none"
           role="img"
           aria-label={`Vistas de la landing por día y origen: máximo ${views(totals[peak] ?? 0)} el ${day(days[peak])}`}
-          onPointerDown={point}
-          onPointerMove={point}
-          onPointerLeave={() => setAt(null)}
+          {...handlers}
         >
           {days.map((d, i) => {
             let below = 0;

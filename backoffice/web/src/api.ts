@@ -299,6 +299,8 @@ export type Health = {
   calls?: {
     total: number;
     users: number;
+    /** Those with a call that never answered. Absent on older snapshots. */
+    lost_users?: number;
     by_outcome: { slow: number; timeout: number; network: number };
     top: { path: string; outcome: string; n: number }[];
   };

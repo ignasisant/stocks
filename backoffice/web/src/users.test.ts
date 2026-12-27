@@ -112,6 +112,19 @@ describe("visible", () => {
     });
   });
 
+  it("searches who the account is and what it brought, accents or not", () => {
+    const eva = user({
+      id: "eva",
+      label: "eva@x.com",
+      name: "Eva Peña",
+      country: "ES",
+    });
+    const by = { key: "label", desc: false } as const;
+    for (const q of ["pena", "ESPANA", "eva@"])
+      expect(visible([eva, ana], "all", q, by, NOW)).toEqual([eva]);
+    expect(visible([eva, ana], "all", "degiro", by, NOW)).toEqual([ana]);
+  });
+
   it("searches the e-mail", () => {
     expect(visible(all, "all", " BOB", { key: "label", desc: false }, NOW)).toEqual([
       bob,
