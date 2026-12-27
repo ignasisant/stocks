@@ -33,7 +33,7 @@ from stocks.api.app import app as fastapi_app
 from stocks.api.routes.import_statement import _charted as _real_charted
 from stocks.api.routes.import_statement import doubts
 from stocks.data import fetch, fx, symbols
-from stocks.portfolio import ledger
+from stocks.portfolio import ledger, platforms
 from stocks.portfolio.ledger import Transaction, all_transactions
 
 # The real one, held before the suite's conftest swaps `venue.pick` out for
@@ -1304,7 +1304,25 @@ def test_a_broker_named_before_is_offered_on_the_next_import(client, account, si
     )
     preview = signed_in.post("/v1/import/preview", json=body(second)).json()
     assert preview["needs_broker"] is True
-    assert preview["brokers"] == [{"key": "finizens", "label": "Finizens"}]
+    # Beside the brokers no importer reads yet, by name.
+    assert [b["label"] for b in preview["brokers"]] == [
+        "eToro", "Finizens", "ING (Broker Naranja)", "MyInvestor", "Renta 4", "XTB",
+    ]
+
+
+@pytest.mark.parametrize("key", platforms.OFFERED_BROKERS)
+def test_a_broker_with_no_importer_is_offered_and_kept_under_its_name(
+        client, account, signed_in, key):
+    text = (
+        "date,ticker,action,quantity,price,currency,fee\n"
+        "2024-01-02,AAPL,buy,10,100.00,EUR,1.00\n"
+    )
+    preview = signed_in.post("/v1/import/preview", json=body(text)).json()
+    assert key in [b["key"] for b in preview["brokers"]]
+    done = signed_in.post("/v1/import/commit", json=body(text, broker=key))
+    assert done.status_code == 200
+    (row,) = signed_in.get("/v1/portfolio/transactions").json()["transactions"]
+    assert row["note"].split()[0] == key
 
 
 
