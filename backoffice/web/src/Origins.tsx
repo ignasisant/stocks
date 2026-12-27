@@ -1,6 +1,6 @@
 import type { Origin, Visits } from "./api.ts";
 import { num } from "./format.ts";
-import { groupOf, stack } from "./origins.ts";
+import { byOrigin, groupOf, stack } from "./origins.ts";
 import { OriginStack } from "./OriginStack.tsx";
 
 /**
@@ -21,17 +21,14 @@ export function Origins({
 }) {
   const readable = visits !== undefined && visits.status !== "error";
   const viewsBy = readable
-    ? new Map((visits.by_source ?? []).map((v) => [v.source, v.views]))
+    ? byOrigin((visits.by_source ?? []).map((v) => ({ source: v.source, n: v.views })))
     : null;
-  const sources = new Set([
-    ...origins.map((o) => o.source),
-    ...(viewsBy?.keys() ?? []),
-    "tiktok",
-  ]);
+  const signupsBy = byOrigin(origins.map((o) => ({ source: o.source, n: o.signups })));
+  const sources = new Set([...signupsBy.keys(), ...(viewsBy?.keys() ?? []), "tiktok"]);
   const rows = [...sources]
     .map((source) => ({
       source,
-      signups: origins.find((o) => o.source === source)?.signups ?? 0,
+      signups: signupsBy.get(source) ?? 0,
       views: viewsBy ? (viewsBy.get(source) ?? 0) : undefined,
     }))
     .sort(

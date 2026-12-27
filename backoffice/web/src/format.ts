@@ -79,6 +79,10 @@ export function lastDays(today: string, days: number): string[] {
   );
 }
 
+/** What read the file, in words: "llm" is the assistant, for want of an importer. */
+export const brokerName = (broker: string | undefined): string =>
+  broker === "llm" ? "leído con IA" : (broker ?? "").replaceAll("_", " ");
+
 /** Whole years since a "YYYY-MM-DD" birth date; null without a valid one. */
 export function age(birth: string, now = Date.now()): number | null {
   const born = birth ? toDate(birth) : null;

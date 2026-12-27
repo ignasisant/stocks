@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { groupOf, stack } from "./origins.ts";
+import { byOrigin, groupOf, stack } from "./origins.ts";
 
 describe("origins", () => {
   it("counts a tag per video as its network, and unknown tags together", () => {
@@ -8,6 +8,19 @@ describe("origins", () => {
     expect(groupOf("instagram").key).toBe("instagram");
     expect(groupOf("rankia").label).toBe("otras etiquetas");
     expect(groupOf("").label).toBe("sin etiqueta");
+  });
+
+  it("takes ig for instagram, as a tag of its own or per video", () => {
+    expect(groupOf("ig-dia3").key).toBe("instagram");
+    const rows = [
+      { source: "instagram", n: 15 },
+      { source: "ig", n: 1 },
+      { source: "", n: 4 },
+    ];
+    expect([...byOrigin(rows)]).toEqual([
+      ["instagram", 16],
+      ["", 4],
+    ]);
   });
 
   it("stacks every view once, with the untagged on top", () => {

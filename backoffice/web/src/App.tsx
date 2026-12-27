@@ -74,10 +74,24 @@ export function App() {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState<RefreshStatus | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
   const poll = useRef<number | undefined>(undefined);
   const now = useNow(30_000);
   const route = useRoute();
+  const openId = route.user;
+  // Whether this page opened the panel, so closing it goes back a step instead
+  // of leaving one behind.
+  const pushed = useRef(false);
+  const onOpen = (id: string) => {
+    pushed.current = true;
+    window.location.hash = href(route.tab, route.filter, id);
+  };
+  const onClose = () => {
+    // Already gone: the back button closed it.
+    if (!parse(window.location.hash).user) return;
+    if (pushed.current) window.history.back();
+    else window.location.replace(href(route.tab, route.filter));
+    pushed.current = false;
+  };
 
   const load = useCallback(async () => {
     try {
@@ -199,7 +213,20 @@ export function App() {
           <span className="bo-faint">MyBrainStock · solo en este equipo</span>
         </div>
         {data && <Provenance data={data} now={now} />}
-        <nav className="bo-tabs" aria-label="Secciones">
+        <button
+          type="button"
+          className="bo-button"
+          onClick={onRefresh}
+          disabled={running}
+          aria-live="polite"
+        >
+          {running
+            ? `Actualizando ${STEPS[refresh?.step ?? ""] ?? ""}… ${Math.round(refresh?.elapsed ?? 0)} s`
+            : "Actualizar"}
+        </button>
+      </header>
+      <nav className="bo-nav" aria-label="Secciones">
+        <div className="bo-tabs">
           {TABS.map((t) => (
             <a
               key={t.id}
@@ -227,19 +254,8 @@ export function App() {
               )}
             </a>
           ))}
-        </nav>
-        <button
-          type="button"
-          className="bo-button"
-          onClick={onRefresh}
-          disabled={running}
-          aria-live="polite"
-        >
-          {running
-            ? `Actualizando ${STEPS[refresh?.step ?? ""] ?? ""}… ${Math.round(refresh?.elapsed ?? 0)} s`
-            : "Actualizar"}
-        </button>
-      </header>
+        </div>
+      </nav>
 
       {error && (
         <p className="bo-banner bo-banner-critical" role="alert">
@@ -269,7 +285,7 @@ export function App() {
             data={data}
             now={now}
             openId={openId}
-            onOpen={setOpenId}
+            onOpen={onOpen}
             onMark={onMark}
             onHandled={onHandled}
             onSeen={onSeen}
@@ -283,7 +299,7 @@ export function App() {
           user={open}
           data={data}
           now={now}
-          onClose={() => setOpenId(null)}
+          onClose={onClose}
           onMark={onMark}
           onFollow={onFollow}
         />
@@ -359,7 +375,9 @@ function Provenance({ data, now }: { data: Snapshot; now: number }) {
   return (
     <ul className="bo-provenance" aria-label="Origen de los datos">
       <li
-        className={data.source === "bucket" ? "bo-chip" : "bo-chip bo-chip-warn"}
+        className={
+          data.source === "bucket" ? "bo-chip bo-chip-ok" : "bo-chip bo-chip-warn"
+        }
         title={
           data.source === "bucket"
             ? "Cuentas leídas del bucket R2 de producción (solo lectura)"
@@ -371,7 +389,7 @@ function Provenance({ data, now }: { data: Snapshot; now: number }) {
       <li
         className={
           logs.status === "ok"
-            ? "bo-chip"
+            ? "bo-chip bo-chip-ok"
             : logs.status === "truncated"
               ? "bo-chip bo-chip-warn"
               : "bo-chip bo-chip-critical"

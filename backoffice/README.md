@@ -16,8 +16,8 @@ only read:
   copy; the page then shows "Cuentas: copia local".
 - **Logs:** 30 days of Cloud Logging lines that name an account, read with
   your `gcloud` login (`gcloud auth login`, project `topstocks-507209`). They
-  are cached in `data/backoffice/logs.jsonl`, so a refresh only fetches newer
-  lines.
+  are cached in `data/backoffice/logs.jsonl` (landing views and health lines in
+  `visits.jsonl` and `health.jsonl`), so a refresh only fetches newer lines.
 
 **Feedback** lists what people wrote, each message marked pending, in progress
 or done. The mark is this machine's (`data/feedback/status/status.json`);
@@ -45,7 +45,8 @@ uv run backoffice                          # http://127.0.0.1:8600
 
 The page opens on **Resumen**, one card per area; each leads to its tab:
 Cuentas (the table, with profile and device), Uso, Captación, IA y opiniones
-and Salud. The address names the tab and the filter (`#cuentas/attention`).
+and Salud. The address names the tab, the filter and the account whose panel is
+open (`#cuentas/attention?u=…`), so the back button closes it.
 
 Options:
 
@@ -56,7 +57,8 @@ Options:
 - `--no-open`: do not open the browser.
 
 The "Actualizar" button on the page rebuilds the data in the background. That
-takes about 10 s once the log cache is warm.
+takes about 4 s once the caches are warm: only the account files that changed
+and the newest log lines are read. The first one takes about 20 s.
 
 The data also rebuilds on its own when it is more than an hour old: opening
 the page (or coming back to its tab) shows the last copy and refreshes it in

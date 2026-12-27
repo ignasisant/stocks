@@ -2,7 +2,7 @@
 
 import type { Snapshot, User } from "./api.ts";
 import { faultsSince, faultText, serious, tally } from "./faults.ts";
-import { toDate } from "./format.ts";
+import { brokerName, toDate } from "./format.ts";
 import { people } from "./metrics.ts";
 import { cameBack } from "./users.ts";
 
@@ -28,7 +28,9 @@ function items(u: User, since: number): Item[] {
   const files = u.imports.filter((i) => i.broker !== "manual" && time(i.ts) > since);
   const last = files.at(-1);
   if (last) {
-    const from = [...new Set(files.map((i) => i.broker).filter(Boolean))].join(", ");
+    const from = [
+      ...new Set(files.map((i) => brokerName(i.broker)).filter(Boolean)),
+    ].join(", ");
     const what = files.length === 1 ? "Importó" : `Importó ${files.length} archivos`;
     add(last.ts, from ? `${what} (${from})` : what, "up");
   }

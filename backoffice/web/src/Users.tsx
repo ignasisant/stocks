@@ -5,6 +5,7 @@ import {
   age,
   ago,
   big,
+  brokerName,
   countryName,
   day,
   daysSince,
@@ -102,8 +103,9 @@ export function Users({ data, now, filter, onFilter, openId, onOpen }: Props) {
         <input
           type="search"
           className="bo-search"
-          placeholder="Buscar e-mail"
-          aria-label="Buscar por e-mail"
+          placeholder="Buscar cuenta"
+          aria-label="Buscar por e-mail, nombre, país, bróker, valor o nota"
+          title="E-mail, nombre, país, bróker, valor en cartera o nota"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -116,6 +118,25 @@ export function Users({ data, now, filter, onFilter, openId, onOpen }: Props) {
         >
           CSV
         </button>
+        <label className="bo-sort-by">
+          <span className="bo-label">Ordenar por</span>
+          <select
+            value={sort.key}
+            onChange={(e) => {
+              const key = e.target.value as SortKey;
+              setSort({ key, desc: key !== "label" });
+            }}
+          >
+            {COLUMNS.map(
+              (c) =>
+                c.key && (
+                  <option key={c.key} value={c.key}>
+                    {c.label}
+                  </option>
+                ),
+            )}
+          </select>
+        </label>
       </div>
 
       <div className="bo-table-wrap">
@@ -248,10 +269,13 @@ function Row({
       <td className="bo-col-profile">
         <Profile user={u} now={now} />
       </td>
-      <td title={full(u.last_active)} className={quiet > 14 ? "bo-muted" : undefined}>
+      <td
+        title={full(u.last_active)}
+        className={quiet > 14 ? "bo-col-last bo-muted" : "bo-col-last"}
+      >
         {ago(u.last_active, now)}
       </td>
-      <td>
+      <td data-label="Días activos">
         <span className="bo-activity">
           <span className="bo-strip" aria-hidden="true">
             {days.map((d) => (
@@ -267,7 +291,9 @@ function Row({
           </span>
         </span>
       </td>
-      <td className="bo-num">{u.chats ? num(u.chats) : <Nil />}</td>
+      <td className="bo-num" data-label="Preguntas IA">
+        {u.chats ? num(u.chats) : <Nil />}
+      </td>
       <td className="bo-num bo-col-tokens">{u.tokens ? big(u.tokens) : <Nil />}</td>
       <td className="bo-col-thumbs">
         {u.thumbs_up || u.thumbs_down || u.feedback.length ? (
@@ -282,7 +308,7 @@ function Row({
           <Nil />
         )}
       </td>
-      <td>
+      <td data-label="Cartera">
         {imported(u) ? (
           <span className="bo-stack">
             <span>
@@ -302,7 +328,7 @@ function Row({
             </span>
             <span className="bo-faint">
               {[
-                u.import?.broker || u.imports.at(-1)?.broker,
+                brokerName(u.import?.broker || u.imports.at(-1)?.broker),
                 day(u.import?.at || u.imports.at(-1)?.ts, now),
               ]
                 .filter((x) => x && x !== "—")

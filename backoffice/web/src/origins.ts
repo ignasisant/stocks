@@ -25,8 +25,25 @@ export const GROUPS: Group[] = [
   UNTAGGED,
 ];
 
+const ALIASES: Record<string, string> = { ig: "instagram", tt: "tiktok" };
+
+/** The tag as the page names it: `ig` and `ig-dia3` are Instagram's too. */
+export function canon(source: string): string {
+  const [head = "", ...rest] = source.split("-");
+  return [ALIASES[head] ?? head, ...rest].join("-");
+}
+
+/** Adds up what each tag brought under the name the page gives it. */
+export function byOrigin(rows: { source: string; n: number }[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const { source, n } of rows)
+    out.set(canon(source), (out.get(canon(source)) ?? 0) + n);
+  return out;
+}
+
 /** The group of a tag: one per video (`tiktok-dia3`) counts as its network. */
-export function groupOf(source: string): Group {
+export function groupOf(tag: string): Group {
+  const source = canon(tag);
   if (!source) return UNTAGGED;
   return (
     GROUPS.find((g) => g.key && (source === g.key || source.startsWith(`${g.key}-`))) ??

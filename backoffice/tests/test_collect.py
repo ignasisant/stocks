@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from datetime import date, timedelta
@@ -508,6 +509,56 @@ def test_logs_older_than_the_window_fall_off(tree: Path):
     assert [r["user"] for r in lines] == ["b"]
 
 
+def kept(fetched: list[tuple[list[dict], bool]], asks: str = "q", days: int = 30):
+    """`kept_lines` over canned reads; the lines, the cut and each `since`."""
+    since: list[str | None] = []
+
+    def fetch(_days, _run, at=None):
+        since.append(at)
+        return fetched.pop(0)
+
+    lines, cut = collect.kept_lines("visits", asks, fetch, days, lambda _c: "[]")
+    return lines, cut, since[0]
+
+
+def test_kept_lines_read_only_the_last_hour_again(tree: Path):
+    old, edge, new = ({"ts": recent(h)} for h in (30, 2, 0.1))
+    assert kept([([old, edge], False)]) == ([old, edge], False, None)
+    # What the overlap brings again replaces the kept copy: nothing twice, and
+    # a line that arrived late is in.
+    late = {"ts": recent(2.5)}
+    lines, _, since = kept([([late, edge, new], False)])
+    assert since is not None and since < late["ts"]
+    assert lines == [old, late, edge, new]
+
+
+def test_kept_lines_start_over_when_the_question_changes(tree: Path):
+    line = {"ts": recent(3)}
+    kept([([line], False)])
+    assert kept([([line], False)], asks="other")[2] is None
+    assert kept([([line], False)], asks="other", days=7)[2] is None
+    assert kept([([line], False)], asks="other", days=7)[2] is not None
+
+
+def test_kept_lines_survive_a_failed_read_and_a_cut_one_is_no_base(tree: Path):
+    line = {"ts": recent(3)}
+    kept([([line], False)])
+
+    def broken(*_a):
+        raise LogsError("auth expired")
+
+    with pytest.raises(LogsError):
+        collect.kept_lines("visits", "q", broken, 30, lambda _c: "[]")
+    _, cut, since = kept([([line], True)])
+    assert cut and since is not None  # the file had outlived the failure
+    assert kept([([line], False)])[2] is None
+
+
+def test_kept_lines_older_than_the_window_fall_off(tree: Path):
+    old, new = {"ts": recent(47)}, {"ts": recent(1)}
+    assert kept([([old, new], False)], days=1)[0] == [new]
+
+
 def test_the_log_query_leaves_out_lines_with_no_account():
     q = collect.log_filter()
     assert "jsonPayload.user:*" in q and "NOT jsonPayload.user=(" in q and '"guest"' in q
@@ -570,6 +621,13 @@ def bucket(tree: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
     monkeypatch.setattr(
         storage, "list_keys", lambda prefix="": [k for k in keys if k.startswith(prefix)]
     )
+    monkeypatch.setattr(
+        collect,
+        "_listing",
+        lambda prefix: {
+            k: hashlib.md5(v).hexdigest() for k, v in keys.items() if k.startswith(prefix)
+        },
+    )
     monkeypatch.setattr(store, "FEEDBACK_DIR", root / "no_local_feedback")
     for name in collect._WRITERS:
         monkeypatch.setattr(storage, name, getattr(storage, name))  # restored after
@@ -589,6 +647,28 @@ def test_bucket_accounts_read_with_every_writer_refused(bucket, tree: Path):
 def test_bucket_feedback_reads_with_every_writer_refused(bucket):
     items = collect.feedback()
     assert [(i["user"], i["vote"]) for i in items] == [("bob_y_com_2", "up")]
+
+
+def test_a_refresh_downloads_only_what_changed_in_the_bucket(bucket, monkeypatch):
+    asked: list[str] = []
+    monkeypatch.setattr(
+        storage, "read_key", lambda key: asked.append(key) or bucket.get(key)
+    )
+    folder = "data/users/bob_y_com_2"
+    first, _ = collect.accounts()
+    notes = collect.feedback()
+    assert sorted(asked) == sorted(bucket)  # never one the listing does not show
+
+    asked.clear()
+    assert collect.accounts()[0] == first
+    assert collect.feedback() == notes
+    assert asked == []
+
+    bucket[f"{folder}/prefs.json"] = json.dumps({"email": "new@y.com"}).encode()
+    del bucket[f"{folder}/portfolio.db"]
+    (bob,), _ = collect.accounts()
+    assert asked == [f"{folder}/prefs.json"]
+    assert (bob["email"], bob["book"]["transactions"]) == ("new@y.com", 0)
 
 
 def test_a_refused_write_is_never_swallowed(bucket, monkeypatch):

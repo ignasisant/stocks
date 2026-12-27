@@ -67,9 +67,9 @@ export function Cohorts({ cohorts, now }: { cohorts: Cohort[]; now: number }) {
           <table className="bo-heat">
             <thead>
               <tr>
-                <th scope="col">Semana de alta</th>
+                <th scope="col">Alta</th>
                 <th scope="col" className="bo-num">
-                  Altas
+                  N.º
                 </th>
                 {Array.from({ length: width }, (_, k) => (
                   <th key={k} scope="col" className="bo-num">

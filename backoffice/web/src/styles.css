@@ -67,17 +67,11 @@ input {
 }
 
 .bo-top {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 20px;
-  padding: 12px 24px;
-  background: var(--ag-surface-page-haze);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--ag-rule-soft);
+  gap: 8px 20px;
+  padding: 12px 24px 4px;
 }
 
 .bo-brand {
@@ -98,14 +92,20 @@ input {
   font-size: var(--ag-fs-sm);
 }
 
-/* The tabs share their row with the refresh button, under brand and sources. */
+/* The tabs stay in reach while the page scrolls; brand and sources do not. */
+.bo-nav {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--ag-surface-page-haze);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--ag-rule-soft);
+}
+
 .bo-tabs {
-  order: 1;
-  flex: 1 1 0;
-  min-width: 0;
   display: flex;
   gap: 4px;
-  margin-left: -12px;
+  padding: 8px 12px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -133,16 +133,6 @@ input {
   .bo-tabs a:hover {
     color: var(--ag-text-primary);
   }
-}
-
-.bo-top > .bo-button {
-  order: 1;
-}
-
-/* Forces the row break before the tabs, however wide the window. */
-.bo-top::after {
-  content: "";
-  flex-basis: 100%;
 }
 
 .bo-badge {
@@ -319,6 +309,7 @@ td.bo-num {
 
 .bo-kpi {
   display: grid;
+  align-content: start;
   gap: 2px;
   padding: 14px 16px;
 }
@@ -369,20 +360,28 @@ td.bo-num {
   .bo-kpi {
     padding: 12px;
   }
+  .bo-kpis > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (width < 600px) {
-  /* Wrapped onto four lines it would eat a fifth of the screen: let it scroll. */
+  /* Name and refresh on one line; under them only the sources that need a
+     look: that all is well is not worth a third of the screen. */
   .bo-top {
-    position: static;
-    padding: 10px 16px;
+    gap: 4px 12px;
+    padding: 8px 16px 0;
   }
-  /* The tabs take the whole row; the refresh button goes above them. */
-  .bo-tabs {
+  .bo-brand .bo-faint,
+  .bo-chip-ok {
+    display: none;
+  }
+  .bo-provenance {
+    order: 1;
     flex-basis: 100%;
   }
-  .bo-top > .bo-button {
-    order: 0;
+  .bo-tabs {
+    padding: 4px;
   }
   .bo-main {
     padding: 16px 16px 40px;
@@ -651,13 +650,56 @@ td.bo-num {
 .bo-segmented button[aria-pressed="true"] {
   background: var(--ag-surface-card);
   color: var(--ag-text-primary);
-  box-shadow: var(--ag-shadow-card);
+  box-shadow:
+    inset 0 0 0 1px var(--ag-border),
+    var(--ag-shadow-card);
   font-weight: 600;
 }
 
 .bo-count {
   color: var(--ag-text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* A strip that scrolls sideways fades at its end, where there is more. */
+@media (width < 600px) {
+  .bo-tabs a:last-child,
+  .bo-users .bo-segmented button:last-child {
+    margin-right: 24px;
+  }
+  .bo-tabs,
+  .bo-users .bo-segmented {
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  }
+}
+
+/* The table's headers sort; where they are not shown, this does. */
+.bo-sort-by {
+  position: relative;
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.bo-sort-by::after {
+  content: "▾";
+  position: absolute;
+  right: 12px;
+  color: var(--ag-text-muted);
+  pointer-events: none;
+}
+
+.bo-sort-by select {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 32px 0 12px;
+  border: 1px solid var(--ag-border-field, var(--ag-border));
+  border-radius: var(--ag-radius-sm);
+  background: var(--ag-surface-raised);
+  color: inherit;
+  font: inherit;
 }
 
 .bo-search {
@@ -831,22 +873,77 @@ td.bo-num {
   }
 }
 
-/* A phone scrolls the table sideways with the account pinned on the left. */
+@media (pointer: coarse) {
+  .bo-table tbody td {
+    height: 44px;
+  }
+}
+
+/* A phone gets a card per account instead of a table cut at the third column:
+   who and when, then the three figures under their names. */
 @container bo-users (width < 560px) {
+  .bo-search {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .bo-sort-by {
+    display: flex;
+    flex-basis: 100%;
+  }
+  .bo-table,
+  .bo-table tbody {
+    display: block;
+  }
+  .bo-table thead,
   .bo-strip {
     display: none;
   }
-  .bo-account {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    max-width: 190px;
-    background: var(--ag-surface-card);
+  .bo-table tbody tr {
+    display: grid;
+    grid-template-columns: 4fr 3fr 5fr;
+    gap: 8px 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ag-rule-soft);
   }
-  /* Too narrow to share a line: the e-mail gets it whole, tags go under. */
+  .bo-table tbody td {
+    height: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .bo-table tbody .bo-col-profile,
+  .bo-table tbody .bo-col-tokens,
+  .bo-table tbody .bo-col-thumbs,
+  .bo-table tbody .bo-col-signup {
+    display: none;
+  }
+  .bo-table tbody td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ag-text-muted);
+    font-size: var(--ag-fs-sm);
+  }
+  .bo-table tbody .bo-account {
+    grid-column: 1 / -1;
+    max-width: none;
+    padding-right: 88px;
+  }
+  .bo-table tbody .bo-col-last {
+    grid-row: 1;
+    grid-column: 3;
+    justify-self: end;
+    color: var(--ag-text-muted);
+    font-size: var(--ag-fs-sm);
+    white-space: nowrap;
+  }
+  .bo-table tbody .bo-account {
+    grid-row: 1;
+  }
   .bo-account-in {
     flex-wrap: wrap;
-    row-gap: 2px;
+    row-gap: 4px;
   }
   .bo-account-in .bo-link {
     flex: 1 0 100%;
@@ -898,11 +995,27 @@ td.bo-num {
   padding: 20px 24px 40px;
 }
 
+/* Closing it is in reach however far down the account goes. */
 .bo-drawer-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: -20px -24px 0;
+  padding: 16px 24px 12px;
+  background: var(--ag-surface-raised);
+  border-bottom: 1px solid var(--ag-rule-soft);
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 16px;
+}
+
+.bo-drawer-head h2:focus {
+  outline: none;
+}
+
+.bo-drawer-body section > * + * {
+  margin-top: 8px;
 }
 
 .bo-drawer-head h2 {
@@ -1042,12 +1155,16 @@ td.bo-num {
   .bo-waiting li,
   .bo-segmented button,
   .bo-search,
+  .bo-sort-by select,
   .bo-table th button {
     min-height: 44px;
   }
 
-  .bo-table tbody td {
-    height: 44px;
+  /* Under 16px iOS zooms the page in on focus, and leaves it there. */
+  .bo-search,
+  .bo-sort-by select,
+  .bo-follow-note textarea {
+    font-size: 1rem;
   }
 }
 
@@ -1255,6 +1372,17 @@ td.bo-num {
   background: none;
 }
 
+@container bo-main (width < 480px) {
+  .bo-heat {
+    width: 100%;
+    border-spacing: 2px;
+  }
+  .bo-heat :is(th, td) {
+    min-width: 0;
+    padding: 6px 4px;
+  }
+}
+
 /* ---- ratings + day-grouped timeline ---- */
 
 .bo-ratings {
@@ -1317,6 +1445,16 @@ td.bo-num {
     display: flex;
     align-items: center;
     min-height: 44px;
+  }
+
+  /* Laid out as flex it loses the browser's own marker. */
+  .bo-rating summary::before {
+    content: "▸";
+    margin-right: 6px;
+  }
+
+  .bo-rating details[open] summary::before {
+    content: "▾";
   }
 }
 
