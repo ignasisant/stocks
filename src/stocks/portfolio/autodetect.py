@@ -221,6 +221,7 @@ def _parsers(filename: str, data: bytes, prefer: str | None = None,
             declined[platform.key] = "no fingerprint"
             continue
         if result.transactions:
+            _number_lines(result)
             return (Detected(result, platform.key, platform.label,
                              llm_map.KIND_TRADES), quiet, declined)
         if platform.key == prefer:
@@ -232,6 +233,13 @@ def _parsers(filename: str, data: bytes, prefer: str | None = None,
             }]), platform.key, platform.label)
         declined[platform.key] = "no rows"
     return None, quiet, declined
+
+
+def _number_lines(result: ParseResult) -> None:
+    """Mark each row as a line of its own (`Transaction.line`): a parser walks
+    the file once and never reads one line as two trades."""
+    for n, tx in enumerate(result.transactions):
+        tx.line = str(n)
 
 
 # Which field of a model's mapping answers for a parser's missing column.
@@ -269,6 +277,7 @@ def _completed(filename: str, data: bytes, key: str, refused: ParseResult,
         return None
     if not result.transactions:
         return None
+    _number_lines(result)
     result.linked = {k: n for k, n in zip(refused.missing, names, strict=True)}
     return Detected(result, key, platform.label, llm_map.KIND_TRADES)
 

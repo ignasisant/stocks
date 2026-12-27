@@ -1983,6 +1983,8 @@ export type ImportRow = {
   "currency": string;
   "fee": number;
   "note": string;
+  "line": string;
+  "ref": string;
   "issues": ImportIssue[];
   "duplicate": boolean;
   "gain": number | null;
@@ -4140,6 +4142,8 @@ export type StatementRow = {
   "currency"?: string;
   "fee"?: number;
   "note"?: string;
+  "line"?: string;
+  "ref"?: string;
 };
 
 export type Statements = {

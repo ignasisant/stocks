@@ -1310,8 +1310,44 @@ def test_a_broker_named_before_is_offered_on_the_next_import(client, account, si
 
 def rows_of(preview: dict) -> list[dict]:
     """The commit's `rows`, as a client builds them from the preview."""
-    keep = ("date", "ticker", "action", "quantity", "price", "currency", "fee", "note")
-    return [{k: row[k] for k in keep} for row in preview["importable"]]
+    keep = ("date", "ticker", "action", "quantity", "price", "currency", "fee", "note",
+            "line", "ref")
+    return [{k: row[k] for k in keep} for row in preview["importable"]
+            if not row["duplicate"]]
+
+
+# Two fills of one order, at two prices; and two equal ones that only the
+# broker's own numbers tell apart.
+TWO_PRICES = """date,ticker,action,quantity,price,currency,fee,note
+2024-05-06,AAPL,buy,2,100.83,EUR,0.35,revolut Apple
+2024-05-06,AAPL,buy,2,100.705,EUR,0.35,revolut Apple
+"""
+TWO_NUMBERS = (
+    "Action,Time,ISIN,Ticker,Name,No. of shares,Price / share,"
+    "Currency (Price / share),Exchange rate,Total,Currency (Total),ID\n"
+    "Market buy,2024-05-06 14:30:15,US0378331005,AAPL,Apple,2,100,EUR,1,200,EUR,A1\n"
+    "Market buy,2024-05-06 14:31:15,US0378331005,AAPL,Apple,2,100,EUR,1,200,EUR,A2\n"
+)
+
+
+@pytest.mark.parametrize(("platform", "text"), [
+    ("generic", TWO_PRICES), ("trading212", TWO_NUMBERS)])
+def test_two_fills_of_one_day_reach_the_ledger(
+    client, account, signed_in, platform, text
+):
+    """The preview knows them apart by the file, which the commit never sees."""
+    sent = body(text, platform=platform)
+    preview = signed_in.post("/v1/import/preview", json=sent).json()
+    assert len(rows_of(preview)) == 2
+    payload = signed_in.post(
+        "/v1/import/commit",
+        json={"filename": "ledger.csv", "rows": rows_of(preview), "platform": platform},
+    ).json()
+    assert payload["imported"] == 2
+    assert sum(t.quantity for t in all_transactions(account.db)) == 4
+
+    again = signed_in.post("/v1/import/preview", json=sent).json()
+    assert rows_of(again) == []
 
 
 def test_the_previewed_rows_are_written_without_the_file(client, account, signed_in):

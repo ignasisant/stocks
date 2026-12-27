@@ -158,6 +158,10 @@ class Transaction:
     # The statement's own number for this movement, while it is being imported:
     # two rows alike in all but this are two trades. Never stored.
     ref: str = field(default="", compare=False, repr=False)
+    # The line of the file it was read off, when that is known for certain: two
+    # lines at two prices are two trades. Weaker than `ref`, since a file can
+    # print one movement twice at the same price. Never stored.
+    line: str = field(default="", compare=False, repr=False)
 
     def __post_init__(self) -> None:
         self.ticker = self.ticker.upper()

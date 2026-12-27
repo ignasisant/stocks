@@ -68,6 +68,17 @@ class ImportRow(BaseModel):
     currency: str
     fee: float = 0.0
     note: str = ""
+    line: str = Field(
+        default="",
+        description=(
+            "Where in the file the row was read, when that is certain. Sent "
+            "back as it came: it tells two fills of one day from one read twice."
+        ),
+    )
+    ref: str = Field(
+        default="",
+        description="The statement's own number for the movement. Sent back as it came.",
+    )
     issues: list[ImportIssue] = Field(default_factory=list)
     duplicate: bool = Field(
         default=False, description="Repeats a row the ledger already holds."

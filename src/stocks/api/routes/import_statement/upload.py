@@ -92,6 +92,19 @@ class StatementRow(BaseModel):
     currency: str = Field(default="USD", max_length=8)
     fee: float = 0.0
     note: str = Field(default="", max_length=500)
+    line: str = Field(
+        default="",
+        max_length=64,
+        description=(
+            "Where in the file the row was read, when that is certain. Sent "
+            "back as it came: it tells two fills of one day from one read twice."
+        ),
+    )
+    ref: str = Field(
+        default="",
+        max_length=200,
+        description="The statement's own number for the movement. Sent back as it came.",
+    )
 
 
 class Commit(Upload):

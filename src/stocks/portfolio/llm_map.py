@@ -1566,7 +1566,7 @@ def apply_mapping(grid: list[list[str]], mapping: dict) -> ParseResult:
                 # negative quantity must not import as a negative position.
                 quantity=abs(quantity), price=abs(price), currency=currency,
                 fee=abs(fee), note=platforms.clean_note(cell(row, "note")),
-                ref=cell(row, numbers).strip(),
+                ref=cell(row, numbers).strip(), line=str(lineno),
             ))
         except ValueError as exc:
             result.skipped.append({
@@ -1927,6 +1927,49 @@ def _printed(currency: str, text: str) -> bool:
     return bool(sign) and sign in text
 
 
+_FIGURE = re.compile(r"\d(?:[\d.,]*\d)?")
+
+
+def _line_of(tx: Transaction, lines: list[str]) -> int | None:
+    """The first line of the page that prints this trade's quantity and price,
+    with its day on it or on the line above (a cell that wraps "2026-05-04,"
+    over "10:12:13"). None when no line does: the model may have taken either
+    figure from anywhere, so the row proves nothing about itself."""
+    if tx.action not in ("buy", "sell") or not tx.price:
+        return None
+    for n, line in enumerate(lines):
+        figures = _figures(line)
+        if (any(abs(f - tx.price) < 1e-6 for f in figures)
+                and any(abs(f - tx.quantity) < 1e-6 for f in figures)
+                and (_says_day(line, tx.date)
+                     or (n > 0 and _says_day(lines[n - 1], tx.date)))):
+            return n
+    return None
+
+
+def _figures(line: str) -> list[float]:
+    """Every number on a line. A lone separator before three digits is read both
+    ways: "390,705" is a price here and a thousand times that elsewhere."""
+    out = []
+    for text in _FIGURE.findall(line):
+        either = [text.replace(",", "."), re.sub(r"[.,]", "", text)] \
+            if re.fullmatch(r"\d{1,3}[.,]\d{3}", text) else [_printed_number(text)]
+        try:
+            out += [float(t) for t in either]
+        except ValueError:
+            continue  # a date with dots, a version, an account number
+    return out
+
+
+def _says_day(line: str, iso: str) -> bool:
+    """Whether a line prints the day `iso`, in digits or with a named month."""
+    year, month, day = (int(p) for p in iso.split("-"))
+    numbers = {int(n) for n in re.findall(r"\d+", line)}
+    named = re.search(r"[^\W\d_]{3,}", line) is not None
+    return (day in numbers and (year in numbers or year % 100 in numbers)
+            and (month in numbers or named))
+
+
 def _listed_currency(ticker: str, text: str) -> str:
     """The currency an ISIN names for `ticker` on a page: the ISIN itself, or
     the ones printed on the lines that name it. Empty when none does or when
@@ -1991,6 +2034,7 @@ def _read_batches(batches: list[str], provider: Provider, api_key: str,
             # Numbered across blocks: the dating form keys each line by it.
             if (holding := _holding_from(line, len(held) + 1)) is not None:
                 held.append(holding)
+        page_lines = batch.splitlines()
         for record in records:
             tx, why = _transaction_from(record)
             if tx is None:
@@ -2001,6 +2045,8 @@ def _read_batches(batches: list[str], provider: Provider, api_key: str,
                 # (dollars is only a default): an ISIN on the row's own line
                 # says where it is listed.
                 tx.currency = _listed_currency(tx.ticker, batch) or tx.currency
+            if (at := _line_of(tx, page_lines)) is not None:
+                tx.line = f"{index}:{at}"
             result.transactions.append(tx)
 
     if dropped > 0:  # never a silent truncation
