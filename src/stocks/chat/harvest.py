@@ -98,6 +98,9 @@ class Harvest:
     year: str
     window: str  # "2m", "30d", "28d" or ""
     clear: str  # ISO day a repurchase stops touching a sale made today
+    base: float = 0.0  # the net base this year's estimate is charged on
+    dividends: float = 0.0  # of that base, dividends (0 where taxed apart)
+    costs: float = 0.0  # custody charges the base deducts from them
 
     @property
     def saving(self) -> float:
@@ -112,6 +115,15 @@ class Harvest:
             f"deductible losses {n(self.losses, 2)} {c}; estimated tax "
             f"{n(self.tax, 2)} {c}",
         ]
+        # Without it the tax does not follow from the gains, and an answer
+        # made up why: "the engine rounds 228 to 230.85" (prod eval
+        # 2026-12-25).
+        if self.dividends or self.costs:
+            rows.append(
+                f"- that tax is on a net base of {n(self.base, 2)} {c}, not on "
+                f"the sales alone: it also counts {n(self.dividends, 2)} {c} of "
+                f"dividends less {n(self.costs, 2)} {c} of custody costs. Say so "
+                "when giving the tax; the difference is never rounding")
         if not self.candidates:
             rows.append(f"- no open position is more than {n(HARVEST_MIN, 0)} {c} "
                         "under its cost: there is no loss worth realising")
@@ -208,6 +220,8 @@ def build(book: Replay | None, tbl: pd.DataFrame | None) -> Harvest | None:
         carry_years=book.jurisdiction.carryforward_years,
         currency=book.currency, jurisdiction=book.code, year=book.year_label,
         window=window, clear=clear.isoformat() if clear else "",
+        base=before.net_taxable, dividends=before.dividends,
+        costs=float(getattr(before, "custody_costs", 0.0) or 0.0),
     )
 
 

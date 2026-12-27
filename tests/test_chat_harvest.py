@@ -119,6 +119,23 @@ def test_without_a_ledger_there_is_nothing_to_harvest(tbl):
     assert harvest.build(None, tbl) is None
 
 
+def test_the_tax_says_it_counts_dividends_too(book, tbl, tmp_path):
+    """Prod eval 2026-12-25: 1,201.59 of gains at 19 % is 228, the engine said
+    230.85, and the answer explained the gap as rounding. It was dividends."""
+    assert "dividends less" not in harvest.build(book, tbl).line()
+    add_many([
+        Transaction("2026-05-04", "WIN", "dividend", 0, 100.0, "EUR"),
+        Transaction("2026-06-30", "WIN", "fee", 0, 0.0, "EUR", 20.0, "custody fee"),
+    ], tmp_path / "portfolio.db")
+    found = harvest.build(
+        whatif.replay(db=tmp_path / "portfolio.db",
+                      prefs_path=tmp_path / "prefs.json", today=TODAY), tbl)
+    assert found.tax == pytest.approx(0.19 * found.base)
+    assert found.base == pytest.approx(1080.0)
+    assert ("net base of 1,080.00 EUR, not on the sales alone: it also counts "
+            "100.00 EUR of dividends less 20.00 EUR of custody costs") in found.line()
+
+
 def test_the_prompt_line_carries_the_engine_s_figures(book, tbl):
     line = harvest.build(book, tbl).line()
     assert "ES rules, tax year 2026" in line
@@ -269,3 +286,27 @@ def test_the_rebalance_surface_is_a_slider_over_the_weight(book, tbl):
     assert view["tax"] == "+€48"
     assert [m["updateDataModel"]["path"] for m in rebalance.moved(moved, _tr)] == [
         "/view", "/target"]
+
+
+def test_a_position_the_replay_cannot_sell_today_is_skipped_not_a_crash(tmp_path, tbl):
+    """Prod 2026-12-25, /v1/portfolio/tax/harvest 500'd three times:
+    "NVDA: sell of … exceeds held …". The open position counted a buy the
+    replay places after today's simulated sale, so selling the whole holding
+    today oversold it. The name is left out of the harvest (the replay still
+    reports `oversold`); the other losses are still weighed."""
+    db = tmp_path / "portfolio.db"
+    prefs = tmp_path / "prefs.json"
+    prefs.write_text(json.dumps({"tax_residence": "ES"}))
+    add_many([
+        Transaction("2025-01-02", "AAPL", "buy", 10, 100.0, "EUR"),
+        Transaction("2026-03-02", "AAPL", "sell", 10, 200.0, "EUR"),
+        Transaction("2025-02-03", "NVO", "buy", 3, 300.0, "EUR"),
+        Transaction("2026-09-30", "NVO", "buy", 7, 300.0, "EUR"),
+        Transaction("2025-02-03", "TTD", "buy", 10, 100.0, "EUR"),
+    ], db)
+    book = whatif.replay(db=db, prefs_path=prefs, today=TODAY)
+
+    assert book.scenario("NVO", 10, 100.0, "EUR") is None
+    found = harvest.build(book, tbl)
+
+    assert [c.ticker for c in found.candidates] == ["TTD"]

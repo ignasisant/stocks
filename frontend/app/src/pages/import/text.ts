@@ -69,11 +69,12 @@ export function useVocabulary() {
    *
    * Spanish bends for one ("1 fila", "2 filas") where the `(s)` the older keys
    * carry reads as a form nobody fills in, so a key can ship a `_one` twin and
-   * this picks it. A key without one reads the same either way.
+   * this picks it, asking `t.has` so a key with no twin is not reported as
+   * missing. A key without one reads the same either way.
    */
   const tn = (key: string, n: number, params: Record<string, string | number> = {}) => {
     const one = `${key}_one`;
-    const pick = n === 1 && t(one) !== one ? one : key;
+    const pick = n === 1 && t.has(one) ? one : key;
     return t(pick, { ...params, n: num(n, 0) });
   };
 
