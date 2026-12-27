@@ -385,6 +385,12 @@ def hold(run: Run, url: str) -> None:
 
 
 def _reset() -> None:
-    """Forget every run. Tests only."""
+    """Forget every run. Tests only.
+
+    Marked seen as they go: an answer nobody read waits `unwatched`'s grace on
+    its own thread and then writes to its account, which by then is another
+    test's bucket."""
     with _lock:
+        for run in _runs.values():
+            run.seen = True
         _runs.clear()
