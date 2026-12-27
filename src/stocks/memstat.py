@@ -85,6 +85,36 @@ def rss_split_mb() -> dict:
     return out
 
 
+class _Mallinfo2(ctypes.Structure):
+    _fields_ = [
+        (name, ctypes.c_size_t)
+        for name in ("arena", "ordblks", "smblks", "hblks", "hblkhd",
+                     "usmblks", "fsmblks", "uordblks", "fordblks", "keepcost")
+    ]
+
+
+def heap_mb() -> dict:
+    """The heap cut by who holds it, which `rss_split_mb` cannot say on Cloud
+    Run (its sandbox reports no anon/file split). `malloc_live_mb` is what
+    glibc has handed out (pandas and numpy buffers), `malloc_free_mb` what it
+    keeps for reuse, `py_blocks` the live small Python objects. A resident set
+    that climbs while all three hold still points at fragmentation (Python's
+    own arenas are not in glibc's figures), not at a cache.
+    Empty where there is no glibc (a laptop)."""
+    try:
+        info = ctypes.CDLL("libc.so.6").mallinfo2
+    except (OSError, AttributeError):
+        return {}
+    info.restype = _Mallinfo2
+    found = info()
+    mb = 1024 * 1024
+    return {
+        "malloc_live_mb": round((found.uordblks + found.hblkhd) / mb, 1),
+        "malloc_free_mb": round(found.fordblks / mb, 1),
+        "py_blocks": sys.getallocatedblocks(),
+    }
+
+
 def peak_mb() -> float:
     """Highest resident set this process has reached, MB."""
     kb = _proc_kb("VmHWM")
@@ -282,6 +312,7 @@ def snapshot() -> dict:
     return {
         "rss_mb": rss_mb(),
         **rss_split_mb(),
+        **heap_mb(),
         "peak_mb": peak_mb(),
         "cgroup_mb": used,
         "limit_mb": limit,

@@ -559,12 +559,14 @@ def _bytes(obj: object, seen: set[int], depth: int = 0) -> int:
     import numpy as np
     import pandas as pd
 
-    if isinstance(obj, pd.DataFrame):
-        return int(obj.memory_usage(index=False).sum()) + _bytes(
-            obj.index, seen, depth + 1
+    if isinstance(obj, pd.DataFrame | pd.Series):
+        size = int(np.sum(obj.memory_usage(index=False)))
+        # `attrs` too: a frame can carry far more there than in its columns.
+        return (
+            size
+            + _bytes(obj.index, seen, depth + 1)
+            + _bytes(obj.attrs, seen, depth + 1)
         )
-    if isinstance(obj, pd.Series):
-        return int(obj.memory_usage(index=False)) + _bytes(obj.index, seen, depth + 1)
     if isinstance(obj, pd.Index):
         return int(obj.memory_usage())
     if isinstance(obj, np.ndarray):

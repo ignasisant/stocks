@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import threading
 import time
-from functools import wraps
+from functools import partial, wraps
 from pathlib import Path
 from typing import Any
 
@@ -668,7 +668,7 @@ def _clear_held(expire: bool = True) -> None:
 held_closes.cache_clear = _clear_held  # ty: ignore[missing-attribute]
 
 
-def _on_download(fn):
+def _on_download(fn=None, *, max_entries: int = 8):
     """Memoize `fn(db, mtime, base, closes)` on the `held_closes` object itself.
 
     Every "value of the book" the pages print — the Posiciones and Home
@@ -681,6 +681,8 @@ def _on_download(fn):
     replaced and can never straddle two. Holding the object in the entry keeps
     the identity test sound: a live object's id cannot be reused.
     """
+    if fn is None:
+        return partial(_on_download, max_entries=max_entries)
     store: dict[tuple, tuple[object, object]] = {}
     flights: dict[tuple, Flight] = {}
     lock = threading.Lock()
@@ -705,7 +707,7 @@ def _on_download(fn):
             # left behind by a newer download keeps that whole download alive
             # after `held_closes` has let it go: the cap is per book, not per
             # frame.
-            max_entries=8,
+            max_entries=max_entries,
         )
 
     clearable: object = wrapper

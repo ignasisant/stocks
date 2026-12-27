@@ -1706,7 +1706,7 @@ def test_attribution_splits_the_window_and_adds_up(client, book, monkeypatch):
         txs, {"AAPL": pd.Series([100.0, 110.0], index=idx)}, to_base=lambda a, c, d: a
     )
     patch_loaders(
-        monkeypatch, "history",
+        monkeypatch, "replay",
         lambda db, mtime, base="EUR": (hist, pd.Series(dtype=float), []),
     )
     body = client.get(
@@ -1769,7 +1769,7 @@ def _attribution_book(client, book, monkeypatch, moves: dict[str, float]):
     closes = {t: pd.Series([100.0, 100.0 + m / 10], index=idx) for t, m in moves.items()}
     hist = injected_vs_value(txs, closes, to_base=lambda a, c, d: a)
     patch_loaders(
-        monkeypatch, "history",
+        monkeypatch, "replay",
         lambda db, mtime, base="EUR": (hist, pd.Series(dtype=float), []),
     )
     return client.get(

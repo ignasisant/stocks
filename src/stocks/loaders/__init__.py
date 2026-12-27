@@ -55,6 +55,7 @@ from stocks.loaders.book import (
     native_positions,
     native_price,
     positions_table,
+    replay,
 )
 from stocks.loaders.closes import (
     _READINGS,
@@ -260,6 +261,7 @@ __all__ = [
     "rating_changes",
     "target_history",
     "related",
+    "replay",
     "review_history",
     "review_metrics",
     "sec_matches",
