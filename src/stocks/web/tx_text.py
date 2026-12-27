@@ -18,7 +18,7 @@ from collections.abc import Iterable
 
 from stocks.i18n import has
 from stocks.i18n import translate as _t
-from stocks.portfolio import degiro, ibkr_cells, trade_republic
+from stocks.portfolio import degiro, ibkr, ibkr_cells, trade_republic
 from stocks.portfolio.validate import SPLIT_BOOKED
 
 
@@ -78,6 +78,7 @@ SKIP_REASONS: dict[str, tuple[str, bool]] = {
     "double-tax credit": ("import.skip_withholding", True),
     degiro.WRONG_PORTFOLIO: ("import.skip_degiro_portfolio", True),
     degiro.WRONG_ACCOUNT: ("import.skip_degiro_account", True),
+    ibkr.EMPTY: ("import.skip_ibkr_empty", True),
     ibkr_cells.MIXED: ("import.skip_ibkr_mixed", True),
     ibkr_cells.AMBIGUOUS: ("import.skip_ibkr_ambiguous", True),
     trade_republic.TAX: ("import.skip_tax", False),

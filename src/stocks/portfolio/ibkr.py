@@ -90,6 +90,11 @@ from stocks.portfolio.ledger import RETURN_OF_CAPITAL, Transaction
 from stocks.portfolio.statement import ParseResult, parse_date
 from stocks.portfolio.transfers import TRANSFER_IN
 
+# An activity statement whose period saw nothing. Said here and to no other
+# reader: from one empty day the model made up five holdings (2026-12-25).
+EMPTY = "empty IBKR statement — no trades, dividends or open positions in its period"
+_TITLES = ("activity statement", "informe de actividad")
+
 # Note an open-positions holding is booked under. Validation reads it back to
 # tell a balance that is already in the book from a new arrival.
 SNAPSHOT_NOTE = "ibkr snapshot"
@@ -295,7 +300,8 @@ def parse_csv(text: str) -> ParseResult:
     sections: dict[str, _Section] = {}  # raw section name -> resolved header
     recognised = False
     positions: list[tuple[int, _Section, list[str]]] = []
-    dates: dict[str, str] = {}  # "period" / "generated" -> ISO day
+    dates: dict[str, str] = {}  # "period" / "generated" / "only" -> ISO day
+    titled = asked = False  # an activity statement; it has a section we read
     isins: dict[str, str] = {}  # symbol -> ISIN, from the instrument table
     venues: dict[str, str] = {}  # symbol -> Yahoo suffix for its listing
 
@@ -311,6 +317,7 @@ def parse_csv(text: str) -> ParseResult:
             section = _Section(key, _columns(key, rest), cells)
             sections[name] = section
             need = _REQUIRED.get(key)
+            asked = asked or need is not None
             # A section can appear more than once with different headers (the
             # NAV block has two); the one that names what we need wins.
             if need and all(c in section.cols for c in need):
@@ -323,6 +330,10 @@ def parse_csv(text: str) -> ParseResult:
         section = sections[name]
         if section.key == "statement":
             _statement_date(rest, dates)
+            titled = titled or (
+                _norm(rest[0]) in ("title", "titulo")
+                and _norm(" ".join(rest[1:])) in _TITLES
+            )
         elif section.key == "trades":
             _trade_row(i, section, rest, result)
         elif section.key == "dividends":
@@ -342,6 +353,13 @@ def parse_csv(text: str) -> ParseResult:
                 if suffix:
                     venues[symbol.upper()] = suffix
 
+    # Only when no section it reads is there: one with a header it cannot make
+    # out is a changed layout, which the model may still read.
+    if titled and not asked:
+        return ParseResult(final=True, skipped=[{
+            "row": 1, "type": "", "reason": EMPTY,
+            "date": dates.get("only", ""),
+        }])
     if not recognised:
         return ParseResult(
             skipped=[{
@@ -389,6 +407,7 @@ def _statement_date(row: list[str], into: dict[str, str]) -> None:
     Both are free text ("Septiembre 14, 2026", or a range), so the *last*
     date in the line is taken: a period that spans months ends on the day the
     positions were valued, which is the one an opening snapshot belongs on.
+    A period of a single day is kept as `only` too.
     """
     which = {
         "period": "period", "periodo": "period", "whengenerated": "generated",
@@ -399,11 +418,16 @@ def _statement_date(row: list[str], into: dict[str, str]) -> None:
     iso = _ISO_DATE.findall(value)
     if iso:
         into[which] = iso[-1]
+        if which == "period" and len(iso) == 1:
+            into["only"] = iso[0]
         return
-    for month_name, day, year in reversed(_LONG_DATE.findall(value)):
+    long = _LONG_DATE.findall(value)
+    for month_name, day, year in reversed(long):
         month = _MONTHS.get(_norm(month_name))
         if month:
             into[which] = f"{int(year):04d}-{month:02d}-{int(day):02d}"
+            if which == "period" and len(long) == 1:
+                into["only"] = into[which]
             return
 
 
