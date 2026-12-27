@@ -15,6 +15,9 @@ accent- and case-insensitively (see `_SECTIONS` and the per-section column
 aliases). The Spanish names for the sections this parser reads are taken from
 a real es-ES statement; other locales fall through to the English names.
 
+A file a spreadsheet saved again (";" or tabs between the cells) is read too,
+under stricter rules: see `ibkr_cells`.
+
 This parser stays strict about shape: it refuses the whole file unless some
 section it understands turns up with the columns IBKR emits, so a statement
 from another broker can never be half-imported by accident.
@@ -82,8 +85,9 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
+from stocks.portfolio.ibkr_cells import AGAIN, Cells, delimiter
 from stocks.portfolio.ledger import RETURN_OF_CAPITAL, Transaction
-from stocks.portfolio.statement import ParseResult, money, parse_date
+from stocks.portfolio.statement import ParseResult, parse_date
 from stocks.portfolio.transfers import TRANSFER_IN
 
 # Note an open-positions holding is booked under. Validation reads it back to
@@ -225,6 +229,7 @@ class _Section:
 
     key: str
     cols: dict[str, int] = field(default_factory=dict)
+    cells: Cells = field(default_factory=Cells)
 
     def get(self, row: list[str], name: str) -> str:
         i = self.cols.get(name)
@@ -253,21 +258,27 @@ def _columns(key: str, header: list[str]) -> dict[str, int]:
     return cols
 
 
-def _delimiter(text: str) -> str:
-    """The separator this statement uses, read off its first line.
+# The logical columns that hold a number, in any section.
+_NUMBERS = ("quantity", "price", "fee", "proceeds", "amount", "basis")
 
-    IBKR writes commas, but a file that went through Excel on a Spanish
-    machine comes back with semicolons (or tabs). The second cell of every
-    line is the row kind, so the separator that puts "Header" or "Data"
-    there is the right one; anything else falls back to the comma and is
-    then refused as a foreign shape like before.
-    """
-    first = next((line for line in text.splitlines() if line.strip()), "")
-    for sep in (",", ";", "\t"):
-        row = next(csv.reader([first], delimiter=sep), [])
-        if len(row) >= 3 and row[1] in ("Header", "Data"):
-            return sep
-    return ","
+
+def _cells(rows: list[list[str]], sep: str) -> Cells:
+    """How this file writes its numbers and dates, from all of them at once."""
+    numbers: list[str] = []
+    dates: list[str] = []
+    sections: dict[str, _Section] = {}
+    for row in rows:
+        if len(row) < 3:
+            continue
+        name, kind, rest = row[0], row[1], row[2:]
+        if kind == "Header":
+            key = _section_key(name)
+            sections[name] = _Section(key, _columns(key, rest))
+        elif kind == "Data" and name in sections:
+            section = sections[name]
+            numbers += [section.get(rest, n) for n in _NUMBERS]
+            dates.append(section.get(rest, "date"))
+    return Cells.of(sep, numbers, dates)
 
 
 def parse_csv(text: str) -> ParseResult:
@@ -288,14 +299,16 @@ def parse_csv(text: str) -> ParseResult:
     isins: dict[str, str] = {}  # symbol -> ISIN, from the instrument table
     venues: dict[str, str] = {}  # symbol -> Yahoo suffix for its listing
 
-    reader = csv.reader(io.StringIO(text), delimiter=_delimiter(text))
-    for i, row in enumerate(reader, start=1):
+    sep = delimiter(text)
+    rows = list(csv.reader(io.StringIO(text), delimiter=sep))
+    cells = _cells(rows, sep)
+    for i, row in enumerate(rows, start=1):
         if len(row) < 3:
             continue
         name, kind, rest = row[0], row[1], row[2:]
         key = _section_key(name)
         if kind == "Header":
-            section = _Section(key, _columns(key, rest))
+            section = _Section(key, _columns(key, rest), cells)
             sections[name] = section
             need = _REQUIRED.get(key)
             # A section can appear more than once with different headers (the
@@ -340,6 +353,9 @@ def parse_csv(text: str) -> ParseResult:
                 ),
             }]
         )
+    if cells.refusal:
+        return cells.refused()
+    result.final = cells.resaved
     _pair_withholding(result)
     # The period the statement covers is what the holdings are valued on; the
     # moment the file was generated is a fallback, and it is a day later when
@@ -398,27 +414,34 @@ def _trade_row(
         return  # ClosedLot / SubTotal / Total — derived lines, not events
     category = section.get(row, "category")
     ticker = section.get(row, "symbol")
-    qty = money(section.get(row, "quantity"))
+    cells = section.cells
+    qty = cells.shown(section.get(row, "quantity"))
     try:
         if _norm(category) not in _EQUITY:
             raise ValueError(f"asset category {category or '?'} — not auto-imported")
         if not ticker:
             raise ValueError("missing symbol")
-        date = parse_date(section.get(row, "date").split(",", 1)[0])
-        price = money(section.get(row, "price"))
+        date = cells.date(section.get(row, "date").split(",", 1)[0])
+        qty = cells.money(section.get(row, "quantity"))
+        price = cells.money(section.get(row, "price"))
         if qty == 0:
             raise ValueError("trade row has no quantity")
         if price <= 0:
             raise ValueError(f"trade row has non-positive price {price:g}")
+        action = "buy" if qty > 0 else "sell"
+        cells.settle(
+            action, section.get(row, "quantity"), section.get(row, "price"),
+            section.get(row, "proceeds"), ticker,
+        )
         result.transactions.append(
             Transaction(
                 date=date,
                 ticker=ticker,
-                action="buy" if qty > 0 else "sell",
+                action=action,
                 quantity=abs(qty),
                 price=price,
                 currency=section.get(row, "currency") or "USD",
-                fee=abs(money(section.get(row, "fee"))),
+                fee=abs(cells.amount(section.get(row, "fee"))),
                 note="ibkr",
             )
         )
@@ -449,12 +472,12 @@ def _dividend_row(
             if any(k in _norm(desc) for k in _CAPITAL_RETURN)
             else "dividend"
         )
-        amount = money(section.get(row, "amount"))
+        amount = section.cells.amount(section.get(row, "amount"))
         if amount <= 0:
             raise ValueError(f"{action} amount {amount:g} is not positive")
         result.transactions.append(
             Transaction(
-                date=parse_date(section.get(row, "date")),
+                date=section.cells.date(section.get(row, "date")),
                 ticker=m.group(1).strip(),
                 action=action,
                 price=amount,
@@ -475,17 +498,26 @@ def _withholding_row(
     if not currency or _norm(currency).startswith("total"):
         return
     m = _DESC_TICKER.match(section.get(row, "description"))
+    date = section.get(row, "date")
+    reason = (
+        "withholding tax — set it as the fee on the matching dividend "
+        "row for the double-tax credit"
+    )
+    amount = 0.0
+    try:
+        amount = section.cells.amount(section.get(row, "amount"))
+        if section.cells.resaved:
+            date = section.cells.date(date)  # the day its dividend is keyed by
+    except ValueError as exc:
+        reason = f"withholding tax — {exc}"
     result.skipped.append({
         "row": line,
         "type": "withholding tax",
-        "reason": (
-            "withholding tax — set it as the fee on the matching dividend "
-            "row for the double-tax credit"
-        ),
-        "date": section.get(row, "date"),
+        "reason": reason,
+        "date": date,
         "ticker": m.group(1).strip() if m else "",
         "quantity": 0.0,
-        "amount": money(section.get(row, "amount")),
+        "amount": amount,
         "currency": currency,
     })
 
@@ -544,8 +576,8 @@ def _accrual_row(
         ),
         "date": section.get(row, "date"),
         "ticker": ticker.upper(),
-        "quantity": money(section.get(row, "quantity")),
-        "amount": money(section.get(row, "amount")),
+        "quantity": section.cells.shown(section.get(row, "quantity")),
+        "amount": section.cells.shown(section.get(row, "amount")),
         "currency": section.get(row, "currency").upper(),
     })
 
@@ -578,7 +610,9 @@ def _positions(
     """
     if not rows:
         return
-    if result.transactions:
+    # A trade refused for its numbers is still a movement: with the balance in
+    # its place, the clean export the reader is sent for would double the book.
+    if result.transactions or any(AGAIN in s["reason"] for s in result.skipped):
         result.skipped.append({
             "row": rows[0][0],
             "type": "open positions",
@@ -597,7 +631,8 @@ def _positions(
                 continue  # Lot / Total breakdowns of the same holding
         category = section.get(row, "category")
         ticker = section.get(row, "symbol")
-        qty = money(section.get(row, "quantity"))
+        cells = section.cells
+        qty = cells.shown(section.get(row, "quantity"))
         try:
             if not as_of:
                 raise ValueError(
@@ -609,13 +644,18 @@ def _positions(
                 )
             if not ticker:
                 raise ValueError("missing symbol")
+            qty = cells.money(section.get(row, "quantity"))
             if qty <= 0:
                 raise ValueError(f"holding has no positive quantity ({qty:g})")
-            price = money(section.get(row, "price"))
+            price = cells.money(section.get(row, "price"))
+            cells.settle(
+                TRANSFER_IN, section.get(row, "quantity"), section.get(row, "price"),
+                section.get(row, "basis"), ticker,
+            )
             if price <= 0:
                 # Some locales round the per-share cost away; the basis is
                 # always there and divides back to the same number.
-                price = money(section.get(row, "basis")) / qty
+                price = cells.money(section.get(row, "basis")) / qty
             if price <= 0:
                 raise ValueError("holding has no cost price")
             isin = (isins or {}).get(ticker.upper(), "")
@@ -648,7 +688,7 @@ def _skip(
         "date": section.get(row, "date").split(",", 1)[0],
         "ticker": ticker.upper(),
         "quantity": qty,
-        "amount": money(
+        "amount": section.cells.shown(
             section.get(row, "amount") or section.get(row, "proceeds")
             or section.get(row, "basis")
         ),

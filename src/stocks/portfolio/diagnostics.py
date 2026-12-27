@@ -441,7 +441,7 @@ def attributed(
     attributed to whichever was preselected — and is counted against that
     parser as a bug in it. A file nothing owns is filed as `unrecognised`.
     """
-    if result is None or result.transactions or not result.skipped:
+    if result is None or result.transactions or result.final or not result.skipped:
         return platform, ""
     if any(s.get("type") not in _FORM_SKIPS for s in result.skipped):
         return platform, ""
