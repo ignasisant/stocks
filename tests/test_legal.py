@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 
+from stocks.connector import store
 from stocks.web import legal
 
 
@@ -60,3 +61,21 @@ def test_the_privacy_policy_describes_the_bank_connection(lang, needles):
     html = legal.document("privacy", lang)
     for needle in needles:
         assert needle in html
+
+
+@pytest.mark.parametrize(
+    ("lang", "needles"),
+    [
+        ("en", ("Claude", "ChatGPT", "Settings → MCP", "train models")),
+        ("es", ("Claude", "ChatGPT", "Ajustes → MCP", "entrenar modelos")),
+        ("it", ("Claude", "ChatGPT", "Impostazioni → MCP", "addestrare modelli")),
+    ],
+)
+def test_the_privacy_policy_describes_connected_ai_apps(lang, needles):
+    """The consent screen links here. It has to say that the figures reach
+    another company, how to end it, and lifetimes the store really applies."""
+    html = legal.document("privacy", lang)
+    for needle in needles:
+        assert needle in html
+    for seconds in (store.REFRESH_TTL, store.GRANT_MAX_AGE):
+        assert f"{seconds // 86400} " in html

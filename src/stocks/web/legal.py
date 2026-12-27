@@ -22,7 +22,7 @@ from stocks.web.markup import esc
 PATH_PRIVACY = "/legal/privacy"
 PATH_TERMS = "/legal/terms"
 
-LAST_UPDATED = "2026-12-03"
+LAST_UPDATED = "2026-12-27"
 
 _CONTACT = "soporte@mybrainstock.com"
 
@@ -93,6 +93,40 @@ _PRIVACY = {
                 "page (Disconnect, which also ends the session at Enable "
                 "Banking) or from your own bank's app. Deleting your account "
                 "removes the connection along with everything else.",
+            ]),
+            ("AI apps you connect (optional)", [
+                "You can connect an AI app of your own, such as Claude or "
+                "ChatGPT, so it can answer about your portfolio (Settings → "
+                "MCP). Nothing is shared this way until you connect an app "
+                "and press Allow. If you never do, nothing in this section "
+                "applies to you.",
+                "What the app can read: your positions, transactions and "
+                "watchlist; performance, dividends, fees, risk and your tax "
+                "report; your investor profile, plan, rules and decision "
+                "journal; what you asked the assistant to remember; your "
+                "alerts, settings and notification history; and market data. "
+                "MyBrainStock does not send it your name, email address, date "
+                "of birth or Google sign-in, but it does send notes you wrote "
+                "yourself, with whatever they say.",
+                "It can only read unless you also tick the box that lets it "
+                "make changes. With that permission it can edit your "
+                "transactions, watchlist, alerts, rules, memory and settings. "
+                "It can never delete your account.",
+                "What the app asks for goes to the company that runs it, "
+                "which handles it under its own privacy policy and your "
+                "settings there. That can include keeping it or using it to "
+                "train models, so check before you connect. We do not control "
+                "that company, and disconnecting does not delete what it "
+                "already received.",
+                "What we store: the app's name, the address it returns to, "
+                "the permissions you gave, the dates and the email of your "
+                "account. Access keys are kept only as a hash. The server "
+                "logs note which function was used and whether it worked, "
+                "never your conversation with the app.",
+                "A connection ends after 30 days without use, and after 180 "
+                "days at most. You can revoke it at any time in Settings → "
+                "MCP and the app loses access at once. Signing out does not "
+                "disconnect it; deleting your account does.",
             ]),
             ("Cookies", [
                 "One first-party cookie (ts_guest) remembers that you chose to "
@@ -214,6 +248,39 @@ _PRIVACY = {
                 "la página Banco (Desconectar, que además cierra la sesión en "
                 "Enable Banking) o desde la app de tu propio banco. Borrar tu "
                 "cuenta elimina la conexión junto con todo lo demás.",
+            ]),
+            ("Apps de IA que conectas (opcional)", [
+                "Puedes conectar una app de IA tuya, como Claude o ChatGPT, "
+                "para que responda sobre tu cartera (Ajustes → MCP). Por esta "
+                "vía no se comparte nada hasta que conectas una app y pulsas "
+                "Permitir. Si nunca lo haces, nada de esta sección te afecta.",
+                "Qué puede leer la app: tus posiciones, transacciones y "
+                "watchlist; rentabilidad, dividendos, comisiones, riesgo y tu "
+                "informe fiscal; tu perfil inversor, tu plan, tus reglas y tu "
+                "diario de decisiones; lo que pediste recordar al asistente; "
+                "tus alertas, ajustes e historial de notificaciones; y datos "
+                "de mercado. MyBrainStock no le envía tu nombre, tu correo, "
+                "tu fecha de nacimiento ni tu acceso de Google, pero sí las "
+                "notas que hayas escrito tú, con lo que digan.",
+                "Solo puede leer, salvo que marques también la casilla que le "
+                "deja hacer cambios. Con ese permiso puede editar tus "
+                "transacciones, watchlist, alertas, reglas, memoria y "
+                "ajustes. Nunca puede borrar tu cuenta.",
+                "Lo que la app pide llega a la empresa que la gestiona, que "
+                "lo trata según su propia política de privacidad y los "
+                "ajustes que tengas allí. Eso puede incluir conservarlo o "
+                "usarlo para entrenar modelos: compruébalo antes de conectar. "
+                "No controlamos a esa empresa, y desconectar la app no borra "
+                "lo que ya recibió.",
+                "Qué guardamos: el nombre de la app, la dirección a la que "
+                "vuelve, los permisos que diste, las fechas y el correo de tu "
+                "cuenta. Las claves de acceso se guardan solo como hash. Los "
+                "registros del servidor anotan qué función se usó y si "
+                "funcionó, nunca tu conversación con la app.",
+                "Una conexión termina tras 30 días sin uso y, como mucho, a "
+                "los 180 días. Puedes revocarla cuando quieras en Ajustes → "
+                "MCP, y la app pierde el acceso al momento. Cerrar sesión no "
+                "la desconecta; eliminar tu cuenta, sí.",
             ]),
             ("Cookies", [
                 "Una cookie propia (ts_guest) recuerda que elegiste ver la app "
@@ -345,6 +412,41 @@ _PRIVACY = {
                 "sessione presso Enable Banking) o dall'app della tua banca. "
                 "Eliminando il tuo account si elimina anche il collegamento, "
                 "insieme a tutto il resto.",
+            ]),
+            ("App di IA che colleghi (facoltativo)", [
+                "Puoi collegare una tua app di IA, come Claude o ChatGPT, "
+                "perché risponda sul tuo portafoglio (Impostazioni → MCP). "
+                "Per questa via non viene condiviso nulla finché non colleghi "
+                "un'app e premi Consenti. Se non lo fai mai, nulla di questa "
+                "sezione ti riguarda.",
+                "Cosa può leggere l'app: le tue posizioni, transazioni e "
+                "watchlist; rendimento, dividendi, commissioni, rischio e il "
+                "tuo report fiscale; il tuo profilo di investitore, il piano, "
+                "le regole e il diario delle decisioni; ciò che hai chiesto "
+                "all'assistente di ricordare; avvisi, impostazioni e "
+                "cronologia delle notifiche; e dati di mercato. MyBrainStock "
+                "non le invia il tuo nome, la tua email, la tua data di "
+                "nascita né il tuo accesso Google, ma le invia le note che "
+                "hai scritto tu, con quello che dicono.",
+                "Può solo leggere, a meno che tu non spunti anche la casella "
+                "che le permette di fare modifiche. Con quel permesso può "
+                "modificare transazioni, watchlist, avvisi, regole, memoria e "
+                "impostazioni. Non può mai eliminare il tuo account.",
+                "Ciò che l'app richiede arriva all'azienda che la gestisce, "
+                "che lo tratta secondo la propria informativa sulla privacy e "
+                "le impostazioni che hai lì. Questo può includere conservarlo "
+                "o usarlo per addestrare modelli: verificalo prima di "
+                "collegarla. Non controlliamo quell'azienda, e scollegare "
+                "l'app non cancella ciò che ha già ricevuto.",
+                "Cosa conserviamo: il nome dell'app, l'indirizzo a cui "
+                "ritorna, i permessi che hai dato, le date e l'email del tuo "
+                "account. Le chiavi di accesso sono conservate solo come "
+                "hash. I log del server annotano quale funzione è stata usata "
+                "e se ha funzionato, mai la tua conversazione con l'app.",
+                "Un collegamento termina dopo 30 giorni senza uso e al "
+                "massimo dopo 180 giorni. Puoi revocarlo in qualsiasi momento "
+                "in Impostazioni → MCP, e l'app perde subito l'accesso. "
+                "Uscire non la scollega; eliminare l'account sì.",
             ]),
             ("Cookie", [
                 "Un solo cookie di prima parte (ts_guest) ricorda che hai "
