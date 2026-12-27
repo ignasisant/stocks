@@ -119,6 +119,23 @@ def test_without_a_ledger_there_is_nothing_to_harvest(tbl):
     assert harvest.build(None, tbl) is None
 
 
+def test_the_tax_says_it_counts_dividends_too(book, tbl, tmp_path):
+    """Prod eval 2026-12-25: 1,201.59 of gains at 19 % is 228, the engine said
+    230.85, and the answer explained the gap as rounding. It was dividends."""
+    assert "dividends less" not in harvest.build(book, tbl).line()
+    add_many([
+        Transaction("2026-05-04", "WIN", "dividend", 0, 100.0, "EUR"),
+        Transaction("2026-06-30", "WIN", "fee", 0, 0.0, "EUR", 20.0, "custody fee"),
+    ], tmp_path / "portfolio.db")
+    found = harvest.build(
+        whatif.replay(db=tmp_path / "portfolio.db",
+                      prefs_path=tmp_path / "prefs.json", today=TODAY), tbl)
+    assert found.tax == pytest.approx(0.19 * found.base)
+    assert found.base == pytest.approx(1080.0)
+    assert ("net base of 1,080.00 EUR, not on the sales alone: it also counts "
+            "100.00 EUR of dividends less 20.00 EUR of custody costs") in found.line()
+
+
 def test_the_prompt_line_carries_the_engine_s_figures(book, tbl):
     line = harvest.build(book, tbl).line()
     assert "ES rules, tax year 2026" in line
