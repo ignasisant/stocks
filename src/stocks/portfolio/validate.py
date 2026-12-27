@@ -323,6 +323,7 @@ def validate(
         result, prior
     )
     numbered = _numbered(txs, prior)
+    apart = _apart(txs, prior)
     seen = {_dupe_key(t) for t in prior}
     similar = {_loose_key(t) for t in prior if _quantified(t)}
     rebooked = Counter(_buy_key(t) for t in prior if revolut_crypto.statement_buy(t))
@@ -341,7 +342,7 @@ def validate(
             # books free shares (positions.free): say so before it lands.
             c.issues.append(Issue("warning", "price", "validate.zero_price_buy"))
         if id(c.tx) not in numbered:
-            _check_duplicate(c, seen, similar)
+            _check_duplicate(c, seen, similar, apart=id(c.tx) in apart)
         _check_rebooked(c, rebooked)
         _check_booked_as_transfer(c, legs)
         _check_arrived_as_transfer(c, arrivals)
@@ -652,19 +653,50 @@ def _numbered(txs: list[Transaction], prior: list[Transaction]) -> set[int]:
     return new
 
 
-def _check_duplicate(c: Checked, seen: set, similar: set) -> None:
+def _apart(txs: list[Transaction], prior: list[Transaction]) -> set[int]:
+    """The rows (`id()`) at a price of their own on a line of their own.
+
+    One order filled in two parts of the same size prints two lines at two
+    prices, and only a misread puts two prices on one line. Two lines at the
+    same price prove nothing (a file can list one trade in two tables), so those
+    stay with the exact check. Against the ledger it goes by count, as in
+    `_numbered`: each booked row answers for one line, whatever its price.
+    """
+    times = Counter(t.line for t in txs if t.line)
+    exact = Counter(_dupe_key(t) for t in prior)
+    loose = Counter(_loose_key(t) for t in prior if _quantified(t))
+    rows = {_dupe_key(t): t for t in reversed(txs) if _quantified(t)}
+    left = []
+    for key, t in reversed(rows.items()):
+        if exact[key] > 0:
+            loose[_loose_key(t)] -= 1
+        else:
+            left.append(t)
+    new = set()
+    for t in left:
+        if loose[_loose_key(t)] > 0:
+            loose[_loose_key(t)] -= 1
+        elif times[t.line] == 1:
+            new.add(id(t))
+    return new
+
+
+def _check_duplicate(
+    c: Checked, seen: set, similar: set, *, apart: bool = False
+) -> None:
     """Flag a row the ledger — or an earlier row of the same batch — already has.
 
     Both sets grow as the batch is walked, so a statement that lists the same
     movement twice flags its own repeat and not only its overlap with the
     ledger. That is the common shape of an LLM-mapped PDF: the page is read
     again and the trade comes back a second time, sometimes at a slightly
-    different price, which is what the loose key is for.
+    different price, which is what the loose key is for. `apart` is a row whose
+    own line proves its price (`_apart`): only the exact check applies to it.
     """
     key = _dupe_key(c.tx)
     if key in seen or _gross_dividend_seen(c.tx, seen):
         c.issues.append(Issue("warning", DUPLICATE, "validate.duplicate"))
-    elif _quantified(c.tx) and _loose_key(c.tx) in similar:
+    elif not apart and _quantified(c.tx) and _loose_key(c.tx) in similar:
         c.issues.append(
             Issue(
                 "warning",

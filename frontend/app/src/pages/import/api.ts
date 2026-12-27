@@ -65,6 +65,10 @@ export type Row = {
   currency: string;
   fee: number;
   note: string;
+  /** Where the file printed it and the number it gave it: what tells two fills
+   *  of one day from one read twice. Absent from an older server. */
+  line?: string;
+  ref?: string;
   issues: Issue[];
   duplicate: boolean;
   /** How the row has done, as a fraction in its own currency: a buy against
@@ -391,6 +395,8 @@ const plain = (row: Row) => ({
   currency: row.currency,
   fee: row.fee,
   note: row.note,
+  line: row.line,
+  ref: row.ref,
 });
 
 /**

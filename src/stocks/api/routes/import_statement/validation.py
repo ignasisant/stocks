@@ -60,6 +60,8 @@ def _row(
         currency=tx.currency,
         fee=tx.fee,
         note=tx.note,
+        line=tx.line,
+        ref=tx.ref[:200],
         issues=[
             ImportIssue(
                 severity=issue.severity,
@@ -519,6 +521,8 @@ def _statement_row(row: StatementRow) -> ledger.Transaction:
             currency=row.currency or "USD",
             fee=float(row.fee),
             note=row.note,
+            line=row.line,
+            ref=row.ref,
         )
     except ValueError as exc:
         raise HTTPException(
