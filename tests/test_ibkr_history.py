@@ -78,8 +78,8 @@ def test_history_is_claimed_by_the_ibkr_parser_without_the_model():
 
 def test_the_import_doc_sends_a_semicolon_file_back_to_ibkr():
     """Prod eval 2026-12-25: the answer had the reader replace every ";" by
-    hand in a file Excel had already saved again. A decimal comma in it reads
-    a price a hundred times too big, so the way out is a fresh export."""
+    hand in a file Excel had already saved again. Its decimals may be commas
+    too, so when the app refuses it the way out is a fresh export."""
     text = " ".join(p.text for p in knowledge.passages() if p.doc == "importing")
     assert "comma-only" not in text
     assert "never replace the semicolons by hand" in text

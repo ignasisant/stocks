@@ -209,7 +209,10 @@ def _answer(account, found, checked, rows, *, filename: str, digest: str,
     needs_broker = bool(importable or found.holdings) and not detected
     # Only brokers the registry has no platform for: those the page already
     # lists, with their logos.
-    book = platforms.book_brokers(_real_rows(account)) if needs_broker else ()
+    offered = sorted(
+        {*platforms.OFFERED_BROKERS, *platforms.book_brokers(_real_rows(account))},
+        key=lambda key: platforms.broker_label(key).casefold(),
+    ) if needs_broker else ()
     return ImportPreview(
         platform=found.platform,
         label=found.label,
@@ -226,7 +229,7 @@ def _answer(account, found, checked, rows, *, filename: str, digest: str,
         broker=detected,
         needs_broker=needs_broker,
         brokers=[
-            ImportBroker(key=key, label=platforms.broker_label(key)) for key in book
+            ImportBroker(key=key, label=platforms.broker_label(key)) for key in offered
         ],
         holdings=[ImportHolding(**held) for held in found.holdings],
         columns=_columns(found),

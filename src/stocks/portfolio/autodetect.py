@@ -37,6 +37,10 @@ under a parser looks like — and that case is logged, because it is a parser
 that needs fixing. `detect` is the older order (parsers, then the model for
 what none owns).
 
+A parser can also close the file to every other reader (`ParseResult.final`):
+it knows the layout and which numbers in it are not to be trusted, and the
+model would book them.
+
 The parsers go first because they are instant and the model is not. A
 parser that accounted for every line is not second-guessed at all — no
 model call. One that read the file without that proof waits for the model
@@ -172,7 +176,7 @@ def _order(prefer: str | None) -> list:
 def _parsers(filename: str, data: bytes, prefer: str | None = None,
              drifted: dict[str, ParseResult] | None = None,
              ) -> tuple[Detected | None, Detected | None, dict[str, str]]:
-    """The first parser that yields transactions, if any.
+    """The first parser that yields transactions, or owns the file (`final`).
 
     Also returns what the `prefer` platform made of the file when it found
     nothing to import — its skipped lines, or the error it raised, say why,
@@ -220,7 +224,7 @@ def _parsers(filename: str, data: bytes, prefer: str | None = None,
                                  platform.key, platform.label)
             declined[platform.key] = "no fingerprint"
             continue
-        if result.transactions:
+        if result.transactions or result.final:
             _number_lines(result)
             return (Detected(result, platform.key, platform.label,
                              llm_map.KIND_TRADES), quiet, declined)
@@ -477,7 +481,8 @@ def read(filename: str, data: bytes, provider: Provider | None = None,
                                        mapping=mapping))
     drifted: dict[str, ParseResult] = {}
     parsed, quiet, declined = _parsers(filename, data, prefer, drifted)
-    complete = parsed is not None and _every_line(filename, data, parsed)
+    complete = parsed is not None and (
+        parsed.result.final or _every_line(filename, data, parsed))
     model_read = "done"
     if complete:
         model, model_read = None, "skipped"
