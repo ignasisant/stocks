@@ -23,6 +23,11 @@ same, which is why `ibkr.parse_csv` hands the file here.
   position, and booking them as fees (what a free-form reader does) invents
   costs out of exchange rates.
 
+The read is `final`: each row of the section is one of the above, so no
+other reader is asked. Left open, the conversions and the report's preamble
+count as lines nobody explained, the model is asked, and it wins on row
+count with each withholding booked as a fee of its own.
+
 A file a spreadsheet saved again (";" or tabs between the cells) is read too,
 under stricter rules: see `ibkr_cells`.
 """
@@ -195,7 +200,9 @@ def parse_csv(text: str) -> ParseResult:
         }])
     if cells.refusal:
         return cells.refused()
-    result.final = cells.resaved
+    # Every row of the section was booked, listed with its reason or was a
+    # conversion: no line is left for another reader to make rows out of.
+    result.final = True
     from stocks.portfolio import ibkr
 
     ibkr._pair_withholding(result)
