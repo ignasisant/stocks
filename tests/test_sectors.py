@@ -330,6 +330,52 @@ def test_a_run_widens_the_cohort_and_stores_it(cron):
     assert sectors.load_scan()["Technology"].tickers[-1] == "ASML.AS"
 
 
+def _on(monkeypatch, day):
+    real = sectors.scan_sector
+    monkeypatch.setattr(sectors, "scan_sector",
+                        lambda *a, **kw: real(*a, **{**kw, "as_of": day}))
+    sectors.run_scan(("Technology",), pause_s=0, propose=sector_ai.widen)
+    monkeypatch.setattr(sectors, "scan_sector", real)
+    return sectors.load_scan()["Technology"]
+
+
+def test_a_name_that_leaves_the_cohort_keeps_its_last_row(cron, monkeypatch):
+    """The assistant proposes other names each night; the public page of one it
+    skipped must not 404 (prod 2026-12-28, 25 of 182 names in three days)."""
+    _on(monkeypatch, "2026-12-01")
+    cron["proposals"]["Technology"] = []
+    scan = _on(monkeypatch, "2026-12-02")
+    assert "ASML.AS" not in scan.tickers  # the cohort and its scores are tonight's
+    assert "ASML.AS" not in scan.scores
+    assert [(r["ticker"], r["as_of"]) for r in scan.past] == [("ASML.AS", "2026-12-01")]
+    # Still dated the day it was read, however many scans later.
+    scan = _on(monkeypatch, "2026-12-20")
+    assert [r["as_of"] for r in scan.past] == ["2026-12-01"]
+
+
+def test_a_name_that_comes_back_is_no_longer_past(cron, monkeypatch):
+    _on(monkeypatch, "2026-12-01")
+    cron["proposals"]["Technology"] = []
+    _on(monkeypatch, "2026-12-02")
+    cron["proposals"]["Technology"] = ["ASML.AS"]
+    scan = _on(monkeypatch, "2026-12-03")
+    assert "ASML.AS" in scan.tickers
+    assert scan.past == ()
+
+
+def test_a_past_row_goes_after_ninety_days(cron, monkeypatch):
+    _on(monkeypatch, "2026-09-01")
+    cron["proposals"]["Technology"] = []
+    assert _on(monkeypatch, "2026-11-30").past
+    assert _on(monkeypatch, "2026-12-01").past == ()
+
+
+def test_a_past_row_holds_what_the_stock_page_prints():
+    from stocks.web import stock_page
+
+    assert {key for key, _ in stock_page.METRICS} <= set(sectors.PAST_FIELDS)
+
+
 def test_a_sector_yahoo_refuses_keeps_yesterdays_cohort(cron, monkeypatch):
     sectors.run_scan(("Technology",), pause_s=0, propose=sector_ai.widen)
     yesterday = sectors.load_scan()["Technology"]

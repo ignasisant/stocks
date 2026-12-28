@@ -42,6 +42,7 @@ def slept(monkeypatch):
     monkeypatch.setattr(llm, "_free_resting", {})
     monkeypatch.setattr(llm, "_free_slow", {})
     monkeypatch.setattr(llm, "_free_spent", {})
+    monkeypatch.setattr(llm, "_free_missing", {})
     return waits
 
 
@@ -157,9 +158,10 @@ def test_a_402_marks_the_backend_dead_for_the_process(monkeypatch):
 
 
 def test_openrouter_falls_to_its_next_model_when_the_first_is_overloaded(monkeypatch):
-    monkeypatch.setattr(llm, "_free_secrets", lambda: {"openrouter": "o"})
+    monkeypatch.setattr(llm, "_free_secrets", lambda: {
+        "openrouter": "o", "openrouter_fallback_models": "next:free"})
     got = llm._free_backends()
-    assert got[0].model == "nvidia/nemotron-3-ultra-550b-a55b:free"
+    assert got[0].model == "nvidia/nemotron-3.5-super-vl:free"
     assert len(got) >= 2 and not got[1].primary
 
     seen = []
@@ -176,6 +178,64 @@ def test_openrouter_falls_to_its_next_model_when_the_first_is_overloaded(monkeyp
     assert list(llm._free_stream("", "auto", "sys", [])) == ["ok"]
     assert seen == [got[0].model, got[1].model]
     assert "openrouter" not in llm._free_live_model
+
+
+_PROVIDER_404 = "Error code: 404 - Provider returned error"  # as prod logged it
+
+
+def _refusing(seen, bid="openrouter"):
+    def stream(api_key, model, system, messages):
+        seen.append(model)
+        raise _HttpError(404, _PROVIDER_404)
+        yield
+
+    return _FreeBackend(bid, "k", f"model-{bid}", stream)
+
+
+def test_a_model_its_host_refuses_is_not_asked_again_every_turn(monkeypatch):
+    # prod 2026-12-24/28: nemotron-3-ultra, still listed, 39 times in four days.
+    seen = []
+    b = _refusing(seen)
+    monkeypatch.setattr(llm, "_free_backends", lambda: [b, _ok("cloudflare", ["ok"])])
+    for _ in range(3):
+        assert list(llm._free_stream("", "auto", "sys", [])) == ["ok"]
+    assert seen == [b.model]
+    assert (b.id, b.model) not in llm._free_gone  # still listed: not retired
+
+    now = llm.time.monotonic()
+    monkeypatch.setattr(llm.time, "monotonic", lambda: now + llm._MISSING_REST_S + 1)
+    assert list(llm._free_stream("", "auto", "sys", [])) == ["ok"]
+    assert seen == [b.model] * 2  # an hour later it gets another chance
+
+
+def test_a_refused_model_is_still_tried_when_nobody_else_is_left(monkeypatch):
+    seen = []
+    monkeypatch.setattr(llm, "_free_backends", lambda: [_refusing(seen)])
+    for _ in range(2):
+        with pytest.raises(FreeTierExhausted) as err:
+            list(llm._free_stream("", "auto", "sys", []))
+        # Nothing says when it is back, so no countdown is promised.
+        assert not isinstance(err.value, llm.FreeTierBusy)
+    assert len(seen) == 2
+
+
+def test_the_tool_loop_rests_a_refused_model_too(monkeypatch):
+    tried = []
+
+    def tools(base_url, **kw):
+        def run(key, model, *a, **k):
+            tried.append(model)
+            if model == "model-openrouter":
+                raise _HttpError(404, _PROVIDER_404)
+            return "done"
+        return run
+
+    monkeypatch.setattr(llm, "_openai_compat_tools", tools)
+    monkeypatch.setattr(llm, "_free_backends", lambda: [
+        _refusing([]), _ok("cloudflare", [])])
+    for _ in range(2):
+        assert llm._free_tools("", "", "sys", [], [], None, 3) == "done"
+    assert tried == ["model-openrouter", "model-cloudflare", "model-cloudflare"]
 
 
 def test_fallback_models_are_configurable(monkeypatch):

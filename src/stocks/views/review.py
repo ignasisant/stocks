@@ -163,6 +163,12 @@ def _history(symbol: str) -> list[dict]:
     return []
 
 
+def _of_company[T](read: Callable[[str], T], symbol: str) -> T | None:
+    """`read(symbol)` for a share; None for a fund, whose wrapper files no
+    accounts and has no place on the map (`gather` skips it the same way)."""
+    return read(symbol) if _kind(symbol) in (None, "stock") else None
+
+
 def _symbol(ticker: str) -> str:
     with obs.swallow("api.review_symbol"):
         return loaders.display_symbol(ticker) or ticker
@@ -501,29 +507,29 @@ def returns(account, ccy: str, names: str) -> ReviewReturns:
     `pending`; asking again finds them.
     """
     asked = parse_tickers(names, MAX_RETURNS, "names")
-    etfs = {
-        name: None if is_crypto(name) else SECTOR_ETFS.get(profile(name)["sector"] or "")
-        for name in asked
-    }
+    etfs = _sector_etfs(asked)
     benchmarks = list(dict.fromkeys([INDEX, *(etf for etf in etfs.values() if etf)]))
     every = list(dict.fromkeys([*asked, *benchmarks]))
     day, days, steps = _window_calendar()
     axis = window_axis(day, steps)
-    key = ",".join(str(one.date()) for one in axis)
+    key = _axis_key(axis)
 
+    # The currencies first: queued behind the downloads they never ran on a
+    # wide book read cold, and every listing off the US came back "missing"
+    # with its closes in hand (prod 2026-12-22 and 12-28, 16 of 86 names).
+    quoted = _RETURNS_POOL.submit(carried(listing_currencies), every)
     closes: dict[str, Future] = {
         name: _RETURNS_POOL.submit(carried(_window_closes), name, key) for name in every
     }
-    quoted = _RETURNS_POOL.submit(carried(listing_currencies), every)
     # The KPIs the review itself just read, from its memo, and the business
     # at its past filings: the map's trails.
     kpis: dict[str, Future] = {
-        name: _POOL.submit(carried(_metrics), name)
+        name: _POOL.submit(carried(_of_company), _metrics, name)
         for name in asked
         if not is_crypto(name)
     }
     filings: dict[str, Future] = {
-        name: _POOL.submit(carried(_history), name) for name in kpis
+        name: _POOL.submit(carried(_of_company), _history, name) for name in kpis
     }
     asked_for = [*closes.values(), quoted, *kpis.values(), *filings.values()]
     wait(asked_for, timeout=GATHER_BUDGET_S)
@@ -570,6 +576,60 @@ def returns(account, ccy: str, names: str) -> ReviewReturns:
         missing=[name for name in asked if name not in pending and rows[name] is None],
         pending=sum(1 for name in asked if name in pending),
     )
+
+
+def _sector_etfs(names: list[str]) -> dict[str, str | None]:
+    """The ETF of each name's sector; None for a coin or an unknown sector."""
+    return {
+        name: None if is_crypto(name) else SECTOR_ETFS.get(profile(name)["sector"] or "")
+        for name in names
+    }
+
+
+def _axis_key(axis: pd.DatetimeIndex) -> str:
+    """The days `loaders.window_closes` is asked for, as it keys them."""
+    return ",".join(str(one.date()) for one in axis)
+
+
+def warm_returns(db: str, watchlist, ccy: str, budget_s: float) -> int | None:
+    """Download the closes `returns` reads for this book, before its reader
+    asks: the same names on the same days, so the page finds them in memory.
+    Returns how many landed within `budget_s`; the rest are dropped.
+
+    None, nothing asked, while the windows end today: those closes move with
+    the session and would be stale again before anyone came."""
+    day, _, steps = _window_calendar()
+    if str(day.date()) >= loaders.new_york_today():
+        return None
+    held = [
+        str(p.ticker)
+        for p in loaders.ledger_state(db, loaders.db_mtime(db), ccy).positions
+    ]
+    symbols = {label: _symbol(label) for label in held}
+    entries = [str(entry.ticker).upper() for entry in load_watchlist(watchlist)]
+    outside = [_symbol(c) for c in _outside(entries, symbols)]
+    names = [name.upper() for name in dict.fromkeys([*symbols.values(), *outside])]
+    etfs = [etf for etf in _sector_etfs(names).values() if etf]
+    key = _axis_key(window_axis(day, steps))
+    asked = [
+        _RETURNS_POOL.submit(carried(_window_closes), name, key)
+        for name in dict.fromkeys([*names, INDEX, *etfs])
+    ]
+    done, late = wait(asked, timeout=budget_s)
+    for future in late:
+        future.cancel()
+    return len(done)
+
+
+def _outside(candidates: list[str], held: dict[str, str]) -> list[str]:
+    """The names judged beside the book: `candidates` (upper-cased) it does
+    not hold, under either the ledger's label or the symbol it prices as."""
+    owned = {s.upper() for s in held.values()} | {label.upper() for label in held}
+    return [
+        c
+        for c in dict.fromkeys(candidates)
+        if c not in owned and _symbol(c).upper() not in owned
+    ][:MAX_CANDIDATES]
 
 
 # How far from the day a window opens a recorded score may be and still stand
@@ -803,9 +863,6 @@ def judge(
     held_labels = [str(p.ticker) for p in loaders.ledger_state(db, mtime, ccy).positions]
 
     held_symbols = {label: _symbol(label) for label in held_labels}
-    held_set = {s.upper() for s in held_symbols.values()} | {
-        label.upper() for label in held_labels
-    }
     # The watchlist twice over: its unheld names are the outside list, and
     # every row — held too — carries its star and groups, so the page can
     # narrow the comparison to "my favourites" or one group.
@@ -813,12 +870,7 @@ def judge(
     with obs.swallow("api.review_watchlist"):
         for entry in load_watchlist(account.watchlist):
             entries.setdefault(str(entry.ticker).upper(), entry)
-    candidates = list(entries)
-    candidates = [
-        c
-        for c in dict.fromkeys(added + candidates)
-        if c not in held_set and _symbol(c).upper() not in held_set
-    ][:MAX_CANDIDATES]
+    candidates = _outside([*added, *entries], held_symbols)
     outside_symbols = {c: _symbol(c) for c in candidates}
 
     with clock("gather"):

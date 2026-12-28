@@ -364,9 +364,11 @@ def _esef_off(_scratch):
         raise ConnectionError("ESEF is off in tests")
 
     before = (esef.ESEF_DIR, esef.BACKGROUND, esef._get)
+    esef._down_until = 0.0
     esef.ESEF_DIR, esef.BACKGROUND, esef._get = _scratch / "esef", False, refused
     yield
     esef.ESEF_DIR, esef.BACKGROUND, esef._get = before
+    esef._down_until = 0.0
 
 
 @pytest.fixture(autouse=True)

@@ -249,14 +249,22 @@ def _alternates(symbol: str | None) -> dict[str, str]:
 
 
 def _rows() -> dict[str, tuple[sectors.SectorScan, dict]]:
-    """Every scanned symbol, upper case, with its scan and its row."""
+    """Every symbol with a page, upper case, with its scan and its row: the
+    names in the latest scan, then the ones that left it (`SectorScan.past`),
+    so an address a search engine knows does not come and go with the cohort."""
     out: dict[str, tuple[sectors.SectorScan, dict]] = {}
-    for scan in loaders.sector_scans().values():
-        for row in scan.metrics:
+    scans = loaders.sector_scans().values()
+    for scan, rows in (*((s, s.metrics) for s in scans), *((s, s.past) for s in scans)):
+        for row in rows:
             sym = seo.ticker_symbol(str(row.get("ticker") or ""))
             if sym and sym not in out:
                 out[sym] = (scan, row)
     return out
+
+
+def _as_of(scan: sectors.SectorScan, row: dict) -> str:
+    """The day `row` was read: its own for a name that left the scan."""
+    return str(row.get("as_of") or scan.as_of)
 
 
 def _stamp(rows: dict[str, tuple[sectors.SectorScan, dict]]) -> str:
@@ -393,7 +401,7 @@ def _shell(
 # ------------------------------------------------------------------ pages
 
 def page(symbol: str, lang: str, base_url: str) -> str | None:
-    """`symbol`'s page in `lang`, or None when the scan has no such name."""
+    """`symbol`'s page in `lang`, or None for a name no recent scan had."""
     rows = _rows()
     if symbol not in rows:
         return None
@@ -409,7 +417,8 @@ def _page(sym: str, lang: str, base_url: str, stamp: str) -> str:  # noqa: ARG00
     who = _who(sym)
     industry = str(row.get("industry") or _known(sym, "industry"))
     sector = _sector_label(scan.sector, lang)
-    day = calendar_day(scan.as_of, lang)
+    as_of = _as_of(scan, row)
+    day = calendar_day(as_of, lang)
     peers = sectors.peer_rows(loaders.sector_scans(), sym, industry or None, scan.sector)
     kind, _, peer_list = peers if peers else ("sector", "", [])
     group = c["industry"] if kind == "industry" else c["sector"]
@@ -468,7 +477,7 @@ def _page(sym: str, lang: str, base_url: str, stamp: str) -> str:  # noqa: ARG00
         f'{crumbs}<div class="sp-id">{_logo(sym, "sp-logo", 48)}'
         f"<h1>{esc(who)}</h1></div>"
         f'<p class="lede">{esc(lede)}{esc(" · " + country) if country else ""}</p>'
-        f'<p class="l-meta"><time datetime="{esc(scan.as_of)}">'
+        f'<p class="l-meta"><time datetime="{esc(as_of)}">'
         f"{esc(c['as_of'].format(day=day))}</time></p>"
         f"{facts}</header>"
         f"{table}{rivals_html}"
@@ -590,9 +599,9 @@ def sitemap_pages() -> list[tuple[str, dict[str, str], str]]:
     hub_alts = _alternates(None)
     newest = _fresh(_stamp(rows))
     out += [(hub_alts[lang], hub_alts, newest) for lang in PATHS]
-    for sym, (scan, _) in sorted(rows.items()):
-        alts = _alternates(sym)
-        out += [(alts[lang], alts, _fresh(scan.as_of)) for lang in PATHS]
+    for sym in sorted(rows):
+        alts, lastmod = _alternates(sym), _fresh(_as_of(*rows[sym]))
+        out += [(alts[lang], alts, lastmod) for lang in PATHS]
     return out
 
 

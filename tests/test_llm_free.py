@@ -288,8 +288,10 @@ def test_a_free_slug_no_provider_serves_reads_as_retired():
 
 def test_the_default_free_slugs_are_none_openrouter_dropped():
     from stocks.llm import vision
-    dead = {"dots-studio/dots-3-note-preview:free"}
-    assert not dead & set(llm._FREE_FALLBACK_MODELS["openrouter"])
+    dead = {"dots-studio/dots-3-note-preview:free",
+            "nvidia/nemotron-3-ultra-550b-a55b:free"}
+    assert not dead & {model for _, model, _ in llm._FREE_BACKEND_DEFAULTS}
+    assert not dead & set(llm._FREE_FALLBACK_MODELS.get("openrouter", ()))
     assert not dead & set(vision._FREE_VISION["openrouter"])
 
 
@@ -493,7 +495,7 @@ def test_backends_follow_fixed_order_and_model_override(monkeypatch):
     got = llm._free_backends()
     assert [b.id for b in got][:2] == ["groq", "openrouter"]
     assert got[0].model == "qwen-32b"
-    assert got[1].model == "nvidia/nemotron-3-ultra-550b-a55b:free"
+    assert got[1].model == "nvidia/nemotron-3.5-super-vl:free"
 
 
 def test_cloudflare_joins_last_with_its_account_in_the_url(monkeypatch):

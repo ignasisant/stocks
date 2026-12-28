@@ -846,7 +846,12 @@ _FREE_BACKEND_DEFAULTS: tuple[tuple[str, str, str], ...] = (
     # cerebras left the chain 2026-10-03: every model has answered 402
     # payment_required since 2026-08-31 (free quota is account-level and
     # spent), so it was a dead hop on every fallback, never an answer.
-    ("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free",
+    #
+    # 2026-12-28: nemotron-3-ultra has answered 404 "Provider returned error"
+    # since 12-24 (39 of 39 in prod) while still listed. nemotron-3.5-super-vl
+    # is the same host's, takes tools, and answered 7 of 7: first word at 15-33 s
+    # on a 10k-token prompt, inside a scheduled card's 45 s, often past a chat's 20.
+    ("openrouter", "nvidia/nemotron-3.5-super-vl:free",
      "https://openrouter.ai/api/v1"),
     # Last hop, added 2026-12-20: the openrouter tail ends on a model that
     # took 142 s to first text, so the chain's final answer was its slowest.
@@ -872,9 +877,10 @@ _FREE_BACKEND_DEFAULTS: tuple[tuple[str, str, str], ...] = (
 # Best answers first. 2026-10-29, a 10k-token prompt: nemotron-3-super-120b
 # went paid-only (404) too; dots wrote its first word in 4.5 s; lightning
 # reasoned 7 s and wrote nothing, so it stays last. 2026-11-21: dots-3 lost
-# its last provider (404 "no longer available on OpenRouter").
+# its last provider (404 "no longer available on OpenRouter"). 2026-12-28:
+# lightning left too, with nothing in its place: 26 timeouts for 2 answers in a
+# week of prod, 20-45 s each, ahead of a cloudflare that writes in under 2 s.
 _FREE_FALLBACK_MODELS: dict[str, tuple[str, ...]] = {
-    "openrouter": ("nvidia/nemotron-3.5-lightning:free",),
     "cloudflare": ("@cf/openai/gpt-oss-20b",),
 }
 
@@ -1029,6 +1035,25 @@ def _retired_model(exc: Exception) -> bool:
 # Slugs that answered "retired", per backend, for the life of the process: a
 # fallback model that went paid costs one call per boot, not one per chat.
 _free_gone: set[tuple[str, str]] = set()
+
+
+# A 404 that does not say the model is gone: OpenRouter's "Provider returned
+# error", its host refusing a slug the catalogue still lists. It may come back,
+# so the slug is not retired, but nemotron-3-ultra said it on every call for
+# four days (prod 2026-12-24/28) and each turn asked it again first. Rested an
+# hour, per process.
+_free_missing: dict[tuple[str, str], float] = {}  # (backend, model) -> lifts at
+_MISSING_REST_S = 3600.0
+
+
+def _note_missing(b: _FreeBackend, model: str, exc: Exception) -> None:
+    if getattr(exc, "status_code", None) == 404 and not _retired_model(exc):
+        _free_missing[(b.id, model)] = time.monotonic() + _MISSING_REST_S
+
+
+def _missing(b: _FreeBackend) -> bool:
+    until = _free_missing.get((b.id, b.model))
+    return until is not None and time.monotonic() < until
 
 
 def _pick_chat_model(ids: list[str]) -> str | None:
@@ -1189,7 +1214,7 @@ def _note_rest(b: _FreeBackend, exc: Exception) -> None:
 
 
 def _resting(b: _FreeBackend) -> bool:
-    if _slow(b) or _spent(b):
+    if _slow(b) or _spent(b) or _missing(b):
         return True
     until = _free_resting.get((b.id, b.model))
     if until is None:
@@ -1292,8 +1317,9 @@ def _free_wait(backends) -> float:
     alive = False
     lifts: list[float] = []
     for b in backends:
-        if b.id in _free_dead or _spent(b) or (b.id, b.model) in _free_gone:
-            continue
+        if (b.id in _free_dead or _spent(b) or _missing(b)
+                or (b.id, b.model) in _free_gone):
+            continue  # nothing says when, or whether, a missing one is back
         alive = True
         until = max(_free_resting.get((b.id, b.model), 0.0),
                     _free_slow.get((b.id, b.model), 0.0))
@@ -1576,6 +1602,7 @@ def _free_stream(api_key, model, system, messages):
                          status=getattr(exc, "status_code", None))
                 _note_dead(b, exc)
                 _note_rest(b, exc)
+                _note_missing(b, model, exc)
                 if ((b.id, b.model) not in refitted
                         and _learn_skew(b, exc, _sent(system, thread))):
                     # Their count ran over ours: the same backend, the thread
@@ -1731,6 +1758,7 @@ def _free_tools(api_key, model, system, messages, tools, execute, rounds,
                          status=getattr(exc, "status_code", None))
                 _note_dead(b, exc)
                 _note_rest(b, exc)
+                _note_missing(b, b.model, exc)
                 # Each round is squeezed under `cap`, and the one that failed
                 # may be a later, fuller one than the thread: `cap` is the
                 # nearest thing to what was sent, and errs to a smaller skew.
