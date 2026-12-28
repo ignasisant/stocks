@@ -170,7 +170,9 @@ class Harvest:
             rows.append(
                 f"- repurchase rule: buying the same security within "
                 f"{_WINDOW_EN[self.window]} of the sale, before or after, defers "
-                f"the loss; sold today, a repurchase is clear from {self.clear}"
+                f"the loss until the repurchased shares are themselves sold (the "
+                f"window passing does not release it); sold today, a repurchase "
+                f"is clear from {self.clear}"
                 + ("; it covers shares and funds, not crypto"
                    if any(x.free for x in self.candidates) else "")
             )
