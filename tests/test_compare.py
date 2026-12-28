@@ -458,3 +458,142 @@ def test_a_past_filing_places_the_name_on_its_business_then(
     assert then["1y"]["quality"] == pytest.approx(round(past.quality, 1), abs=0.1)
     assert then["1y"]["quality"] < now.quality
     assert then["2y"]["source"] == "price"
+
+
+def test_a_slow_book_keeps_its_foreign_names(client, returns_offline, monkeypatch):
+    """Downloads that outlast the budget leave names pending, never the ones
+    that landed without a currency: 16 of 86 came back "missing" with their
+    closes in hand (prod 2026-12-28)."""
+    import threading
+
+    from stocks import loaders
+    from stocks.views import review as view
+
+    fetch, gate = loaders.window_closes, threading.Event()
+
+    def closes(ticker, days):
+        if ticker.startswith("SLOW"):
+            gate.wait(10)
+        return fetch(ticker, days)
+
+    patch_loaders(monkeypatch, "window_closes", closes)
+    monkeypatch.setattr(view, "GATHER_BUDGET_S", 0.5)
+    slow = [f"SLOW{i}" for i in range(12)]
+    try:
+        body = ask_returns(client, ",".join(["SAN.MC", *slow])).json()
+    finally:
+        gate.set()
+    assert [row["ticker"] for row in body["names"]] == ["SAN.MC"]
+    assert body["pending"] == len(slow)
+    assert body["missing"] == []
+
+
+def test_a_funds_accounts_are_never_asked_for(client, returns_offline, monkeypatch):
+    from stocks.views import review as view
+
+    asked: list[str] = []
+    monkeypatch.setattr(view, "_kind", lambda s: "equity_fund" if s == "SPY" else "stock")
+    monkeypatch.setattr(view, "_metrics", lambda s: asked.append(s))
+    monkeypatch.setattr(view, "_history", lambda s: asked.append(s) or [])
+    ask_returns(client, "ESTC,SPY")
+    assert set(asked) == {"ESTC"}
+
+
+# --------------------------------------------------------- the closes' memo
+
+
+@pytest.fixture
+def downloads(monkeypatch):
+    """Yahoo's five years, counted; `answer[0]` is what it sends."""
+    from stocks import loaders
+    from stocks.data import fetch
+
+    days = pd.bdate_range("2026-10-01", "2026-10-16")
+    answer = [pd.DataFrame({"Close": range(len(days))}, index=days, dtype=float)]
+    asked: list[str] = []
+    monkeypatch.setattr(
+        fetch, "fetch_history", lambda t, **kw: asked.append(t) or answer[0]
+    )
+    clock = [10_000.0]
+    monkeypatch.setattr("stocks.cache.time.monotonic", lambda: clock[0])
+    loaders.window_closes.cache_clear()
+    yield asked, answer, clock
+    loaders.window_closes.cache_clear()
+
+
+@pytest.mark.parametrize(("today", "again"), [("2026-10-17", 0), ("2026-10-16", 1)])
+def test_closes_of_days_that_are_over_last_the_morning(
+    downloads, monkeypatch, today, again
+):
+    from stocks import loaders
+
+    asked, _, clock = downloads
+    patch_loaders(monkeypatch, "new_york_today", lambda: today)
+    first = loaders.window_closes("ESTC", "2026-10-01,2026-10-16")
+    asked.clear()
+    clock[0] += 5 * 3600
+    assert loaders.window_closes("ESTC", "2026-10-01,2026-10-16").equals(first)
+    assert len(asked) == again
+
+
+def test_a_blank_answer_is_not_kept_all_morning(downloads, monkeypatch):
+    from stocks import loaders
+
+    asked, answer, clock = downloads
+    good, answer[0] = answer[0], pd.DataFrame()
+    patch_loaders(monkeypatch, "new_york_today", lambda: "2026-10-17")
+    for _ in range(2):  # remembered for the prices' own ttl, asked once
+        assert loaders.window_closes("ESTC", "2026-10-16").empty
+    assert len(asked) == 1
+    answer[0] = good
+    clock[0] += 5 * 3600
+    assert len(loaders.window_closes("ESTC", "2026-10-16")) == 1
+
+
+# ------------------------------------------------------------- the warm-up
+
+
+@pytest.fixture
+def book(returns_offline, monkeypatch, tmp_path):
+    """A book of SAN.MC with ESTC and its own holding on the watchlist, and
+    every close asked for, as (name, days)."""
+    from types import SimpleNamespace
+
+    from stocks import loaders
+
+    fetch = loaders.window_closes
+    asked: list[tuple[str, str]] = []
+    patch_loaders(
+        monkeypatch, "window_closes", lambda t, d: asked.append((t, d)) or fetch(t, d)
+    )
+    patch_loaders(monkeypatch, "db_mtime", lambda db: 1.0)
+    patch_loaders(
+        monkeypatch,
+        "ledger_state",
+        lambda db, m, c: SimpleNamespace(positions=[SimpleNamespace(ticker="SAN.MC")]),
+    )
+    patch_loaders(monkeypatch, "display_symbol", lambda t: t)
+    watchlist = tmp_path / "watchlist.yaml"
+    watchlist.write_text("watchlist:\n  - ticker: ESTC\n  - ticker: SAN.MC\n")
+    return watchlist, asked
+
+
+def test_the_warm_up_asks_exactly_what_the_page_will(client, book, monkeypatch):
+    from stocks.views import review as view
+
+    watchlist, asked = book
+    patch_loaders(monkeypatch, "new_york_today", lambda: "2026-10-17")
+    assert view.warm_returns("book.db", watchlist, "EUR", 5) == 4
+    warmed = set(asked)
+    asked.clear()
+    ask_returns(client, "SAN.MC,ESTC")
+    assert warmed == set(asked)
+
+
+def test_the_warm_up_waits_for_the_day_to_be_over(book, monkeypatch):
+    from stocks.views import review as view
+
+    watchlist, asked = book
+    patch_loaders(monkeypatch, "new_york_today", lambda: "2026-10-16")
+    assert view.warm_returns("book.db", watchlist, "EUR", 5) is None
+    assert asked == []

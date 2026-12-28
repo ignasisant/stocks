@@ -437,3 +437,28 @@ def test_warm_shared_reads_the_market_memos_once_and_survives_one(monkeypatch):
     patch_loaders(monkeypatch, "positioning", lambda: reads.append("cot"))
     warm.warm_shared()
     assert reads == ["today", "rates", "pulse", "cot"]
+
+
+def test_the_return_columns_come_last_and_never_break_the_run(monkeypatch):
+    seen = {"a": "2026-09-27", "b": "2026-09-26", "old": "2026-08-01"}
+    users = [_user(name, day) for name, day in seen.items()]
+    monkeypatch.setattr("stocks.notify.fanout.iter_all_users", lambda: users)
+    monkeypatch.setattr(warm, "warm_shared", lambda: None)
+    order: list[str] = []
+    monkeypatch.setattr(warm, "warm_account", lambda db, w, b: order.append(f"home:{db}"))
+    monkeypatch.setattr(warm, "warm_more", lambda db, w, b: order.append(f"more:{db}"))
+    monkeypatch.setattr(warm, "repair_splits", lambda db: order.append(f"splits:{db}"))
+    monkeypatch.setattr(warm, "heal_book", lambda db: None)
+
+    def refused(db, watchlist, base):
+        order.append(f"returns:{db}")
+        raise RuntimeError("yahoo")
+
+    monkeypatch.setattr(warm, "warm_returns", refused)
+    assert warm.warm_recent(today=TODAY) == 2
+    assert order[-3:] == ["splits:old.db", "returns:a.db", "returns:b.db"]
+    # Windows still moving: one book says so for all of them.
+    order.clear()
+    monkeypatch.setattr(warm, "warm_returns", lambda db, w, b: order.append(db))
+    warm.warm_recent(today=TODAY)
+    assert [o for o in order if ":" not in o] == ["a.db"]

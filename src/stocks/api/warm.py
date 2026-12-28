@@ -31,8 +31,10 @@ Saturday included, for the weekend's readers. The request is the CPU: the
 warm runs on its thread, one account at a time, every stale memo refreshed
 in place (`cache.SYNC`) rather than handed to a background thread. The first
 of the day is also the one that pays each book's daily chart month
-(`loaders._REBASE_S`), so no reader does. Two passes: Home's memos for
-every account (`warm_account`), then the other pages' (`warm_more`).
+(`loaders._REBASE_S`), so no reader does. Three passes: Home's memos for
+every account (`warm_account`), then the other pages' (`warm_more`), and
+last, before New York opens, the closes behind the review's return columns
+(`warm_returns`).
 """
 
 from __future__ import annotations
@@ -57,6 +59,9 @@ RECENT_DAYS = 3
 # The route's wall clock: under Cloud Run's 300s request timeout, with room
 # for the account already started when it runs out.
 WARM_BUDGET_S = 240.0
+# What one book's return columns may take of the last pass: with the budget
+# checked only between accounts, this keeps the run inside those 300s.
+RETURNS_BUDGET_S = 40.0
 
 
 def enabled() -> bool:
@@ -259,6 +264,15 @@ def warm_more(db: str, watchlist: str | Path, base: str) -> None:
             obs.warn("api.warm_more_failed", memo=name, error_type=type(exc).__name__)
 
 
+def warm_returns(db: str, watchlist: str | Path, base: str) -> int | None:
+    """The closes under the review's return columns, five years a name: a wide
+    book read cold in the morning waited out the page's whole budget on them
+    (22 s, prod 2026-12-28). None when there is nothing to keep yet."""
+    from stocks.views import review
+
+    return review.warm_returns(db, Path(watchlist), base, RETURNS_BUDGET_S)
+
+
 def warm_shared() -> None:
     """The memos every reader shares, once a run: Today's market read, the
     pulse's prices and rates behind Home's market card and Pulso, and the
@@ -372,6 +386,28 @@ def warm_recent(today: date | None = None, *, budget_s: float | None = None) -> 
         repair_splits(str(user.db))
         heal_book(str(user.db))
         swept += 1
+    # Last of all: the longest downloads for the page fewest open. A pass that
+    # finds the windows still moving says so on the first book and stops.
+    measured = 0
+    for i, user in enumerate(homed):
+        courtesy.step()
+        if spent(measured, len(homed) - i, "returns"):
+            break
+        with obs.timed("api.warm_returns", account=user.label) as rec:
+            try:
+                names = warm_returns(str(user.db), str(user.watchlist), base_of(user))
+            except Exception as exc:  # noqa: BLE001 — see above
+                rec["skipped"] = type(exc).__name__
+                obs.warn(
+                    "api.warm_returns_skipped",
+                    account=user.label,
+                    error_type=type(exc).__name__,
+                )
+                continue
+            rec["names"] = names
+        if names is None:
+            break
+        measured += 1
     # Previews nobody committed: the warm is the one thing that runs on a
     # clock while Cloud Run sleeps between requests.
     abandoned = _sweep_imports()
@@ -380,6 +416,7 @@ def warm_recent(today: date | None = None, *, budget_s: float | None = None) -> 
         warmed=warmed,
         more=more,
         swept=swept,
+        returns=measured,
         abandoned=abandoned,
         accounts=len(recent),
         seconds=round(time.monotonic() - started, 1),
