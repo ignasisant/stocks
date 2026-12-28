@@ -8,6 +8,13 @@ individual. NOT tax advice — a planning aid. Rules encoded:
   is taxed.
 * **FIFO matching** (art. 43 n.6 a) CIRS): the securities sold are the ones
   held longest, which is what positions.py does by default.
+* **Long holdings are taxed in part** (art. 43 n.5 CIRS, Lei 31/2024): 10% of
+  the result of a listed security held more than two years is left out, 20%
+  from five and 30% from eight. It is the *saldo*, "positivo ou negativo", so
+  a loss is cut like a gain. From the income of 2024; crypto is outside it.
+* **Crypto** held 365 days or more is out of the tax altogether, gains and
+  losses (art. 10 n.22). Under that it joins the saldo at the flat 28%, and
+  the aggregation below does not name it.
 * **Mandatory aggregation of short-term gains.** Since 2023 (Lei 24-D/2022),
   the part of the saldo from securities held **less than 365 days** must be
   *englobado* — added to your other income and taxed at the marginal rate —
@@ -30,6 +37,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
+from stocks.data.crypto import is_crypto
 from stocks.portfolio.positions import RealizedSale
 from stocks.portfolio.tax.base import (
     Acquisitions,
@@ -40,6 +48,7 @@ from stocks.portfolio.tax.base import (
     TaxSettings,
     open_period,
     sales_in,
+    shift_months,
 )
 
 CODE = "PT"
@@ -56,12 +65,19 @@ TOP_BRACKET: dict[int, float] = {
     2023: 78_834.0,
     2024: 81_199.0,
     2025: 83_696.0,
+    2026: 86_634.0,
 }
 BRACKET_YEARS = sorted(TOP_BRACKET)
 
 # "Menos de 365 dias" — the line the aggregation rule draws.
 SHORT_TERM_DAYS = 365
 CARRYFORWARD_YEARS = 5
+
+# Share of the result left out by years held, longest first (art. 43 n.5).
+HOLDING_EXCLUSION = ((8, 0.30), (5, 0.20), (2, 0.10))
+EXCLUSION_FROM = 2024
+# Gains on crypto were not taxed at all before this year (Lei 24-D/2022).
+CRYPTO_FROM = 2023
 
 # Anexo J: income of foreign source, declarable whatever its size.
 ANEXO_J_THRESHOLD = 0.0
@@ -84,6 +100,22 @@ def is_long_term(buy_date: str, sell_date: str) -> bool:
     return held >= SHORT_TERM_DAYS
 
 
+def excluded_share(sale: RealizedSale) -> float:
+    """The part of a sale's result, gain or loss, that the law leaves out."""
+    year = int(sale.sell_date[:4])
+    if is_crypto(sale.ticker):
+        return 1.0 if year < CRYPTO_FROM or _is_long(sale) else 0.0
+    if year < EXCLUSION_FROM:
+        return 0.0
+    buy, sell = (date.fromisoformat(d) for d in (sale.buy_date, sale.sell_date))
+    for years, share in HOLDING_EXCLUSION:
+        since = shift_months(buy, 12 * years)
+        # "Superior a 2 anos", but "igual ou superior" to five and to eight.
+        if sell > since or (sell == since and years > 2):
+            return share
+    return 0.0
+
+
 def _is_long(sale: RealizedSale) -> bool:
     return is_long_term(sale.buy_date, sale.sell_date)
 
@@ -100,6 +132,10 @@ class PtTaxPeriod(TaxPeriod):
     short_loss: float = 0.0
     long_gain: float = 0.0
     long_loss: float = 0.0
+    crypto_net: float = 0.0  # coins held under 365 days
+    # What art. 43 n.5 and the crypto exemption leave out: gains less losses.
+    # Out of every figure above too, the shared ones included.
+    excluded: float = 0.0
     settings: TaxSettings = field(default_factory=TaxSettings)
 
     # ------------------------------------------------------------- netting
@@ -122,7 +158,8 @@ class PtTaxPeriod(TaxPeriod):
 
     def _buckets(self) -> tuple[float, float]:
         """(short, long) taxable amounts after the saldo nets across both."""
-        short, long = self.short_net, self.long_net
+        # Coins pay the flat rate whatever their age, as the long part does.
+        short, long = self.short_net, self.long_net + self.crypto_net
         if short < 0:
             long += short
             short = 0.0
@@ -134,7 +171,7 @@ class PtTaxPeriod(TaxPeriod):
     @property
     def net_taxable(self) -> float:
         """The saldo — negative when the year is a net loss."""
-        return self.short_net + self.long_net
+        return self.short_net + self.long_net + self.crypto_net
 
     @property
     def estimated_tax(self) -> float:
@@ -160,6 +197,10 @@ class PtTaxPeriod(TaxPeriod):
 
     def notes(self) -> list[Note]:
         out: list[Note] = [Note("flat_rate_note")]
+        if abs(self.excluded) >= 0.5:
+            out.append(Note("exclusion_note", {"excluded": f"{self.excluded:,.0f}"}))
+        if self.crypto_net:
+            out.append(Note("crypto_note", {"net": f"{self.crypto_net:,.0f}"}))
         short, _ = self._buckets()
         if self.aggregated:
             out.append(
@@ -198,7 +239,13 @@ def fiscal_period(
     for s in sales_in(period, realized, YEAR_START):
         out.sales.append(s)
         long = _is_long(s)
-        gain = s.gain
+        gain = s.gain * (1 - excluded_share(s))
+        out.excluded += s.gain - gain
+        if is_crypto(s.ticker):
+            out.crypto_net += gain
+            out.realized_gain += max(0.0, gain)
+            out.realized_loss += max(0.0, -gain)
+            continue
         if gain >= 0:
             out.realized_gain += gain
             if long:

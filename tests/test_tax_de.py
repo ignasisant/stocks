@@ -181,7 +181,7 @@ def test_the_awv_threshold_is_five_million():
 def test_germany_is_registered_with_its_own_knobs():
     j = tax.get("DE")
     assert (j.currency, j.filing_statuses) == ("EUR", ("single", "joint"))
-    assert j.settings_fields == ("filing_status", "church_tax_rate")
+    assert j.settings_fields == ("filing_status", "church_tax_rate", "other_income")
     assert not j.splits_holding_period  # a week or a decade, same rate
     assert j.carryforward_years is None
 

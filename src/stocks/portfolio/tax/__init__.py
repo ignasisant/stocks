@@ -28,6 +28,7 @@ from stocks.portfolio.tax import ae, au, ca, ch, de, es, fr, ie, it, pt, uk, us
 from stocks.portfolio.tax.base import (
     Acquisition,
     Acquisitions,
+    Carried,
     Kpi,
     Note,
     OpenWindow,
@@ -132,6 +133,10 @@ class Jurisdiction:
     # and its foreign tax credit. Called with the period to complete, every
     # sale, every acquisition and every payment.
     _settle: SettleFn | None = None
+    # Whether a year's unused losses come off the next ones by themselves, as
+    # the law has it. Portugal's only do for a filer who opts to aggregate,
+    # which the ledger cannot see; Spain replays its own in `_settle`.
+    carries_losses: bool = False
     # Whether a switch from one investment fund to another defers the gain:
     # Spain's traspaso (art. 94 LIRPF). The tax replay then passes
     # `positions.build(switches=True)` and the marked switches carry their
@@ -195,7 +200,60 @@ class Jurisdiction:
             )
         if self._settle:
             self._settle(out, realized, buy_dates, dividends)
+        elif self.carries_losses and len(period) == 4:
+            out.brought = self._brought(realized, out.year, buy_dates, settings)
         return out
+
+    def _brought(
+        self,
+        realized: list[RealizedSale],
+        year: int,
+        buy_dates: Acquisitions,
+        settings: TaxSettings | None,
+    ) -> dict[str, Carried]:
+        """The losses earlier years left open, as they reach `year`.
+
+        Replayed from the first year the book knows, because each year decides
+        what it hands the next. A year with no sale is replayed too: a US loss
+        still loses $3,000 to it, and an Italian one a year of its four.
+        Losses from before the book, or made elsewhere, are not in it.
+        """
+        first = min((self.tax_year_of(s.sell_date) for s in realized), default=year)
+        open_losses: dict[str, Carried] = {}
+        for y in range(first, year):
+            before = self._period(realized, f"{y:04d}", buy_dates, settings)
+            before.brought = open_losses
+            open_losses = before.left_over
+        return open_losses
+
+    def fiscal_years(
+        self,
+        realized: list[RealizedSale],
+        years: Sequence[int],
+        buy_dates: Acquisitions,
+        settings: TaxSettings | None = None,
+        dividends: Sequence[Payment] = (),
+    ) -> list[TaxPeriod]:
+        """`fiscal_year` for each of `years`, in one pass over the book.
+
+        Asked one at a time, each year replays every year before it.
+        """
+        if not years or not self.carries_losses or self._settle:
+            return [
+                self.fiscal_year(realized, y, buy_dates, settings, dividends)
+                for y in years
+            ]
+        first = min((self.tax_year_of(s.sell_date) for s in realized), default=None)
+        out: dict[int, TaxPeriod] = {}
+        open_losses: dict[str, Carried] = {}
+        for y in range(min(years), max(years) + 1):
+            value = self._period(realized, f"{y:04d}", buy_dates, settings)
+            if first is not None and y == min(years) and first < y:
+                open_losses = self._brought(realized, y, buy_dates, settings)
+            value.brought = open_losses
+            open_losses = value.left_over
+            out[y] = value
+        return [out[y] for y in years]
 
     def fiscal_year(
         self,
@@ -243,6 +301,7 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
         currency=es.CURRENCY,
         _period=es.fiscal_period,
         _flags=es.reporting_flags,
+        carries_losses=True,
         carryforward_years=es.CARRYFORWARD_YEARS,
         repurchase_window="2m",
         _window=es.WINDOW,
@@ -256,6 +315,7 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
         currency=us.CURRENCY,
         _period=us.fiscal_period,
         _flags=us.reporting_flags,
+        carries_losses=True,
         carryforward_years=None,  # indefinite (IRC 1212(b))
         filing_statuses=us.FILING_STATUSES,
         settings_fields=("filing_status", "other_income", "include_niit"),
@@ -269,6 +329,7 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
         currency=uk.CURRENCY,
         _period=uk.fiscal_period,
         _flags=uk.reporting_flags,
+        carries_losses=True,
         carryforward_years=None,  # indefinite, once claimed
         year_start=uk.YEAR_START,
         matching="s104",
@@ -280,15 +341,17 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
         currency=de.CURRENCY,
         _period=de.fiscal_period,
         _flags=de.reporting_flags,
+        carries_losses=True,
         carryforward_years=None,  # indefinite, but the two circles stay apart
         filing_statuses=de.FILING_STATUSES,
-        settings_fields=("filing_status", "church_tax_rate"),
+        settings_fields=("filing_status", "church_tax_rate", "other_income"),
     ),
     fr.CODE: Jurisdiction(
         code=fr.CODE,
         currency=fr.CURRENCY,
         _period=fr.fiscal_period,
         _flags=fr.reporting_flags,
+        carries_losses=True,
         carryforward_years=fr.CARRYFORWARD_YEARS,
         matching="average",  # prix moyen pondéré (art. 150-0 D, 3)
     ),
@@ -297,6 +360,7 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
         currency=it.CURRENCY,
         _period=it.fiscal_period,
         _flags=it.reporting_flags,
+        carries_losses=True,
         carryforward_years=it.CARRYFORWARD_YEARS,
         matching="lifo",  # art. 67 c. 1-bis TUIR
     ),
@@ -305,6 +369,7 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
         currency=ie.CURRENCY,
         _period=ie.fiscal_period,
         _flags=ie.reporting_flags,
+        carries_losses=True,
         carryforward_years=None,  # indefinite, against chargeable gains
         repurchase_window="28d",
         _window=ie.WINDOW,
@@ -323,6 +388,7 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
         currency=ca.CURRENCY,
         _period=ca.fiscal_period,
         _flags=ca.reporting_flags,
+        carries_losses=True,
         carryforward_years=None,  # indefinite, capital gains only
         matching="average",  # adjusted cost base (ITA s.47)
         settings_fields=("other_income", "subnational_rate"),
@@ -334,6 +400,7 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
         currency=au.CURRENCY,
         _period=au.fiscal_period,
         _flags=au.reporting_flags,
+        carries_losses=True,
         carryforward_years=None,  # indefinite, capital gains only
         year_start=au.YEAR_START,
         settings_fields=("other_income",),

@@ -4,16 +4,23 @@ Scope: realized gains and losses on securities held directly (compte-titres
 ordinaire) by a French-resident individual. NOT tax advice — a planning aid.
 Rules encoded:
 
-* **Prélèvement forfaitaire unique**, 30% all in: 12.8% income tax plus 17.2%
-  prélèvements sociaux (CSG 9.2, CRDS 0.5, prélèvement de solidarité 7.5). The
-  split matters — the two halves are assessed and paid differently — so both
-  are shown rather than one blended rate.
+* **Prélèvement forfaitaire unique**, 31.4% all in: 12.8% income tax plus
+  18.6% prélèvements sociaux (CSG 10.6, CRDS 0.5, prélèvement de solidarité
+  7.5). The CSG was 9.2% and the whole 30% up to the income of 2024: the LFSS
+  2026 (loi 2025-1403, art. 12) raised it for gains on securities from the
+  income of 2025, a year before it reached dividends. The split matters — the
+  two halves are assessed and paid differently — so both are shown rather than
+  one blended rate.
 * **Prix moyen pondéré d'acquisition** (CGI art. 150-0 D, 3): identical
   securities are one holding at one weighted-average cost, recomputed on every
   purchase. That is `build(matching="average")`, and it is why a French cost
   basis is nobody's individual purchase price.
 * **Losses** offset gains of the same nature in the year and carry forward
   **10 years** (art. 150-0 D, 11). They can never touch other income.
+* **Crypto is a category of its own** (art. 150 VH bis): same rate, but a loss
+  only offsets crypto gains of the same year and never carries, and a year
+  whose disposals total 305 € or less is exempt. The statutory gain is worked
+  out over the whole crypto wallet; the one here is the coin's average cost.
 * **No annual allowance**: the first euro of net gain is taxed.
 * Foreign accounts must be declared (formulaire 3916/3916-bis) whatever they
   hold — a duty at any amount, hence a flag with no threshold to cross.
@@ -28,17 +35,23 @@ PEA and assurance-vie wrappers, and the 500,000 € apport-cession regimes.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import ClassVar
 
+from stocks.data.crypto import is_crypto
 from stocks.portfolio.positions import RealizedSale
 from stocks.portfolio.tax.base import (
     Acquisitions,
+    Carried,
     Kpi,
     Note,
     ReportingFlag,
     TaxPeriod,
     TaxSettings,
+    carry_on,
     open_period,
     sales_in,
+    set_off,
+    total,
 )
 
 CODE = "FR"
@@ -47,8 +60,10 @@ CURRENCY = "EUR"
 YEAR_START = (1, 1)
 
 INCOME_TAX_RATE = 0.128  # impôt sur le revenu, taux forfaitaire
-SOCIAL_RATE = 0.172  # prélèvements sociaux
-PFU_RATE = INCOME_TAX_RATE + SOCIAL_RATE  # 0.30
+# Prélèvements sociaux, by the first year of income each rate applied to.
+SOCIAL_RATES: dict[int, float] = {2018: 0.172, 2025: 0.186}
+# Crypto disposals of a year up to this total are exempt (art. 150 VH bis).
+CRYPTO_EXEMPT_PROCEEDS = 305.0
 
 CARRYFORWARD_YEARS = 10
 
@@ -61,19 +76,92 @@ CEHR_THRESHOLD = 250_000.0
 FORM_3916_THRESHOLD = 0.0
 
 
-def pfu(net_gain: float) -> float:
-    """The 30% flat tax on a positive net gain. 0 on a net loss."""
-    return max(0.0, net_gain) * PFU_RATE
+def social_rate(year: int) -> float:
+    """The prélèvements sociaux on a gain realized in `year`."""
+    earlier = [y for y in SOCIAL_RATES if y <= year]
+    return SOCIAL_RATES[max(earlier) if earlier else min(SOCIAL_RATES)]
+
+
+def pfu_rate(year: int) -> float:
+    """Both halves of the flat tax: 30%, 31.4% since the income of 2025."""
+    return INCOME_TAX_RATE + social_rate(year)
+
+
+def pfu(net_gain: float, year: int) -> float:
+    """The flat tax on a positive net gain. 0 on a net loss."""
+    return max(0.0, net_gain) * pfu_rate(year)
 
 
 @dataclass
 class FrTaxPeriod(TaxPeriod):
     """One calendar year of plus-values, taxed at the PFU."""
 
+    carries_balance: ClassVar[bool] = True
+
+    # Of the totals above, what came from crypto.
+    crypto_gain: float = 0.0
+    crypto_loss: float = 0.0
+    crypto_proceeds: float = 0.0
+
+    @property
+    def crypto_net(self) -> float:
+        return self.crypto_gain - self.crypto_loss
+
+    @property
+    def share_net(self) -> float:
+        """The year's result on securities, crypto apart."""
+        return self.realized_gain - self.realized_loss - self.crypto_net
+
+    @property
+    def crypto_taxable(self) -> float:
+        if self.crypto_proceeds <= CRYPTO_EXEMPT_PROCEEDS:
+            return 0.0
+        return max(0.0, self.crypto_net)
+
+    @property
+    def _set_off(self) -> tuple[float, Carried]:
+        return set_off(
+            self.brought.get("losses", ()), self.share_net, self.year,
+            CARRYFORWARD_YEARS,
+        )
+
+    @property
+    def brought_forward(self) -> float:
+        return self._set_off[0]
+
+    @property
+    def left_over(self) -> dict[str, Carried]:
+        return {
+            "losses": carry_on(
+                self._set_off[1], self.year, -self.share_net, CARRYFORWARD_YEARS
+            )
+        }
+
+    @property
+    def share_taxable(self) -> float:
+        return max(0.0, self.share_net - self.brought_forward)
+
     @property
     def taxable(self) -> float:
         """Net gain actually taxed — a net loss taxes nothing and carries on."""
-        return max(0.0, self.net_taxable)
+        return self.share_taxable + self.crypto_taxable
+
+    @property
+    def net_taxable(self) -> float:
+        """What is taxed, or the net loss of a year with no gain in it."""
+        if self.share_net <= 0 and self.crypto_net <= 0:
+            return self.share_net + self.crypto_net
+        return self.taxable
+
+    @property
+    def open_gains(self) -> float:
+        """A further loss on shares cancels gains on shares, not crypto's."""
+        return self.share_taxable if self.share_net > 0 else self.share_net
+
+    @property
+    def carryforward_loss(self) -> float:
+        """Losses on securities still open at the year's end."""
+        return total(self.left_over["losses"])
 
     @property
     def income_tax(self) -> float:
@@ -81,7 +169,7 @@ class FrTaxPeriod(TaxPeriod):
 
     @property
     def social_charges(self) -> float:
-        return self.taxable * SOCIAL_RATE
+        return self.taxable * social_rate(self.year)
 
     @property
     def estimated_tax(self) -> float:
@@ -98,7 +186,13 @@ class FrTaxPeriod(TaxPeriod):
         ]
 
     def notes(self) -> list[Note]:
-        out: list[Note] = [Note("pfu_note")]
+        out: list[Note] = [
+            # Two texts, not a rate in a slot: the decimal mark is the reader's.
+            Note("pfu_note" if self.year >= max(SOCIAL_RATES) else "pfu_2024_note")
+        ]
+        out += self.brought_notes()
+        if self.crypto_gain or self.crypto_loss:
+            out.append(Note("crypto_note", {"net": f"{self.crypto_net:,.0f}"}))
         if self.carryforward_loss:
             out.append(
                 Note("carryforward_note",
@@ -124,6 +218,10 @@ def fiscal_period(
     out = open_period(FrTaxPeriod, CODE, CURRENCY, period)
     for s in sales_in(period, realized, YEAR_START):
         out.sales.append(s)
+        if is_crypto(s.ticker):
+            out.crypto_gain += max(0.0, s.gain)
+            out.crypto_loss += max(0.0, -s.gain)
+            out.crypto_proceeds += s.proceeds
         if s.gain >= 0:
             out.realized_gain += s.gain
         else:

@@ -166,8 +166,9 @@ ES_FUNDS_TRASPASO = Book(
         "0P0000CCCC": Held(40, 1000),
     },
     realized={},  # deferred: art. 94.1.a LIRPF
-    # Anywhere else the redemption is a sale: 2100 against 1000 + 600.
-    elsewhere=("PT", {"2024": 500.0}),
+    # Anywhere else the redemption is a sale: 2100 against 1000 + 600, and
+    # Portugal leaves out 10% of what was held for more than two years.
+    elsewhere=("PT", {"2024": 450.0}),
 )
 
 MULTI_BROKER = Book(

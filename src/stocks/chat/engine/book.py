@@ -295,13 +295,16 @@ def tax_rules(prefs: dict, today: date | None = None) -> str:
                " The rule covers shares and funds, not crypto: a coin sold at "
                "a loss can be bought straight back.")
         )
+    alone = (
+        " The app sets them off by itself, from this ledger's trades only."
+        if jur.carries_losses else ""
+    )
     if jur.carryforward_years is None:
-        lines.append("Net losses carry forward indefinitely.")
+        lines.append(f"Net losses carry forward indefinitely.{alone}")
     elif jur.carryforward_years:
         lines.append(
             f"Net losses carry forward {jur.carryforward_years} years."
-            + (" The app sets them off by itself, from this ledger's trades only."
-               if jur.code == es.CODE else "")
+            + alone
         )
     else:
         lines.append("Losses do not carry forward.")

@@ -1,10 +1,12 @@
-"""Ireland — CGT on shares, and the 41% exit tax on funds.
+"""Ireland — CGT on shares, and the exit tax on funds.
 
 Scope: disposals by an Irish-resident, ordinarily resident and domiciled
 individual. NOT tax advice — a planning aid. Rules encoded:
 
-* **33% CGT** on the net chargeable gain, after the **personal exemption of
-  €1,270** (s.601 TCA 1997). The exemption is per person, cannot be
+* **CGT** at 33% on the net chargeable gain, **31% on disposals from 7 October
+  2026**, after the **personal exemption of €1,270** (s.601 TCA 1997). In a
+  year with both rates, losses and the exemption come off the gains at the
+  higher one first (s.546(6), s.601(3)). The exemption is per person, cannot be
   transferred to a spouse and cannot be carried forward — an unused one is
   simply gone.
 * **FIFO matching** (s.580 TCA 1997), which is what positions.py does by
@@ -16,12 +18,15 @@ individual. NOT tax advice — a planning aid. Rules encoded:
   uses `days_after_window`. The loss is deferred, not lost, and comes back as
   the replacement shares are themselves sold.
 * **Funds are a different regime.** Irish and EU-domiciled UCITS (ETFs
-  included) sit in gross roll-up: gains are charged at **41% exit tax**, with
-  no annual exemption, and a loss on them is **not allowable against anything**
-  — plus a deemed disposal every eight years. Applied to the tickers the
+  included) sit in gross roll-up: gains are charged at **exit tax, 41% up to
+  2025 and 38% from 2026**, with no annual exemption, and a loss on them is
+  **not allowable against anything** — plus a deemed disposal every eight
+  years. Applied to the tickers the
   caller classified as funds (`TaxSettings.fund_tickers`); with no
   classification everything is treated as shares and the tab says so.
-* **Losses** carry forward indefinitely, against chargeable gains only.
+* **Losses** carry forward indefinitely, against chargeable gains only. They
+  must be used before the exemption, earlier years' included, even where that
+  wastes it.
 
 Not modelled: the deemed disposal itself (it needs each fund's NAV on the
 eighth anniversary), the four-week rule's *matching* leg (shares bought and
@@ -33,19 +38,24 @@ particular ETF is EU/Irish-domiciled — a US-domiciled one is CGT, not exit tax
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 from stocks.portfolio.positions import RealizedSale
 from stocks.portfolio.tax.base import (
     Acquisitions,
+    Carried,
     Kpi,
     Note,
     ReportingFlag,
     TaxPeriod,
     TaxSettings,
+    carry_on,
     days_after_window,
     open_period,
     repurchases,
     sales_in,
+    set_off,
+    total,
 )
 
 CODE = "IE"
@@ -54,7 +64,11 @@ CURRENCY = "EUR"
 YEAR_START = (1, 1)
 
 CGT_RATE = 0.33
-EXIT_TAX_RATE = 0.41  # Irish/EU funds in gross roll-up (s.739 / s.747)
+# The standard rate on disposals from this day on (Revenue, October 2026).
+REDUCED_CGT_FROM = "2026-10-07"
+REDUCED_CGT_RATE = 0.31
+# Irish/EU funds in gross roll-up (s.739 / s.747), by first year of each rate.
+EXIT_TAX_RATES: dict[int, float] = {2014: 0.41, 2026: 0.38}
 PERSONAL_EXEMPTION = 1_270.0
 DEEMED_DISPOSAL_YEARS = 8
 
@@ -62,14 +76,26 @@ DEEMED_DISPOSAL_YEARS = 8
 WINDOW = days_after_window(28)
 
 
-def cgt(net_gain: float) -> float:
-    """33% on a positive net chargeable gain (after the exemption)."""
-    return max(0.0, net_gain) * CGT_RATE
+def cgt(net_gain: float, reduced_gain: float = 0.0) -> float:
+    """CGT on a positive net chargeable gain (after losses and exemption).
+
+    `reduced_gain` is the gross gain the lower rate reaches. What came off the
+    year came off the higher-rate gains first, so as much of the net as there
+    is of it is still taxed at the lower rate.
+    """
+    net = max(0.0, net_gain)
+    reduced = min(net, reduced_gain)
+    return (net - reduced) * CGT_RATE + reduced * REDUCED_CGT_RATE
 
 
-def exit_tax(fund_gain: float) -> float:
-    """41% on a positive fund gain. Fund losses relieve nothing."""
-    return max(0.0, fund_gain) * EXIT_TAX_RATE
+def exit_tax_rate(year: int) -> float:
+    earlier = [y for y in EXIT_TAX_RATES if y <= year]
+    return EXIT_TAX_RATES[max(earlier) if earlier else min(EXIT_TAX_RATES)]
+
+
+def exit_tax(fund_gain: float, year: int) -> float:
+    """Exit tax on a positive fund gain. Fund losses relieve nothing."""
+    return max(0.0, fund_gain) * exit_tax_rate(year)
 
 
 @dataclass
@@ -82,7 +108,10 @@ class IeTaxPeriod(TaxPeriod):
     against anything either. The notes say which is which.
     """
 
+    carries_balance: ClassVar[bool] = True
+
     share_gain: float = 0.0
+    reduced_gain: float = 0.0  # of `share_gain`, taxed at the lower rate
     share_loss: float = 0.0
     share_disallowed: float = 0.0  # blocked by the four-week rule
     fund_gain: float = 0.0
@@ -99,9 +128,26 @@ class IeTaxPeriod(TaxPeriod):
         ) - self.recovered_loss
 
     @property
+    def _set_off(self) -> tuple[float, Carried]:
+        """Earlier losses, taken before the exemption as Form CG1 has it."""
+        return set_off(self.brought.get("losses", ()), self.share_net, self.year)
+
+    @property
+    def brought_forward(self) -> float:
+        return self._set_off[0]
+
+    @property
+    def left_over(self) -> dict[str, Carried]:
+        return {"losses": carry_on(self._set_off[1], self.year, -self.share_net)}
+
+    @property
+    def _chargeable(self) -> float:
+        return max(0.0, self.share_net - self.brought_forward)
+
+    @property
     def exemption(self) -> float:
         """Personal exemption actually used — capped by the net gain."""
-        return min(PERSONAL_EXEMPTION, max(0.0, self.share_net))
+        return min(PERSONAL_EXEMPTION, self._chargeable)
 
     @property
     def wasted_exemption(self) -> float:
@@ -110,7 +156,7 @@ class IeTaxPeriod(TaxPeriod):
 
     @property
     def share_taxable(self) -> float:
-        return max(0.0, self.share_net - self.exemption)
+        return self._chargeable - self.exemption
 
     @property
     def fund_net(self) -> float:
@@ -124,12 +170,19 @@ class IeTaxPeriod(TaxPeriod):
 
     @property
     def estimated_tax(self) -> float:
-        return cgt(self.share_taxable) + exit_tax(self.fund_gain)
+        return cgt(self.share_taxable, self.reduced_gain) + exit_tax(
+            self.fund_gain, self.year
+        )
+
+    @property
+    def open_gains(self) -> float:
+        """Only the gains on shares: no loss reaches a fund's."""
+        return self.share_taxable if self.share_net > 0 else self.share_net
 
     @property
     def carryforward_loss(self) -> float:
         """Unused share losses. Fund losses are not allowable at all."""
-        return max(0.0, -self.share_net)
+        return total(self.left_over["losses"])
 
     # ---------------------------------------------------------- UI surface
     def kpis(self) -> list[Kpi]:
@@ -146,6 +199,7 @@ class IeTaxPeriod(TaxPeriod):
         out: list[Note] = []
         if self.exemption:
             out.append(Note("exemption_note", {"used": f"{self.exemption:,.0f}"}))
+        out += self.brought_notes()
         if self.wasted_exemption and self.share_gain:
             out.append(
                 Note("wasted_exemption_note",
@@ -161,7 +215,13 @@ class IeTaxPeriod(TaxPeriod):
                 Note("recovered_note", {"recovered": f"{self.recovered_loss:,.0f}"})
             )
         if self.fund_gain:
-            out.append(Note("fund_note", {"gain": f"{self.fund_gain:,.0f}"}))
+            out.append(Note(
+                "fund_note",
+                {
+                    "gain": f"{self.fund_gain:,.0f}",
+                    "rate": f"{exit_tax_rate(self.year) * 100:.0f}",
+                },
+            ))
         if self.fund_loss:
             out.append(Note("fund_loss_note", {"loss": f"{self.fund_loss:,.0f}"}))
         elif not self.funds_classified:
@@ -204,6 +264,8 @@ def fiscal_period(
                 out.fund_gain += gain
             else:
                 out.share_gain += gain
+                if s.sell_date >= REDUCED_CGT_FROM:
+                    out.reduced_gain += gain
             continue
         loss = -gain
         out.realized_loss += loss
