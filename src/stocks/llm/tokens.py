@@ -13,8 +13,8 @@ Oldest turns go first; the newest turn is never dropped (it is the question),
 only truncated from its tail if it alone busts the budget — the tail is where
 the appended material lives, so the user's actual words survive.
 
-Counting is tiktoken's when it is installed and its BPE data is on disk,
-otherwise a character ratio. Both are estimates for Anthropic and Gemini,
+Counting is o200k_base's own (`llm.bpe`) when its BPE data is on disk or can be
+downloaded, otherwise a character ratio. Both are estimates for Anthropic and Gemini,
 whose tokenizers are not public — which is fine, because this is a guard
 against pathological threads, not a billing meter. It must never be the reason
 a turn fails, so every path here degrades instead of raising.
@@ -29,13 +29,11 @@ from functools import lru_cache
 # before any model's window does.
 MAX_CONTEXT_TOKENS = 24_000
 
-# GPT-4o-family BPE. An approximation for the other providers, and closer than
-# the ratio below for all of them.
-ENCODING = "o200k_base"
-
-# Fallback when tiktoken is unavailable. English prose is ~4 chars/token;
-# 3.6 leans pessimistic on purpose, since overestimating trims one message too
-# many while underestimating overruns the window.
+# Fallback when the BPE table is unavailable. The table is the GPT-4o family's:
+# an approximation for the other providers, and closer than this for all of
+# them. English prose is ~4 chars/token; 3.6 leans pessimistic on purpose, since
+# overestimating trims one message too many while underestimating overruns the
+# window.
 _CHARS_PER_TOKEN = 3.6
 
 # Per-message framing the providers add around role and content. Small, but it
@@ -47,15 +45,15 @@ TRIM_MARK = "\n[…trimmed to fit the context budget]"
 
 @lru_cache(maxsize=1)
 def _encoder():
-    """The tiktoken encoder, or None to fall back to the ratio.
+    """The o200k_base counter (`llm.bpe`), or None to fall back to the ratio.
 
     Cached because loading reads (and on a cold machine downloads) the BPE
-    table — 2s the first time. A miss is not an error: no tiktoken, no cache
-    dir and no network all mean "count by characters"."""
+    table. A miss is not an error: no tiktoken, no cache dir and no network
+    all mean "count by characters"."""
     try:
-        import tiktoken
+        from stocks.llm import bpe
 
-        return tiktoken.get_encoding(ENCODING)
+        return bpe.load()
     except Exception:
         return None
 
@@ -68,14 +66,18 @@ def count(text: str) -> int:
     if enc is None:
         return int(len(text) / _CHARS_PER_TOKEN) + 1
     try:
-        return len(enc.encode(text, disallowed_special=()))
+        return enc.count(text)
     except Exception:
         return int(len(text) / _CHARS_PER_TOKEN) + 1
 
 
 def count_messages(messages: list[dict]) -> int:
     """Tokens in a message list, framing included."""
-    return sum(count(m.get("content", "")) + _MSG_OVERHEAD for m in messages)
+    return sum(_cost(m) for m in messages)
+
+
+def _cost(message: dict) -> int:
+    return count(message.get("content", "")) + _MSG_OVERHEAD
 
 
 def truncate(text: str, budget: int) -> str:
@@ -93,8 +95,7 @@ def truncate(text: str, budget: int) -> str:
     if enc is None:
         return text[: int(room * _CHARS_PER_TOKEN)].rstrip() + TRIM_MARK
     try:
-        return enc.decode(enc.encode(text, disallowed_special=())[:room]).rstrip() \
-            + TRIM_MARK
+        return enc.head(text, room).rstrip() + TRIM_MARK
     except Exception:
         return text[: int(room * _CHARS_PER_TOKEN)].rstrip() + TRIM_MARK
 
@@ -118,18 +119,24 @@ def fit(
     room = budget - count(system)
     if not messages:
         return messages
-    if count_messages(messages) <= room:
+    # Each message counted once, however many are dropped.
+    costs = [_cost(m) for m in messages]
+    total = sum(costs)
+    if total <= room:
         return messages
 
-    kept = list(messages)
-    while len(kept) > 1 and count_messages(kept) > room:
-        kept = kept[1:]
+    first, newest = 0, len(messages) - 1
+    while first < newest and total > room:
+        total -= costs[first]
+        first += 1
         # Anthropic requires the first turn to be the user's; dropping a user
         # turn can expose the assistant reply that answered it.
-        while len(kept) > 1 and kept[0].get("role") != "user":
-            kept = kept[1:]
+        while first < newest and messages[first].get("role") != "user":
+            total -= costs[first]
+            first += 1
+    kept = messages[first:]
 
-    if count_messages(kept) > room:
+    if total > room:
         last = dict(kept[-1])
         last["content"] = truncate(last.get("content", ""), room - _MSG_OVERHEAD)
         kept = kept[:-1] + [last]
