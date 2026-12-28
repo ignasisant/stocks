@@ -3,6 +3,7 @@
 import html as htmlmod
 import json
 import re
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -281,6 +282,26 @@ def test_another_case_is_sent_to_the_one_address(client):
 def test_a_name_outside_the_scan_is_not_found(client, path):
     r = client.get(path)
     assert r.status_code == 404
+
+
+def test_a_name_that_left_the_scan_keeps_its_page_under_its_own_date(client, scan):
+    """prod 2026-12-28: BBVA.MC and 24 more answered 200 one day, 404 the next."""
+    past = ({**_row("BAS.DE", currency="EUR", name="BASF SE", pe_ttm=90.0),
+             "as_of": "2026-11-02"},)
+    base = _SCANS["Basic Materials"]
+    before = stock_page.page("LIN", "en", BASE)
+    scan["scans"] = {**_SCANS, "Basic Materials": replace(base, past=past)}
+    _clear()
+    r = client.get("/es/acciones/BAS.DE")
+    assert r.status_code == 200
+    assert '<time datetime="2026-11-02">' in r.text
+    assert "BASF SE" in r.text
+    lastmod = {p: m for p, _, m in stock_page.sitemap_pages()}
+    assert lastmod["/stocks/BAS.DE"] == "2026-11-02"
+    assert lastmod["/stocks/LIN"] == lastmod["/stocks/"] == AS_OF
+    assert 'href="/stocks/BAS.DE"' in stock_page.hub("en", BASE)
+    # Its old figures move nobody else's median, and it is nobody's rival.
+    assert stock_page.page("LIN", "en", BASE) == before
 
 
 def test_an_empty_scan_serves_no_hub(client, scan):

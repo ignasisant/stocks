@@ -14,6 +14,9 @@ from stocks.loaders.keys import _PRICES_TTL
 # mirror what the Ticker page uses for the same loads.
 _HISTORY_TTL = 300.0
 _EVENTS_TTL = 3600.0
+# Closes of days already over: from the warm-up before Europe opens to New
+# York's own open, when the windows start ending on a new day.
+_SETTLED_TTL = 12 * 3600.0
 
 
 @ttl_cache(_HISTORY_TTL, max_entries=64, persist="bars", disk_max=64)
@@ -70,11 +73,43 @@ def daily_bars(ticker: str) -> pd.DataFrame:
 # the ticker pages keep warm in `_bars_download`'s 64 entries, and needs five
 # closes of each, not five years. So the download is its own and only the
 # closes on the days a window opens or ends are kept.
-@ttl_cache(_PRICES_TTL, max_entries=512)
 def window_closes(ticker: str, days: str) -> pd.Series:
     """Adjusted close in the listing's own money on each of `days` (ISO,
     comma-separated — `analysis.compare.window_axis`): the last close on or
-    before each, NaN before the listing's history."""
+    before each, NaN before the listing's history.
+
+    Days that are all over keep their closes for half a day, so the morning's
+    warm-up still answers the reader hours later; a set that ends today moves
+    with the session and keeps the prices' own ttl.
+    """
+    if max(days.split(",")) < new_york_today():
+        try:
+            return _settled_closes(ticker, days)
+        except _NoCloses:
+            pass  # the short memo below remembers the blank
+    return _moving_closes(ticker, days)
+
+
+class _NoCloses(LookupError):
+    """Yahoo sent nothing: maybe a refusal, so not worth half a day's memo."""
+
+
+def new_york_today() -> str:
+    """The last market of the day to close, so a day before this one is over
+    everywhere."""
+    return pd.Timestamp.now(tz="America/New_York").date().isoformat()
+
+
+@ttl_cache(_SETTLED_TTL, max_entries=512)
+def _settled_closes(ticker: str, days: str) -> pd.Series:
+    closes = _moving_closes(ticker, days)
+    if closes.empty:
+        raise _NoCloses(ticker)
+    return closes
+
+
+@ttl_cache(_PRICES_TTL, max_entries=512)
+def _moving_closes(ticker: str, days: str) -> pd.Series:
     from stocks.analysis.compare import on_axis
     from stocks.data.fetch import fetch_history
 
@@ -82,6 +117,14 @@ def window_closes(ticker: str, days: str) -> pd.Series:
     if df.empty or "Close" not in df:
         return pd.Series(dtype=float)
     return on_axis(df["Close"], pd.DatetimeIndex(days.split(",")))
+
+
+def _clear_window_closes() -> None:
+    _settled_closes.cache_clear()  # ty: ignore[missing-attribute]
+    _moving_closes.cache_clear()  # ty: ignore[missing-attribute]
+
+
+window_closes.cache_clear = _clear_window_closes  # ty: ignore[missing-attribute]
 
 
 @ttl_cache(_PRICES_TTL, max_entries=32)
