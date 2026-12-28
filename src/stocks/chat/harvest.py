@@ -241,26 +241,26 @@ def surface(h: Harvest, translate, lang: str = "en") -> list[dict]:
                        variant="h3"),
         a2ui.component("figures", "Row", children=["gains", "saving"]),
         a2ui.component("gains", "Metric", label=translate("chat.harvest_gains"),
-                       value=_money(h.gains - h.losses, c, signed=True),
+                       value=_money(h.gains - h.losses, c, signed=True, lang=lang),
                        hint=translate("chat.harvest_tax_hint", year=h.year,
-                                      tax=_money(h.tax, c))),
+                                      tax=_money(h.tax, c, lang=lang))),
         a2ui.component("saving", "Metric", label=translate("chat.harvest_saving"),
-                       value=_money(h.saving, c),
+                       value=_money(h.saving, c, lang=lang),
                        tone="up" if h.saving > 0 else "flat",
                        hint=translate("chat.harvest_saving_hint",
                                       count=len(h.candidates))),
     ]
     for cid, x in zip(rows, h.candidates, strict=True):
-        hint = (translate("chat.harvest_blocked", amount=_money(x.blocked, c))
+        hint = (translate("chat.harvest_blocked", amount=_money(x.blocked, c, lang=lang))
                 if x.blocked > 0 else None)
         parts += [
             a2ui.component(cid, "Row", children=[f"{cid}_t", f"{cid}_l", f"{cid}_s"],
                            align="center"),
             a2ui.component(f"{cid}_t", "Ticker", symbol=x.ticker),
             a2ui.component(f"{cid}_l", "Metric", label=translate("chat.harvest_loss"),
-                           value=_money(x.loss, c, signed=True), tone="down"),
+                           value=_money(x.loss, c, signed=True, lang=lang), tone="down"),
             a2ui.component(f"{cid}_s", "Metric", label=translate("chat.harvest_save"),
-                           value=_money(x.saving, c),
+                           value=_money(x.saving, c, lang=lang),
                            tone="up" if x.saving > 0 else "flat", hint=hint),
         ]
     note = translate("chat.harvest_note")

@@ -22,6 +22,7 @@ from stocks.analysis.portfolio import (
     historical_var,
     money_weighted_return,
     risk_shares,
+    session_returns,
     top_n_weight,
 )
 from stocks.api.deps import Account, Base, reporting_currency
@@ -180,7 +181,9 @@ def risk(
         period=period,
         volatility=_num(report.volatility),
         max_drawdown=_num(report.max_drawdown),
-        var_95=_num(historical_var(report.port_returns)),
+        var_95=_num(
+            historical_var(session_returns(report.port_returns, report.weights))
+        ),
         effective_names=_num(effective_positions(report.weights)),
         top5_weight=_num(top_n_weight(report.weights, 5)),
         betas={

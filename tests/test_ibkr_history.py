@@ -324,6 +324,17 @@ def test_a_negative_dividend_is_a_reversal_listed_not_booked():
     assert len(r.skipped) == 1
 
 
+def test_a_reversal_cancels_the_payment_it_takes_back():
+    """Paid 2.00, taken back, paid again as 1.90: only the last one counts."""
+    r = ibkr.parse_csv(_history(
+        "2026-09-28,U***1,NVDA dividend,Dividend,NVDA,-,-,-,-,-,2.00,-,2.00",
+        "2026-10-01,U***1,NVDA reversal,Dividend,NVDA,-,-,-,-,-,-2.00,-,-2.00",
+        "2026-10-01,U***1,NVDA dividend,Dividend,NVDA,-,-,-,-,-,1.90,-,1.90",
+    ))
+    assert [(t.date, t.price) for t in r.transactions] == [("2026-10-01", 1.9)]
+    assert [s["reason"] for s in r.skipped] == [ibkr.REVERSAL_NETTED]
+
+
 def test_a_withholding_with_no_dividend_stays_listed_and_books_nothing():
     r = ibkr.parse_csv(_history(
         "2026-10-01,U***1,NVDA tax,Foreign Tax Withholding,NVDA,-,-,-,-,-,-0.30,-,-0.30"

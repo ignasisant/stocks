@@ -17,6 +17,7 @@ from stocks.api.deps import Account, Base, reporting_currency
 from stocks.data import fx
 from stocks.frames import midnight
 from stocks.jsonsafe import num as _num
+from stocks.portfolio import transfers
 from stocks.schemas import Projection, ProjectionPlan, ProjectionSleeve
 
 router = APIRouter(prefix="/portfolio", tags=["portfolio"])
@@ -143,9 +144,14 @@ def projection(
     start_value = loaders.book_value_today(db, mtime, ccy, hist) or 0.0
 
     txs = loaders.ledger_state(db, mtime, ccy).txs
-    flows = flow_series(txs, base=ccy)
+    # What the reader put in each month, for the suggestion: trades only. An
+    # opening balance or shares moved from another broker arrive as a transfer
+    # and count as money in for the returns, but nobody saved them this year.
+    saved = flow_series(
+        [t for t in txs if t.action not in transfers.TRANSFERS], base=ccy
+    )
     year_ago = pd.Timestamp(date.today()) - pd.Timedelta(days=365)
-    recent = flows[flows.index > year_ago] if not flows.empty else flows
+    recent = saved[saved.index > year_ago] if not saved.empty else saved
     suggested = max(float(recent.sum()) / 12, 0.0) if not recent.empty else 0.0
     suggested = round(suggested / 10) * 10
 

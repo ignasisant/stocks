@@ -1373,3 +1373,46 @@ def test_a_book_gone_quiet_counts_back_from_its_last_row():
     )
     gain, _pct = _money_change(hist, 7)
     assert gain == pytest.approx(7.0)
+
+
+def test_a_weekend_only_a_coin_trades_is_not_a_day_of_risk():
+    """A book valued every calendar day has two flat days in seven once it
+    holds a share. They are nobody's risk: left in, the tail day is read off a
+    sample a third of which never moved."""
+    from stocks.analysis.portfolio import session_returns
+
+    days = pd.bdate_range("2024-01-01", periods=260)
+    moves = pd.Series(
+        [-0.05 if i % 15 == 0 else 0.001 for i in range(len(days))], index=days
+    )
+    every_day = moves.reindex(
+        pd.date_range(days[0], days[-1], freq="D"), fill_value=0.0
+    )
+    assert historical_var(every_day) > historical_var(moves)  # the dilution
+    book = session_returns(every_day, ["AAPL", "BTC-EUR"])
+    assert historical_var(book) == pytest.approx(historical_var(moves))
+    # A coin's own weekend move is real: it lands on the Monday it opens.
+    falls = pd.Series(0.0, index=every_day.index)
+    falls[falls.index.day_of_week == 5] = -0.03
+    assert historical_var(session_returns(falls, ["AAPL"])) == pytest.approx(-0.03)
+    # A book of coins alone trades every day: nothing is folded.
+    assert session_returns(every_day, ["BTC-EUR", "ETH-USD"]) is every_day
+
+
+def test_a_share_beside_a_coin_keeps_its_mondays():
+    """Friday to Monday is one move of a share. With a coin's weekend rows in
+    the frame it was a gap, and every Monday's return was lost."""
+    week = pd.bdate_range("2024-01-01", periods=10)
+    daily = pd.date_range(week[0], week[-1], freq="D")
+    closes = {
+        "SHARE": pd.Series(
+            [100, 101, 102, 103, 104, 110, 111, 112, 113, 114], index=week,
+            dtype=float,
+        ),
+        "COIN": pd.Series(range(200, 200 + len(daily)), index=daily, dtype=float),
+    }
+    r = returns_frame(closes, closed_days=True)["SHARE"]
+    assert pd.isna(returns_frame(closes)["SHARE"][pd.Timestamp("2024-01-08")])
+    monday = pd.Timestamp("2024-01-08")
+    assert r[monday] == pytest.approx(110 / 104 - 1)
+    assert r[pd.Timestamp("2024-01-06")] == 0.0  # Saturday: it did not move

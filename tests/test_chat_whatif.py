@@ -164,3 +164,36 @@ def test_the_prompt_line_carries_the_engine_s_figures(book):
     line = _sale(book, shares=10).line()
     assert "tax engine" in line
     assert "+500.00 EUR" in line and "+95.00 EUR" in line
+
+
+def test_a_london_quote_in_pence_is_sold_in_pounds(book, monkeypatch):
+    """Yahoo quotes London in pence ("GBp"); the book holds pounds. A hundred
+    shares at 460p are worth 460 pounds, not 46,000."""
+    from stocks.chat.market import Quote
+
+    monkeypatch.setattr(
+        whatif.market, "quotes",
+        lambda tickers: [Quote(ticker="BP.L", price=460.0, currency="GBp")],
+    )
+    assert whatif._price("BP.L") == (pytest.approx(4.6), "GBP")
+
+
+def test_a_quote_with_no_currency_takes_its_listing_s_unit(monkeypatch):
+    from stocks.chat.market import Quote
+
+    monkeypatch.setattr(
+        whatif.market, "quotes",
+        lambda tickers: [Quote(ticker="BP.L", price=460.0, currency="")],
+    )
+    monkeypatch.setattr(
+        whatif, "price_units", lambda tickers, fallback: {"BP.L": ("GBP", 0.01)}
+    )
+    assert whatif._price("BP.L") == (pytest.approx(4.6), "GBP")
+
+
+def test_money_is_written_the_way_the_language_writes_it():
+    """Spanish puts the sign of the currency after the figure."""
+    assert whatif._money(2920, "EUR") == "€2,920"
+    assert whatif._money(2920, "EUR", lang="es") == "2.920 €"
+    assert whatif._money(-48, "CHF", signed=True, lang="es") == "-48 CHF"
+    assert whatif._money(500, "USD", signed=True, lang="it") == "+500 $"
