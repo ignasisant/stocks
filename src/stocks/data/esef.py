@@ -34,7 +34,10 @@ import re
 import threading
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
@@ -58,9 +61,15 @@ SOURCE = "ESEF"
 SOURCE_LABEL = "ESEF"
 
 # Annual reports change yearly: re-ask for a new filing weekly, retry a miss
-# (no LEI, no filings, upstream down) after three days.
+# (no LEI, no filings) after three days.
 RECHECK_S = 7 * 86400.0
 MISS_S = 3 * 86400.0
+# A host that will not even connect is left alone this long, for every issuer:
+# each read of an EU name asked again and waited out the handshake (prod
+# 2026-12-23..28, filings.xbrl.org down). Short, since it came back for a
+# minute in between; in memory only, since an outage is not a miss and must
+# not outlive itself in the stored record.
+DOWN_S = 900.0
 # Filings to read per issuer: the newest two carry 3-4 years of income and
 # cash flow (a report shows two or three) and two balance sheets each.
 FILINGS_READ = 2
@@ -523,7 +532,9 @@ def refresh(ticker: str, name: str = "", isin: str = "") -> dict | None:
 
     Returns the stored record, or None when there is nothing for this name.
     """
-    with obs.swallow("esef.refresh", ticker=ticker) as _:
+    if _resting():
+        return None
+    with obs.swallow("esef.refresh", ticker=ticker) as _, _noting_outage():
         lei = resolve_lei(ticker, name, isin)
         if not lei:
             return None
@@ -567,6 +578,27 @@ def refresh(ticker: str, name: str = "", isin: str = "") -> dict | None:
     return None
 
 
+_down_until = 0.0  # time.monotonic(); 0 while the hosts answer
+
+
+def _resting() -> bool:
+    return time.monotonic() < _down_until
+
+
+@contextmanager
+def _noting_outage() -> Generator[None]:
+    """A connection that fails inside opens the pause. An HTTP status does
+    not: that host is up, and its answer is about one issuer."""
+    global _down_until
+    try:
+        yield
+    except urllib.error.HTTPError:
+        raise
+    except (urllib.error.URLError, TimeoutError, ConnectionError):
+        _down_until = time.monotonic() + DOWN_S
+        raise
+
+
 _inflight: set[str] = set()
 _gate = threading.Semaphore(1)
 
@@ -575,7 +607,7 @@ def warm(ticker: str, name: str = "", isin: str = "") -> bool:
     """Start `refresh` in the background, one issuer at a time. False if one is
     already running for this ticker or background work is off."""
     key = ticker.upper()
-    if not BACKGROUND:
+    if not BACKGROUND or _resting():
         return False
     with _lock:
         if key in _inflight:

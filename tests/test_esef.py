@@ -3,6 +3,7 @@
 import gzip
 import json
 import pathlib
+import urllib.error
 
 import pandas as pd
 import pytest
@@ -159,6 +160,45 @@ def test_a_miss_is_remembered_then_retried(monkeypatch):
 def test_upstream_failure_degrades_to_nothing():
     assert esef.refresh("ASML.AS", "ASML Holding N.V.") is None  # host refuses
     assert esef.cached("ASML.AS") is None
+
+
+def test_a_host_that_is_down_is_left_alone_for_every_issuer(web, monkeypatch):
+    """Each read of an EU name asked a dead host again: 8 failures in one
+    morning (prod 2026-12-28). The pause ends, and nothing is recorded."""
+    working = esef._get
+    asked: list[str] = []
+    clock = [1000.0]
+    monkeypatch.setattr(esef.time, "monotonic", lambda: clock[0])
+
+    def down(url, **kwargs):
+        asked.append(url)
+        raise urllib.error.URLError("EOF occurred in violation of protocol")
+
+    monkeypatch.setattr(esef, "_get", down)
+    assert esef.refresh("ASML.AS", "ASML Holding N.V.") is None
+    # The ones already queued behind it, and a new read's background fetch.
+    assert esef.refresh("BNP.PA", "BNP Paribas") is None
+    monkeypatch.setattr(esef, "BACKGROUND", True)
+    assert esef.warm("ITX.MC", "Inditex") is False
+    assert len(asked) == 1
+    assert esef._read_map() == {}
+
+    clock[0] += esef.DOWN_S
+    monkeypatch.setattr(esef, "_get", working)
+    assert esef.refresh("ASML.AS", "ASML Holding N.V.")
+
+
+def test_an_http_error_is_about_one_issuer_and_pauses_nobody(monkeypatch):
+    asked: list[str] = []
+
+    def refused(url, **kwargs):
+        asked.append(url)
+        raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+
+    monkeypatch.setattr(esef, "_get", refused)
+    esef.refresh("ASML.AS", "ASML Holding N.V.")
+    esef.refresh("BNP.PA", "BNP Paribas")
+    assert len(asked) == 2
 
 
 def _yahoo(day="2024-12-31", revenue=28.3e9) -> RawFundamentals:
