@@ -22,7 +22,7 @@ def test_count_messages_charges_for_the_framing():
     assert tokens.count_messages(one) > tokens.count("hi")
 
 
-def test_count_falls_back_to_characters_without_tiktoken(monkeypatch):
+def test_count_falls_back_to_characters_without_the_bpe_table(monkeypatch):
     monkeypatch.setattr(tokens, "_encoder", lambda: None)
     text = "a" * 360
     assert tokens.count(text) == pytest.approx(360 / tokens._CHARS_PER_TOKEN, rel=0.1)
@@ -30,7 +30,7 @@ def test_count_falls_back_to_characters_without_tiktoken(monkeypatch):
 
 def test_count_survives_an_encoder_that_blows_up(monkeypatch):
     class _Broken:
-        def encode(self, *a, **kw):
+        def count(self, text):
             raise RuntimeError("bpe file is corrupt")
 
     monkeypatch.setattr(tokens, "_encoder", lambda: _Broken())
