@@ -78,6 +78,8 @@ SKIP_REASONS: dict[str, tuple[str, bool]] = {
     "double-tax credit": ("import.skip_withholding", True),
     degiro.WRONG_PORTFOLIO: ("import.skip_degiro_portfolio", True),
     degiro.WRONG_ACCOUNT: ("import.skip_degiro_account", True),
+    degiro.ACCOUNT_TRADE: ("import.skip_degiro_trade", True),
+    degiro.DIVIDEND_UNSETTLED: ("import.skip_div_unsettled", True),
     ibkr.EMPTY: ("import.skip_ibkr_empty", True),
     ibkr_cells.MIXED: ("import.skip_ibkr_mixed", True),
     ibkr_cells.AMBIGUOUS: ("import.skip_ibkr_ambiguous", True),

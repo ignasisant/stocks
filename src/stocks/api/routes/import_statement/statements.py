@@ -149,7 +149,7 @@ def preview(
     # turns "some brokers fail" into a queryable fact.
     fp = diagnostics.report(
         found.platform, body.filename, raw, found.result, checked,
-        surface=body.surface,
+        surface=body.surface, holdings=len(found.holdings),
     )
     importable = checked.importable
     detected = platforms.detected_broker(importable)

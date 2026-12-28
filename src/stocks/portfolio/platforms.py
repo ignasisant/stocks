@@ -168,7 +168,7 @@ PLATFORMS: tuple[Platform, ...] = (
             "import with the ISIN as ticker; the app resolves it to the "
             "symbol it prints and prices — map it under `aliases:` in "
             "watchlist.yaml only to pin a different listing. Dividends are in "
-            "the Account statement, not this file; add them separately."
+            "the Account statement (Account.csv): upload it too."
         ),
         parse=lambda filename, data: degiro.parse_csv(
             statement.decode(data)
