@@ -191,3 +191,23 @@ def test_a_sale_added_to_a_book_already_oversold_is_refused_too(tmp_path):
 
     bad = ids(path)[1]
     assert edits.plan([{"op": "delete", "ids": [bad]}], path).ok
+
+
+def _added(db, **row):
+    planned = edits.plan(
+        [{"op": "add", "row": {"date": "2026-08-20", "ticker": "X", "action": "buy",
+                               "quantity": 1, "price": 250.0, "fee": 100.0, **row}}], db
+    )
+    return planned.changes[0].after
+
+
+@pytest.mark.parametrize("code", ["GBX", "GBp"])
+def test_a_row_typed_in_pence_is_booked_in_pounds(db, code):
+    row = _added(db, currency=code)
+    assert (row["currency"], row["price"], row["fee"]) == ("GBP", 2.5, 1.0)
+
+
+def test_a_currency_the_ecb_does_not_quote_is_taken_and_a_made_up_one_is_not(db):
+    assert _added(db, currency="twd")["currency"] == "TWD"
+    with pytest.raises(edits.EditError, match="not a currency code"):
+        _added(db, currency="XQZ")

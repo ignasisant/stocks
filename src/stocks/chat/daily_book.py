@@ -235,7 +235,7 @@ def versus(
     that stretch of the whole race, not a race restarted where it opens. The
     gap between the lines is what the reader's picks made or lost against the
     index since then, in euros. [] when it cannot be drawn."""
-    from stocks.analysis.portfolio import same_money
+    from stocks.analysis.portfolio import paid_out, price_only, same_money
 
     if hist is None or hist.empty or not {"value", "injected"} <= set(hist):
         return []
@@ -259,8 +259,10 @@ def versus(
         # Bought from the book's first day the index reaches, then cut to the
         # window: a window is a stretch of the whole race, not a fresh start.
         opens = max(value.index[0], series.index[0])
-        shadow = same_money(pd.DataFrame({"value": value, "injected": injected}),
-                            series, opens)
+        paid = naive_series(paid_out(hist)).reindex(value.index)
+        shadow = same_money(
+            pd.DataFrame({"value": value, "injected": injected, "paid": paid}),
+            series, opens, dividends=not price_only(index))
         shadow = None if shadow is None else shadow.loc[start:]
         if shadow is not None and len(shadow) >= 2:
             line = _line(index, currency, shadow, INDEXES.get(index, (index, ""))[0])

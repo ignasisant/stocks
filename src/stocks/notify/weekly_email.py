@@ -169,6 +169,7 @@ def activity(data: WeeklyData) -> Activity:
     """Trades, money in, realized gains, dividends and fees over the window
     the week's change is measured on (`window_span`), so they belong to it."""
     from stocks.analysis.return_attribution import attribution
+    from stocks.data import fx
     from stocks.portfolio import transfers
 
     out = Activity()
@@ -191,9 +192,15 @@ def activity(data: WeeklyData) -> Activity:
         split = attribution(data.hist, data.transactions, start=span[0],
                             base=data.currency)
         if split is not None:
-            out.net, out.dividends, out.fees = (
-                split.contributions, split.dividends, split.fees,
-            )
+            out.net, out.fees = split.contributions, split.fees
+        # What the ledger booked, not `split.dividends`: this is the list of
+        # what the account did, and a payment goes ex weeks before it arrives.
+        convert = fx.converter(data.currency)
+        out.dividends = sum(
+            convert(t.price, t.currency, t.date)
+            for t in data.transactions
+            if t.action == "dividend" and inside(t.date)
+        )
     return out
 
 
