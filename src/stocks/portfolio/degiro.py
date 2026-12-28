@@ -8,10 +8,11 @@ right. English and Spanish headers are recognised; the parser refuses the
 whole file unless the distinctive columns (date, product, ISIN, quantity,
 price) are all found — a statement from another broker can never be
 half-imported by accident (a ``Ticker`` header is an explicit refusal: DEGIRO
-exports never have one). DEGIRO's two other CSVs — Portfolio.csv (today's
-holdings) and Account.csv (the cash statement) — are refused by name, saying
-which export to download instead: they are what people pick by mistake, and
-"missing column(s): date" does not tell them where to go.
+exports never have one). DEGIRO's two other CSVs are what people pick by
+mistake. Portfolio.csv (today's holdings) is refused by name, saying which
+export to download instead: "missing column(s): date" does not tell them where
+to go. Account.csv (the cash statement) is read for its dividends, which are
+in no other export, and refused by name when it has none (`_parse_account`).
 
 Shape notes this parser absorbs:
 
@@ -42,8 +43,7 @@ Shape notes this parser absorbs:
   ISIN) is dropped rather than reported as a broken row.
 * Each row is cross-checked against its own "Local value" column (qty × price
   within 2%) so a mis-detected decimal separator cannot corrupt cost basis.
-* Dividends are NOT in Transactions.csv (they live in the Account statement)
-  — import them via the generic CSV or add manually.
+* Dividends are NOT in Transactions.csv; they come from Account.csv.
 * A corporate action (split, reverse split, ISIN change, stock-for-stock
   merger) is printed as two untraded rows at the same minute and value: the
   old holding out, the new one in. That pair imports as a ``split`` or as a
@@ -58,9 +58,10 @@ from __future__ import annotations
 import csv
 import dataclasses
 import io
+import re
 from dataclasses import dataclass
 
-from stocks.portfolio import mergers, statement
+from stocks.portfolio import lexicon, mergers, statement
 from stocks.portfolio.ledger import Transaction
 from stocks.portfolio.statement import ParseResult
 from stocks.portfolio.transfers import TRANSFER_IN, TRANSFER_OUT
@@ -92,8 +93,41 @@ WRONG_PORTFOLIO = (
     "Activity → Transactions → Export → CSV instead"
 )
 WRONG_ACCOUNT = (
-    "DEGIRO Account.csv — the cash statement, no trades; export "
-    "Activity → Transactions → Export → CSV instead"
+    "DEGIRO Account.csv — the cash statement, with no dividends; for the "
+    "trades export Activity → Transactions → Export → CSV instead"
+)
+
+# Account.csv, row by row. Its descriptions, unaccented and lowercased: a
+# dividend and the tax withheld on it are matched whole, so a line that only
+# mentions a dividend (a stock dividend, a correction) is never booked as one.
+_ACCOUNT_HEADERS = {
+    "date": ("date", "fecha"),
+    "value_date": ("value date", "fecha valor"),
+    "product": ("product", "producto"),
+    "isin": ("isin",),
+    "description": ("description", "descripción", "descripcion"),
+    "change": ("change", "variación", "variacion"),
+}
+_DIVIDEND = ("dividend", "dividendo")
+_WITHHELD = ("dividend tax", "retencion del dividendo")
+_FX = ("fx credit", "fx debit", "ingreso cambio de divisa",
+       "retirada cambio de divisa")
+_CASH = re.compile(r"cash sweep|flatexdegiro|flatex (deposit|withdrawal)"
+                   r"|^(deposit|withdrawal|ingreso|retirada)$")
+_FEE = re.compile(r"exchange connection fee|comision de conectividad")
+_TRADE = re.compile(r"^(buy|sell|compra|venta) \d"
+                    r"|transaction and/or third|costes de transaccion")
+
+ACCOUNT_TRADE = (
+    "a trade in DEGIRO's cash statement — it imports from the Transactions "
+    "export, with its price and costs"
+)
+WITHHELD_ALONE = (
+    "withholding tax — set it as the fee on the matching dividend row for the "
+    "double-tax credit"
+)
+DIVIDEND_UNSETTLED = (
+    "dividend and its corrections do not add up to a payment — review manually"
 )
 
 
@@ -109,6 +143,8 @@ def parse_csv(text: str) -> ParseResult:
     if "ticker" in header:
         return _refuse("has a Ticker column — not a DEGIRO Transactions.csv")
     wrong = _wrong_export(header)
+    if wrong == WRONG_ACCOUNT:
+        return _parse_account(header, rows)
     if wrong:
         return _refuse(wrong)
     idx, costs = _find_columns(header)
@@ -261,8 +297,122 @@ def _refuse(reason: str) -> ParseResult:
     return ParseResult(skipped=[{"row": 1, "type": "header", "reason": reason}])
 
 
+def _parse_account(header: list[str], rows: list[list[str]]) -> ParseResult:
+    """The dividends in an Account.csv: gross as the price, the tax withheld as
+    the fee (what the double-tax credit reads).
+
+    The money columns are the reverse of Transactions.csv: the currency sits
+    under "Variación" and the amount in the unnamed cell to its right, with the
+    running balance laid out the same way beside it. Read by a column mapping,
+    the balance passes for the amount (prod 2026-12-28: a withholding offered
+    as a fee of the balance), so the result is `final`: no model reads the file.
+
+    A payment is every dividend and tax line of one ISIN, value date and
+    currency, summed: DEGIRO corrects one by printing it again with the sign
+    turned. The value date is the day the issuer paid; the booking date trails
+    it, past New Year at times, and would move the income to the next tax year.
+    """
+    idx = {
+        key: next((i for i, h in enumerate(header) if h in names), None)
+        for key, names in _ACCOUNT_HEADERS.items()
+    }
+    result = ParseResult(final=True)
+    dividends = False
+    paid: dict[tuple[str, str, str], list[_CashLine]] = {}
+    for i, row in enumerate(rows[1:], start=2):
+        if not _cell(row, idx["date"]):
+            continue  # blank, or a description wrapped onto a second line
+        what = " ".join(lexicon.plain(_cell(row, idx["description"])).split())
+        if what not in _DIVIDEND + _WITHHELD:
+            result.skipped.append(_cash_skip(i, row, idx, _cash_reason(what)))
+            continue
+        dividends = True
+        try:
+            line = _CashLine(i, row, what in _WITHHELD, _change(row, idx)[1])
+            isin = _cell(row, idx["isin"]).upper()
+            if not isin:
+                raise ValueError("missing ISIN")
+            currency = _change(row, idx)[0]
+            if not currency:
+                raise ValueError("amount column has no currency")
+            day = _parse_date(_cell(row, idx["value_date"]) or _cell(row, idx["date"]))
+        except ValueError as exc:
+            result.skipped.append(_cash_skip(i, row, idx, str(exc)))
+            continue
+        paid.setdefault((day, isin, currency), []).append(line)
+
+    for (day, isin, currency), lines in paid.items():
+        gross = round(sum(x.amount for x in lines if not x.tax), 4)
+        withheld = round(-sum(x.amount for x in lines if x.tax), 4)
+        if gross <= 0 or not 0 <= withheld < gross:
+            alone = all(x.tax for x in lines)
+            result.skipped += [
+                _cash_skip(x.line, x.row, idx,
+                           WITHHELD_ALONE if alone else DIVIDEND_UNSETTLED)
+                for x in lines
+            ]
+            continue
+        product = next((p for x in lines if (p := _cell(x.row, idx["product"]))), "")
+        result.transactions.append(Transaction(
+            date=day, ticker=isin, action="dividend", price=gross,
+            currency=currency, fee=withheld, note=f"degiro {product}".strip(),
+        ))
+    if not dividends:
+        return dataclasses.replace(_refuse(WRONG_ACCOUNT), final=True)
+    return result
+
+
+@dataclass(frozen=True)
+class _CashLine:
+    """One dividend or withholding line of an Account.csv."""
+
+    line: int
+    row: list[str]
+    tax: bool
+    amount: float
+
+
+def _change(row: list[str], idx: dict[str, int | None]) -> tuple[str, float]:
+    """(currency, amount) of a cash line; the balance is never looked at."""
+    pos = idx["change"]
+    if pos is None:
+        return "", 0.0
+    return _cell(row, pos).upper(), _num(_cell(row, pos + 1))
+
+
+def _cash_reason(what: str) -> str:
+    if what in _FX:
+        return "currency conversion — not position-affecting"
+    if _TRADE.search(what):
+        return ACCOUNT_TRADE
+    if _FEE.search(what):
+        return "fee row — add manually if you want it in cost basis"
+    if _CASH.search(what):
+        return "cash movement — not position-affecting"
+    return "unrecognised type — not imported"
+
+
+def _cash_skip(
+    line: int, row: list[str], idx: dict[str, int | None], reason: str
+) -> dict:
+    try:
+        currency, amount = _change(row, idx)
+    except ValueError:
+        currency, amount = "", 0.0
+    return {
+        "row": line,
+        "type": _cell(row, idx["description"]),
+        "reason": reason,
+        "date": _cell(row, idx["date"]),
+        "ticker": _cell(row, idx["isin"]).upper(),
+        "quantity": 0.0,
+        "amount": amount,
+        "currency": currency,
+    }
+
+
 def _wrong_export(header: list[str]) -> str | None:
-    """The refusal for DEGIRO's Portfolio.csv or Account.csv, else None.
+    """Which of DEGIRO's other exports this is, as its refusal, else None.
 
     Portfolio.csv is the only DEGIRO export with a combined "Symbol/ISIN"
     column; Account.csv the only one with a running balance ("Saldo") beside

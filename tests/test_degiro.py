@@ -124,6 +124,101 @@ def test_account_export_is_refused_by_name():
         result = degiro.parse_csv(text)
         assert result.transactions == []
         assert [s["reason"] for s in result.skipped] == [degiro.WRONG_ACCOUNT]
+        assert result.final  # nor may a model book its running balance
+
+
+ACCOUNT_HEAD = (
+    "Fecha,Hora,Fecha valor,Producto,ISIN,Descripción,Tipo,Variación,,Saldo,,"
+    "ID Orden\n"
+)
+ACCOUNT_DIVIDENDS = ACCOUNT_HEAD + (
+    '03-01-2024,10:00,03-01-2024,,,"Transferir a su Cuenta de Efectivo en '
+    'flatexDEGIRO Bank: 7,8 EUR",,,,EUR,"50,00",\n'
+    '03-01-2024,10:00,03-01-2024,,,Degiro Cash Sweep Transfer,,EUR,"-7,80",EUR,"42,20",\n'
+    '03-01-2024,09:30,02-01-2024,,,Ingreso Cambio de Divisa,,EUR,"7,80",EUR,"50,00",\n'
+    '03-01-2024,09:30,02-01-2024,,,Retirada Cambio de Divisa,"1,0900",'
+    'USD,"-8,50",USD,"0,00",\n'
+    '02-01-2024,09:00,29-12-2023,APPLE INC,US0378331005,Retención del dividendo,,'
+    'USD,"-1,50",USD,"8,50",\n'
+    '02-01-2024,09:00,29-12-2023,APPLE INC,US0378331005,Dividendo,,'
+    'USD,"10,00",USD,"10,00",\n'
+)
+
+
+def test_account_export_books_its_dividends():
+    result = degiro.parse_csv(ACCOUNT_DIVIDENDS)
+    (tx,) = result.transactions
+    # The change, never the running balance beside it; the day it was paid,
+    # which is the tax year it belongs to.
+    assert (tx.action, tx.ticker, tx.price, tx.fee, tx.currency, tx.date) == (
+        "dividend", "US0378331005", 10.0, 1.5, "USD", "2023-12-29")
+    assert tx.note == "degiro APPLE INC"
+    assert result.final
+    from stocks.portfolio.diagnostics import ROUTINE_SKIPS
+
+    assert len(result.skipped) == 4
+    assert {s["reason"] for s in result.skipped} <= ROUTINE_SKIPS
+
+
+def test_account_export_in_english():
+    (tx,) = degiro.parse_csv(
+        "Date,Time,Value date,Product,ISIN,Description,FX,Change,,Balance,,Order Id\n"
+        "02-01-2024,09:00,02-01-2024,APPLE,US0378331005,Dividend Tax,,"
+        "USD,-1.50,USD,8.50,\n"
+        "02-01-2024,09:00,02-01-2024,APPLE,US0378331005,Dividend,,USD,10.00,USD,10.00,\n"
+    ).transactions
+    assert (tx.price, tx.fee) == (10.0, 1.5)
+
+
+def _account(*rows):
+    """(description, amount) lines of one ISIN on one day."""
+    return degiro.parse_csv(ACCOUNT_HEAD + "".join(
+        f'02-01-2024,09:00,02-01-2024,APPLE,US0378331005,{what},,USD,"{amount}",'
+        'USD,"999,00",\n' for what, amount in rows
+    ))
+
+
+def test_a_corrected_dividend_nets_to_what_was_paid():
+    (tx,) = _account(
+        ("Dividendo", "12,00"), ("Retención del dividendo", "-3,60"),
+        ("Dividendo", "-12,00"), ("Retención del dividendo", "3,60"),
+        ("Dividendo", "10,00"), ("Retención del dividendo", "-1,50"),
+    ).transactions
+    assert (tx.price, tx.fee) == (10.0, 1.5)
+
+
+def test_account_lines_that_are_no_payment_stay_out():
+    from stocks.web import tx_text
+
+    undone = _account(("Dividendo", "12,00"), ("Dividendo", "-12,00"))
+    assert undone.transactions == []
+    assert {s["reason"] for s in undone.skipped} == {degiro.DIVIDEND_UNSETTLED}
+
+    result = _account(
+        ("Retención del dividendo", "-1,50"),
+        ("Compra 10 Apple@125 USD (US0378331005)", "-1250,00"),
+        ("Costes de transacción y/o externos de DEGIRO", "-2,00"),
+        ("DEGIRO Exchange Connection Fee 2024", "-2,50"),
+        ("STOCK DIVIDEND: Compra 9 @ 0 EUR", "0,00"),
+    )
+    assert result.transactions == []
+    reasons = [s["reason"] for s in result.skipped]
+    assert reasons.count(degiro.ACCOUNT_TRADE) == 2
+    assert "unrecognised type — not imported" in reasons
+    assert all(tx_text.skip_reason(r)[0] for r in reasons)
+
+
+def test_no_model_reads_an_account_export(monkeypatch):
+    from stocks.portfolio import autodetect
+
+    def asked(*_a, **_k):
+        raise AssertionError("the model was asked")
+
+    monkeypatch.setattr(autodetect, "_model_read", asked)
+    for prefer in (None, "revolut", "degiro"):
+        found = autodetect.read("Account.csv", ACCOUNT_DIVIDENDS.encode(), prefer=prefer)
+        assert found.platform == "degiro"
+        assert len(found.result.transactions) == 1
 
 
 def test_wrong_export_reads_in_the_readers_language():
