@@ -873,7 +873,7 @@ def test_tax_years_carry_their_label_and_their_notes(client, book):
         "/v1/portfolio/tax", params={"account": EMAIL}, headers=AUTH
     ).json()["years"][0]
     assert year["year_label"] == "2024/25"
-    assert all(set(n) == {"key", "kwargs"} for n in year["notes"])
+    assert all(set(n) == {"key", "kwargs", "amounts"} for n in year["notes"])
 
 
 def test_a_loss_bought_back_inside_two_months_comes_with_its_note(client, book):
@@ -890,7 +890,7 @@ def test_a_loss_bought_back_inside_two_months_comes_with_its_note(client, book):
     ).json()
     notes = payload["years"][0]["notes"]
     assert notes[0]["key"] == "deferred_note"
-    assert notes[0]["kwargs"] == {"deferred": "100"}
+    assert notes[0]["amounts"] == {"deferred": 100} and notes[0]["kwargs"] == {}
     # A month is a breakdown, not a year: no notes of its own.
     assert all(m["notes"] == [] and m["year_label"] == "" for m in payload["months"])
     # Spain taxes both holding periods alike, so no term on a sale.
@@ -1673,6 +1673,32 @@ def test_the_tax_file_keeps_one_year_by_the_jurisdictions_own_calendar(client, b
         [row] = _rows(response.text)
         assert (row["date"], row["tax_year"], row["currency"]) == (sold_on, year, "GBP")
         assert row["matched"] in {"s104", "pool", "average"}
+
+
+@pytest.mark.parametrize("residence", ["ES", "US", "IE", "CA"])
+def test_the_tax_file_marks_what_a_buy_back_defers(client, book, residence):
+    """Gain, less what is deferred, plus what comes back: the tab's years."""
+    ccy = {"US": "USD", "CA": "CAD"}.get(residence, "EUR")
+    book(
+        [
+            Transaction("2024-01-02", "AAPL", "buy", 10, 20.0, ccy, 0.0),
+            Transaction("2024-12-02", "AAPL", "sell", 10, 10.0, ccy, 0.0),
+            Transaction("2024-12-10", "AAPL", "buy", 4, 11.0, ccy, 0.0),
+            Transaction("2025-06-02", "AAPL", "sell", 4, 15.0, ccy, 0.0),
+        ],
+        prefs={"currency": ccy, "tax_residence": residence},
+    )
+    who = {"account": EMAIL}
+    tab = client.get("/v1/portfolio/tax", params=who, headers=AUTH).json()
+    first, second = _rows(
+        client.get("/v1/portfolio/tax.csv", params=who, headers=AUTH).text
+    )
+    # Four of the ten shares were bought back: 40 of the 100 lost waits.
+    assert (float(first["loss_deferred"]), first["loss_recovered"]) == (40, "")
+    assert (second["loss_deferred"], float(second["loss_recovered"])) == ("", 40)
+    years = {y["period"]: y for y in tab["years"]}
+    assert years["2024"]["disallowed_loss"] == pytest.approx(40)
+    assert years["2025"]["recovered_loss"] == pytest.approx(40)
 
 
 def test_a_year_with_nothing_taxable_has_no_file(client, book):

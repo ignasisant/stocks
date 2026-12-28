@@ -363,11 +363,11 @@ class UsTaxPeriod(TaxPeriod):
         out: list[Note] = []
         if self.disallowed_loss:
             out.append(
-                Note("wash_sale_note", {"disallowed": f"{self.disallowed_loss:,.0f}"})
+                Note("wash_sale_note", {"disallowed": round(self.disallowed_loss)})
             )
         if self.recovered_loss:
             out.append(
-                Note("recovered_note", {"recovered": f"{self.recovered_loss:,.0f}"})
+                Note("recovered_note", {"recovered": round(self.recovered_loss)})
             )
         out += self.brought_notes()
         if self.ordinary_offset:
@@ -375,8 +375,8 @@ class UsTaxPeriod(TaxPeriod):
                 Note(
                     "ordinary_offset_note",
                     {
-                        "offset": f"{self.ordinary_offset:,.0f}",
-                        "saving": f"{self.ordinary_offset_saving:,.0f}",
+                        "offset": round(self.ordinary_offset),
+                        "saving": round(self.ordinary_offset_saving),
                     },
                 )
             )

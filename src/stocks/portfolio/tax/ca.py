@@ -128,6 +128,18 @@ def superficial_losses(
     return out
 
 
+def deferrals(
+    realized: list[RealizedSale],
+    buy_dates: Acquisitions,
+    settings: TaxSettings | None = None,
+) -> dict[int, tuple[float, float]]:
+    """id(sale) -> (loss denied, earlier denied loss its cost carried)."""
+    return {
+        key: (effect.denied, effect.restored)
+        for key, effect in superficial_losses(realized, buy_dates).items()
+    }
+
+
 def _superficial(sales: list[RealizedSale], entries, out: dict) -> None:
     """`superficial_losses` for one security."""
     splits = [e for e in entries if isinstance(e, Split) and e.ratio > 0]
@@ -265,11 +277,11 @@ class CaTaxPeriod(TaxPeriod):
         if self.disallowed_loss:
             out.append(
                 Note("superficial_loss_note",
-                     {"denied": f"{self.disallowed_loss:,.0f}"})
+                     {"denied": round(self.disallowed_loss)})
             )
         if self.recovered_loss:
             out.append(
-                Note("recovered_note", {"recovered": f"{self.recovered_loss:,.0f}"})
+                Note("recovered_note", {"recovered": round(self.recovered_loss)})
             )
         out += self.brought_notes()
         rate = max(0.0, self.settings.subnational_rate)

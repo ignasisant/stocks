@@ -57,7 +57,7 @@ def test_last_years_loss_cancels_this_years_gain(code):
     assert ty.estimated_tax == pytest.approx(0)
     assert ty.carryforward_loss == pytest.approx(0)
     assert ty.brought_forward == pytest.approx(5_000)
-    assert notes(ty)["brought_note"] == {"brought": "5,000"}
+    assert notes(ty)["brought_note"] == {"brought": 5_000}
 
 
 @pytest.mark.parametrize("code", CARRIERS)
@@ -378,3 +378,25 @@ def test_pt_the_exclusion_cuts_a_loss_too_and_starts_in_2024():
     assert report("PT", lost, 2026).net_taxable == pytest.approx(-7_000)
     before = trade("2010-01-10", "2023-08-10", 10_000, 20_000, "EDP")
     assert report("PT", before, 2023).estimated_tax == pytest.approx(2_800)
+
+
+# --- a month is a slice of the year ------------------------------------------
+
+@pytest.mark.parametrize("code", ["UK", "IE", "DE", "IT", "FR"])
+def test_a_month_takes_no_annual_allowance(code):
+    """One allowance taken off each month would count twelve times."""
+    txs = [
+        *trade("2021-01-10", "2024-05-10", 1_000, 3_000, "AAA"),
+        *trade("2021-01-10", "2024-06-10", 1_000, 3_500, "BBB"),
+        *trade("2021-01-10", "2024-07-10", 1_000, 400, "CCC"),
+        *trade("2023-09-10", "2024-08-10", 100, 250, "ETH-EUR"),
+    ]
+    jur = tax.get(code)
+    _, sales = build(
+        txs, lambda a, c, d: a, base=jur.currency, matching=jur.matching
+    )
+    nets = [
+        jur.fiscal_period(sales, f"2024-0{m}", tax.buy_dates(txs)).net_taxable
+        for m in (5, 6, 7, 8)
+    ]
+    assert nets == pytest.approx([2_000, 2_500, -600, 150])

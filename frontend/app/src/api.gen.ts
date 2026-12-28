@@ -4288,6 +4288,9 @@ export type TaxNote = {
   "kwargs": {
     [key: string]: string;
   };
+  "amounts": {
+    [key: string]: number;
+  };
 };
 
 export type TaxPeriod = {

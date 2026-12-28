@@ -161,6 +161,8 @@ class ItTaxPeriod(TaxPeriod):
     @property
     def net_taxable(self) -> float:
         """What is taxed, or the net loss of a year with no gain in it."""
+        if self.is_month:
+            return self.result
         if self.share_net <= 0 and self.crypto_net <= 0 and not self.fund_gain:
             return self.share_net + self.crypto_net
         return self.share_taxable + self.fund_gain + self.crypto_taxable
@@ -184,7 +186,7 @@ class ItTaxPeriod(TaxPeriod):
     def notes(self) -> list[Note]:
         out: list[Note] = [Note("lifo_note"), *self.brought_notes()]
         if self.fund_gain:
-            out.append(Note("fund_note", {"gain": f"{self.fund_gain:,.0f}"}))
+            out.append(Note("fund_note", {"gain": round(self.fund_gain)}))
         elif (
             not self.funds_classified
             and self.share_net + self.realized_loss > 0
@@ -197,7 +199,7 @@ class ItTaxPeriod(TaxPeriod):
                 Note(
                     "crypto_note",
                     {
-                        "net": f"{self.crypto_net:,.0f}",
+                        "net": round(self.crypto_net),
                         "rate": f"{crypto_rate(self.year) * 100:.0f}",
                     },
                 )
@@ -205,7 +207,7 @@ class ItTaxPeriod(TaxPeriod):
         if self.carryforward_loss:
             out.append(
                 Note("carryforward_note",
-                     {"carry": f"{self.carryforward_loss:,.0f}"})
+                     {"carry": round(self.carryforward_loss)})
             )
         out.append(Note("regime_note"))
         return out

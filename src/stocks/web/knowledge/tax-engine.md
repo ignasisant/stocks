@@ -33,6 +33,8 @@ Several countries deny or defer a loss if you buy the same security back close t
 - Ireland: 28 days after the sale only.
 - UK: no separate rule; the 30-day matching in the S104 replay does the job.
 - Germany, France, Italy, Portugal, Australia, UAE, Switzerland: no repurchase rule is applied.
+
+The tax CSV shows it sale by sale: `loss_deferred` is the part of that sale's loss put off, `loss_recovered` the earlier deferred loss that sale lets back in.
 In every case the loss is deferred, not lost: it comes back when the replacement shares are sold. A buy-back of fewer shares than you sold defers only that proportion of the loss.
 
 ## Dividends, withholding and the Spanish credit

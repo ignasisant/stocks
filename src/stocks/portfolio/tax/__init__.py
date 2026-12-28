@@ -43,6 +43,7 @@ from stocks.portfolio.tax.base import (
     covers,
     month_range,
     open_windows,
+    repurchases,
     tax_year_of,
     total_of,
 )
@@ -77,6 +78,9 @@ PeriodFn = Callable[
 SettleFn = Callable[
     [TaxPeriod, list[RealizedSale], Acquisitions, Sequence[Payment]], None
 ]
+DeferralsFn = Callable[
+    [list[RealizedSale], Acquisitions, TaxSettings | None], dict[int, tuple[float, float]]
+]
 FlagsFn = Callable[[float, TaxSettings | None], list[ReportingFlag]]
 
 
@@ -109,6 +113,9 @@ class Jurisdiction:
     # Which tickers that rule reaches, where it is narrower than everything:
     # Spain's and the US's name securities, so a crypto pair is outside them.
     _reaches: Reaches | None = None
+    # Sale by sale, what the rule defers and unlocks (`deferrals`), where it is
+    # not `base.repurchases` that decides: Canada's joins an averaged cost.
+    _deferrals: DeferralsFn | None = None
     # Filing statuses the brackets distinguish; empty when the country's rate
     # scale doesn't care (Spain's savings base doesn't).
     filing_statuses: tuple[str, ...] = ()
@@ -288,6 +295,29 @@ class Jurisdiction:
             self._reaches,
         )
 
+    def deferrals(
+        self,
+        realized: list[RealizedSale],
+        buy_dates: Acquisitions,
+        settings: TaxSettings | None = None,
+    ) -> dict[int, tuple[float, float]]:
+        """id(sale) -> (its loss a buy-back defers, earlier ones it unlocks).
+
+        Added up over a year they are its `disallowed_loss` and
+        `recovered_loss`, so a list of sales reconciles with the year. In
+        Ireland the year also counts fund losses, which are not deferred but
+        never allowed, and so are not here.
+        """
+        if self._deferrals:
+            return self._deferrals(realized, buy_dates, settings)
+        if self._window is None:
+            return {}
+        blocks = repurchases(realized, buy_dates, self._window, self._reaches)
+        return {
+            id(s): (blocks.disallowed(s), blocks.unlocked.get(id(s), 0.0))
+            for s in realized
+        }
+
     def window_reaches(self, ticker: str) -> bool:
         """Whether a buy-back of `ticker` around a loss sale defers the loss."""
         return bool(self.repurchase_window) and (
@@ -373,6 +403,7 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
         carryforward_years=None,  # indefinite, against chargeable gains
         repurchase_window="28d",
         _window=ie.WINDOW,
+        _deferrals=ie.deferrals,
     ),
     pt.CODE: Jurisdiction(
         code=pt.CODE,
@@ -394,6 +425,7 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
         settings_fields=("other_income", "subnational_rate"),
         repurchase_window="30d",
         _window=ca.WINDOW,
+        _deferrals=ca.deferrals,
     ),
     au.CODE: Jurisdiction(
         code=au.CODE,

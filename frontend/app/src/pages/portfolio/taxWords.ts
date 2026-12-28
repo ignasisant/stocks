@@ -2,7 +2,9 @@
  * Tax copy shared by the Tax tab and the Home tax card.
  */
 
+import type { Money } from "../../shell/format";
 import { useT } from "../../shell/i18n";
+import type { TaxNote } from "./api";
 
 /**
  * The jurisdiction's own wording, most specific first.
@@ -26,4 +28,17 @@ export function useTaxWords(code: string) {
     say: (name: string, slots?: Record<string, string | number>) =>
       t(resolve(name) ?? `portfolio.${name}`, slots),
   };
+}
+
+/** A note's slots, its figures written the reader's own way: "2.920 €". */
+export function noteSlots(
+  note: TaxNote,
+  money: Money,
+  lang: string,
+): Record<string, string> {
+  const slots = { ...note.kwargs };
+  if (slots.rate) slots.rate = Number(slots.rate).toLocaleString(lang);
+  for (const [name, value] of Object.entries(note.amounts ?? {}))
+    slots[name] = money(value, { digits: Number.isInteger(value) ? 0 : 2 }) ?? "";
+  return slots;
 }

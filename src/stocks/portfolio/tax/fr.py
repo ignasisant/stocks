@@ -149,6 +149,8 @@ class FrTaxPeriod(TaxPeriod):
     @property
     def net_taxable(self) -> float:
         """What is taxed, or the net loss of a year with no gain in it."""
+        if self.is_month:
+            return self.result
         if self.share_net <= 0 and self.crypto_net <= 0:
             return self.share_net + self.crypto_net
         return self.taxable
@@ -192,11 +194,11 @@ class FrTaxPeriod(TaxPeriod):
         ]
         out += self.brought_notes()
         if self.crypto_gain or self.crypto_loss:
-            out.append(Note("crypto_note", {"net": f"{self.crypto_net:,.0f}"}))
+            out.append(Note("crypto_note", {"net": round(self.crypto_net)}))
         if self.carryforward_loss:
             out.append(
                 Note("carryforward_note",
-                     {"carry": f"{self.carryforward_loss:,.0f}"})
+                     {"carry": round(self.carryforward_loss)})
             )
         if self.taxable >= CEHR_THRESHOLD:
             out.append(Note("cehr_note"))

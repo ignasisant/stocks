@@ -278,6 +278,8 @@ class DeTaxPeriod(TaxPeriod):
     @property
     def allowance(self) -> float:
         """Sparer-Pauschbetrag actually used this year."""
+        if self.is_month:
+            return 0.0
         cap = ALLOWANCE[_status(self.settings)]
         return min(cap, self._taxable_before_allowance)
 
@@ -289,6 +291,8 @@ class DeTaxPeriod(TaxPeriod):
     @property
     def net_taxable(self) -> float:
         """What the flat rate taxes, plus the crypto the scale does."""
+        if self.is_month:
+            return self.result
         return self.capital_taxable + self.private_taxable
 
     @property
@@ -332,21 +336,21 @@ class DeTaxPeriod(TaxPeriod):
     def notes(self) -> list[Note]:
         out: list[Note] = []
         if self.allowance:
-            out.append(Note("allowance_note", {"used": f"{self.allowance:,.0f}"}))
+            out.append(Note("allowance_note", {"used": round(self.allowance)}))
         out += self.brought_notes()
         if self.private_gain or self.private_loss:
-            out.append(Note("crypto_note", {"net": f"{self.private_net:,.0f}"}))
+            out.append(Note("crypto_note", {"net": round(self.private_net)}))
             if self.private_taxable and self.settings.other_income <= 0:
                 out.append(Note("crypto_income_note"))
             elif 0 < self.private_net and not self._private_room:
                 out.append(Note("crypto_limit_note"))
         if self.private_exempt:
             out.append(
-                Note("crypto_exempt_note", {"net": f"{self.private_exempt:,.0f}"})
+                Note("crypto_exempt_note", {"net": round(self.private_exempt)})
             )
         if self.fund_exempt:
             out.append(
-                Note("teilfreistellung_note", {"exempt": f"{self.fund_exempt:,.0f}"})
+                Note("teilfreistellung_note", {"exempt": round(self.fund_exempt)})
             )
         elif not self.funds_classified:
             out.append(Note("funds_unclassified_note"))
@@ -354,7 +358,7 @@ class DeTaxPeriod(TaxPeriod):
             out.append(
                 Note(
                     "share_loss_note",
-                    {"carry": f"{self.share_carryforward:,.0f}"},
+                    {"carry": round(self.share_carryforward)},
                 )
             )
         if _church_rate(self.settings):
