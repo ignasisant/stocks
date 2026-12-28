@@ -38,8 +38,8 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import date
+from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
 from typing import Any, cast
 
 from stocks import atomic, obs, storage
@@ -98,6 +98,10 @@ class SectorScan:
     # The small, fast-growing names (`growth_candidates`): rows like
     # `metrics`, kept apart so no score, podium or peer median counts them.
     growth_metrics: tuple[dict, ...] = ()
+    # Names an earlier scan had and this one does not (`_carry_past`), each row
+    # under its own `as_of`. Only the public stock pages read them: no score,
+    # podium, peer median or search counts a row that is not tonight's.
+    past: tuple[dict, ...] = ()
 
     @property
     def growth_tickers(self) -> tuple[str, ...]:
@@ -120,6 +124,7 @@ class SectorScan:
             "tech_scores": {k: float(v) for k, v in self.tech_scores.items()},
             "tech_podium": list(self.tech_podium),
             "growth_metrics": [_plain(m) for m in self.growth_metrics],
+            "past": [_plain(m) for m in self.past],
         }
 
     @classmethod
@@ -141,6 +146,7 @@ class SectorScan:
             growth_metrics=tuple(
                 m for m in raw.get("growth_metrics") or () if isinstance(m, dict)
             ),
+            past=tuple(m for m in raw.get("past") or () if isinstance(m, dict)),
         )
 
 
@@ -578,6 +584,39 @@ def _identify(rows: list[dict]) -> list[dict]:
     return rows
 
 
+# The assistant proposes the non-US names afresh every night, so the cohort is
+# never the same twice: 25 of 182 names left it between the scans of 2026-12-25
+# and 12-28, and each one's public page went 404 under the crawlers that had
+# indexed it, to come back 200 another night. A name that leaves keeps its last
+# row this long, dated the day it was read.
+PAST_DAYS = 90
+
+# What a kept row holds: what `web.stock_page` prints, not the sixty fields a
+# scored one carries.
+PAST_FIELDS = (
+    "ticker", "name", "country", "industry", "currency", "price", "market_cap",
+    "pe_ttm", "pe_fwd", "ev_ebitda", "fcf_yield", "dividend_yield", "roic",
+    "op_margin", "net_margin", "revenue_cagr", "net_debt_ebitda",
+)
+
+
+def _carry_past(before: SectorScan | None, scan: SectorScan) -> SectorScan:
+    """`scan` with the names `before` had and it lacks, up to `PAST_DAYS` old."""
+    if before is None:
+        return scan
+    oldest = (date.fromisoformat(scan.as_of) - timedelta(days=PAST_DAYS)).isoformat()
+    seen = {str(m.get("ticker") or "").upper() for m in scan.metrics}
+    past = []
+    for row in (*before.metrics, *before.past):
+        symbol = str(row.get("ticker") or "").upper()
+        as_of = str(row.get("as_of") or before.as_of)
+        if not symbol or symbol in seen or as_of < oldest:
+            continue
+        seen.add(symbol)
+        past.append({k: row[k] for k in PAST_FIELDS if k in row} | {"as_of": as_of})
+    return replace(scan, past=tuple(past))
+
+
 def _scan_growth(growth: tuple[str, ...], cohort: set[str]) -> list[dict]:
     """The growth names' rows, minus any the cohort already has and any whose
     dollar cap is unknown or out of the band. Best-effort: Yahoo failing here
@@ -713,7 +752,7 @@ def run_scan(
         if not scan.tickers:
             status[sector] = "empty"
             continue
-        stored[sector] = scan
+        stored[sector] = _carry_past(stored.get(sector), scan)
         status[sector] = f"scanned {len(scan.tickers)}"
 
     if not dry_run:
