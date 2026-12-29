@@ -432,6 +432,16 @@ export const written = (preview: Preview, keep: boolean): Row[] =>
   keep ? preview.importable : preview.importable.filter((row) => !row.duplicate);
 
 /**
+ * The rows the book already holds that the file can tell apart. They go back
+ * beside the new ones and are never written: of two equal fills with one
+ * booked, the other is new only by count, and alone it reads as the booked one.
+ */
+export const held = (preview: Preview, keep: boolean): Row[] =>
+  keep
+    ? []
+    : preview.importable.filter((row) => row.duplicate && (row.ref || row.line));
+
+/**
  * Write the rows the preview showed.
  *
  * The rows go back, not the file: a model's reading of the same bytes can
@@ -454,6 +464,7 @@ export const commit = (
       filename: file.filename,
       expect: preview.digest,
       rows: written(preview, keep).map(plain),
+      held: held(preview, keep).map(plain),
       surface: file.surface ?? "import",
       // Said as well as left out of `rows`: the server validates again against
       // the book as it is now, and drops what it holds unless told not to.

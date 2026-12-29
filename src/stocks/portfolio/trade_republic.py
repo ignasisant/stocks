@@ -200,6 +200,7 @@ def _trade(row: Row, action: str) -> Transaction:
         date=_date(row), ticker=ticker, action=action, quantity=qty,
         price=price, currency=row.upper("currency") or "EUR",
         fee=abs(_num(row.text("fee"))), note=_note(row),
+        ref=row.text("id"),
     )
 
 
@@ -215,6 +216,7 @@ def _income(row: Row) -> Transaction:
         date=_date(row), ticker=ticker, action="dividend", price=amount,
         currency=row.upper("currency") or "EUR",
         fee=-tax if tax < 0 else 0.0, note=_note(row),
+        ref=row.text("id"),
     )
 
 
@@ -229,6 +231,7 @@ def _maturity(row: Row) -> Transaction:
         date=_date(row), ticker=ticker, action="sell", quantity=qty,
         price=amount / qty, currency=row.upper("currency") or "EUR",
         fee=abs(_num(row.text("fee"))), note=_note(row),
+        ref=row.text("id"),
     )
 
 

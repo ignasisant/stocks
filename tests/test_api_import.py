@@ -1334,6 +1334,14 @@ def rows_of(preview: dict) -> list[dict]:
             if not row["duplicate"]]
 
 
+def held_of(preview: dict) -> list[dict]:
+    """The commit's `held`: the booked rows a client sends beside the new."""
+    keep = ("date", "ticker", "action", "quantity", "price", "currency", "fee", "note",
+            "line", "ref")
+    return [{k: row[k] for k in keep} for row in preview["importable"]
+            if row["duplicate"] and (row["ref"] or row["line"])]
+
+
 # Two fills of one order, at two prices; and two equal ones that only the
 # broker's own numbers tell apart.
 TWO_PRICES = """date,ticker,action,quantity,price,currency,fee,note
@@ -1348,8 +1356,45 @@ TWO_NUMBERS = (
 )
 
 
+# Two orders of one share each, told apart by the moment Revolut prints.
+TWO_MOMENTS = (
+    "Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate\n"
+    "2024-05-06T14:31:02.113Z,AAPL,BUY - MARKET,2,$100.00,$200.00,USD,1.05\n"
+    "2024-05-06T16:02:45.907Z,AAPL,BUY - MARKET,2,$100.00,$200.00,USD,1.05\n"
+)
+# Two DEGIRO orders, by their id and the minute each filled.
+_DEGIRO_HEAD = (
+    "Date,Time,Product,ISIN,Exchange,Venue,Quantity,Price,,Local value,,"
+    "Value,,Exchange rate,Transaction costs,,Total,,Order ID\n"
+)
+
+
+def _degiro_buy(time: str, order: str) -> str:
+    return (f"06-05-2024,{time},APPLE INC,US0378331005,NDQ,XNAS,2,100.00,USD,"
+            f"-200.00,USD,-200.00,USD,,-1.00,USD,-201.00,USD,{order}\n")
+
+
+TWO_ORDERS = _DEGIRO_HEAD + _degiro_buy("10:01", "o1") + _degiro_buy("15:42", "o2")
+# Two Trade Republic bookings, each under its own transaction id.
+_TR_HEAD = (
+    "datetime,date,account_type,category,type,asset_class,name,symbol,shares,"
+    "price,amount,fee,tax,currency,description,transaction_id\n"
+)
+
+
+def _tr_buy(hour: str, number: str) -> str:
+    return (f'"2024-05-06T{hour}:00:00Z","2024-05-06","DEFAULT","TRADING","BUY",'
+            f'"STOCK","Apple","US0378331005","2","100.00","-200.00","1","0","EUR",'
+            f'"","{number}"\n')
+
+
+TWO_BOOKINGS = _TR_HEAD + _tr_buy("07", "id1") + _tr_buy("13", "id2")
+
+
 @pytest.mark.parametrize(("platform", "text"), [
-    ("generic", TWO_PRICES), ("trading212", TWO_NUMBERS)])
+    ("generic", TWO_PRICES), ("trading212", TWO_NUMBERS),
+    ("revolut", TWO_MOMENTS), ("degiro", TWO_ORDERS),
+    ("trade_republic", TWO_BOOKINGS)])
 def test_two_fills_of_one_day_reach_the_ledger(
     client, account, signed_in, platform, text
 ):
@@ -1366,6 +1411,65 @@ def test_two_fills_of_one_day_reach_the_ledger(
 
     again = signed_in.post("/v1/import/preview", json=sent).json()
     assert rows_of(again) == []
+
+
+@pytest.mark.parametrize(("platform", "text"), [
+    ("revolut", TWO_MOMENTS), ("degiro", TWO_ORDERS),
+    ("trade_republic", TWO_BOOKINGS)])
+def test_a_book_that_holds_one_of_two_equal_fills_is_shown_the_other(
+    client, account, signed_in, platform, text
+):
+    """By count, as the ledger keeps no numbers: of two equal fills in the
+    file, one booked, one is new."""
+    sent = body(text, platform=platform)
+    first = rows_of(signed_in.post("/v1/import/preview", json=sent).json())[:1]
+    done = signed_in.post(
+        "/v1/import/commit",
+        json={"filename": "ledger.csv", "rows": first, "platform": platform},
+    ).json()
+    assert done["imported"] == 1
+    again = signed_in.post("/v1/import/preview", json=sent).json()
+    assert len(rows_of(again)) == 1 and again["duplicates"] == 1
+
+    # The booked twin goes back beside the new row, and only the new one is
+    # written: sent alone, it would be taken for the one the book holds.
+    payload = signed_in.post(
+        "/v1/import/commit",
+        json={"filename": "ledger.csv", "rows": rows_of(again),
+              "held": held_of(again), "platform": platform},
+    ).json()
+    assert payload["imported"] == 1
+    assert sum(t.quantity for t in all_transactions(account.db)) == 4
+    assert rows_of(signed_in.post("/v1/import/preview", json=sent).json()) == []
+
+
+def test_the_rows_the_book_holds_are_never_written(client, account, signed_in):
+    """`held` only counts. A row sent there that the book turns out not to
+    hold is still not this commit's to write."""
+    preview = signed_in.post(
+        "/v1/import/preview", json=body(TWO_NUMBERS, platform="trading212")
+    ).json()
+    first, second = rows_of(preview)
+    payload = signed_in.post(
+        "/v1/import/commit",
+        json={"filename": "ledger.csv", "rows": [second], "held": [first],
+              "platform": "trading212"},
+    ).json()
+    assert payload["imported"] == 1
+    assert sum(t.quantity for t in all_transactions(account.db)) == 2
+
+
+def test_two_degiro_parts_in_one_minute_are_still_one_trade(
+    client, account, signed_in
+):
+    """One order filled twice in the same minute prints two lines the file
+    gives nothing to tell apart, so they stay with the ordinary check: the
+    reader keeps both with "keep duplicates"."""
+    text = _DEGIRO_HEAD + _degiro_buy("10:01", "o1") * 2
+    preview = signed_in.post(
+        "/v1/import/preview", json=body(text, platform="degiro")
+    ).json()
+    assert len(rows_of(preview)) == 1
 
 
 def test_the_previewed_rows_are_written_without_the_file(client, account, signed_in):

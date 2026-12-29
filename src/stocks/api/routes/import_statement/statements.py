@@ -452,8 +452,16 @@ def commit(
             detail="wipe_confirm must be the signed-in address, exactly",
         )
     raw, report, digest = b"", False, body.expect
+    booked: set[int] = set()
     if body.rows is not None:
-        parsed = ParseResult(transactions=[_statement_row(r) for r in body.rows])
+        # The rows the preview found booked come along and are not written:
+        # two equal fills are told from one by counting, and a row sent
+        # without its booked twin would be taken for it.
+        beside = [_statement_row(r) for r in body.held]
+        booked = {id(t) for t in beside}
+        parsed = ParseResult(
+            transactions=[*beside, *(_statement_row(r) for r in body.rows)]
+        )
         read_by = BOOK_KEY if body.platform.strip() == BOOK_KEY else (
             prefer or autodetect.LLM_KEY
         )
@@ -514,6 +522,7 @@ def commit(
             read_by, body.filename, raw, parsed, checked, surface=body.surface
         )
     importable = checked.importable if body.keep_duplicates else checked.fresh
+    importable = [t for t in importable if id(t) not in booked]
     left_out = 0 if body.keep_duplicates else len(checked.duplicates)
     if not importable:
         detail = (

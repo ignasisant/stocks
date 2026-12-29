@@ -85,6 +85,8 @@ _HEADERS = {
 _COST_PREFIXES = ("transaction", "costes", "gastos")
 _COST_CONTAINS = ("autofx",)
 _REQUIRED = ("date", "product", "isin", "quantity", "price")
+# The columns that hold numbers: what the file's decimal mark is read off.
+_FIGURES = ("quantity", "price", "local_value", "base_value", "total", "fx_rate")
 
 # DEGIRO's other exports, refused by name. The wording is matched whole by
 # stocks.web.tx_text.SKIP_REASONS, which says it in the reader's language.
@@ -154,6 +156,8 @@ def parse_csv(text: str) -> ParseResult:
             "not a DEGIRO Transactions.csv — missing column(s): " + ", ".join(missing)
         )
 
+    figures = [idx[k] for k in _FIGURES if k in idx] + costs
+    mark = decimal_mark(_cell(row, pos) for row in rows[1:] for pos in figures)
     result = ParseResult()
     legs: list[_Leg] = []
     for i, row in enumerate(rows[1:], start=2):
@@ -162,7 +166,7 @@ def parse_csv(text: str) -> ParseResult:
         if _is_continuation(row, idx) or _is_non_event(row, idx):
             continue  # a wrapped product name / a zero-value bookkeeping pair
         try:
-            tx = _build_tx(header, row, idx, costs)
+            tx = _build_tx(header, row, idx, costs, mark)
         except (IndexError, ValueError) as exc:
             result.skipped.append({
                 "row": i,
@@ -557,16 +561,17 @@ def _fee(
 
 
 def _build_tx(
-    header: list[str], row: list[str], idx: dict[str, int], costs: list[int]
+    header: list[str], row: list[str], idx: dict[str, int], costs: list[int],
+    mark: str = "",
 ) -> Transaction:
     isin = _cell(row, idx["isin"]).upper()
     if not isin:
         raise ValueError("missing ISIN")
     date = _parse_date(_cell(row, idx["date"]))
-    qty = _num(_cell(row, idx["quantity"]))
+    qty = _num(_cell(row, idx["quantity"]), mark)
     if qty == 0:
         raise ValueError("row has no quantity")
-    price = _num(_cell(row, idx["price"]))
+    price = _num(_cell(row, idx["price"]), mark)
     if price <= 0:
         raise ValueError(f"row has non-positive price {price:g}")
     currency = _currency_of(header, row, idx["price"])
@@ -576,8 +581,15 @@ def _build_tx(
     # Guard against decimal-separator misreads: qty × price must match the
     # statement's own Local value column (same currency) within 2%.
     local_pos = idx.get("local_value")
-    local = abs(_num(_cell(row, local_pos))) if local_pos is not None else 0.0
+    local = abs(_num(_cell(row, local_pos), mark)) if local_pos is not None else 0.0
     if local > 0 and _currency_of(header, row, local_pos) == currency:
+        # A price the file's other numbers could not settle ("12,375" beside
+        # whole amounts) is settled by the row: the reading that adds up.
+        other = _other_reading(_cell(row, idx["price"]), price)
+        if other and abs(abs(qty) * other - local) <= local * 0.02 < abs(
+            abs(qty) * price - local
+        ):
+            price = other
         gross = abs(qty) * price
         if abs(gross - local) > local * 0.02:
             raise ValueError(
@@ -599,7 +611,22 @@ def _build_tx(
         currency=currency,
         fee=round(_fee(header, row, idx, costs, currency), 4),
         note=f"degiro {_cell(row, idx['product'])}".strip(),
+        ref=_execution(row, idx, date),
     )
+
+
+def _execution(row: list[str], idx: dict[str, int], date: str) -> str:
+    """What tells this execution from another of the same size and price.
+
+    The order and the minute it filled: two orders on one day, or one order
+    filled in two parts at two times, are two trades the duplicate check would
+    otherwise take for one (`validate._numbered`). Two parts in the same
+    minute still share it and stay with that check. Empty for a row with no
+    order id, which is bookkeeping and not an execution.
+    """
+    time = _cell(row, idx.get("time"))
+    order = _cell(row, idx.get("order_id"))
+    return f"{date} {time} {order}" if time and order else ""
 
 
 def _parse_date(value: str) -> str:
@@ -616,13 +643,15 @@ def _parse_date(value: str) -> str:
     raise ValueError(f"unrecognised date {value!r}")
 
 
-def _num(value: str) -> float:
+def _num(value: str, decimal: str = "") -> float:
     """Parse a locale-formatted number: "1.234,56", "1,234.56", "-2,5", "10".
 
     When both separators appear the rightmost one is the decimal mark. A lone
-    comma is a decimal mark unless it reads as a thousands group (",ddd" with
-    a multi-digit head) — the Local-value cross-check catches the rare
-    ambiguous case this heuristic gets wrong.
+    comma before three digits ("12,375") is twelve and a bit in a Spanish file
+    and twelve thousand in an English one, so `decimal`, the mark the file's
+    other numbers prove (`decimal_mark`), decides. Without it the comma is a
+    decimal mark unless it reads as a thousands group (a multi-digit head),
+    and the Local-value cross-check catches what that guess gets wrong.
     """
     v = value.strip().replace("\xa0", "").replace(" ", "")
     if not v:
@@ -634,11 +663,58 @@ def _num(value: str) -> float:
             v = v.replace(",", "")
     elif "," in v:
         head, _, tail = v.rpartition(",")
-        if v.count(",") > 1 or (len(tail) == 3 and len(head.lstrip("+-")) > 1):
+        if v.count(",") > 1 or (len(tail) == 3 and _grouped(head, decimal)):
             v = v.replace(",", "")
         else:
             v = head + "." + tail
+    elif v.count(".") > 1 or (decimal == "," and len(v.rpartition(".")[2]) == 3):
+        # "1.234.567" anywhere, and "1.200" in a file whose decimals are commas.
+        v = v.replace(".", "")
     try:
         return float(v)
     except ValueError:
         raise ValueError(f"unparseable number {value!r}") from None
+
+
+def _grouped(head: str, decimal: str) -> bool:
+    """Whether a lone comma before three digits groups thousands."""
+    if decimal:
+        return decimal == "."
+    return len(head.lstrip("+-")) > 1
+
+
+def _other_reading(value: str, read: float) -> float | None:
+    """The same cell with its lone comma read the other way, if it has two."""
+    for decimal in (",", "."):
+        try:
+            other = _num(value, decimal)
+        except ValueError:
+            return None
+        if other != read:
+            return other
+    return None
+
+
+_FIGURE = re.compile(r"[+-]?\d[\d.,]*")
+
+
+def decimal_mark(cells) -> str:
+    """The decimal mark a file's numbers prove: ",", "." or "" for neither.
+
+    Only a number that reads one way counts: both separators at once, or one
+    that is not followed by exactly three digits ("990,00", "140.5"). A file
+    whose numbers point both ways proves nothing.
+    """
+    seen = set()
+    for cell in cells:
+        v = cell.strip().replace("\xa0", "").replace(" ", "")
+        if not _FIGURE.fullmatch(v):
+            continue
+        comma, dot = v.count(","), v.count(".")
+        if comma and dot:
+            seen.add("," if v.rfind(",") > v.rfind(".") else ".")
+        elif comma > 1 or dot > 1:
+            seen.add("." if comma else ",")
+        elif (comma or dot) and len(re.split("[.,]", v)[1]) != 3:
+            seen.add("," if comma else ".")
+    return seen.pop() if len(seen) == 1 else ""

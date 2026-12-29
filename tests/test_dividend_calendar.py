@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from stocks.data import dividends as dv
 
 REF = date(2026, 8, 14)  # a Friday
@@ -264,3 +266,63 @@ def test_a_slot_that_drifted_past_the_year_s_edge_is_not_drawn_twice():
     history = _history((362, 0.5), (272, 0.5), (181, 0.5), (90, 0.5), (1, 0.5))
     events = dv.project(history, PROJ_REF)
     assert all(e.days_until > 30 for e in events)
+
+
+# ------------------------------------------------- venues quoted in pence, cents
+
+
+def _quoted_in(code: str, amounts: list[float]):
+    class Ticker(_FakeTicker):
+        @property
+        def dividends(self):
+            import pandas as pd
+
+            idx = pd.to_datetime(["2024-06-13", "2024-11-14"][: len(amounts)])
+            return pd.Series(amounts, index=idx)
+
+        @property
+        def history_metadata(self):
+            return {"currency": code}
+
+    return Ticker
+
+
+@pytest.mark.parametrize(
+    ("code", "currency"), [("GBp", "GBP"), ("GBX", "GBP"), ("ZAc", "ZAR"), ("ILA", "ILS")]
+)
+def test_a_history_quoted_in_a_hundredth_is_kept_whole(monkeypatch, code, currency):
+    """Yahoo prints a London dividend in pence, as it prints the price: 20 is
+    twenty pence a share, not twenty pounds."""
+    dv.clear_history_cache()
+    monkeypatch.setattr("yfinance.Ticker", _quoted_in(code, [20.0, 4.8]))
+    history = dv.fetch_history("TSCO.L")
+    assert history.currency == currency
+    assert history.payments == (("2024-06-13", 0.2), ("2024-11-14", 0.048))
+
+
+def test_a_thousand_london_shares_are_owed_pounds_not_pence(monkeypatch):
+    from stocks.portfolio import dividends as book
+    from stocks.portfolio.ledger import Transaction
+
+    dv.clear_history_cache()
+    monkeypatch.setattr("yfinance.Ticker", _quoted_in("GBp", [20.0]))
+    history = dv.fetch_history("TSCO.L")
+    held = [Transaction(date="2024-01-02", ticker="TSCO.L", action="buy",
+                        quantity=1000, price=3.0, currency="GBP", id=1)]
+    (owed,) = book.estimate_payments(held, {"TSCO.L": history}, until="2024-12-31")
+    assert (owed.currency, owed.gross) == ("GBP", 200.0)
+
+
+@pytest.mark.parametrize(
+    ("code", "currency"), [("GBp", "GBP"), ("ZAc", "ZAR"), ("EUR", "EUR")]
+)
+def test_the_declared_payment_is_in_the_whole_currency(monkeypatch, code, currency):
+    """The quote blob's last payment is already whole where the price is not:
+    London's 0.0505 beside a price of 530 pence. Named by the currency, it is
+    neither scaled nor read as cents."""
+    monkeypatch.setattr(
+        "stocks.data.fetch.info",
+        lambda t: {"exDividendDate": 1_755_129_600, "lastDividendValue": 0.0505,
+                   "currency": code},
+    )
+    assert dv.fetch_ex_dividend("TSCO.L") == (date(2025, 8, 14), 0.0505, currency)
