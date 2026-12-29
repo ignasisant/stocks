@@ -8,8 +8,9 @@ out of every figure here unless `by_year(capital=True)` asks for it.
 
 For a Spanish resident, dividends join the savings base (taxed with capital
 gains). Foreign withholding is relieved via the double-taxation credit, capped
-at the treaty rate (~15% for most Spain treaties); withholding above the cap is
-reclaimable from the source country, not creditable in Spain.
+at the rate of Spain's treaty with the issuer's country; withholding above the
+cap is reclaimable from that country, not creditable in Spain. A Spanish
+payer's withholding is neither (`stocks.portfolio.issuers`).
 """
 
 from __future__ import annotations
@@ -18,16 +19,19 @@ import re
 from dataclasses import dataclass, field
 from datetime import date as _date
 from datetime import timedelta as _timedelta
+from functools import cache
 from math import prod
 
 from stocks.data.crypto import is_crypto
 from stocks.data.dividends import DividendHistory
 from stocks.data.fx import ToBase, converter, prefetch
-from stocks.portfolio import mergers
+from stocks.portfolio import issuers, mergers
 from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT, RETURN_OF_CAPITAL, Transaction
 from stocks.portfolio.tax.base import Payment
 
-# Spain double-taxation treaty cap on dividend withholding (creditable ceiling).
+# The withholding most sources apply to a Spanish holder: what a rate read off
+# a net payment is snapped to (`withheld_at_source`). What Spain credits is
+# `issuers.treaty_cap`, by country.
 TREATY_WHT_CAP = 0.15
 
 
@@ -39,6 +43,8 @@ class DividendYear:
     # Foreign tax creditable in Spain, capped at the treaty rate payment by
     # payment: one name's untaxed dividend leaves no room for another's excess.
     creditable: float = 0.0
+    # Foreign tax above that cap, for the source country to refund.
+    reclaimable: float = 0.0
     records: list[Transaction] = field(default_factory=list)
     # Gross per ticker, same `base` as `gross` — what the reconciliation
     # against the estimate needs: a book where one name's dividends import
@@ -48,11 +54,6 @@ class DividendYear:
     @property
     def net(self) -> float:
         return self.gross - self.withheld
-
-    @property
-    def reclaimable(self) -> float:
-        """Withholding above the treaty cap — reclaim from the source country."""
-        return max(0.0, self.withheld - self.creditable)
 
 
 def by_year(
@@ -74,6 +75,7 @@ def by_year(
     if to_base is None:
         prefetch((t.date, t.currency) for t in dividends)
         to_base = converter(base)
+    resolve = cache(issuers.line)
     years: dict[int, DividendYear] = {}
     for tx in dividends:
         yr = int(tx.date[:4])
@@ -82,7 +84,9 @@ def by_year(
         withheld = to_base(tx.fee, tx.currency, tx.date)
         dy.gross += gross
         dy.withheld += withheld
-        dy.creditable += min(withheld, TREATY_WHT_CAP * gross)
+        creditable, reclaimable = issuers.relief(tx, resolve)
+        dy.creditable += to_base(creditable, tx.currency, tx.date)
+        dy.reclaimable += to_base(reclaimable, tx.currency, tx.date)
         dy.records.append(tx)
         dy.by_ticker[tx.ticker] = dy.by_ticker.get(tx.ticker, 0.0) + gross
     return years
@@ -102,19 +106,18 @@ def payments(
     if to_base is None:
         prefetch((t.date, t.currency) for t in paid)
         to_base = converter(base)
-    return [_payment(t, to_base) for t in paid]
+    resolve = cache(issuers.line)
+    return [_payment(t, to_base, resolve) for t in paid]
 
 
-def _payment(t: Transaction, to_base: ToBase) -> Payment:
+def _payment(t: Transaction, to_base: ToBase, resolve: issuers.Resolver) -> Payment:
     amount = to_base(t.price, t.currency, t.date)
     if t.action == "fee":
         # The convention is the amount in `fee`; importers use `price` as well.
         charged = to_base(t.fee or t.price, t.currency, t.date)
         return Payment(t.date, 0.0, cost=charged)
-    withheld = 0.0 if _spanish(t) else to_base(t.fee, t.currency, t.date)
-    return Payment(
-        t.date, amount, foreign_tax=min(withheld, TREATY_WHT_CAP * amount)
-    )
+    creditable, _ = issuers.relief(t, resolve)
+    return Payment(t.date, amount, foreign_tax=to_base(creditable, t.currency, t.date))
 
 
 # What a charge has to call itself to come off the dividends: the deposit and
@@ -125,20 +128,7 @@ _CUSTODY = re.compile(r"custod|depositar|\bADR\b|administraci[oó]n de valores",
 
 
 def _custody(t: Transaction) -> bool:
-    return (
-        t.action == "fee" and not is_crypto(t.ticker) and bool(_CUSTODY.search(t.note))
-    )
-
-
-def _spanish(t: Transaction) -> bool:
-    """A Spanish payer: what it withholds prepays the IRPF in full."""
-    words = (t.ticker.upper(), *t.note.upper().split())
-    return t.ticker.upper().endswith(".MC") or any(
-        _ES_ISIN.fullmatch(word) for word in words
-    )
-
-
-_ES_ISIN = re.compile(r"ES[A-Z0-9]{9}[0-9]")
+    return t.action == "fee" and not is_crypto(t.ticker) and bool(_CUSTODY.search(t.note))
 
 
 # How many of a name's latest booked withholdings its rate is read from: a
