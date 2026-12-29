@@ -337,6 +337,103 @@ def test_a_reversal_of_a_payment_in_another_file_is_left_to_the_reader():
     assert [s["reason"] for s in result.skipped] == [ibkr.REVERSAL_ALONE]
 
 
+_RESTATED = (
+    _DIVIDENDS + _paid("2025-05-15", "2.6")
+    + _paid("2025-05-20", "-2.6", "- Reversal (Ordinary Dividend)")
+    + _paid("2025-05-20", "2.5")
+)
+
+
+def _before() -> list:
+    """The book an import made before reversals were read: both payments."""
+    return ibkr.parse_csv(
+        _DIVIDENDS + _paid("2025-05-15", "2.6") + _paid("2025-05-20", "2.5")
+    ).transactions
+
+
+def test_a_cancelled_payment_the_book_still_holds_is_named_for_deletion():
+    result = ibkr.parse_csv(_RESTATED)
+    assert ibkr.still_booked(result, _before()) == 1
+    (said,) = result.skipped
+    assert said["reason"] == ibkr.REVERSAL_IN_BOOK
+    # The row to delete, not the reversal's own line: paid 2.60 on the 15th.
+    assert (said["date"], said["amount"]) == ("2025-05-15", 2.6)
+    assert [t.price for t in result.transactions] == [2.5]
+
+
+def test_a_cancelled_payment_is_found_under_the_listing_it_was_booked_on():
+    """BP. is booked as BP.L and 700 as 0700.HK: the payment the reversal took
+    out never reached the rows the instrument table relabels."""
+    names = (
+        _NAMES
+        + "Financial Instrument Information,Data,Stocks,BP.,BP PLC,1,GB0007980591,LSE\n"
+        + "Financial Instrument Information,Data,Stocks,700,TENCENT,2,KYG875721634,SEHK\n"
+    )
+
+    def paid(symbol, day, amount, what="(Ordinary Dividend)"):
+        return (f"Dividends,Data,GBP,{day},{symbol}(XX0000000000) Cash Dividend "
+                f"GBP 0.26 per Share {what},{amount}\n")
+
+    for symbol, booked in (("BP.", "BP.L"), ("700", "0700.HK")):
+        old = ibkr.parse_csv(
+            _DIVIDENDS + paid(symbol, "2025-05-15", "2.6")
+            + paid(symbol, "2025-05-20", "2.5") + names
+        ).transactions
+        assert {t.ticker for t in old} == {booked}
+        restated = ibkr.parse_csv(
+            _DIVIDENDS + paid(symbol, "2025-05-15", "2.6")
+            + paid(symbol, "2025-05-20", "-2.6", "- Reversal (Ordinary Dividend)")
+            + paid(symbol, "2025-05-20", "2.5") + names
+        )
+        assert ibkr.still_booked(restated, old) == 1, symbol
+        alone = ibkr.parse_csv(
+            _DIVIDENDS
+            + paid(symbol, "2025-05-15", "-2.6", "- Reversal (Ordinary Dividend)")
+            + names
+        )
+        assert ibkr.still_booked(alone, old) == 1, symbol
+
+
+def test_a_book_without_the_cancelled_payment_is_told_nothing():
+    result = ibkr.parse_csv(_RESTATED)
+    clean = [t for t in _before() if t.price == 2.5]
+    assert ibkr.still_booked(result, clean) == 0
+    assert ibkr.still_booked(result, []) == 0
+    assert [s["reason"] for s in result.skipped] == [ibkr.REVERSAL_NETTED]
+
+
+def test_a_payment_reposted_as_it_was_is_not_taken_for_the_cancelled_one():
+    """Taken back and paid again the same day for the same amount: the one row
+    the book holds is the payment that stands."""
+    text = (
+        _DIVIDENDS + _paid("2025-05-15", "2.6")
+        + _paid("2025-05-15", "-2.6", "- Reversal (Ordinary Dividend)")
+        + _paid("2025-05-15", "2.6")
+    )
+    result = ibkr.parse_csv(text)
+    book = ibkr.parse_csv(_DIVIDENDS + _paid("2025-05-15", "2.6")).transactions
+    assert ibkr.still_booked(result, book) == 0
+    assert ibkr.still_booked(result, book * 2) == 1
+
+
+def test_a_reversal_alone_finds_its_payment_in_the_book_on_its_own_day():
+    alone = _DIVIDENDS + _paid("2025-05-15", "-2.6", "- Reversal (Ordinary Dividend)")
+    result = ibkr.parse_csv(alone)
+    assert ibkr.still_booked(result, _before()) == 1
+    assert [s["reason"] for s in result.skipped] == [ibkr.REVERSAL_IN_BOOK]
+    later = ibkr.parse_csv(alone.replace("2025-05-15", "2025-06-02"))
+    assert ibkr.still_booked(later, _before()) == 0
+    assert [s["reason"] for s in later.skipped] == [ibkr.REVERSAL_ALONE]
+
+
+def test_another_brokers_dividend_is_never_the_cancelled_one():
+    from dataclasses import replace
+
+    theirs = [replace(t, note="degiro dividend") for t in _before()]
+    result = ibkr.parse_csv(_RESTATED)
+    assert ibkr.still_booked(result, theirs) == 0
+
+
 def test_a_refunded_tax_is_never_read_as_tax_paid():
     result = ibkr.parse_csv(
         _DIVIDENDS + _paid("2025-05-15", "2.6") + _TAX + _taxed("2025-05-15", "0.39")
@@ -481,5 +578,6 @@ def test_every_new_reason_has_its_words_in_the_catalog():
 
     for reason in (ibkr.CORPORATE_ACTION, ibkr.SHARE_TRANSFER, ibkr.ACCOUNT_FEE,
                    ibkr.REVERSAL_NETTED, ibkr.REVERSAL_ALONE, ibkr.TAX_REVERSED,
+                   ibkr.REVERSAL_IN_BOOK,
                    ibkr.SPLIT_ROW):
         assert skip_reason(reason)[0], reason

@@ -68,6 +68,9 @@ SKIP_REASONS: dict[str, tuple[str, bool]] = {
     "dividend reversal — the payment it cancels is not in this file; delete "
     "that dividend by hand if it is in your book": (
         "import.skip_reversal_alone", True),
+    "dividend reversal — the payment it cancels is in your book; delete that "
+    "dividend by hand": (
+        "import.skip_reversal_booked", True),
     "withholding tax — reversed by the broker; not applied": (
         "import.skip_tax_reversed", False),
     "stock split — ratio derived at validation, or add manually": (

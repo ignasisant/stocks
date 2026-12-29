@@ -101,6 +101,29 @@ def test_names_and_codes_are_resolved_by_the_model():
     assert out == answers
 
 
+def test_share_classes_and_numbered_listings_are_believed():
+    """Yahoo's own spellings outside the plain "MC.PA": a class on a foreign
+    venue and a listing that is a number. Refused, each one was a holding the
+    reader had to name by hand."""
+    answers = {
+        "ROGERS COMMUNICATIONS CL B": "RCI-B.TO",
+        "VOLVO AB SER. B": "VOLV-B.ST",
+        "TENCENT HOLDINGS": "0700.HK",
+        "TOYOTA MOTOR": "7203.T",
+        "SAMSUNG ELECTRONICS": "005930.KS",
+        "BERKSHIRE HATHAWAY CL B": "BRK-B",
+    }
+    out = instruments.resolve(list(answers), None, ask=replying(answers))
+    assert out == answers
+
+
+def test_a_number_alone_is_never_a_symbol():
+    answers = {"TENCENT HOLDINGS": "700", "Order ref": "6057847232",
+               "Some fund": "0700-HK"}
+    out = instruments.resolve(list(answers), None, ask=replying(answers))
+    assert out == dict.fromkeys(answers)
+
+
 def test_an_isin_is_never_the_models_to_name():
     """Micron's ISIN came back from the model as AMT: ticker-shaped, listed
     and priced, so nothing after it could tell. The registry places an ISIN

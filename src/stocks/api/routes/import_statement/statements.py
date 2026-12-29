@@ -49,6 +49,7 @@ from stocks.portfolio import (
     demo,
     diagnostics,
     held,
+    ibkr,
     last_import,
     ledger,
     llm_map,
@@ -135,6 +136,9 @@ def preview(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=why
             )
         checked, disowned = _validated(account, found.result, wipe=body.wipe)
+        if not body.wipe and found.result.skipped:
+            # A payment the statement cancels and the book still holds.
+            ibkr.still_booked(found.result, _real_rows(account))
         rows = [c for c in checked.checked if not c.errors]
         # A parser's symbol is its broker's own; the model's is a name it
         # gave, held here to the prices the rows traded at.

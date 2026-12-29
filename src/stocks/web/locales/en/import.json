@@ -183,6 +183,8 @@
   "import.skip_reversal_note": "the broker took the payment back, so neither line is booked",
   "import.skip_reversal_alone": "Reversed dividends",
   "import.skip_reversal_alone_note": "the payment it cancels is not in this file; delete that dividend if it is in your book",
+  "import.skip_reversal_booked": "Cancelled dividends",
+  "import.skip_reversal_booked_note": "the payment it cancels is already in your book: delete that dividend by hand",
   "import.skip_tax_reversed": "Reversed withholding",
   "import.skip_tax_reversed_note": "the broker returned this tax, so it is not applied",
   "import.skip_split": "Stock splits",

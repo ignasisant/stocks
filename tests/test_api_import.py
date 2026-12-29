@@ -2351,3 +2351,67 @@ def test_no_sender_means_no_reminder(signed_in, account, monkeypatch):
     monkeypatch.setattr(mail, "configured", lambda: False)
     assert signed_in.get("/v1/import/platforms").json()["can_mail"] is False
     assert signed_in.post("/v1/import/reminder").json() == {"sent": False}
+
+
+# ------------------------------------------------ a payment the broker took back
+
+_IBKR_DIVIDENDS = "Dividends,Header,Currency,Date,Description,Amount\n"
+
+
+def _ibkr_paid(day: str, amount: str, what: str = "(Ordinary Dividend)") -> str:
+    return (
+        f"Dividends,Data,USD,{day},AAPL(US0378331005) Cash Dividend USD 0.26 "
+        f"per Share {what},{amount}\n"
+    )
+
+
+_IBKR_RESTATED = (
+    _IBKR_DIVIDENDS + _ibkr_paid("2025-05-15", "2.6")
+    + _ibkr_paid("2025-05-20", "-2.6", "- Reversal (Ordinary Dividend)")
+    + _ibkr_paid("2025-05-20", "2.5")
+)
+
+
+def _reversal(payload: dict) -> dict:
+    (found,) = [s for s in payload["skipped"] if s["type"] == "dividend reversal"]
+    return found
+
+
+def test_a_book_that_kept_a_cancelled_dividend_is_told_to_delete_it(
+    client, account, signed_in
+):
+    """Imported before reversals were read, the book holds the payment the
+    broker took back beside the one that replaced it. The statement, read
+    again, is the only thing that knows which is which."""
+    from stocks.portfolio import ibkr
+
+    old = ibkr.parse_csv(
+        _IBKR_DIVIDENDS + _ibkr_paid("2025-05-15", "2.6")
+        + _ibkr_paid("2025-05-20", "2.5")
+    ).transactions
+    ids = ledger.add_many(old, account.db)
+    send = {"platform": "ibkr", "filename": "activity.csv",
+            "content": upload(_IBKR_RESTATED)}
+
+    said = _reversal(signed_in.post("/v1/import/preview", json=send).json())
+    assert said["reason_key"] == "import.skip_reversal_booked"
+    assert said["manual"] is True
+    assert (said["date"], said["amount"]) == ("2025-05-15", 2.6)
+    assert len(ledger.all_transactions(account.db)) == 2  # a preview writes nothing
+
+    # Once the reader deletes it, the same statement has nothing left to say.
+    gone = next(i for i, t in zip(ids, old, strict=True) if t.price == 2.6)
+    ledger.delete_many([gone], account.db)
+    said = _reversal(signed_in.post("/v1/import/preview", json=send).json())
+    assert said["reason_key"] == "import.skip_reversal"
+    assert said["manual"] is False
+
+
+def test_a_new_book_is_not_told_to_delete_anything(client, account, signed_in):
+    payload = signed_in.post(
+        "/v1/import/preview",
+        json={"platform": "ibkr", "filename": "activity.csv",
+              "content": upload(_IBKR_RESTATED)},
+    ).json()
+    assert _reversal(payload)["reason_key"] == "import.skip_reversal"
+    assert [r["price"] for r in payload["importable"]] == [2.5]
