@@ -516,3 +516,84 @@ def test_reimporting_over_an_old_pair_does_not_split_twice():
 def _held(db):
     held, _ = positions.build(all_transactions(db), to_base=lambda a, c, d: a)
     return held
+
+
+# --------------------------------------- a lone comma before three digits
+
+_ES_HEAD = (
+    "Fecha,Hora,Producto,ISIN,Bolsa de,Centro de ejecución,Número,Precio,,"
+    "Valor local,,Valor,,Tipo de cambio,Costes de transacción,,Total,,ID Orden\n"
+)
+_EN_HEAD = (
+    "Date,Time,Product,ISIN,Exchange,Venue,Quantity,Price,,Local value,,"
+    "Value,,Exchange rate,Transaction costs,,Total,,Order ID\n"
+)
+
+
+def _only(text: str) -> tuple[float, float]:
+    parsed = degiro.parse_csv(text)
+    assert parsed.skipped == []
+    (tx,) = parsed.transactions
+    return tx.quantity, tx.price
+
+
+def test_the_decimal_mark_is_what_the_files_numbers_prove():
+    assert degiro.decimal_mark(["12,375", "-990,00"]) == ","
+    assert degiro.decimal_mark(["1,200", "140.00"]) == "."
+    assert degiro.decimal_mark(["1.234,56"]) == ","
+    assert degiro.decimal_mark(["1,234,567"]) == "."
+    # Three digits after the only separator read both ways: no proof.
+    assert degiro.decimal_mark(["12,375", "80", "1.200"]) == ""
+    assert degiro.decimal_mark(["990,00", "140.5"]) == ""
+    assert degiro.decimal_mark(["02-02-2024", "IBERDROLA", ""]) == ""
+
+
+def test_a_lone_comma_follows_the_mark_the_file_proves():
+    assert degiro._num("12,375", ",") == 12.375
+    assert degiro._num("12,375", ".") == 12375.0
+    assert degiro._num("1,200", ".") == 1200.0
+    assert degiro._num("12,375") == 12375.0  # no proof: the old guess
+    assert degiro._num("1.200", ",") == 1200.0
+    assert degiro._num("1.200", ".") == degiro._num("1.200") == 1.2
+    assert degiro._num("1.234.567") == 1234567.0
+    assert degiro._num("140.5", ",") == 140.5
+
+
+def test_a_spanish_price_with_three_decimals_is_not_thousands():
+    """Iberdrola at 12,375: eighty shares cost 990 euros, not 990,000."""
+    row = ('02-02-2024,10:15,IBERDROLA,ES0144580Y14,MAD,XMAD,80,"12,375",EUR,'
+           '"-990,00",EUR,"-990,00",EUR,,"-2,00",EUR,"-992,00",EUR,ab1\n')
+    assert _only(_ES_HEAD + row) == (80.0, 12.375)
+
+
+def test_a_spanish_file_with_no_local_value_still_reads_three_decimals():
+    """Nothing on the row to check against: the other cells' commas say it."""
+    head = "Fecha,Hora,Producto,ISIN,Número,Precio,,Valor,,Total,\n"
+    row = ('02-02-2024,10:15,IBERDROLA,ES0144580Y14,80,"12,375",EUR,'
+           '"-990,00",EUR,"-992,00",EUR\n')
+    assert _only(head + row) == (80.0, 12.375)
+
+
+def test_an_english_file_keeps_its_thousands():
+    row = ('02-02-2024,10:15,NIPPON CO,JP3735400008,TSE,XTKS,"1,200","12,375",JPY,'
+           '"-14,850,000.00",JPY,"-90,000.00",EUR,165.0,-2.00,EUR,"-90,002.00",EUR,ab1\n')
+    assert _only(_EN_HEAD + row) == (1200.0, 12375.0)
+
+
+def test_a_price_no_other_number_settles_is_settled_by_the_row():
+    """Every amount whole: only quantity times price against the local value
+    says which reading of 12,375 is the trade."""
+    spanish = ("02-02-2024,10:15,IBERDROLA,ES0144580Y14,MAD,XMAD,80,\"12,375\",EUR,"
+               "-990,EUR,-990,EUR,,-2,EUR,-992,EUR,ab1\n")
+    english = ("02-02-2024,10:15,NIPPON CO,JP3735400008,TSE,XTKS,80,\"12,375\",JPY,"
+               "-990000,JPY,-6000,EUR,165,-2,EUR,-6002,EUR,ab1\n")
+    assert _only(_ES_HEAD + spanish) == (80.0, 12.375)
+    assert _only(_EN_HEAD + english) == (80.0, 12375.0)
+
+
+def test_a_row_neither_reading_explains_is_still_refused():
+    row = ('02-02-2024,10:15,IBERDROLA,ES0144580Y14,MAD,XMAD,80,"12,375",EUR,'
+           '"-5000,00",EUR,"-5000,00",EUR,,"-2,00",EUR,"-5002,00",EUR,ab1\n')
+    parsed = degiro.parse_csv(_ES_HEAD + row)
+    assert parsed.transactions == []
+    assert "row inconsistent" in parsed.skipped[0]["reason"]

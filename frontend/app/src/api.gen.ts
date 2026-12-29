@@ -692,6 +692,7 @@ export type Commit = {
   "surface"?: "import" | "paste";
   "wipe"?: boolean;
   "rows"?: StatementRow[] | null;
+  "held"?: StatementRow[];
   "keep_duplicates"?: boolean;
   "broker"?: string;
   "expect"?: string;

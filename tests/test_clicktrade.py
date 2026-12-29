@@ -98,3 +98,41 @@ def test_foreign_statement_refused_whole():
     result = clicktrade.parse("t.csv", t212.encode())
     assert result.transactions == []
     assert "not a ClickTrade/Saxo trades report" in result.skipped[0]["reason"]
+
+
+# --------------------------------------- a lone comma before three digits
+
+_HEAD = ("Trade Time;B/S;Amount;Price;Instrument Currency;Instrument Symbol;"
+         "Instrument ISIN;Traded Value\n")
+
+
+def _only(text: str) -> tuple[float, float]:
+    parsed = clicktrade.parse("trades.csv", text.encode())
+    assert parsed.skipped == []
+    (tx,) = parsed.transactions
+    return tx.quantity, tx.price
+
+
+def test_a_spanish_price_with_three_decimals_is_not_thousands():
+    row = "02-02-2024 10:15:00;Bought;80;12,375;EUR;IBE:xmce;ES0144580Y14;990,00\n"
+    assert _only(_HEAD + row) == (80.0, 12.375)
+
+
+def test_three_decimals_with_no_traded_value_follow_the_files_commas():
+    head = "Trade Time;B/S;Amount;Price;Instrument Currency;Instrument Symbol;Costs\n"
+    row = "02-02-2024 10:15:00;Bought;80;12,375;EUR;IBE:xmce;2,50\n"
+    assert _only(head + row) == (80.0, 12.375)
+
+
+def test_a_whole_traded_value_settles_the_price_either_way():
+    spanish = "02-02-2024 10:15:00;Bought;80;12,375;EUR;IBE:xmce;ES0144580Y14;990\n"
+    english = "02-02-2024 10:15:00;Bought;80;12,375;JPY;7203:xtks;JP3633400001;990000\n"
+    assert _only(_HEAD + spanish) == (80.0, 12.375)
+    assert _only(_HEAD + english) == (80.0, 12375.0)
+
+
+def test_a_price_neither_reading_explains_is_still_refused():
+    row = "02-02-2024 10:15:00;Bought;80;12,375;EUR;IBE:xmce;ES0144580Y14;5000,00\n"
+    parsed = clicktrade.parse("trades.csv", (_HEAD + row).encode())
+    assert parsed.transactions == []
+    assert "row inconsistent" in parsed.skipped[0]["reason"]

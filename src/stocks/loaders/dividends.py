@@ -82,7 +82,7 @@ def dividend_payments(db: str, mtime: float, base: str = "EUR") -> list:
     max_entries=16,
     stale_s=_HELD_STALE,
     quiet_s=21600.0,
-    persist="ex_dividends",
+    persist="ex_dividends_2",
 )
 def ex_dividends(tickers: tuple[str, ...]) -> list:
     """The next declared ex-date per name, inside a year — `DividendEvent`s.
@@ -114,7 +114,7 @@ def ex_dividends(tickers: tuple[str, ...]) -> list:
     21600.0,
     max_entries=16,
     stale_s=_HELD_STALE,
-    persist="dividend_histories",
+    persist="dividend_histories_2",
     disk_max=16,
 )
 def dividend_histories(tickers: tuple[str, ...]) -> dict:
