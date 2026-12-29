@@ -41,8 +41,10 @@ prod (week of 2026-11-16) two of three cards written at night for accounts
 with no device were never opened before the next one replaced them. The
 Friday email is the exception (`email_due`): it spends no model call and is
 how an account that has not come back hears from its book, so it goes to
-every account with an address and an import. The test accounts (`synthetic`:
-the e2e suite's and the prod eval's) get nothing — nobody reads them.
+every account with an address and an import. So is the win-back email
+(`winback_due`), for the reader who left before there was a book. The test
+accounts (`synthetic`: the e2e suite's and the prod eval's) get nothing:
+nobody reads them.
 
 "Seen" is the last day the app was opened (`accounts.stamp_visit`), not the
 last sign-in: a session lasts weeks.
@@ -92,6 +94,11 @@ EMAIL = "weekly_email"
 # Marked run with the action day it read for.
 THESES = "theses"
 EMAIL_ZONE = "Europe/Madrid"
+# The win-back email (`notify/winback_email.py`): one message, once ever, in
+# the reader's own morning. Its "sent" mark is its own; `LAST_KEY` only keeps a
+# refused send from being tried again before the next day.
+WINBACK = "winback_email"
+WINBACK_SLOT = {"on": True, "time": "10:00", "days": [0, 1, 2, 3, 4, 5, 6]}
 DEFAULTS: dict[str, dict] = {
     "briefing": {"time": "08:30", "days": [0, 1, 2, 3, 4], "close": False},
     EMAIL: {"time": "23:00", "days": [4]},
@@ -311,6 +318,21 @@ def email_due(prefs: dict, paths, now: datetime, last: object) -> date | None:
         return None
 
 
+def winback_due(label: str, prefs: dict, paths, now: datetime,
+                last: object) -> date | None:
+    """The local day the one win-back email is due for at `now`, or None."""
+    from stocks.notify import mail, winback_email
+
+    day = due(WINBACK_SLOT, zone(prefs), now, last)
+    if day is None or not mail.configured():
+        return None
+    try:
+        return day if winback_email.due(label, prefs, paths, day) else None
+    except Exception as exc:  # noqa: BLE001 — unreadable: not this tick
+        obs.warn("winback.unreadable", account=label, error_type=type(exc).__name__)
+        return None
+
+
 def close_owed(prefs: dict, now: datetime, last: dict) -> date | None:
     """The session whose evening briefing is still owed, its card run done:
     the tick ran out of time between the two, or the briefing failed. Within
@@ -402,6 +424,8 @@ def plan(now: datetime) -> list[Account]:
                 runs.append(("briefing", owed))
         if (friday := email_due(prefs, paths, now, last.get(EMAIL))) is not None:
             runs.append((EMAIL, friday))
+        if (day := winback_due(label, prefs, paths, now, last.get(WINBACK))) is not None:
+            runs.append((WINBACK, day))
         if runs:
             out.append(Account(label, paths, prefs, runs, devices))
     return out
@@ -737,6 +761,13 @@ def _weekly_email(account: Account, day: date) -> str:
     return weekly_email.send_for(account.label, account.paths, account.prefs, day)
 
 
+def _winback(account: Account, day: date) -> str:
+    """Send the one win-back email."""
+    from stocks.notify import winback_email
+
+    return winback_email.send_for(account.label, account.paths, account.prefs)
+
+
 def _theses(account: Account, day: date) -> str:
     """The theses read before `day`'s card (`briefing.read_theses`)."""
     from stocks.views import briefing
@@ -745,4 +776,4 @@ def _theses(account: Account, day: date) -> str:
 
 
 RUNNERS = {CARD: _card, "briefing": _briefing, EMAIL: _weekly_email,
-           THESES: _theses}
+           WINBACK: _winback, THESES: _theses}

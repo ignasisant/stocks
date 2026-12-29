@@ -33,6 +33,7 @@ import hashlib
 import logging
 import re
 import time
+from datetime import UTC, datetime
 
 from stocks import atomic, obs, storage
 from stocks.portfolio import diagnostics
@@ -165,6 +166,17 @@ def held(user: str, digest: str) -> str | None:
         return f"{user}/{found}" if found else None
     except Exception:  # noqa: BLE001 — a lookup that fails is a file not held
         return None
+
+
+def latest(user: str) -> datetime | None:
+    """When `user`'s newest kept statement was filed, or None without one."""
+    if not _SLUG.fullmatch(user):
+        return None
+    cutoff = _cutoff(KEEP_DAYS)
+    stamps = [n.split("-", 1)[0] for n in _names(user) if not _expired(n, cutoff)]
+    if not stamps:
+        return None
+    return datetime.strptime(max(stamps), _STAMP).replace(tzinfo=UTC)
 
 
 def kept() -> list[str]:
