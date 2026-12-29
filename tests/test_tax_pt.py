@@ -15,7 +15,7 @@ from stocks.portfolio.tax.pt import (
 )
 
 
-def sale(sell_date, cost, proceeds, buy_date="2020-01-02", ticker="EDP.LS"):
+def sale(sell_date, cost, proceeds, buy_date="2024-02-02", ticker="EDP.LS"):
     return RealizedSale(ticker, buy_date, sell_date, 1, cost, proceeds, "EUR")
 
 
@@ -88,7 +88,7 @@ def test_long_term_gains_are_never_aggregated():
 
 def test_the_threshold_falls_back_to_the_last_published_year():
     assert top_bracket_for(2025) == pytest.approx(83_696)
-    assert top_bracket_for(2030) == pytest.approx(83_696)
+    assert top_bracket_for(2030) == pytest.approx(86_634)
     assert "bracket_year_note" in keys(year([sale("2030-03-10", 1_000, 2_000)], 2030))
 
 

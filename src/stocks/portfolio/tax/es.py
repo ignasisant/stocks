@@ -30,7 +30,9 @@ from typing import ClassVar
 
 from stocks.portfolio.positions import RealizedSale
 from stocks.portfolio.tax.base import (
+    CENT,
     Acquisitions,
+    Carried,
     Kpi,
     Note,
     Payment,
@@ -98,10 +100,6 @@ def tax_on_savings_base(base: float, year: int) -> float:
     return progressive_tax(base, brackets_for(year))
 
 
-# (year a loss was booked, what is left of it), oldest first.
-Carried = tuple[tuple[int, float], ...]
-
-
 @dataclass(frozen=True)
 class Settlement:
     """One ejercicio's savings base once every loss has been set off."""
@@ -164,9 +162,9 @@ def settle_year(
         for y, loss in losses:
             rest = across(loss, 1 - own)
             brought += loss - rest
-            if rest > _CENT and year < y + CARRYFORWARD_YEARS:
+            if rest > CENT and year < y + CARRYFORWARD_YEARS:
                 kept[own].append((y, rest))
-        if fresh[own] > _CENT:
+        if fresh[own] > CENT:
             kept[own].append((year, fresh[own]))
     return Settlement(
         gains_base=left[0],
@@ -176,10 +174,6 @@ def settle_year(
         gains_left=tuple(kept[0]),
         income_left=tuple(kept[1]),
     )
-
-
-# Below this a balance is rounding, not a loss.
-_CENT = 0.005
 
 
 @dataclass

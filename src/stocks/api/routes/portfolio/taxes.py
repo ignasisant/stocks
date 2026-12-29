@@ -123,10 +123,7 @@ def tax_(account: Account) -> TaxReport:
     dates = [s.sell_date for s in realized] + [p.date for p in paid]
     years = sorted({jurisdiction.tax_year_of(day) for day in dates})
     months = sorted({day[:7] for day in dates})
-    periods = [
-        jurisdiction.fiscal_year(realized, year, buy_dates, settings, paid)
-        for year in years
-    ]
+    periods = jurisdiction.fiscal_years(realized, years, buy_dates, settings, paid)
     report.years = [
         period(value, year) for value, year in zip(periods, years, strict=True)
     ]
