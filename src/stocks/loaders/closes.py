@@ -21,6 +21,7 @@ from stocks.analysis.portfolio import (
     load_closes,
     mismatches,
     plausible_closes,
+    printed_factors,
     session_quotes,
 )
 from stocks.cache import (
@@ -505,6 +506,31 @@ def held_printed_closes(db: str, mtime: float) -> dict[str, pd.Series]:
     )
 
 
+def held_factors(db: str, mtime: float) -> dict[str, pd.Series]:
+    """`printed_factors` per held name that paid something, off the frames
+    `held_closes` was read from.
+
+    Never the live layer: a quote laid over one close and not the other would
+    read as a dividend. The kept base first, so a boot that restored
+    `held_closes` from disk does not download the book to learn them.
+    """
+    held = _stored_base(db)
+    if held is not None:
+        frames = held[1]
+    else:
+        frames = {}
+        # Refused, the book is measured on the adjusted closes it already has.
+        with obs.swallow("prices.factors"):
+            frames = _held_frames(db, mtime)
+    key = ("factors", db)
+    if (hit := _recall(key, frames)) is not None:
+        return hit
+    factors = printed_factors(
+        _close_series(frames, "Close"), _close_series(frames, "Adj Close")
+    )
+    return _remember(key, frames, None, factors)
+
+
 # One reading per book and column of the frames it was read from, and of the
 # overlay laid over it. `held_closes` now recomputes every five minutes for
 # the live layer while the frames move every fifteen; re-reading them each
@@ -514,7 +540,7 @@ def held_printed_closes(db: str, mtime: float) -> dict[str, pd.Series]:
 # frames alive. Beside them, one per book: the names its frames hold frozen
 # (`_frozen`), so the two the cap kept before are still kept.
 _READINGS: dict[tuple, tuple[object, object, dict]] = {}
-_READINGS_MAX = 10
+_READINGS_MAX = 14
 _readings_lock = threading.Lock()
 
 

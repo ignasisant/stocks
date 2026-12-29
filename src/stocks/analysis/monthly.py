@@ -58,7 +58,11 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from stocks.analysis.portfolio import annualized_return, money_weighted_return
+from stocks.analysis.portfolio import (
+    annualized_return,
+    cash_flows,
+    money_weighted_return,
+)
 
 _YEAR = pd.Timedelta(days=365)
 _NAN = float("nan")
@@ -131,7 +135,14 @@ def window(
         bought=float(inside[inside > 0].sum()) if not inside.empty else 0.0,
         sold=float(-inside[inside < 0].sum()) if not inside.empty else 0.0,
         closing=closing,
-        timing=_timing(after, inside, opening, t0, end, closing),
+        timing=_timing(
+            after,
+            cash_flows(inside, hist[(hist.index > t0) & (hist.index <= end)]),
+            opening,
+            t0,
+            end,
+            closing,
+        ),
         months=months,
     )
 
@@ -167,6 +178,7 @@ def month_ends(hist: pd.DataFrame, twr: pd.Series, flows: pd.Series) -> pd.DataF
 
     daily = hist[["value"]].resample("D").last().ffill()
     daily = daily[daily.index >= first]
+    moved = cash_flows(flows, hist)
     closes = daily.groupby(pd.DatetimeIndex(daily.index).to_period("M")).tail(1)
     rows = []
     previous = None
@@ -175,7 +187,7 @@ def month_ends(hist: pd.DataFrame, twr: pd.Series, flows: pd.Series) -> pd.DataF
         annual = close - first >= _YEAR
         book = value[value.index <= close]
         run = twr[twr.index <= close] if not twr.empty else twr
-        money = money_weighted_return(book, flows, annual=annual)
+        money = money_weighted_return(book, moved, annual=annual)
         if run.empty:
             picks = _NAN
         elif annual:

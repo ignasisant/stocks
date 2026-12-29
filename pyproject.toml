@@ -57,6 +57,8 @@ dependencies = [
     "python-calamine>=0.4",
     "python-dotenv>=1.2.2",
     "pyyaml>=6.0.3",
+    # The \p{…} split pattern of the token counter (stocks.llm.bpe).
+    "regex>=2026.12.10",
     "sqlite-vec>=0.1.9",
     # The server (stocks.web.server) is a Starlette app; FastAPI brings it, but
     # the server imports it directly, so it is named.

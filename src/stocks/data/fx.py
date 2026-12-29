@@ -7,7 +7,10 @@ resolve weekends/holidays to the prior business day (frankfurter's behaviour).
 
 A currency the ECB does not quote but that is hard-pegged to one it does (see
 `PEGS`) resolves through its anchor at the fixed parity, so every entry point
-here accepts it as a base or a quote.
+here accepts it as a base or a quote. So does a minor unit (pence). Any other
+currency the ECB has no series for (the Taiwan dollar) is asked of
+frankfurter's v2, which blends the central banks that do publish one: not an
+ECB rate, and only ever used where there is none.
 """
 
 from __future__ import annotations
@@ -34,7 +37,50 @@ FX_CACHE = DATA_DIR / "fx_history.json"
 # an AED figure is a USD figure times a constant — no series to fetch and no
 # date to resolve. Without this a UAE filer's ledger could not be replayed at
 # all, because frankfurter answers 404 for a base it has no series for.
-PEGS: dict[str, tuple[str, float]] = {"AED": ("USD", 3.6725)}
+#
+# The minor units are here for the same reason: a row typed in pence is a
+# hundredth of a pound, and no source quotes GBX.
+PEGS: dict[str, tuple[str, float]] = {
+    "AED": ("USD", 3.6725),
+    "GBX": ("GBP", 100.0),
+    "ZAC": ("ZAR", 100.0),
+    "ILA": ("ILS", 100.0),
+}
+
+# What the ECB publishes (frankfurter v1 `/currencies`), the euro included. A
+# pair inside it is always v1's; one with a leg outside it goes to v2.
+ECB = frozenset(
+    "AUD BRL CAD CHF CNY CZK DKK EUR GBP HKD HUF IDR ILS INR ISK JPY KRW MXN MYR "
+    "NOK NZD PHP PLN RON SEK SGD THB TRY USD ZAR".split()
+)
+# Quoted once and gone, still in v1's history: the kuna and the rouble, whose
+# old trades must keep the ECB rate of their day.
+_ECB_PAST = frozenset("BGN HRK RUB CYP EEK LTL LVL MTL ROL SIT SKK TRL".split())
+V2_URL = (
+    "https://api.frankfurter.dev/v2/rates"
+    "?from={start}&to={end}&base={base}&quotes={quote}"
+)
+# Every currency a rate can be had for: frankfurter v2's money (no coins, no
+# metals), what the ECB used to quote, and the pegs above.
+KNOWN = frozenset(
+    (
+        "AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL "
+        "BSD BTN BWP BYN BZD CAD CDF CHF CLP CMD CNH CNY COP CRC CUP CVE CZK DJF DKK "
+        "DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GGP GHS GIP GMD GNF GTQ GYD HKD HNL "
+        "HTG HUF IDR ILS IMP INR IQD IRR ISK JEP JMD JOD JPY KES KGS KHR KMF KPW KRW "
+        "KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR "
+        "MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR "
+        "RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL "
+        "THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF "
+        "XCD XCG XOF XPF YER ZAR ZMW ZWG "
+    ).split()
+) | ECB | _ECB_PAST | frozenset(PEGS)
+# How far back a single day looks for the last published rate.
+_LOOKBACK = timedelta(days=10)
+
+
+def _published_by_ecb(*codes: str) -> bool:
+    return all(c in ECB or c in _ECB_PAST for c in codes)
 
 
 def _peg(ccy: str) -> tuple[str, float]:
@@ -73,8 +119,10 @@ def spot(base: str, quote: str) -> tuple[float, str]:
     hit = _SPOT_CACHE.get((base, quote))
     if hit and time.monotonic() - hit[0] < _SPOT_TTL_S:
         return hit[1]
-    url = LATEST_URL.format(base=base, quote=quote)
-    result = _fetch(url, quote)
+    if _published_by_ecb(base, quote):
+        result = _fetch(LATEST_URL.format(base=base, quote=quote), quote)
+    else:
+        result = _fetch_day(_date.today().isoformat(), base, quote)
     _SPOT_CACHE[(base, quote)] = (time.monotonic(), result)
     return result
 
@@ -86,6 +134,28 @@ def usd_eur() -> tuple[float, str]:
 def _fetch(url: str, quote: str) -> tuple[float, str]:
     data = get_json(url, timeout=15)
     return float(data["rates"][quote]), data["date"]
+
+
+def _fetch_v2(start: str, end: str, base: str, quote: str) -> dict[str, float]:
+    """{day: rate} over [start, end] for a pair the ECB does not publish."""
+    url = V2_URL.format(start=start, end=end, base=base, quote=quote)
+    return {
+        row["date"]: float(row["rate"])
+        for row in get_json(url, timeout=30)
+        if row.get("quote") == quote and row.get("rate")
+    }
+
+
+def _fetch_day(day: str, base: str, quote: str) -> tuple[float, str]:
+    """(rate, the day it was published) at or before `day`."""
+    if _published_by_ecb(base, quote):
+        return _fetch(HISTORICAL_URL.format(date=day, base=base, quote=quote), quote)
+    start = (_date.fromisoformat(day) - _LOOKBACK).isoformat()
+    rates = _fetch_v2(start, day, base, quote)
+    if not rates:
+        raise LookupError(f"no {base}->{quote} rate published by {day}")
+    last = max(rates)
+    return rates[last], last
 
 
 # Historical rates never change, so the disk cache is loaded once per process
@@ -178,12 +248,33 @@ def _push() -> None:
         obs.warn("fx.persist_failed", error_type=type(exc).__name__, error=str(exc)[:300])
 
 
+# A rate answered for a day that has none of its own *yet*: today before the ECB
+# publishes (about 16:00 CET), or a day it is late with. It is the previous
+# day's, so it is kept here for a while and never in the history, where it
+# would stand in for the real one for good.
+_PENDING_TTL_S = 900.0
+_pending: dict[str, tuple[float, float]] = {}
+
+
+def _settled(day: str, published: str) -> bool:
+    """Whether the rate `published` that day is the final answer for `day`.
+
+    It is when it is `day`'s own, or when `day` is old enough that no rate can
+    still arrive for it: a weekend or a holiday, resolved to the business day
+    before. Four days clears a long weekend's late publication.
+    """
+    if published >= day:
+        return True
+    return day <= (_date.today() - timedelta(days=4)).isoformat()
+
+
 def rate_on(day: str | _date, base: str, quote: str) -> float:
     """ECB rate for `base`->`quote` on a given date (ISO 'YYYY-MM-DD').
 
     Weekends/holidays resolve to the prior published business day. Results are
     cached in data/fx_history.json keyed by the *requested* date, so historical
-    rates (which never change) are fetched at most once.
+    rates (which never change) are fetched at most once. A day whose rate is
+    not out yet reads the last one published, and is asked again later.
     """
     base, quote = base.upper(), quote.upper()
     if base == quote:
@@ -198,8 +289,14 @@ def rate_on(day: str | _date, base: str, quote: str) -> float:
     cache = _cache()
     if key in cache:
         return cache[key]
-    url = HISTORICAL_URL.format(date=day, base=base, quote=quote)
-    rate, _ = _fetch(url, quote)
+    held = _pending.get(key)
+    if held and time.monotonic() - held[0] < _PENDING_TTL_S:
+        return held[1]
+    rate, published = _fetch_day(day, base, quote)
+    if not _settled(day, published):
+        _pending[key] = (time.monotonic(), rate)
+        return rate
+    _pending.pop(key, None)
     cache[key] = rate
     _save_cache(cache)
     return rate
@@ -225,10 +322,16 @@ def rates_range(start: str, end: str, base: str, quote: str) -> dict[str, float]
     with _range_lock:
         hit = _range_memo.get(key)
     if hit is not None:
-        return hit
-    url = RANGE_URL.format(start=start, end=end, base=base, quote=quote)
+        fresh = time.monotonic() - hit[0] < _PENDING_TTL_S
+        if fresh or _settled(end, max(hit[1], default="")):
+            return hit[1]
     try:
-        data = get_json(url, timeout=30)
+        if _published_by_ecb(base, quote):
+            url = RANGE_URL.format(start=start, end=end, base=base, quote=quote)
+            data = get_json(url, timeout=30)
+            rates = {d: float(v[quote]) for d, v in data["rates"].items()}
+        else:
+            rates = _fetch_v2(start, end, base, quote)
     except Exception as exc:
         # Frankfurter down (a 522 for two hours on 2026-11-04) took every
         # foreign row out of every book it was asked for. The rates already
@@ -247,10 +350,9 @@ def rates_range(start: str, end: str, base: str, quote: str) -> dict[str, float]
             error=str(exc)[:300],
         )
         return rates
-    rates = {d: float(v[quote]) for d, v in data["rates"].items()}
     _keep_range(rates, base, quote)
     with _range_lock:
-        _range_memo[key] = rates
+        _range_memo[key] = (time.monotonic(), rates)
         while len(_range_memo) > _RANGE_MEMO_MAX:
             _range_memo.pop(next(iter(_range_memo)))
     return rates
@@ -260,14 +362,17 @@ def _keep_range(rates: dict[str, float], base: str, quote: str) -> None:
     """File a range's business days in the per-date history, for `_kept_range`.
 
     Same keys `rate_on` writes, and the same figures it would fetch for those
-    days, so the two never disagree. Saved only when a day is new.
+    days, so the two never disagree. Saved only when a day is new, or was kept
+    wrong: a trade dated today used to file yesterday's rate as today's, and
+    the published series is what corrects it.
     """
     cache = _cache()
-    new = {
-        f"{day}:{base}:{quote}": rate
-        for day, rate in rates.items()
-        if f"{day}:{base}:{quote}" not in cache
-    }
+    new = {}
+    for day, rate in rates.items():
+        k = f"{day}:{base}:{quote}"
+        kept = cache.get(k)
+        if kept is None or abs(kept - rate) > 1e-9 * abs(rate):
+            new[k] = rate
     if not new:
         return
     cache.update(new)
@@ -297,10 +402,10 @@ def _kept_range(start: str, end: str, base: str, quote: str) -> dict[str, float]
 
 # One answer per exact range request, for the process. `book_history` asks
 # for the same span — first trade to today — every time a book is repriced,
-# and a range that ends today is the same answer until tomorrow, when the end
-# date changes and so does the key. Shared, not copied: callers wrap it in a
-# Series and never write into it.
-_range_memo: dict[tuple[str, str, str, str], dict[str, float]] = {}
+# and a range that ends today is the same answer once today's rate is in it;
+# until then it is asked again every `_PENDING_TTL_S`. Shared, not copied:
+# callers wrap it in a Series and never write into it.
+_range_memo: dict[tuple[str, str, str, str], tuple[float, dict[str, float]]] = {}
 _range_lock = threading.Lock()
 _RANGE_MEMO_MAX = 64
 
@@ -339,7 +444,9 @@ def prefetch(pairs: Iterable[tuple[str, str]], quote: str = "EUR") -> None:
         business_days = sorted(rates)
         for d in missing:
             prior = [bd for bd in business_days if bd <= d]
-            if prior:
+            if prior and not _settled(d, prior[-1]):
+                _pending[f"{d}:{ccy}:{quote}"] = (time.monotonic(), rates[prior[-1]])
+            elif prior:
                 cache[f"{d}:{ccy}:{quote}"] = rates[prior[-1]]
                 dirty = True
     if dirty:

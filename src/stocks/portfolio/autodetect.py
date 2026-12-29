@@ -548,7 +548,7 @@ def read(filename: str, data: bytes, provider: Provider | None = None,
         "model_read": model_read,
         "declined": _summarise(declined),
     }
-    if winner.recognised:
+    if winner.recognised or winner.holdings:
         obs.event("import.read", **fields)
     else:
         obs.warn("import.read", **fields)

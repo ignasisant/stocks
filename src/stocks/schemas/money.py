@@ -92,10 +92,11 @@ class DividendYear(BaseModel):
     withheld: float
     net: float
     creditable: float = Field(
-        description="Foreign tax creditable at home, capped at the treaty rate."
+        description="Foreign tax creditable in Spain, capped at the rate of its treaty "
+        "with the issuer's country. Spanish withholding is not in it."
     )
     reclaimable: float = Field(
-        description="Withholding above the cap — reclaim from the source country."
+        description="Foreign withholding above that cap: reclaim from the source country."
     )
     estimated_gross: float | None = Field(
         default=None, description="What the shares were entitled to that year."

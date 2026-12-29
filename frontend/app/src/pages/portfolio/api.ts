@@ -90,8 +90,10 @@ export type Attribution = {
   fees: number;
   /** Zero unless something could not be placed (a name carried at cost). */
   other: number;
+  /** The dividends leaving as cash (<= 0): in the result, not in the end value. */
+  paid_out: number;
   end_value: number | null;
-  /** What the window made: end - start - net deposits. */
+  /** What the window made: every step but the deposits and `paid_out`. */
   result: number | null;
   contributors: AttributionMover[];
   detractors: AttributionMover[];

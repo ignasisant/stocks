@@ -259,6 +259,7 @@ export type Attribution = {
   "dividends": number;
   "fees": number;
   "other": number;
+  "paid_out": number;
   "end_value": number | null;
   "result": number | null;
   "contributors": AttributionMover[];
