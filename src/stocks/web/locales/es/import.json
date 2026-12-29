@@ -183,6 +183,8 @@
   "import.skip_reversal_note": "el bróker anuló el pago, así que no se anota ninguna de las dos líneas",
   "import.skip_reversal_alone": "Dividendos anulados",
   "import.skip_reversal_alone_note": "el pago que anula no está en este archivo; borra ese dividendo si está en tu cartera",
+  "import.skip_reversal_booked": "Dividendos anulados",
+  "import.skip_reversal_booked_note": "el pago que anula ya está en tu cartera: borra ese dividendo a mano",
   "import.skip_tax_reversed": "Retenciones anuladas",
   "import.skip_tax_reversed_note": "el bróker devolvió este impuesto, así que no se aplica",
   "import.skip_split": "Splits",

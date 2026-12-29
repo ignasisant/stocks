@@ -44,9 +44,14 @@ if TYPE_CHECKING:
     from stocks.llm import Provider
 
 # What the ledger accepts as a symbol: bare ("AAPL"), suffixed ("MC.PA",
-# "BRK-B"). Deliberately NOT the ISIN shape validate.py also tolerates — an
-# ISIN is a label to resolve here, not an answer.
-SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9]{0,5}([.\-][A-Z0-9]{1,4})?$")
+# "BRK-B"), a share class on a foreign venue ("RCI-B.TO"), and a numbered
+# listing with its venue ("0700.HK", "7203.T"). A number alone is an account
+# or order id, never a symbol. Deliberately NOT the ISIN shape validate.py
+# also tolerates — an ISIN is a label to resolve here, not an answer.
+SYMBOL_RE = re.compile(
+    r"^(?:[A-Z][A-Z0-9]{0,5}(?:-[A-Z0-9]{1,4})?(?:\.[A-Z0-9]{1,4})?"
+    r"|[0-9][A-Z0-9]{0,5}\.[A-Z]{1,4})$"
+)
 
 _ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 

@@ -61,10 +61,25 @@ def test_counts_what_the_assistant_really_sends(pair):
         _same(pair, file.read_text())
 
 
+# Characters this Python's Unicode table knows. A code point assigned later is
+# a letter to whichever library has the newer table and nothing to the other,
+# so the two split around it differently (`bpe` docstring).
+_ASSIGNED = st.characters(exclude_categories=["Cn"])
+
+
 @settings(max_examples=150, deadline=None)
-@given(text=st.text(max_size=60))
+@given(text=st.text(_ASSIGNED, max_size=60))
 def test_any_text_counts_the_same(pair, text):
     _same(pair, text)
+
+
+@given(char=st.characters(categories=["Cn"]), text=st.text(_ASSIGNED, max_size=20))
+@settings(max_examples=150, deadline=None)
+def test_a_character_newer_than_the_tables_costs_a_token_at_most(pair, char, text):
+    ours, theirs = pair
+    for whole in (char + text, text + char + "/A"):
+        real = len(theirs.encode(whole, disallowed_special=()))
+        assert abs(ours.count(whole) - real) <= 1
 
 
 def test_a_run_with_no_break_is_cut_not_quadratic(pair):

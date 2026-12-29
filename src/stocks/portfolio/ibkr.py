@@ -142,6 +142,10 @@ REVERSAL_ALONE = (
     "dividend reversal — the payment it cancels is not in this file; delete "
     "that dividend by hand if it is in your book"
 )
+REVERSAL_IN_BOOK = (
+    "dividend reversal — the payment it cancels is in your book; delete that "
+    "dividend by hand"
+)
 TAX_REVERSED = "withholding tax — reversed by the broker; not applied"
 
 # Two-letter country code, nine alphanumerics, check digit.
@@ -489,7 +493,8 @@ def _qualify_listings(result: ParseResult, venues: dict[str, str]) -> None:
 
     A no-op for a US book, where the bare symbol is the right one, and for any
     venue `_VENUE_SUFFIX` does not know. The skipped rows keep the symbol IBKR
-    printed: they are the audit trail of what the file said, not holdings.
+    printed: they are the audit trail of what the file said, not holdings. Two
+    kinds are compared with the book and take its label, below.
     """
     def listed(ticker: str) -> str:
         suffix = venues.get(ticker.upper())
@@ -504,9 +509,15 @@ def _qualify_listings(result: ParseResult, venues: dict[str, str]) -> None:
         tx.ticker = listed(tx.ticker)
     # A split row is still to be booked (`validate.resolve_splits`), under the
     # label its shares are held on.
+    # So is a reversal, and the payment it took out, by the book that may
+    # still hold that payment (`still_booked`).
     for row in result.skipped:
-        if row.get("reason") == SPLIT_ROW and row.get("ticker"):
+        if row.get("ticker") and row.get("reason") in (
+            SPLIT_ROW, REVERSAL_NETTED, REVERSAL_ALONE
+        ):
             row["ticker"] = listed(row["ticker"])
+    for _, gone in result.cancelled:
+        gone.ticker = listed(gone.ticker)
 
 
 # ------------------------------------------------------------------- sections
@@ -695,6 +706,7 @@ def net_reversals(result: ParseResult, reversals: list[dict]) -> None:
             continue
         gone = max(paid, key=lambda t: t.date)
         result.transactions = [t for t in result.transactions if t is not gone]
+        result.cancelled.append((back, gone))
         back["reason"] = REVERSAL_NETTED
 
     taxes = [r for r in result.skipped if r.get("type") == "withholding tax"]
@@ -714,6 +726,50 @@ def net_reversals(result: ParseResult, reversals: list[dict]) -> None:
             continue
         for row in (max(charged, key=lambda r: r.get("date", "")), refund):
             row["reason"] = TAX_REVERSED
+
+
+def still_booked(result: ParseResult, book: list[Transaction]) -> int:
+    """Mark each reversal whose cancelled payment `book` still holds.
+
+    A statement imported before reversals were read left both payments in the
+    book, the cancelled one and the corrected one, and nothing in the ledger
+    tells them apart: only the statement does. The cancelled payment is the
+    broker's own row of that security, currency, day and amount, when the book
+    holds more of them than this file keeps. A reversal with no payment in the
+    file is looked for on its own day. Returns how many were marked; the rows
+    are the reader's to delete (`REVERSAL_IN_BOOK`), so a marked reversal
+    carries the day and the amount of the payment it names.
+    """
+    from stocks.portfolio.fees import broker_of
+    from stocks.portfolio.validate import _label
+
+    def same(t: Transaction, ticker: str, currency: str, day: str, paid: float):
+        return (
+            t.action == "dividend"
+            and _label(t.ticker) == _label(ticker)
+            and t.currency.upper() == currency.upper()
+            and t.date == day
+            and abs(t.price - paid) < 0.005
+        )
+
+    mine = [t for t in book if broker_of(t) == "ibkr"]
+    netted = {id(back): gone for back, gone in result.cancelled}
+    marked = 0
+    for back in result.skipped:
+        if back.get("reason") not in (REVERSAL_NETTED, REVERSAL_ALONE):
+            continue
+        gone = netted.get(id(back))
+        key = (
+            (gone.ticker, gone.currency, gone.date, gone.price) if gone else (
+                str(back.get("ticker", "")), str(back.get("currency", "")),
+                str(back.get("date", "")), -float(back.get("amount") or 0.0))
+        )
+        kept = sum(same(t, *key) for t in result.transactions)
+        if sum(same(t, *key) for t in mine) > kept:
+            # The row to delete, as the book shows it: its day and what it paid.
+            back.update(reason=REVERSAL_IN_BOOK, date=key[2], amount=key[3])
+            marked += 1
+    return marked
 
 
 def _pair_withholding(result: ParseResult) -> None:

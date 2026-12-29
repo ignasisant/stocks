@@ -183,6 +183,8 @@
   "import.skip_reversal_note": "il broker ha annullato il pagamento, quindi nessuna delle due righe viene registrata",
   "import.skip_reversal_alone": "Dividendi stornati",
   "import.skip_reversal_alone_note": "il pagamento che annulla non è in questo file; elimina quel dividendo se è nel tuo portafoglio",
+  "import.skip_reversal_booked": "Dividendi annullati",
+  "import.skip_reversal_booked_note": "il pagamento annullato è già nel tuo portafoglio: elimina quel dividendo a mano",
   "import.skip_tax_reversed": "Ritenute stornate",
   "import.skip_tax_reversed_note": "il broker ha restituito questa imposta, quindi non viene applicata",
   "import.skip_split": "Frazionamenti azionari",
