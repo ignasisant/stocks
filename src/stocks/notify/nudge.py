@@ -22,7 +22,7 @@ from stocks import obs
 from stocks.notify import links, webpush
 from stocks.notify import render as render_mod
 from stocks.notify import weekly as weekly_mod
-from stocks.notify.render import delta, money
+from stocks.notify.render import delta, money, percent
 from stocks.notify.state import (
     forget_nudges,
     load_state,
@@ -121,15 +121,16 @@ def render(data: NudgeData, lang: str) -> dict:
     lines = [tr("nudge_away", days=str(data.days))]
     if data.total is not None:
         change = (
-            delta(data.week[0], data.week[1], data.currency) if data.week else "–"
+            delta(data.week[0], data.week[1], data.currency, lang)
+            if data.week else "–"
         )
         lines.append(tr(
-            "nudge_book", value=money(data.total, data.currency), change=change,
+            "nudge_book", value=money(data.total, data.currency, lang), change=change,
         ))
         if data.mover and data.mover[2] is not None:
             lines.append(tr(
                 "nudge_mover", ticker=data.mover[0],
-                pct=f"{float(data.mover[2]) * 100:+.1f}%",
+                pct=percent(float(data.mover[2]), lang, digits=1),
             ))
         page = links.PORTFOLIO
     else:

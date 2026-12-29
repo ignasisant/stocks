@@ -239,3 +239,13 @@ def test_ibkr_books_it_from_the_description():
 ])
 def test_the_lexicon_reads_it_before_dividend(cell):
     assert lexicon.action_of(cell) == RETURN_OF_CAPITAL
+
+
+def test_a_fee_kept_in_the_price_field_lists_its_amount():
+    def fee(**money):
+        return Transaction(
+            "2025-03-01", "", "fee", currency="EUR", note="degiro", **money
+        )
+
+    assert _cash_in(fee(fee=5.0), "EUR") == pytest.approx(5.0)
+    assert _cash_in(fee(price=5.0), "EUR") == pytest.approx(5.0)

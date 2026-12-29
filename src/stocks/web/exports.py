@@ -142,7 +142,10 @@ def tax_csv(
                 "ticker": sale.ticker,
                 "date": sale.sell_date,
                 "acquired": sale.buy_date,
-                "quantity": sale.quantity,
+                # Twelve decimals: every share or coin a broker prints,
+                # without the binary tail a lot split leaves behind
+                # (0.3 - 0.1 is 0.19999999999999998).
+                "quantity": round(sale.quantity, 12),
                 "cost": round(sale.cost, 6),
                 "proceeds": round(sale.proceeds, 6),
                 "gain": round(sale.gain, 6),
