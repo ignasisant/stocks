@@ -33,6 +33,7 @@ export function waterfallBars(
     ["dividends", data.dividends],
     ["fees", data.fees],
     ["other", data.other],
+    ["paid_out", data.paid_out],
   ];
   return [
     {

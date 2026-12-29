@@ -398,7 +398,7 @@ def _audit_fills(
 class Leg:
     """One ticker's share of the value path, kept for `attribution`.
 
-    `px` is the close in its ISO currency (pence already scaled), `rate` the
+    `px` is the printed close in its ISO currency (pence already scaled), `rate` the
     daily rate into `base`, both None when the name never had a usable series
     (carried at cost throughout). `marked` is True on days both exist.
     """
@@ -408,6 +408,8 @@ class Leg:
     px: pd.Series | None
     rate: pd.Series | None
     marked: pd.Series
+    # Dividends its shares were paid each day, in `base`; None for no payer.
+    paid: pd.Series | None = None
 
 
 class Legs(dict):
@@ -424,6 +426,46 @@ class Legs(dict):
         return self
 
 
+# Under this share of the price a step in the factor is a rounding digit of the
+# adjusted close, not a payment.
+_PAID_FLOOR = 1e-5
+
+
+def printed_factors(
+    printed: dict[str, pd.Series], adjusted: dict[str, pd.Series]
+) -> dict[str, pd.Series]:
+    """ticker -> printed close / dividend-adjusted close, one per day, for the
+    names whose two series differ: the ones that paid something."""
+    out: dict[str, pd.Series] = {}
+    for ticker, adj in adjusted.items():
+        raw = printed.get(ticker)
+        if raw is None:
+            continue
+        ratio = (raw / adj.where(adj > 0)).dropna()
+        if not ratio.empty and (ratio - 1).abs().max() > _PAID_FLOOR:
+            ratio.index = naive_dates(ratio.index)
+            out[ticker] = ratio[~ratio.index.duplicated(keep="last")]
+    return out
+
+
+def _as_printed(
+    px: pd.Series, factor: pd.Series | None
+) -> tuple[pd.Series, pd.Series | None]:
+    """(printed closes, dividend per share on each ex-date) of adjusted `px`.
+
+    Yahoo scales every close before an ex-date by 1 - dividend/previous close,
+    so the step in the factor gives the dividend back.
+    """
+    if factor is None:
+        return px, None
+    # A live bar past the factor's last day has nothing left to adjust for.
+    k = factor.reindex(px.index).ffill().bfill()
+    printed = px * k
+    share = 1 - k / k.shift(1)
+    per_share = np.where(share > _PAID_FLOOR, printed.shift(1) * share, 0.0)
+    return printed, pd.Series(per_share, index=px.index)
+
+
 def injected_vs_value(
     transactions,
     closes: dict[str, pd.Series],
@@ -431,6 +473,7 @@ def injected_vs_value(
     to_base: ToBaseFn = None,
     base: str = "EUR",
     units: dict[str, tuple[str, float]] | None = None,
+    factors: dict[str, pd.Series] | None = None,
 ) -> pd.DataFrame:
     """Daily injected capital vs mark-to-market value of the book, in `base`.
 
@@ -446,8 +489,18 @@ def injected_vs_value(
     (like a delisted ORGN) a stray quote outside the holding window — are
     carried at cost (cumulative net invested): no fake loss, no mark-to-market
     either.
-    Columns: injected, value, pnl_pct. Tickers ever carried at cost
+    Columns: injected, value, pnl_pct, paid. Tickers ever carried at cost
     while held are listed in df.attrs['carried_at_cost'].
+
+    `factors` is each payer's printed close over its adjusted one, day by day
+    (`printed_factors`). With it a holding is worth what it traded at, the
+    money its buys were paid in, and the dividends the adjustment stood for
+    come out as cash in `paid`: gross, on the ex-date, on the shares held the
+    day before. Marking bought-at-print shares at an adjusted close booked a
+    loss on every buy, of all the dividends still to come. Read off the
+    prices rather than the ledger, because many imports carry no dividend rows
+    and their books would lose the income. A name without a factor is marked
+    at `closes` as they are and pays nothing.
 
     `base` is the reporting currency and is read, not assumed: this used to
     test each holding's currency against a literal "EUR", which for a book
@@ -471,16 +524,19 @@ def injected_vs_value(
     units = units or {}
 
     value = pd.Series(0.0, index=idx)
+    paid = pd.Series(0.0, index=idx)
     carried: list[str] = []
     legs: dict[str, Leg] = {}
     for ticker in shares.columns:
         held = shares[ticker] > 0
         mtm = None
         leg_px = leg_rate = None
+        leg_paid = None
         px = closes.get(ticker)
         if px is not None and not px.empty:
             px = px.copy()
             px.index = naive_dates(px.index)
+            px, per_share = _as_printed(px, (factors or {}).get(ticker))
             px = px.reindex(idx).ffill()
             ccy, scale = units.get(ticker) or ((ccy_of.get(ticker) or base), 1.0)
             ccy = ccy.upper()
@@ -495,6 +551,12 @@ def injected_vs_value(
                     rate = rate.reindex(idx).ffill().bfill()
                     mtm = shares[ticker] * px * rate
                     leg_px, leg_rate = px, rate
+                    if per_share is not None:
+                        got = per_share.reindex(idx).fillna(0.0) * scale * rate
+                        got = (shares[ticker].shift(1) * got).fillna(0.0)
+                        if got.any():
+                            leg_paid = got
+                            paid += got
         # Held days with no quote fall back to cost, never below zero.
         gap = held if mtm is None else (mtm.isna() & held)
         part = pd.Series(0.0, index=idx)
@@ -515,6 +577,7 @@ def injected_vs_value(
                 if mtm is not None and leg_px is not None and leg_rate is not None
                 else pd.Series(False, index=idx)
             ),
+            paid=leg_paid,
         )
 
     injected = (
@@ -523,7 +586,9 @@ def injected_vs_value(
     pct = pd.Series(float("nan"), index=idx)
     mask = injected > 0
     pct[mask] = value[mask] / injected[mask] - 1
-    df = pd.DataFrame({"injected": injected, "value": value, "pnl_pct": pct})
+    df = pd.DataFrame(
+        {"injected": injected, "value": value, "pnl_pct": pct, "paid": paid}
+    )
     df.attrs["carried_at_cost"] = carried
     df.attrs["legs"] = Legs(legs)
     return df
@@ -537,15 +602,10 @@ def flow_series(
 ) -> pd.Series:
     """Net external cash flow per date in `base`: buys +, sells −.
 
-    A dividend is deliberately NOT a flow here, and that is the opposite of
-    what the textbook says — because the value path these flows are measured
-    against is not a textbook one. `load_closes` fetches `auto_adjust=True`
-    bars, so every close before an ex-date is scaled down by that dividend:
-    the series is already a total return, and the payment shows up in it as a
-    drop that never happens rather than as cash leaving. Counting it as a
-    withdrawal on top credited it twice — measured on a real book, a KO close
-    six months back sits 1.25% under its traded price, and a year of that is a
-    year of return nobody earned. A broker transfer is not cash at
+    Trades only: what was put in and taken out, the money `injected` counts.
+    A dividend is cash leaving the book too, and a return has to be told, but
+    it is not a sale the reader made: `cash_flows` nets it in for the returns.
+    A broker transfer is not cash at
     all: matched legs net out (stocks.portfolio.transfers) so the
     return is untouched by the move, and an unmatched arrival reads as the
     contribution it is. Leave `tickers` unset when
@@ -568,6 +628,28 @@ def flow_series(
     s = pd.Series(flows, dtype=float).sort_index()
     s.index = pd.to_datetime(s.index)
     return s
+
+
+def paid_out(hist: pd.DataFrame) -> pd.Series:
+    """The dividends each day of `hist` paid (`injected_vs_value`), zeros for
+    a frame built without them."""
+    if "paid" in hist:
+        return hist["paid"].fillna(0.0)
+    return pd.Series(0.0, index=hist.index)
+
+
+def cash_flows(flows: pd.Series, hist: pd.DataFrame) -> pd.Series:
+    """`flow_series` with the dividends taken out: the flows a return is
+    measured on. `hist`'s value is at printed closes, which drop by the
+    dividend on its ex-date, so the cash has to be seen leaving or the drop
+    reads as a loss."""
+    paid = paid_out(hist)
+    paid = paid[paid != 0]
+    if paid.empty:
+        return flows
+    if flows.empty:
+        return -paid
+    return flows.sub(paid, fill_value=0.0)
 
 
 def time_weighted_returns(value: pd.Series, flows: pd.Series) -> pd.Series:
@@ -608,7 +690,7 @@ def money_weighted_return(
 
     Investor cash flows: the book's value at the window start counts as the
     buy-in, every external flow inside the window lands on its date (`flows`
-    uses the flow_series convention — buys +, sells/dividends −), and the
+    uses the `cash_flows` convention — buys +, sells/dividends −), and the
     final value is the terminal payoff. Unlike the TWR, deposit/withdrawal
     *timing* moves this number: it answers "how did my money do", not "how
     did the strategy do". `start` before the first value falls back to the
@@ -658,11 +740,35 @@ def money_weighted_return(
     return (lo + hi) / 2
 
 
+def _on_axis(amounts: pd.Series, axis: pd.DatetimeIndex) -> pd.Series:
+    """`amounts` summed onto the first `axis` day on or after their own."""
+    if amounts.empty:
+        return pd.Series(0.0, index=axis)
+    slot = axis.searchsorted(pd.DatetimeIndex(amounts.index), side="left")
+    keep = slot < len(axis)
+    return (
+        pd.Series(amounts.to_numpy()[keep], index=axis[slot[keep]])
+        .groupby(level=0)
+        .sum()
+        .reindex(axis, fill_value=0.0)
+    )
+
+
+def paid_on(paid: pd.Series | None, axis: pd.DatetimeIndex) -> pd.Series:
+    """The dividends paid after `axis` opens, on its own days."""
+    if paid is None or paid.empty or axis.empty:
+        return pd.Series(0.0, index=axis)
+    paid = paid.copy()
+    paid.index = naive_dates(paid.index)
+    return _on_axis(paid[(paid.index > axis[0]) & (paid != 0)], axis)
+
+
 def flow_matched_curves(
     value: pd.Series,
     flows: pd.Series,
     axis: pd.DatetimeIndex,
     returns: dict[str, pd.Series],
+    paid: pd.Series | None = None,
 ) -> tuple[pd.Series, pd.Series, dict[str, pd.Series]]:
     """The book and each alternative, fed the book's own cash on its own dates.
 
@@ -684,7 +790,9 @@ def flow_matched_curves(
 
     Every line is then read the same way: value over net money put in (the
     opening value plus the flows so far), minus one — "what my euros became"
-    against "what the same euros would have become there". NaN while nothing
+    against "what the same euros would have become there". The dividends the
+    book was `paid` are cash out of every account on the same day, and still
+    count in what each made. NaN while nothing
     is in. Returns (invested, book line, {name: shadow line}), all on `axis`.
     """
     axis = pd.DatetimeIndex(naive_dates(axis))
@@ -701,21 +809,15 @@ def flow_matched_curves(
         flows = flows.copy()
         flows.index = naive_dates(flows.index)
     later = flows[flows.index > start] if not flows.empty else flows
-    slot = axis.searchsorted(pd.DatetimeIndex(later.index), side="left")
-    keep = slot < len(axis)
-    daily = (
-        pd.Series(later.to_numpy()[keep], index=axis[slot[keep]])
-        .groupby(level=0)
-        .sum()
-        .reindex(axis, fill_value=0.0)
-        if len(later)
-        else pd.Series(0.0, index=axis)
-    )
+    daily = _on_axis(later, axis)
     invested = opening + daily.cumsum()
     live = invested > 1e-9
 
+    cash = paid_on(paid, axis)
+    banked = cash.cumsum()
+
     def line(path: pd.Series) -> pd.Series:
-        return (path / invested - 1).where(live)
+        return ((path + banked) / invested - 1).where(live)
 
     book = line(value.reindex(axis))
     shadows: dict[str, pd.Series] = {}
@@ -726,7 +828,7 @@ def flow_matched_curves(
         held, path = opening, []
         for day, f in daily.items():
             if day != start:
-                held = max(held * (1 + float(r[day])) + float(f), 0.0)
+                held = max(held * (1 + float(r[day])) + float(f) - float(cash[day]), 0.0)
             path.append(held)
         shadows[name] = line(pd.Series(path, index=axis))
     return invested, book, shadows

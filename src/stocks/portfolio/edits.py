@@ -49,6 +49,8 @@ from pathlib import Path
 from typing import Any, Literal
 
 from stocks import storage
+from stocks.data.fx import KNOWN
+from stocks.data.listing import quote_unit
 from stocks.portfolio import demo, mergers, positions, transfers, traspasos
 from stocks.portfolio.fees import broker_of
 from stocks.portfolio.ledger import ACTIONS, DB_PATH, Transaction, connect
@@ -320,9 +322,12 @@ def _row(raw: Any, *, tx_id: int | None) -> Transaction:
     fee = _number(raw.get("fee", 0), "fee")
     if action in _SHARES and quantity <= 0:
         raise EditError(f"a {action} needs a quantity above zero")
-    currency = str(raw.get("currency") or "USD").strip().upper()
-    if not (len(currency) == 3 and currency.isalpha()):
+    # Pence and the like are booked in the major unit, as the importers do.
+    currency, scale = quote_unit(str(raw.get("currency") or "USD"))
+    if currency not in KNOWN:
+        # One row no rate converts and no figure of the whole book can be read.
         raise EditError(f"{currency!r} is not a currency code")
+    price, fee = price * scale, fee * scale
     note = str(raw.get("note") or "").strip()[:1000]
     return Transaction(
         date=day, ticker=ticker, action=action, quantity=quantity, price=price,

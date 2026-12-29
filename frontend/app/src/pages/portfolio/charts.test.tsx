@@ -791,9 +791,10 @@ describe("waterfallBars", () => {
     contributions: 500,
     price: -200,
     fx: 0,
-    dividends: 0,
+    dividends: 40,
     fees: -5,
     other: 0,
+    paid_out: -40,
     end_value: 1295,
     contributors: [],
     detractors: [],
@@ -812,7 +813,9 @@ describe("waterfallBars", () => {
       "start",
       "contributions",
       "price",
+      "dividends",
       "fees",
+      "paid_out",
       "end",
     ]);
     const steps = out
