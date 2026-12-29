@@ -297,7 +297,7 @@ def recent_dividends(
     if not rows:
         return None
     if to_base is None:
-        prefetch((t.date, t.currency) for t in rows)
+        prefetch(((t.date, t.currency) for t in rows), quote=base)
         to_base = converter(base)
     total = sum(to_base(t.price - t.fee, t.currency, t.date) for t in rows)
     return float(total), len(rows)

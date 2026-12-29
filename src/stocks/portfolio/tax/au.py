@@ -214,7 +214,7 @@ class AuTaxPeriod(TaxPeriod):
     def notes(self) -> list[Note]:
         out: list[Note] = []
         if self.discount:
-            out.append(Note("discount_note", {"discount": f"{self.discount:,.0f}"}))
+            out.append(Note("discount_note", {"discount": round(self.discount)}))
         out += self.brought_notes()
         if self.deductible_loss and self.discount_gain:
             out.append(Note("loss_order_note"))

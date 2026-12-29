@@ -418,10 +418,11 @@ def prefetch(pairs: Iterable[tuple[str, str]], quote: str = "EUR") -> None:
     on any fetch failure the affected dates simply fall back to per-date
     `rate_on` lookups.
     """
-    quote = quote.upper()
+    # A pegged leg is looked up as its anchor's (`rate_on`), so warm that one.
+    quote = _peg(quote.upper())[0]
     wanted: dict[str, set[str]] = {}
     for day, ccy in pairs:
-        ccy = (ccy or "").upper()
+        ccy = _peg((ccy or "").upper())[0]
         if not ccy or ccy == quote:
             continue
         day = day.isoformat() if isinstance(day, _date) else str(day)[:10]

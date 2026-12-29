@@ -101,7 +101,7 @@ def by_broker(
     """Explicit ledger costs per broker, valued at each row's own date."""
     rows = [t for t in transactions if t.action in ("buy", "sell", "fee")]
     if to_base is None:
-        prefetch((t.date, t.currency) for t in rows)
+        prefetch(((t.date, t.currency) for t in rows), quote=base)
         to_base = converter(base)
     out: dict[str, BrokerFees] = {}
     for tx in rows:

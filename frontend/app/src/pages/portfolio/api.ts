@@ -216,7 +216,12 @@ export type TaxPeriod = {
   notes: TaxNote[];
 };
 
-type TaxNote = { key: string; kwargs: Record<string, string> };
+export type TaxNote = {
+  key: string;
+  kwargs: Record<string, string>;
+  // Absent on an answer kept from before the server sent it.
+  amounts?: Record<string, number>;
+};
 
 /** A foreign-asset reporting threshold (Modelo 720, FBAR…) — a flag, not a verdict. */
 export type TaxFlag = {

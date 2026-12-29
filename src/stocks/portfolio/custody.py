@@ -75,7 +75,7 @@ def by_position(
     the same as `positions.build` (one request per currency, then cache hits).
     """
     if to_base is None:
-        prefetch((t.date, t.currency) for t in transactions)
+        prefetch(((t.date, t.currency) for t in transactions), quote=base)
         to_base = converter(base)
     # Same one-label-per-security pass the tax replay runs, or a move between
     # brokers would show the shares at both of them (stocks.portfolio.transfers).

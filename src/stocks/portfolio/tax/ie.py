@@ -147,6 +147,8 @@ class IeTaxPeriod(TaxPeriod):
     @property
     def exemption(self) -> float:
         """Personal exemption actually used — capped by the net gain."""
+        if self.is_month:
+            return 0.0
         return min(PERSONAL_EXEMPTION, self._chargeable)
 
     @property
@@ -166,6 +168,8 @@ class IeTaxPeriod(TaxPeriod):
     @property
     def net_taxable(self) -> float:
         """Everything the two rates are applied to this year."""
+        if self.is_month:
+            return self.result
         return self.share_taxable + max(0.0, self.fund_gain)
 
     @property
@@ -198,32 +202,32 @@ class IeTaxPeriod(TaxPeriod):
     def notes(self) -> list[Note]:
         out: list[Note] = []
         if self.exemption:
-            out.append(Note("exemption_note", {"used": f"{self.exemption:,.0f}"}))
+            out.append(Note("exemption_note", {"used": round(self.exemption)}))
         out += self.brought_notes()
         if self.wasted_exemption and self.share_gain:
             out.append(
                 Note("wasted_exemption_note",
-                     {"wasted": f"{self.wasted_exemption:,.0f}"})
+                     {"wasted": round(self.wasted_exemption)})
             )
         if self.share_disallowed:
             out.append(
                 Note("four_week_note",
-                     {"deferred": f"{self.share_disallowed:,.0f}"})
+                     {"deferred": round(self.share_disallowed)})
             )
         if self.recovered_loss:
             out.append(
-                Note("recovered_note", {"recovered": f"{self.recovered_loss:,.0f}"})
+                Note("recovered_note", {"recovered": round(self.recovered_loss)})
             )
         if self.fund_gain:
             out.append(Note(
                 "fund_note",
                 {
-                    "gain": f"{self.fund_gain:,.0f}",
+                    "gain": round(self.fund_gain),
                     "rate": f"{exit_tax_rate(self.year) * 100:.0f}",
                 },
             ))
         if self.fund_loss:
-            out.append(Note("fund_loss_note", {"loss": f"{self.fund_loss:,.0f}"}))
+            out.append(Note("fund_loss_note", {"loss": round(self.fund_loss)}))
         elif not self.funds_classified:
             out.append(Note("funds_unclassified_note"))
         if self.carryforward_loss:
@@ -282,6 +286,24 @@ def fiscal_period(
         period, blocked_filter=lambda s: not _is_fund(s.ticker, cfg)
     )
     return out
+
+
+def deferrals(
+    realized: list[RealizedSale],
+    buy_dates: Acquisitions,
+    settings: TaxSettings | None = None,
+) -> dict[int, tuple[float, float]]:
+    """id(sale) -> (loss restricted, earlier restricted loss it unlocks).
+
+    Shares only. A fund's loss is no deferral: it is never allowed at all.
+    """
+    cfg = settings or TaxSettings()
+    blocks = repurchases(realized, buy_dates, WINDOW)
+    return {
+        id(s): (blocks.disallowed(s), blocks.unlocked.get(id(s), 0.0))
+        for s in realized
+        if not _is_fund(s.ticker, cfg)
+    }
 
 
 def reporting_flags(

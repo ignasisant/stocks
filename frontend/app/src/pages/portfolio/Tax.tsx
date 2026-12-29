@@ -19,7 +19,7 @@ import { get } from "../../shell/api";
 import { useApi } from "../../shell/useApi";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useLang, useT } from "../../shell/i18n";
-import { useTaxWords } from "./taxWords";
+import { noteSlots, useTaxWords } from "./taxWords";
 import { TickerCell, TickerCell as Cell } from "../../shell/tickers";
 import type { TaxFlag, TaxPeriod, TaxReport, TaxSale } from "./api";
 import { jurisdictionLabel } from "./format";
@@ -490,7 +490,9 @@ function Report({ report }: { report: TaxReport }) {
               carries none: every note is about one year. */}
           {total
             ? null
-            : selected.notes.map((note) => words.say(note.key, note.kwargs)).join("")}
+            : selected.notes
+                .map((note) => words.say(note.key, noteSlots(note, money, lang)))
+                .join("")}
           {total || report.jurisdiction !== "es"
             ? null
             : ` = ${money(selected.net_taxable) ?? ""}`}

@@ -283,25 +283,25 @@ class EsTaxPeriod(TaxPeriod):
         out: list[Note] = []
         if self.disallowed_loss:
             out.append(
-                Note("deferred_note", {"deferred": f"{self.disallowed_loss:,.0f}"})
+                Note("deferred_note", {"deferred": round(self.disallowed_loss)})
             )
         if self.recovered_loss:
             out.append(
-                Note("recovered_note", {"recovered": f"{self.recovered_loss:,.0f}"})
+                Note("recovered_note", {"recovered": round(self.recovered_loss)})
             )
         if self.dividends:
             out.append(
-                Note("dividends_note", {"dividends": f"{self.dividends:,.0f}"})
+                Note("dividends_note", {"dividends": round(self.dividends)})
             )
         if self.custody_costs:
-            out.append(Note("custody_note", {"costs": f"{self.custody_costs:,.2f}"}))
+            out.append(Note("custody_note", {"costs": round(self.custody_costs, 2)}))
         if self.brought_forward:
             out.append(
-                Note("brought_note", {"brought": f"{self.brought_forward:,.0f}"})
+                Note("brought_note", {"brought": round(self.brought_forward)})
             )
         if self.cross_offset:
             out.append(
-                Note("cross_offset_note", {"offset": f"{self.cross_offset:,.0f}"})
+                Note("cross_offset_note", {"offset": round(self.cross_offset)})
             )
         return out
 

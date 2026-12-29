@@ -53,7 +53,7 @@ def unbooked_dividends(db: str, mtime: float, base: str = "EUR") -> list[tuple]:
 
     txs, _history, payments = _entitled(db, mtime, base)
     missing = div.unbooked(payments, txs)
-    prefetch((p.ex_date, p.currency) for p in missing)
+    prefetch(((p.ex_date, p.currency) for p in missing), quote=base)
     to_base = converter(base)
     out: list[tuple] = []
     for p in reversed(missing):

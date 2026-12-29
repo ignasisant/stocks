@@ -151,11 +151,15 @@ class UkTaxPeriod(TaxPeriod):
     @property
     def allowance(self) -> float:
         """Annual Exempt Amount actually used — capped by the net gain."""
+        if self.is_month:
+            return 0.0
         return min(allowance_for(self.year), max(0.0, self._net))
 
     @property
     def net_taxable(self) -> float:
         """Net gain after losses, earlier years' included, and the AEA."""
+        if self.is_month:
+            return self.result
         return max(0.0, self._net - self.allowance - self.brought_forward)
 
     @property
@@ -184,16 +188,16 @@ class UkTaxPeriod(TaxPeriod):
     def notes(self) -> list[Note]:
         out: list[Note] = []
         if self.allowance:
-            out.append(Note("allowance_note", {"used": f"{self.allowance:,.0f}"}))
+            out.append(Note("allowance_note", {"used": round(self.allowance)}))
         out += self.brought_notes()
         if self.wasted_allowance and self.realized_gain:
             out.append(
                 Note("wasted_allowance_note",
-                     {"wasted": f"{self.wasted_allowance:,.0f}"})
+                     {"wasted": round(self.wasted_allowance)})
             )
         if self.proceeds_total > PROCEEDS_REPORTING_TEST:
             out.append(
-                Note("proceeds_test_note", {"proceeds": f"{self.proceeds_total:,.0f}"})
+                Note("proceeds_test_note", {"proceeds": round(self.proceeds_total)})
             )
         if self.carryforward_loss:
             out.append(Note("carryforward_note"))

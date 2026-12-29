@@ -73,7 +73,7 @@ def by_year(
     kinds = ("dividend", RETURN_OF_CAPITAL) if capital else ("dividend",)
     dividends = [t for t in transactions if t.action in kinds]
     if to_base is None:
-        prefetch((t.date, t.currency) for t in dividends)
+        prefetch(((t.date, t.currency) for t in dividends), quote=base)
         to_base = converter(base)
     resolve = cache(issuers.line)
     years: dict[int, DividendYear] = {}
@@ -104,7 +104,7 @@ def payments(
     """
     paid = [t for t in transactions if t.action == "dividend" or _custody(t)]
     if to_base is None:
-        prefetch((t.date, t.currency) for t in paid)
+        prefetch(((t.date, t.currency) for t in paid), quote=base)
         to_base = converter(base)
     resolve = cache(issuers.line)
     return [_payment(t, to_base, resolve) for t in paid]
@@ -406,7 +406,7 @@ def estimate_by_year(
 ) -> dict[int, EstimatedYear]:
     """Aggregate estimated payments per calendar year, valued at the ex-date."""
     if to_base is None:
-        prefetch((p.ex_date, p.currency) for p in payments)
+        prefetch(((p.ex_date, p.currency) for p in payments), quote=base)
         to_base = converter(base)
     years: dict[int, EstimatedYear] = {}
     for p in payments:
@@ -561,7 +561,7 @@ def forward_totals(
     """
     ref = ref or _date.today().isoformat()
     if to_base is None:
-        prefetch((ref, f.currency) for f in forward)
+        prefetch(((ref, f.currency) for f in forward), quote=base)
         to_base = converter(base)
     return {f.ticker: to_base(f.gross, f.currency, ref) for f in forward}
 
@@ -690,7 +690,7 @@ def ledger_calendar(
         and shares_before(timeline, t.ticker, _bump(ref_day.isoformat())) > 0
     ]
     if to_base is None:
-        prefetch((t.date, t.currency) for t in paid)
+        prefetch(((t.date, t.currency) for t in paid), quote=base)
         to_base = converter(base)
     rows = [
         (

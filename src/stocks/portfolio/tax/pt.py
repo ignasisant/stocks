@@ -198,13 +198,13 @@ class PtTaxPeriod(TaxPeriod):
     def notes(self) -> list[Note]:
         out: list[Note] = [Note("flat_rate_note")]
         if abs(self.excluded) >= 0.5:
-            out.append(Note("exclusion_note", {"excluded": f"{self.excluded:,.0f}"}))
+            out.append(Note("exclusion_note", {"excluded": round(self.excluded)}))
         if self.crypto_net:
-            out.append(Note("crypto_note", {"net": f"{self.crypto_net:,.0f}"}))
+            out.append(Note("crypto_note", {"net": round(self.crypto_net)}))
         short, _ = self._buckets()
         if self.aggregated:
             out.append(
-                Note("aggregation_note", {"short": f"{short:,.0f}"})
+                Note("aggregation_note", {"short": round(short)})
             )
             out.append(Note("solidarity_note"))
         elif short:
@@ -212,8 +212,8 @@ class PtTaxPeriod(TaxPeriod):
                 Note(
                     "short_term_note",
                     {
-                        "short": f"{short:,.0f}",
-                        "threshold": f"{top_bracket_for(self.year):,.0f}",
+                        "short": round(short),
+                        "threshold": round(top_bracket_for(self.year)),
                     },
                 )
             )

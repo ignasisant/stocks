@@ -86,10 +86,14 @@ class Kpi:
 
 @dataclass(frozen=True)
 class Note:
-    """A localized sentence the UI appends under the KPIs."""
+    """A localized sentence the UI appends under the KPIs.
+
+    A slot holding money is a number, for the reader's own separators and
+    currency mark; anything else (a year, a rate) is text.
+    """
 
     key: str
-    kwargs: dict[str, str] = field(default_factory=dict)
+    kwargs: Mapping[str, str | float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -199,13 +203,24 @@ class TaxPeriod:
 
     # ---------------------------------------------------------- common maths
     @property
+    def is_month(self) -> bool:
+        """A slice of the year. Allowances are the year's: taken off every
+        month, one allowance would count twelve times."""
+        return len(self.period) > 4
+
+    @property
+    def result(self) -> float:
+        """Gains less the losses that count, before anything annual."""
+        return self.realized_gain - self.deductible_loss - self.recovered_loss
+
+    @property
     def deductible_loss(self) -> float:
         return self.realized_loss - self.disallowed_loss
 
     @property
     def net_taxable(self) -> float:
         """Net taxable result (may be negative -> carryforward)."""
-        return self.realized_gain - self.deductible_loss - self.recovered_loss
+        return self.result
 
     @property
     def open_gains(self) -> float:
@@ -235,7 +250,7 @@ class TaxPeriod:
         """The earlier years' losses, where any came off this year's base."""
         if self.brought_forward < 0.5:
             return []
-        return [Note("brought_note", {"brought": f"{self.brought_forward:,.0f}"})]
+        return [Note("brought_note", {"brought": round(self.brought_forward)})]
 
     # ------------------------------------------------------------ UI surface
     # Chart series are shared: gains up, deductible losses and recovered
@@ -538,6 +553,8 @@ class Repurchases:
     blocked: dict[int, float] = field(default_factory=dict)
     # (blocked sale, sell date of the replacement that freed it, loss freed).
     freed: list[tuple[RealizedSale, str, float]] = field(default_factory=list)
+    # id(replacement sale) -> the earlier losses that selling it unlocked.
+    unlocked: dict[int, float] = field(default_factory=dict)
 
     def disallowed(self, sale: RealizedSale) -> float:
         """The part of this sale's loss the repurchase rule blocks."""
@@ -722,7 +739,9 @@ def _match(
             freed = min(blk.left, budget)
             blk.left -= freed
             budget -= freed
-            out.freed.append((blk.sale, r.sell_date, freed / blk.units * -blk.sale.gain))
+            back = freed / blk.units * -blk.sale.gain
+            out.freed.append((blk.sale, r.sell_date, back))
+            out.unlocked[id(r)] = out.unlocked.get(id(r), 0.0) + back
 
 
 def flag(
