@@ -9,7 +9,15 @@ from datetime import date
 import pytest
 
 from stocks import ratelimit
-from stocks.chat import conversations, engine, hybrid, knowledge, support, tools
+from stocks.chat import (
+    conversations,
+    engine,
+    hybrid,
+    knowledge,
+    support,
+    toolbox,
+    tools,
+)
 from stocks.i18n import translate
 from stocks.portfolio.ledger import Transaction, add
 from stocks.web import feedback
@@ -358,3 +366,29 @@ def test_a_how_to_the_router_calls_support_keeps_its_own_answer(account, questio
     # The guide has two lines on each; their own document has the steps.
     assert support.build(question, db=account / "portfolio.db", prefs={},
                          routed=True) is None
+
+
+def test_a_plain_search_names_buttons_as_the_reader_sees_them_too(account):
+    # Prod eval 2026-12-28: the router calls this support, the importing
+    # document answers it, so there is no Case to carry the names — and the
+    # Spanish answer told the reader to press "Clear last import".
+    message = "me he equivocado de fichero al importar, ¿cómo lo deshago?"
+    assert support.build(message, db=account / "portfolio.db", prefs={},
+                         routed=True) is None
+    guide = knowledge.section(support.GUIDE, "My portfolio is empty")
+    assert "**Clear last import**" in guide.text
+    result = knowledge.block([guide])
+    for lang in ("es", "it"):
+        assert support.label("Clear last import", lang) in result
+    assert support.label("Send test notification", "es") not in result
+    # Ahead of the passages: the cap cuts a long result from its end.
+    assert result.index(support.label("Clear last import", "es")) < result.index(
+        guide.text)
+    long = toolbox._cap(knowledge.block([guide] * 12))
+    assert len(long) <= toolbox.MAX_RESULT_CHARS
+    assert support.label("Clear last import", "es") in long
+
+
+def test_a_search_that_names_no_button_carries_no_names():
+    quiet = next(p for p in knowledge.passages() if not support.named([p]))
+    assert knowledge.block([quiet]) == knowledge.HEADER + quiet.line()
