@@ -17,3 +17,13 @@ def test_bound_applies_language():
     n, p = bound("es")
     assert n(27246, 0) == "27.246"
     assert p(0.5) == "50,0%"
+
+
+def test_a_figure_that_rounds_to_nought_is_never_minus_nought():
+    assert fmt_num(-0.4, 0, "es") == "0"
+    assert fmt_num(-0.004, 2, "en") == "0.00"
+    assert fmt_pct(-0.00001, 2, "es") == "0,00%"
+    assert fmt_num(-0.5, 0, "en") == "0"  # banker's rounding, as the format rounds
+    assert fmt_num(-0.6, 0, "en") == "-1"
+    assert fmt_num(0.004, 2, "en", signed=True) == "0.00"
+    assert fmt_pct(-0.00001, 2, "es", signed=True) == "0,00%"

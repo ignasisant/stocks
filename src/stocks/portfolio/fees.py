@@ -93,13 +93,55 @@ def broker_of(tx: Transaction) -> str:
     return words[0].lower() if words else "manual"
 
 
+def _in_year(tx: Transaction, year: int | None) -> bool:
+    return year is None or tx.date.startswith(f"{year}-")
+
+
+def _rewards(transactions: list[Transaction]) -> set[int]:
+    """`id()` of the buys that are coins received, not coins bought.
+
+    A staking or learn reward is booked as a buy at that day's value beside a
+    zero-quantity dividend of the same value (crypto_map, revolut_crypto): the
+    buy is the cost basis of an income, and no broker executed it. Counted as
+    a trade it adds volume nobody paid a commission on, and the cost per euro
+    traded reads lower than it was. Told by that pairing rather than by the
+    note's wording, which each importer writes its own way.
+    """
+    income: dict[tuple[str, str, str], list[float]] = {}
+    for t in transactions:
+        if t.action == "dividend" and not t.quantity:
+            income.setdefault((t.date, t.ticker, t.note), []).append(t.price)
+    out: set[int] = set()
+    for t in transactions:
+        if t.action != "buy":
+            continue
+        values = income.get((t.date, t.ticker, t.note), [])
+        worth = t.quantity * t.price
+        for i, value in enumerate(values):
+            if abs(value - worth) <= max(0.01, abs(worth) * 1e-6):
+                del values[i]  # one income row answers for one buy
+                out.add(id(t))
+                break
+    return out
+
+
 def by_broker(
     transactions: list[Transaction],
     to_base: ToBase | None = None,
     base: str = "EUR",
+    year: int | None = None,
 ) -> dict[str, BrokerFees]:
-    """Explicit ledger costs per broker, valued at each row's own date."""
-    rows = [t for t in transactions if t.action in ("buy", "sell", "fee")]
+    """Explicit ledger costs per broker, valued at each row's own date.
+
+    `year` keeps one calendar year's rows. The whole ledger is still passed:
+    what a row is can depend on a row outside the year (see `_rewards`).
+    """
+    rewards = _rewards(transactions)
+    rows = [
+        t for t in transactions
+        if t.action in ("buy", "sell", "fee") and _in_year(t, year)
+        and id(t) not in rewards
+    ]
     if to_base is None:
         prefetch(((t.date, t.currency) for t in rows), quote=base)
         to_base = converter(base)
@@ -168,11 +210,18 @@ def spread_by_broker(
     bars: dict[str, pd.DataFrame],
     to_base: ToBase | None = None,
     base: str = "EUR",
+    year: int | None = None,
 ) -> dict[str, SpreadStats]:
-    """Execution-vs-midpoint cost per broker from daily unadjusted OHLC bars."""
+    """Execution-vs-midpoint cost per broker from daily unadjusted OHLC bars.
+
+    `year` keeps one calendar year's executions, measured against the whole
+    ledger's splits: a 2023 fill is on the scale a 2024 split left the bars on.
+    """
+    rewards = _rewards(transactions)
     trades = [
         t for t in transactions
         if t.action in ("buy", "sell") and t.quantity > 0 and t.price > 0
+        and _in_year(t, year) and id(t) not in rewards
     ]
     bar_ccy = {tk: _bar_currency(df) for tk, df in bars.items()}
     if to_base is None:

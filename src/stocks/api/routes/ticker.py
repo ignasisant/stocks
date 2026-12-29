@@ -2102,9 +2102,10 @@ def fund_fit(symbol: Symbol, account: Account, base: Base = None) -> FundFit:
             for t in loaders.ledger_state(db, mtime, ccy).txs
             if t.ticker in own or t.action == "split"
         ]
-        trades = [t for t in txs if t.action in ("buy", "sell")]
-        answer.trades = len(trades)
-        brokers = fees.by_broker(trades, base=ccy)
+        # The name's whole history, income rows included: that is how a coin
+        # received as a reward is told from one bought (`fees.by_broker`).
+        brokers = fees.by_broker(txs, base=ccy)
+        answer.trades = sum(b.trades for b in brokers.values())
         volume = sum(b.volume for b in brokers.values())
         if volume:
             answer.commission = sum(b.commission for b in brokers.values()) / volume

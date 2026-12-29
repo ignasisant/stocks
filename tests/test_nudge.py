@@ -83,11 +83,27 @@ def test_render_with_a_book_en():
     assert message["title"] == "MyBrainStock — still here"
     assert message["body"].splitlines() == [
         "9 days since your last visit.",
-        "Portfolio €104,820 · week +1,940 € (+1.89%).",
+        "Portfolio €104,820 · week +€1,940 (+1.89%).",
         "Biggest move: NVDA +8.1%.",
     ]
     assert message["url"] == "/portfolio"
     assert message["tag"] == "nudge"
+
+
+@pytest.mark.parametrize("lang", ["es", "it"])
+def test_a_comma_language_reads_its_own_separators(lang):
+    data = nudge.NudgeData(
+        days=9, number=1, total=48_230.4, week=(-1_234.5, -0.0251),
+        mover=("KO", -300.0, -0.031),
+    )
+    book, mover = nudge.render(data, lang)["body"].splitlines()[1:]
+    assert "48.230 €" in book and "-1.234 € (-2,51%)" in book
+    assert mover.endswith("KO -3,1%.")
+
+
+def test_a_week_that_rounds_to_nothing_is_not_a_loss():
+    data = nudge.NudgeData(days=9, number=1, total=48_230.4, week=(-0.4, -0.00001))
+    assert "week €0 (0.00%)" in nudge.render(data, "en")["body"]
 
 
 def test_render_empty_book_es_and_the_last_reminder_says_so():

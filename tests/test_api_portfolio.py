@@ -150,6 +150,32 @@ def test_fees_report_commission_and_spread_apart(client, book, monkeypatch):
     assert broker["measured"] == 3 and broker["skipped"] == 0
 
 
+def test_one_year_of_fees_is_measured_past_a_later_split(client, book, monkeypatch):
+    """`?year=` keeps that year's fills, on the scale a later split left the
+    bars on: a 2023 fill at 300 against a 2023 bar the 2024 split shows at 30."""
+    import pandas as pd
+
+    book(
+        [
+            Transaction("2023-05-02", "NVDA", "buy", 10, 300.0, "EUR", 2.0,
+                        note="degiro"),
+            Transaction("2024-06-10", "NVDA", "split", 10, 0.0, "EUR", 0.0),
+        ]
+    )
+    day = pd.DataFrame(
+        {"High": [31.0], "Low": [29.0]}, index=pd.to_datetime(["2023-05-02"])
+    )
+    patch_loaders(monkeypatch, "trade_bars", lambda db, mtime: {"NVDA": day})
+
+    payload = client.get(
+        "/v1/portfolio/fees", params={"account": EMAIL, "year": 2023}, headers=AUTH
+    ).json()
+    broker = payload["brokers"][0]
+    assert (broker["measured"], broker["skipped"]) == (1, 0)
+    assert payload["spread"] == pytest.approx(0.0)
+    assert payload["explicit"] == pytest.approx(2.0)
+
+
 def test_a_spread_that_beat_the_mid_never_lowers_the_cost(client, book, monkeypatch):
     """Fills better than the day's mid are reported, not netted off commission."""
     from stocks.portfolio import fees
@@ -160,7 +186,7 @@ def test_a_spread_that_beat_the_mid_never_lowers_the_cost(client, book, monkeypa
         "revolut", measured=3, measured_volume=1000.0, spread=-99.66
     )
     monkeypatch.setattr(
-        fees, "spread_by_broker", lambda txs, bars, base: {"revolut": beat}
+        fees, "spread_by_broker", lambda txs, bars, base, year: {"revolut": beat}
     )
 
     payload = client.get(
@@ -1676,6 +1702,32 @@ def test_the_tax_file_reconciles_with_the_tab(client, book):
         period["period"]: pytest.approx(period["realized_gain"])
         for period in tab["years"]
     }
+
+
+def test_the_tax_file_prints_a_split_lot_without_a_binary_tail():
+    """A sale matched across lots leaves 0.3 - 0.1 behind: the file says 0.2."""
+    from stocks.portfolio.positions import build
+    from stocks.web.exports import tax_csv
+
+    rows = [
+        Transaction("2025-01-10", "BTC-EUR", "buy", 0.1, 30000.0, "EUR", 0.0),
+        Transaction("2025-02-10", "BTC-EUR", "buy", 0.2, 32000.0, "EUR", 0.0),
+        Transaction("2025-06-10", "BTC-EUR", "sell", 0.3, 40000.0, "EUR", 0.0),
+        Transaction("2025-07-01", "SHIB-EUR", "buy", 123456789.123, 0.00001, "EUR", 0.0),
+        Transaction("2025-07-02", "SHIB-EUR", "sell", 123456789.123, 0.00002, "EUR", 0.0),
+    ]
+    _, realized = build(rows, to_base=lambda amount, ccy, day: amount, base="EUR")
+    out = tax_csv(realized, rows, currency="EUR", tax_year_of=lambda d: int(d[:4]))
+    sold = [row["quantity"] for row in _rows(out.decode())]
+    assert sold == ["0.1", "0.2", "123456789.123"]
+
+    many = [
+        Transaction("2025-01-10", "X-EUR", "buy", 15234.56789012, 1.0, "EUR", 0.0),
+        Transaction("2025-06-10", "X-EUR", "sell", 15234.56789012, 2.0, "EUR", 0.0),
+    ]
+    _, realized = build(many, to_base=lambda amount, ccy, day: amount, base="EUR")
+    out = tax_csv(realized, many, currency="EUR", tax_year_of=lambda d: int(d[:4]))
+    assert _rows(out.decode())[0]["quantity"] == "15234.56789012"
 
 
 def test_the_tax_file_keeps_one_year_by_the_jurisdictions_own_calendar(client, book):

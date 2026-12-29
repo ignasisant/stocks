@@ -310,3 +310,30 @@ def test_a_position_the_replay_cannot_sell_today_is_skipped_not_a_crash(tmp_path
     found = harvest.build(book, tbl)
 
     assert [c.ticker for c in found.candidates] == ["TTD"]
+
+
+@pytest.mark.parametrize(
+    ("lang", "amounts"),
+    [
+        ("en", ("1,234 EUR", "-2,500 EUR", "+1,234 EUR")),
+        ("es", ("1.234 EUR", "-2.500 EUR", "+1.234 EUR")),
+        ("it", ("1.234 EUR", "-2.500 EUR", "+1.234 EUR")),
+    ],
+)
+def test_a_step_line_groups_money_the_way_the_reader_does(lang, amounts):
+    from types import SimpleNamespace as Found
+
+    from stocks.chat.engine import actions
+
+    found = Found(candidates=[1, 2], saving=1234.5, currency="EUR")
+    moved = Found(ticker="AAPL", target=10.0, amount=-2500.0, currency="EUR")
+    sale = Found(shares=10, ticker="AAPL", extra_tax=1234.0, currency="EUR")
+    lines = (
+        actions._harvest_step(found, lang)["out"],
+        actions._rebalance_step(moved, lang)["out"],
+        actions._sale_step(sale, lang)["out"],
+    )
+    for line, amount in zip(lines, amounts, strict=True):
+        assert line.endswith(amount)
+    nothing = Found(shares=1, ticker="AAPL", extra_tax=-0.2, currency="EUR")
+    assert actions._sale_step(nothing, lang)["out"].endswith(" 0 EUR")

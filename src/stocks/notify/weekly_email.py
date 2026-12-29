@@ -27,9 +27,9 @@ from datetime import date, timedelta
 import pandas as pd
 
 from stocks import obs
-from stocks.config import currency_symbol, public_origin
-from stocks.formatting import DECIMAL_COMMA, fmt_num, fmt_pct
-from stocks.notify import links, mail
+from stocks.config import public_origin
+from stocks.formatting import fmt_num
+from stocks.notify import links, mail, render
 from stocks.notify.render import date_line
 from stocks.notify.weekly import (
     BENCHMARK_LABEL,
@@ -136,19 +136,13 @@ class _View:
     # Spanish, "€133,199" and "-1.88%" in English — never a mix of both.
 
     def money(self, amount: float, sign: bool = False) -> str:
-        text = fmt_num(amount, 0, self.lang, signed=sign)
-        symbol = currency_symbol(self.data.currency)
-        if self.lang.split("-")[0] in DECIMAL_COMMA:
-            return f"{text} {symbol}"
-        if text[0] in "+-":
-            return f"{text[0]}{symbol}{text[1:]}"
-        return f"{symbol}{text}"
+        return render.money(amount, self.data.currency, self.lang, sign=sign)
 
     def signed(self, amount: float) -> str:
         return self.money(amount, sign=True)
 
     def pct(self, fraction: float, digits: int = 2, sign: bool = True) -> str:
-        return fmt_pct(fraction, digits, self.lang, signed=sign)
+        return render.percent(fraction, self.lang, digits, sign=sign)
 
     def delta(self, change: float, pct: float) -> str:
         return f"{self.signed(change)} ({self.pct(pct)})"
@@ -482,7 +476,9 @@ def _tone(value: float | None) -> str:
 
 def _fig(text: str, value: float | None) -> str:
     tone = _tone(value)
-    if not tone:
+    # A change that prints as nought ("0 € (0,00%)") is neither colour: the
+    # figure dropped its sign, and red beside it would put the loss back.
+    if not tone or not any(mark in text for mark in "+-"):
         return esc(text)
     return f'<span class="{tone}" style="color:{LIGHT[tone]}">{esc(text)}</span>'
 
