@@ -77,6 +77,7 @@ from stocks.analysis.portfolio.stats import (
     returns_frame,
     risk_shares,
     samples_per_year,
+    session_returns,
     top_n_weight,
     weights_from_holdings,
 )
@@ -127,6 +128,7 @@ __all__ = [
     "fx_share",
     "hhi",
     "historical_var",
+    "session_returns",
     "holdings_from_positions",
     "index_change",
     "injected_series",
@@ -1284,11 +1286,17 @@ def analyze(
     holdings = holdings if holdings is not None else load_watchlist()
     tickers = [h.ticker for h in holdings]
     # Watchlist + benchmarks in one bulk download.
-    all_closes = load_closes([*tickers, *benchmarks], period=period)
+    # One clock for every series: histories arrive stamped in their exchange's
+    # zone or in none, and a closed day is only told from a traded one, and a
+    # benchmark only lined up with the book, once they share their dates.
+    all_closes = {
+        t: _naive_index(s)
+        for t, s in load_closes([*tickers, *benchmarks], period=period).items()
+    }
     closes = {t: s for t, s in all_closes.items() if t in set(tickers)}
     latest = {t: float(s.iloc[-1]) for t, s in closes.items()}
     weights = weights_from_holdings(holdings, latest)
-    returns = returns_frame(closes)
+    returns = returns_frame(closes, closed_days=True)
     port = portfolio_returns(returns, weights)
     bench_returns = {
         b: all_closes[b].pct_change().iloc[1:] for b in benchmarks if b in all_closes

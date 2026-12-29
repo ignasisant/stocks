@@ -1319,6 +1319,34 @@ def test_positions_carry_week_and_month_moves(client, book, monkeypatch):
     assert row["month_pct"] == pytest.approx(0.2)
 
 
+def test_the_suggested_saving_leaves_out_shares_that_only_moved_in(
+    client, book, monkeypatch
+):
+    """An opening balance or a transfer from another broker is not money the
+    reader saved this year: 50,000 of it suggested 4,170 a month."""
+    today = pd.Timestamp(date.today())
+    recent = str((today - pd.Timedelta(days=40)).date())
+    book([
+        Transaction(recent, "AAPL", "buy", 12, 100.0, "EUR"),
+        Transaction(recent, "MSFT", "transfer_in", 500, 100.0, "EUR",
+                    note="ibkr snapshot"),
+    ])
+    index = pd.date_range(end=today, periods=3, freq="D")
+    hist = pd.DataFrame({"value": [51200.0] * 3, "injected": [51200.0] * 3},
+                        index=index)
+    empty = pd.Series(dtype=float)
+    patch_loaders(
+        monkeypatch, "history", lambda db, mtime, base="EUR": (hist, empty, [])
+    )
+    patch_loaders(
+        monkeypatch, "basket_report", lambda db, mtime, base, period: report()
+    )
+    payload = client.get(
+        "/v1/portfolio/projection", params={"account": EMAIL}, headers=AUTH
+    ).json()
+    assert payload["monthly_suggested"] == 100
+
+
 def test_projection_fans_out_from_todays_value(client, book, monkeypatch):
     """Today's value, the stock sleeve's own volatility, the default 8% median
     growth unless told otherwise, the contribution asked for, and the share of

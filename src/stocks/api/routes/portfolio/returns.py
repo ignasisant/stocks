@@ -23,6 +23,7 @@ from stocks.analysis.portfolio import (
     historical_var,
     max_drawdown,
     money_weighted_return,
+    session_returns,
 )
 from stocks.analysis.return_attribution import attribution as decompose
 from stocks.api.deps import Account, Base, reporting_currency
@@ -163,7 +164,9 @@ def performance(
         # every time money is added, and a deposit is not a return.
         twr_volatility=_num(annualized_volatility(twr)),
         twr_max_drawdown=_num(max_drawdown(path)),
-        twr_var_95=_num(historical_var(twr)),
+        twr_var_95=_num(
+            historical_var(session_returns(twr, {t.ticker for t in txs}))
+        ),
         twr_drawdown_peak=str(span[0].date()) if span else None,
         twr_drawdown_trough=str(span[1].date()) if span else None,
         twr_drawdown_peak_value=(_num(hist["value"].get(span[0])) if span else None),

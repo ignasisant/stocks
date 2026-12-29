@@ -226,6 +226,9 @@ ROUTINE_SKIPS = frozenset({
     "disposal; nothing to import",
     "accrued dividend — not cash yet; it imports from the Dividends section "
     "of the statement covering its pay date",
+    "account fee — no position to book it on",
+    "dividend reversal — cancels a payment in this file; neither is booked",
+    "withholding tax — reversed by the broker; not applied",
     "cash deposit, nothing to book",
     "cash withdrawal, nothing to book",
     "cash fee, nothing to book",

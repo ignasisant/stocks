@@ -69,6 +69,24 @@ What imports, and how:
   in dollars, not the Amsterdam share in euros the statement is reporting. A
   venue the map knows adds its Yahoo suffix (``ASML.AS``); one it does not
   leaves the symbol exactly as written.
+* A dividend IBKR takes back ("… - Reversal", a negative amount) cancels the
+  payment it reverses: neither is booked, and the corrected payment that
+  usually follows stands alone. The tax lines go the same way: a refund
+  cancels the tax it returns before any is put on a dividend. A reversal
+  whose payment is not in this file stays listed for the reader.
+* ``Corporate Actions`` — a split is handed to validation as a split row (the
+  ratio is read off the shares held, and a split the book already holds is
+  not written twice); a merger paid in cash ("Merged(Liquidation) FOR USD
+  30.20 PER SHARE") is the sale it is. Anything else — a spin-off, a stock
+  dividend, a merger paid in shares — is listed for the reader, never guessed.
+* ``Fees`` — a depositary's ADR fee is a fee on its position (what the tax
+  base reads as a custody cost); an account-level fee has no position and is
+  listed.
+* ``Transfers`` — listed, not booked: the row prices the shares at the market
+  on the day they moved, which is not what they cost.
+* Symbols are spelled as Yahoo spells them: a share class after a hyphen
+  ("BRK B", "RCI.B" -> BRK-B, RCI-B), no trailing dot ("BP." -> BP), a Hong
+  Kong number as four digits (700 -> 0700.HK).
 * ``Change in Dividend Accruals``/``Modificación en los dividendos
   devengados`` — an accrual, not a payment. Listed as skipped so the reader
   sees it was read and deliberately left out; the cash dividend shows up in
@@ -85,7 +103,9 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
+from stocks.portfolio import ibkr_history
 from stocks.portfolio.ibkr_cells import AGAIN, Cells, delimiter
+from stocks.portfolio.ibkr_history import money
 from stocks.portfolio.ledger import RETURN_OF_CAPITAL, Transaction
 from stocks.portfolio.statement import ParseResult, parse_date
 from stocks.portfolio.transfers import TRANSFER_IN
@@ -101,6 +121,28 @@ SNAPSHOT_NOTE = "ibkr snapshot"
 
 # "AAPL(US0378331005) Cash Dividend USD 0.24 per Share" -> AAPL
 _DESC_TICKER = re.compile(r"^([A-Z0-9.\- ]+?)\s*\(")
+
+# "AAPL(US0378331005) Split 4 for 1 (AAPL, APPLE INC, US0378331005)"
+_SPLIT = re.compile(r"\)\s+Split\s+\d+\s+for\s+\d+\b", re.I)
+# "CHL(US16941M1099) Merged(Liquidation) FOR USD 30.20446 PER SHARE (CHL, …)"
+_CASH_MERGER = re.compile(
+    r"\)\s+Merged\(Liquidation\)\s+FOR\s+([A-Z]{3})\s+([0-9.]+)\s+PER\s+SHARE\b", re.I
+)
+
+# Reasons matched whole by the page's catalog (web/tx_text.py SKIP_REASONS).
+SPLIT_ROW = "stock split — ratio derived at validation, or add manually"
+CORPORATE_ACTION = "corporate action — not auto-imported; add it by hand"
+SHARE_TRANSFER = (
+    "share transfer — not auto-imported; add the shares by hand with what "
+    "they cost"
+)
+ACCOUNT_FEE = "account fee — no position to book it on"
+REVERSAL_NETTED = "dividend reversal — cancels a payment in this file; neither is booked"
+REVERSAL_ALONE = (
+    "dividend reversal — the payment it cancels is not in this file; delete "
+    "that dividend by hand if it is in your book"
+)
+TAX_REVERSED = "withholding tax — reversed by the broker; not applied"
 
 # Two-letter country code, nine alphanumerics, check digit.
 _ISIN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
@@ -120,6 +162,9 @@ _SECTIONS: dict[str, tuple[str, ...]] = {
         "financial instrument information",
         "informacion de instrumento financiero",
     ),
+    "corporate": ("corporate actions", "acciones corporativas"),
+    "fees": ("fees", "comisiones", "tarifas"),
+    "transfers": ("transfers", "transferencias"),
 }
 
 # Column aliases, per section: one section's "Cantidad" is a share count and
@@ -183,7 +228,34 @@ _VENUE_SUFFIX: dict[str, str] = {
     "sfb": ".ST", "cph": ".CO", "hex": ".HE", "ose": ".OL",
     "sehk": ".HK", "tsej": ".T", "tse": ".TO", "asx": ".AX",
 }
+_CORPORATE_ALIASES: dict[str, tuple[str, ...]] = {
+    "category": ("asset category", "categoria de activo"),
+    "currency": ("currency", "divisa"),
+    "report": ("report date", "fecha del informe", "fecha de informe"),
+    "date": ("date/time", "fecha/hora"),
+    "description": ("description", "descripcion"),
+    "quantity": ("quantity", "cantidad"),
+    "proceeds": ("proceeds", "productos", "beneficios"),
+}
+_FEE_ALIASES: dict[str, tuple[str, ...]] = {
+    "subtitle": ("subtitle", "subtitulo"),
+    "currency": ("currency", "divisa"),
+    "date": ("date", "fecha"),
+    "description": ("description", "descripcion"),
+    "amount": ("amount", "cantidad", "importe"),
+}
+_TRANSFER_ALIASES: dict[str, tuple[str, ...]] = {
+    "category": ("asset category", "categoria de activo"),
+    "currency": ("currency", "divisa"),
+    "symbol": ("symbol", "simbolo"),
+    "date": ("date", "fecha"),
+    "quantity": ("qty", "quantity", "cantidad"),
+    "amount": ("market value", "valor de mercado"),
+}
 _ALIASES = {
+    "corporate": _CORPORATE_ALIASES,
+    "fees": _FEE_ALIASES,
+    "transfers": _TRANSFER_ALIASES,
     "trades": _TRADE_ALIASES,
     "dividends": _DIVIDEND_ALIASES,
     "positions": _POSITION_ALIASES,
@@ -263,6 +335,17 @@ def _columns(key: str, header: list[str]) -> dict[str, int]:
     return cols
 
 
+def _symbol(raw: str) -> str:
+    """A symbol as IBKR prints it, spelled the way Yahoo lists it.
+
+    IBKR marks a share class with a space or a dot ("BRK B", "RCI.B") where
+    Yahoo writes a hyphen, and ends some London lines in a dot ("BP."). Left as
+    printed, the venue suffix lands on a name nobody quotes ("BP..L",
+    "RCI.B.TO") and the row is refused.
+    """
+    return re.sub(r"[.\s]+", "-", raw.strip().upper().rstrip(". "))
+
+
 # The logical columns that hold a number, in any section.
 _NUMBERS = ("quantity", "price", "fee", "proceeds", "amount", "basis")
 
@@ -283,7 +366,8 @@ def _cells(rows: list[list[str]], sep: str) -> Cells:
             section = sections[name]
             numbers += [section.get(rest, n) for n in _NUMBERS]
             dates.append(section.get(rest, "date"))
-    return Cells.of(sep, numbers, dates)
+    # IBKR prints a tiny commission as "-1.3E-05": read as the number it is.
+    return Cells.of(sep, numbers, dates, money)
 
 
 def parse_csv(text: str) -> ParseResult:
@@ -292,14 +376,14 @@ def parse_csv(text: str) -> ParseResult:
     A Transaction History report (one flat cash-event section) goes to
     `ibkr_history`: the skeleton is the same, the sections are not.
     """
-    from stocks.portfolio import ibkr_history
-
     if ibkr_history.is_history(text):
         return ibkr_history.parse_csv(text)
     result = ParseResult()
     sections: dict[str, _Section] = {}  # raw section name -> resolved header
     recognised = False
     positions: list[tuple[int, _Section, list[str]]] = []
+    later: list[tuple[int, _Section, list[str]]] = []  # read after the holdings
+    reversals: list[dict] = []
     dates: dict[str, str] = {}  # "period" / "generated" / "only" -> ISO day
     titled = asked = False  # an activity statement; it has a section we read
     isins: dict[str, str] = {}  # symbol -> ISIN, from the instrument table
@@ -337,21 +421,23 @@ def parse_csv(text: str) -> ParseResult:
         elif section.key == "trades":
             _trade_row(i, section, rest, result)
         elif section.key == "dividends":
-            _dividend_row(i, section, rest, result)
+            _dividend_row(i, section, rest, result, reversals)
         elif section.key == "withholding":
             _withholding_row(i, section, rest, result)
         elif section.key == "accruals":
             _accrual_row(i, section, rest, result)
         elif section.key == "positions":
             positions.append((i, section, rest))
+        elif section.key in ("corporate", "fees", "transfers"):
+            later.append((i, section, rest))
         elif section.key == "instruments":
             symbol, isin = section.get(rest, "symbol"), section.get(rest, "isin")
             if symbol and _ISIN.fullmatch(isin):
-                isins[symbol.upper()] = isin.upper()
+                isins[_symbol(symbol)] = isin.upper()
             if symbol:
                 suffix = _VENUE_SUFFIX.get(_norm(section.get(rest, "exchange")))
                 if suffix:
-                    venues[symbol.upper()] = suffix
+                    venues[_symbol(symbol)] = suffix
 
     # Only when no section it reads is there: one with a header it cannot make
     # out is a changed layout, which the model may still read.
@@ -374,6 +460,7 @@ def parse_csv(text: str) -> ParseResult:
     if cells.refusal:
         return cells.refused()
     result.final = cells.resaved
+    net_reversals(result, reversals)
     _pair_withholding(result)
     # The period the statement covers is what the holdings are valued on; the
     # moment the file was generated is a fallback, and it is a day later when
@@ -381,6 +468,16 @@ def parse_csv(text: str) -> ParseResult:
     _positions(
         positions, result, dates.get("period") or dates.get("generated", ""), isins
     )
+    # After the holdings, so a fee or a cash merger never makes a statement
+    # with no trades read as one that carries its own (`_positions`).
+    splits: dict[tuple[str, str], dict] = {}
+    for i, section, rest in later:
+        if section.key == "corporate":
+            _corporate_row(i, section, rest, result, splits)
+        elif section.key == "fees":
+            _fee_row(i, section, rest, result)
+        else:
+            _transfer_row(i, section, rest, result)
     # Last, because the instrument table is at the end of the file: the trades
     # above were booked before their listing venue was known.
     _qualify_listings(result, venues)
@@ -394,10 +491,22 @@ def _qualify_listings(result: ParseResult, venues: dict[str, str]) -> None:
     venue `_VENUE_SUFFIX` does not know. The skipped rows keep the symbol IBKR
     printed: they are the audit trail of what the file said, not holdings.
     """
+    def listed(ticker: str) -> str:
+        suffix = venues.get(ticker.upper())
+        if not suffix or ticker.upper().endswith(suffix):
+            return ticker
+        # Yahoo lists a Hong Kong number as four digits: 700 is 0700.HK.
+        if suffix == ".HK" and ticker.isdigit():
+            ticker = ticker.zfill(4)
+        return ticker + suffix
+
     for tx in result.transactions:
-        suffix = venues.get(tx.ticker.upper())
-        if suffix and not tx.ticker.upper().endswith(suffix):
-            tx.ticker += suffix
+        tx.ticker = listed(tx.ticker)
+    # A split row is still to be booked (`validate.resolve_splits`), under the
+    # label its shares are held on.
+    for row in result.skipped:
+        if row.get("reason") == SPLIT_ROW and row.get("ticker"):
+            row["ticker"] = listed(row["ticker"])
 
 
 # ------------------------------------------------------------------- sections
@@ -445,6 +554,7 @@ def _trade_row(
             raise ValueError(f"asset category {category or '?'} — not auto-imported")
         if not ticker:
             raise ValueError("missing symbol")
+        ticker = _symbol(ticker)
         date = cells.date(section.get(row, "date").split(",", 1)[0])
         qty = cells.money(section.get(row, "quantity"))
         price = cells.money(section.get(row, "price"))
@@ -481,7 +591,8 @@ _CAPITAL_RETURN = ("return of capital", "devolucion de capital")
 
 
 def _dividend_row(
-    line: int, section: _Section, row: list[str], result: ParseResult
+    line: int, section: _Section, row: list[str], result: ParseResult,
+    reversals: list[dict],
 ) -> None:
     currency = section.get(row, "currency")
     if not currency or _norm(currency).startswith("total"):
@@ -497,12 +608,22 @@ def _dividend_row(
             else "dividend"
         )
         amount = section.cells.amount(section.get(row, "amount"))
-        if amount <= 0:
+        if amount < 0:
+            # IBKR taking a payment back: it cancels one, it is not one.
+            entry = _skip(line, section, row, "dividend reversal", REVERSAL_ALONE,
+                          _symbol(m.group(1)), 0.0)
+            entry["action"] = action
+            entry["amount"] = amount
+            entry["date"] = section.cells.date(section.get(row, "date"))
+            result.skipped.append(entry)
+            reversals.append(entry)
+            return
+        if amount == 0:
             raise ValueError(f"{action} amount {amount:g} is not positive")
         result.transactions.append(
             Transaction(
                 date=section.cells.date(section.get(row, "date")),
-                ticker=m.group(1).strip(),
+                ticker=_symbol(m.group(1)),
                 action=action,
                 price=amount,
                 currency=currency,
@@ -539,11 +660,60 @@ def _withholding_row(
         "type": "withholding tax",
         "reason": reason,
         "date": date,
-        "ticker": m.group(1).strip() if m else "",
+        "ticker": _symbol(m.group(1)) if m else "",
         "quantity": 0.0,
         "amount": amount,
         "currency": currency,
     })
+
+
+def net_reversals(result: ParseResult, reversals: list[dict]) -> None:
+    """Take out the payment each reversal cancels, and the tax a refund returns.
+
+    IBKR restates a dividend as three lines: the payment, the same amount
+    negative ("- Reversal"), and the corrected payment. Booking the two
+    positive lines counts the income twice. The reversed one is the payment of
+    the same security and currency for the same amount, on the reversal's own
+    day when there is one, else the latest before it. Its tax line is returned
+    the same way, as a positive amount that cancels a tax of that size.
+
+    One with no payment to cancel keeps its place in the skipped list: the
+    payment may sit in an earlier statement, already in the book.
+    """
+    for back in sorted(reversals, key=lambda r: r.get("date", "")):
+        day, amount = back.get("date", ""), -float(back.get("amount") or 0.0)
+        action = back.pop("action", "dividend")  # the reader's own note
+        paid = [
+            t for t in result.transactions
+            if t.action == action
+            and t.ticker == back.get("ticker")
+            and t.currency.upper() == str(back.get("currency", "")).upper()
+            and abs(t.price - amount) < 0.005
+            and t.date <= day
+        ]
+        if not paid:
+            continue
+        gone = max(paid, key=lambda t: t.date)
+        result.transactions = [t for t in result.transactions if t is not gone]
+        back["reason"] = REVERSAL_NETTED
+
+    taxes = [r for r in result.skipped if r.get("type") == "withholding tax"]
+    for refund in taxes:
+        returned = float(refund.get("amount") or 0.0)
+        if returned <= 0 or refund.get("reason") == TAX_REVERSED:
+            continue
+        charged = [
+            r for r in taxes
+            if r.get("reason") != TAX_REVERSED
+            and (r.get("ticker"), r.get("currency")) == (
+                refund.get("ticker"), refund.get("currency"))
+            and abs(float(r.get("amount") or 0.0) + returned) < 0.005
+            and r.get("date", "") <= refund.get("date", "")
+        ]
+        if not charged:
+            continue
+        for row in (max(charged, key=lambda r: r.get("date", "")), refund):
+            row["reason"] = TAX_REVERSED
 
 
 def _pair_withholding(result: ParseResult) -> None:
@@ -558,7 +728,7 @@ def _pair_withholding(result: ParseResult) -> None:
     """
     taxes: dict[tuple[str, str, str], list[dict]] = {}
     for row in result.skipped:
-        if row.get("type") != "withholding tax":
+        if row.get("type") != "withholding tax" or row.get("reason") == TAX_REVERSED:
             continue
         key = (row.get("ticker", ""), row.get("date", ""), row.get("currency", ""))
         if all(key):
@@ -573,14 +743,114 @@ def _pair_withholding(result: ParseResult) -> None:
         paid = dividends.get(key, [])
         if len(rows) != 1 or len(paid) != 1 or paid[0].fee:
             continue
-        amount = abs(rows[0].get("amount") or 0.0)
-        if not amount:
+        # A tax is money out. A positive line is a refund of one, and put on a
+        # dividend as its fee it would read as tax paid.
+        amount = -(rows[0].get("amount") or 0.0)
+        if amount <= 0:
             continue
         paid[0].fee = amount
         rows[0]["reason"] = (
             f"withholding tax — applied as the fee on that day's {key[0]} "
             "dividend, for the double-tax credit"
         )
+
+
+def _corporate_row(
+    line: int, section: _Section, row: list[str], result: ParseResult,
+    splits: dict[tuple[str, str], dict],
+) -> None:
+    """A split, a merger paid in cash, or a line for the reader to place."""
+    category = section.get(row, "category")
+    if not category or _norm(category).startswith("total"):
+        return
+    if _norm(section.get(row, "report")).startswith("closed lot"):
+        return  # the lots a cash merger closed: the same shares, itemised
+    desc = section.get(row, "description")
+    named = _DESC_TICKER.match(desc)
+    ticker = _symbol(named.group(1)) if named else ""
+    entry = _skip(line, section, row, "corporate action", CORPORATE_ACTION, ticker, 0.0)
+    cells = section.cells
+    try:
+        entry["quantity"] = qty = cells.money(section.get(row, "quantity"))
+        day = cells.date(section.get(row, "date").split(",", 1)[0])
+    except ValueError:
+        result.skipped.append(entry)
+        return
+    entry["date"] = day
+    cash = _CASH_MERGER.search(desc)
+    equity = _norm(category) in _EQUITY and bool(ticker)
+    if equity and _SPLIT.search(desc) and qty:
+        # IBKR prints an uneven split as two lines, the old shares out and the
+        # new ones in: one event, and the ratio is in their sum.
+        seen = splits.get((ticker, day))
+        if seen is not None:
+            seen["quantity"] += qty
+            return
+        entry.update(type="stock split", reason=SPLIT_ROW, broker="ibkr")
+        splits[(ticker, day)] = entry
+    elif equity and cash and qty < 0:
+        proceeds = cells.shown(section.get(row, "proceeds"))
+        price = proceeds / -qty if proceeds > 0 else money(cash.group(2))
+        if price > 0:
+            result.transactions.append(
+                Transaction(
+                    date=day, ticker=ticker, action="sell", quantity=-qty,
+                    price=price,
+                    currency=section.get(row, "currency") or cash.group(1).upper(),
+                    note="ibkr cash merger",
+                )
+            )
+            return
+    result.skipped.append(entry)
+
+
+def _fee_row(
+    line: int, section: _Section, row: list[str], result: ParseResult
+) -> None:
+    """A depositary's ADR fee as a fee on its position; any other is listed."""
+    currency = section.get(row, "currency")
+    head = section.get(row, "subtitle") or currency
+    if not currency or _norm(head).startswith("total") or _norm(currency).startswith(
+        "total"
+    ):
+        return
+    desc = section.get(row, "description")
+    named = _DESC_TICKER.match(desc)
+    ticker = _symbol(named.group(1)) if named else ""
+    entry = _skip(line, section, row, "fee", ACCOUNT_FEE, ticker, 0.0)
+    try:
+        amount = section.cells.amount(section.get(row, "amount"))
+        day = section.cells.date(section.get(row, "date"))
+    except ValueError:
+        result.skipped.append(entry)
+        return
+    if ticker and amount < 0 and ibkr_history._ADR.search(desc):
+        result.transactions.append(
+            Transaction(
+                date=day, ticker=ticker, action="fee", price=-amount,
+                currency=currency, note="ibkr ADR custody",
+            )
+        )
+        return
+    result.skipped.append(entry)
+
+
+def _transfer_row(
+    line: int, section: _Section, row: list[str], result: ParseResult
+) -> None:
+    """Shares moved in or out: said, never booked.
+
+    The row prices them at the market on the day they moved. Booked at that,
+    a later sale would be taxed on a cost nobody paid.
+    """
+    category = section.get(row, "category")
+    ticker = section.get(row, "symbol")
+    if not ticker or _norm(category).startswith("total"):
+        return
+    qty = section.cells.shown(section.get(row, "quantity"))
+    result.skipped.append(
+        _skip(line, section, row, "transfer", SHARE_TRANSFER, _symbol(ticker), qty)
+    )
 
 
 def _accrual_row(
@@ -668,6 +938,7 @@ def _positions(
                 )
             if not ticker:
                 raise ValueError("missing symbol")
+            ticker = _symbol(ticker)
             qty = cells.money(section.get(row, "quantity"))
             if qty <= 0:
                 raise ValueError(f"holding has no positive quantity ({qty:g})")

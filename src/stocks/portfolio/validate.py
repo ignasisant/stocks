@@ -60,7 +60,7 @@ EDGAR_TICKER_CACHE = DATA_DIR / "edgar_tickers.json"
 # coin code runs past six characters often enough (CHILLGUY-EUR, MOODENG-EUR)
 # that the rule rejected rows the importer had read perfectly.
 _TICKER_RE = re.compile(
-    r"^([A-Z0-9]{1,6}([.\-][A-Z0-9]{1,4})?|[A-Z]{2}[A-Z0-9]{9}[0-9])$"
+    r"^([A-Z0-9]{1,6}(-[A-Z0-9]{1,4})?(\.[A-Z0-9]{1,4})?|[A-Z]{2}[A-Z0-9]{9}[0-9])$"
 )
 
 # Earliest plausible trade date — old enough for IBKR/DEGIRO history, recent
@@ -466,7 +466,8 @@ def resolve_splits(result: ParseResult, prior: list[Transaction]) -> list[Transa
                 action="split",
                 quantity=ratio,
                 currency=s.get("currency") or "USD",
-                note=f"revolut split {ratio:g}:1 (derived from {added:+g} shares)",
+                note=f"{s.get('broker') or 'revolut'} split {ratio:g}:1 "
+                f"(derived from {added:+g} shares)",
             )
         )
     return resolved
@@ -1086,7 +1087,17 @@ def _dupe_key(t: Transaction) -> tuple:
     # prints the net, and the book holds it as gross less withheld once the
     # withholding is put back (`portfolio.heal`).
     price = t.price - t.fee if t.action == "dividend" else t.price
-    return (t.date, t.ticker, t.action, round(t.quantity, 6), round(price, 4))
+    return (t.date, _label(t.ticker), t.action, round(t.quantity, 6), round(price, 4))
+
+
+_HK_SHORT = re.compile(r"^(\d{1,3})\.HK$")
+
+
+def _label(ticker: str) -> str:
+    """A ticker as the duplicate checks compare it: a Hong Kong number booked
+    before the importer padded it (700.HK) is the row it writes now (0700.HK)."""
+    short = _HK_SHORT.match(ticker)
+    return f"{short.group(1).zfill(4)}.HK" if short else ticker
 
 
 def _gross_dividend_seen(t: Transaction, seen: set) -> bool:
@@ -1098,12 +1109,13 @@ def _gross_dividend_seen(t: Transaction, seen: set) -> bool:
     """
     if t.action != "dividend" or not t.fee:
         return False
-    return (t.date, t.ticker, t.action, round(t.quantity, 6), round(t.price, 4)) in seen
+    key = (t.date, _label(t.ticker), t.action, round(t.quantity, 6), round(t.price, 4))
+    return key in seen
 
 
 def _loose_key(t: Transaction) -> tuple:
     """_dupe_key without the price — the same trade however it was priced."""
-    return (t.date, t.ticker, t.action, round(t.quantity, 6))
+    return (t.date, _label(t.ticker), t.action, round(t.quantity, 6))
 
 
 def _quantified(t: Transaction) -> bool:
