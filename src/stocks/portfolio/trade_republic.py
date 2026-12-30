@@ -158,12 +158,17 @@ def _skip_reason(rtype: str) -> str:
 
 def _audit(row: Row) -> dict:
     """The fields validate.resolve_splits and the preview read off a skip."""
+    shares = _num(row.text("shares"))
     return {
         "date": _date(row),
         "ticker": row.upper("symbol"),
-        "quantity": abs(_num(row.text("shares"))),
+        # Share counts are signed as the position moves (a SELL is -1). On a
+        # split the sign is the answer: -50 on 100 held is a 1:2 reverse
+        # split, and read as 50 added it booked a 3:2 forward one.
+        "quantity": shares if row.upper("type") == "SPLIT" else abs(shares),
         "amount": _num(row.text("amount")),
         "currency": row.upper("currency"),
+        "broker": "trade_republic",
     }
 
 

@@ -18,9 +18,11 @@ Shape notes this parser absorbs:
   where that does not hold was read under the wrong currency or column, and is
   left out with the reason (`statement.check_consistency`).
 * `ID` is one per movement, so two equal fills with two IDs are two trades.
-* Trading 212 charges no commission; the currency-conversion fee column is in
-  the account currency and is NOT folded into `fee` (wrong currency for the
-  transaction). Fees import as 0.
+* Trading 212 charges no commission, but a trade can carry charges in columns
+  of their own: UK stamp duty, the French transaction tax, the FINRA fee and
+  the currency-conversion fee. They are printed in the account currency and
+  become the trade's `fee` in the instrument's, at the row's own rate
+  (`_charges`): they are part of what the shares cost.
 * Dividends: gross = shares × per-share amount in the instrument currency,
   and the withholding-tax column becomes the fee — the convention the Spanish
   double-tax credit reads (see revolut.py) — when it is reported in that same
@@ -41,6 +43,8 @@ Nothing here writes to the ledger; the Import page previews and commits.
 """
 
 from __future__ import annotations
+
+import re
 
 from stocks.data.listing import quote_unit
 from stocks.portfolio import statement
@@ -120,6 +124,7 @@ def _audit(row: Row) -> dict:
         "quantity": row.money("shares"),
         "amount": row.money("total"),
         "currency": row.upper("total_ccy"),
+        "broker": "trading212",
     }
 
 
@@ -153,9 +158,61 @@ def _build_tx(row: Row, action: str) -> Transaction:
         quantity=qty,
         price=price,
         currency=currency or "USD",
+        fee=_charges(row, currency, unit),
         note="trading212",
         ref=row.text("id"),
     )
+
+
+# What a trade was charged on top of its price: taxes of the venue (UK stamp
+# duty, the French transaction tax), the regulator's fee on a US sale and
+# Trading 212's own currency conversion. Each has its own column.
+_CHARGES = (
+    "stamp duty reserve tax", "stamp duty", "currency conversion fee",
+    "french transaction tax", "finra fee", "transaction fee",
+)
+# "Stamp duty reserve tax (EUR)": the 2023 layout names the currency in the
+# header; the later one gives it a column, "Currency (Stamp duty reserve tax)".
+_IN_HEADER = re.compile(r"^(.*?)\s*\(([a-z]{3})\)$")
+
+
+def _charges(row: Row, currency: str | None, unit: float) -> float:
+    """The row's charges, in the currency the trade is booked in.
+
+    They are printed in the account's currency and the trade in the
+    instrument's, so each is brought over at the row's own `Exchange rate`
+    (printed price over rate is the account's money, so a charge times the
+    rate is the price's). One that cannot be brought over — no rate, or a
+    third currency — is left out, as all of them were before.
+    """
+    total_ccy, total_unit = quote_unit(row.text("total_ccy"))
+    rate = row.money("rate")
+    fee = 0.0
+    for header, cell in row.raw.items():
+        name = (header or "").strip().lower()
+        in_header = _IN_HEADER.match(name)
+        printed = in_header.group(2) if in_header else ""
+        if in_header:
+            name = in_header.group(1)
+        if name not in _CHARGES:
+            continue
+        amount = abs(statement.money(cell))
+        if not amount:
+            continue
+        stated = printed or _cell(row, f"currency ({name})") or row.text("total_ccy")
+        ccy, scale = quote_unit(stated)
+        if ccy == currency:
+            fee += amount * scale
+        elif ccy == total_ccy and rate > 0:
+            fee += amount * scale / total_unit * rate * unit
+    return round(fee, 6)
+
+
+def _cell(row: Row, header: str) -> str:
+    for name, cell in row.raw.items():
+        if (name or "").strip().lower() == header:
+            return (cell or "").strip()
+    return ""
 
 
 def _check_total(row: Row, action: str, ticker: str, qty: float,
@@ -249,7 +306,9 @@ def _pair_splits(result: ParseResult) -> ParseResult:
             date=parse_date(old["date"]),
             ticker=old["ticker"],
             action="split",
-            quantity=round(new["quantity"] / old["quantity"], 6),
+            # Magnitudes: the close row may print the shares it takes out
+            # as a negative, and a ratio below zero is no split at all.
+            quantity=round(abs(new["quantity"]) / abs(old["quantity"]), 6),
             note="trading212",
         ))
         paired += [id(old), id(new)]

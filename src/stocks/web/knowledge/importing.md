@@ -14,7 +14,7 @@ The Import page reads statements from Revolut (CSV or PDF), Revolut crypto (CSV)
 ## What to export from Revolut, Trading 212 and the generic CSV
 - Revolut (stocks): export the trading statement from Revolut, Stocks, statement. CSV is exact; PDF also works (older and 2026 layouts, English or Spanish). Cash movements, rewards and fee rows are skipped; splits are derived from share counts when possible, else add them by hand. Revolut CSV does not break out dividend withholding tax.
 - Revolut crypto: export the crypto statement as CSV (details in the crypto section).
-- Trading 212: History, Export (CSV). Only accepted with its exact columns (Action, Time, ISIN, Ticker, No. of shares, Price / share). Trades are recorded in the instrument's currency; fees import as 0. Dividend withholding tax becomes the fee when reported in the same currency. Deposits, interest and currency conversions are skipped.
+- Trading 212: History, Export (CSV). Only accepted with its exact columns (Action, Time, ISIN, Ticker, No. of shares, Price / share). Trades are recorded in the instrument's currency. Stamp duty, the French transaction tax, the FINRA fee and the currency conversion fee become the trade's fee. Dividend withholding tax becomes the fee when reported in the same currency. Deposits, interest and currency conversions are skipped.
 - Generic CSV: header `date,ticker,action,quantity,price,currency,fee,note`. Actions: buy, sell, dividend, fee, split, capital, transfer_in, transfer_out. Date, ticker and action are required; currency defaults to USD. A dividend's total goes in the price column. Write 1.5, not 1,5.
 
 ## What to export from DEGIRO, Interactive Brokers and ClickTrade / Saxo
