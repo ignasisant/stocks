@@ -70,6 +70,7 @@ from stocks.api.routes.import_statement import (
     buy_dates,
     example,
     moves,
+    reading,
     reminder,
     splits,
     statements,
@@ -139,6 +140,7 @@ __all__ = [
 router = APIRouter()
 for _leaf in (
     statements,
+    reading,
     splits,
     book_checkup,
     venue_lines,

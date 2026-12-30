@@ -2929,3 +2929,14 @@
 .im-money-down {
   color: var(--ag-candle-down);
 }
+
+/* iOS sizes a date field by its own content box, past the card's edge and
+   shorter than its neighbours. */
+.im-input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 44px;
+  min-width: 0;
+}

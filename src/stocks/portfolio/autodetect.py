@@ -64,7 +64,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from stocks import llm, obs
+from stocks import llm, obs, progress
 from stocks.portfolio import llm_map, platforms, statement
 from stocks.portfolio.statement import ParseResult
 
@@ -464,6 +464,15 @@ def _every_line(filename: str, data: bytes, found: Detected) -> bool:
     return lines > 0 and len(result.transactions) + told >= lines
 
 
+def _found(read: Detected) -> None:
+    """Tell a reader waiting on the import what is in the file so far."""
+    rows = len(read.result.transactions) or len(read.holdings)
+    if rows:
+        progress.note(rows=rows)
+    if rows and read.platform != LLM_KEY:
+        progress.note(source=read.label)
+
+
 def read(filename: str, data: bytes, provider: Provider | None = None,
          api_key: str = "", *, prefer: str | None = None,
          mapping: dict | None = None, scope: str = "",
@@ -493,6 +502,10 @@ def read(filename: str, data: bytes, provider: Provider | None = None,
     parsed, quiet, declined = _parsers(filename, data, prefer, drifted)
     complete = parsed is not None and (
         parsed.result.final or _every_line(filename, data, parsed))
+    if parsed is not None:
+        _found(parsed)
+    if not complete:
+        progress.step("check")
     model_read = "done"
     if complete:
         model, model_read = None, "skipped"
@@ -543,6 +556,7 @@ def read(filename: str, data: bytes, provider: Provider | None = None,
             winner.result, isins={**parsed.result.isins, **winner.result.isins},
         ))
 
+    _found(winner)
     for key, refused in drifted.items():
         if parsed is None or parsed.platform == key:
             winner = replace(winner, drift=_drift(

@@ -24,15 +24,17 @@ import json
 import re
 import threading
 import time
+import unicodedata
 import urllib.parse
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 
 from stocks import atomic
 from stocks.config import DATA_DIR
 from stocks.data import openfigi
 from stocks.data.crypto import is_crypto
 from stocks.data.http import get_json
-from stocks.fuzzy import MIN_QUERY
+from stocks.fuzzy import MIN_QUERY, fuzzy_ratio
 
 SEARCH_URL = "https://query2.finance.yahoo.com/v1/finance/search"
 
@@ -74,6 +76,16 @@ def _clean(name: str) -> str:
     return " ".join(name.split())
 
 
+def _plain(text: str) -> str:
+    """`text` with its Latin letters' accents off. Yahoo's search does not match
+    them: "Línea Directa" finds Morgan Stanley, "Linea Directa" LDA.MC."""
+    out: list[str] = []
+    for char in unicodedata.normalize("NFD", text):
+        if not (unicodedata.combining(char) and out and out[-1].isascii()):
+            out.append(char)
+    return unicodedata.normalize("NFC", "".join(out))
+
+
 def _norm(name: str) -> str:
     """Alphanumeric-only uppercase form, for cross-venue issuer matching."""
     return "".join(c for c in name.upper() if c.isalnum())
@@ -110,7 +122,7 @@ def _quotes(query: str, count: int, min_len: int = MIN_QUERY) -> list[dict]:
     contract.
     """
     global _blocked_until
-    q = query.strip()
+    q = _plain(query.strip())
     if len(q) < min_len or time.monotonic() < _blocked_until:
         return []
     url = (
@@ -725,6 +737,12 @@ def _issuer(name: str) -> str:
     return base if len(_norm(base)) >= _DEDUP_MIN else ""
 
 
+def issuer_key(name: str) -> str:
+    """One spelling per company, for telling two lines of it from two companies:
+    the first two words of its issuer's name, without accents."""
+    return _norm(" ".join(_plain(_issuer(name) or _clean(name)).split()[:2]))
+
+
 def _load_code_cache() -> dict[str, str]:
     global _code_memo
     if _code_memo is None:
@@ -1014,6 +1032,155 @@ def lines_for(query: str, currency: str, limit: int = 6) -> list[tuple[str, str,
         found.append((symbol, name, str(row.get("exchDisp") or "")))
     found.sort(key=lambda line: on_floor(line[0]))
     return found[:limit]
+
+
+# A German code Revolut had already given to another security gets a digit after
+# it: Solaria is AOR in Frankfurt and "AOR1" in the statement, Indra IDA and
+# "IDA1". No search knows the code as printed.
+_NUMBERED = re.compile(r"^([A-Z][A-Z0-9]{1,8})[1-9]$")
+
+# Shortest first word a fund's or company's name is cut down to when the whole
+# of it finds nothing ("CABK" would find anybody).
+_NAME_MIN = 5
+
+
+@dataclass(frozen=True)
+class Guess:
+    """A line a code or a printed name could be, and what led to it."""
+
+    symbol: str
+    name: str
+    exchange: str
+    # "isin" | "name" | "code": which of the statement's own words found it.
+    basis: str
+
+
+def guesses(
+    code: str, currency: str, *, name: str = "", limit: int = 6
+) -> list[Guess]:
+    """The lines a code nothing could place may stand for, likeliest first.
+
+    What the statement itself gives is asked before the reader is: the registry
+    for a code that is an ISIN, the name printed beside it, then the code, and
+    the code less the digit its broker added (`_NUMBERED`). That last one finds
+    a German line, whose name is then searched for the issuer's own, so AOR1
+    offers SLR.MC ahead of AOR.DE.
+
+    Candidates only: the caller holds each to the fills, and the reader picks.
+    Nothing is cached. Never raises.
+    """
+    key = (code or "").strip().upper()
+    cur = (currency or "").strip().upper()
+    if not on_offer(cur) or is_crypto(key):
+        return []
+    found: dict[str, Guess] = {}
+
+    def add(lines: list[tuple[str, str, str]], basis: str) -> None:
+        for symbol, label, exchange in lines:
+            found.setdefault(symbol, Guess(symbol, label, exchange, basis))
+
+    def named(label: str, basis: str) -> None:
+        wanted = _plain(_issuer(label) or _clean(label))
+        if len(_norm(wanted)) < MIN_QUERY:
+            return
+        lines = lines_for(wanted, cur, limit)
+        first = wanted.split()[0]
+        # A floor's full name finds the floors again; its first word the home
+        # line, and other issuers with it.
+        if all(on_floor(line[0]) for line in lines) and len(first) > MIN_QUERY:
+            stem = [_norm(wanted)]
+            lines = lines + [
+                line
+                for line in lines_for(first, cur, limit)
+                if _is_dup({_norm(_plain(line[1]))}, stem)
+            ]
+        add(lines, basis)
+
+    if is_isin(key):
+        line = symbol_for_isin(key)
+        if line and on_venues(line, cur):
+            add([(line, name, "")], "isin")
+        security = openfigi.known(key)
+        if security:
+            named(security.name, "isin")
+    if name:
+        named(name, "name")
+    if not is_isin(key):
+        numbered = _NUMBERED.match(key)
+        lines = _lines_of_code(numbered.group(1), cur) if numbered else []
+        lines += lines_for(key, cur, limit)
+        for _, label, _ in lines[:1]:
+            named(label, "code")
+        add(lines, "code")
+    ranked = sorted(found.values(), key=lambda g: on_floor(g.symbol))
+    return ranked[:limit]
+
+
+def on_offer(currency: str) -> bool:
+    """Whether lines can be searched for in `currency` at all."""
+    return currency == "USD" or currency in _VENUES
+
+
+def _lines_of_code(code: str, currency: str) -> list[tuple[str, str, str]]:
+    """The lines spelled exactly `code` on `currency`'s first venues."""
+    if currency == "USD":
+        wanted = (code,)
+    else:
+        probes = _PROBES.get(currency, _VENUES[currency][:2])
+        wanted = tuple(f"{code}{suffix}" for suffix in probes)
+    for symbol in wanted:
+        hits = [line for line in lines_for(symbol, currency) if line[0] == symbol]
+        if hits:
+            return hits
+    return []
+
+
+def lines_named(
+    name: str, currency: str = "", limit: int = 4
+) -> list[tuple[str, str, str, float]]:
+    """(symbol, name, exchange, likeness) of what a printed name may be: a line
+    of a holdings report the file gave no code for. Funds included, since those
+    are what a bank prints by name alone.
+
+    The name is searched whole and then with its last words cut, because a
+    bank's own shorthand follows the issuer's name; likeness (0-1) is always to
+    the whole of what was printed. Lines of `currency`'s venues come first.
+    Never raises.
+    """
+    printed = _clean(name)
+    cur = (currency or "").strip().upper()
+    whole = (_issuer(printed) or printed).split()
+    words = whole
+    rows: list[dict] = []
+    while words and len(_norm(" ".join(words))) >= _NAME_MIN:
+        rows = [
+            row
+            for row in _quotes(" ".join(words), 12)
+            if row.get("quoteType") in QUOTE_TYPES and _symbol(row)
+        ]
+        if rows:
+            break
+        words = words[:-1]
+    out: list[tuple[str, str, str, float]] = []
+    seen: list[str] = []
+    asked = _plain(" ".join(words)).upper()
+    # What was cut from the name was not found: it counts against the match.
+    kept = len(words) / max(len(whole), 1)
+    rows.sort(key=lambda row: (not on_venues(_symbol(row), cur), on_floor(_symbol(row))))
+    for row in rows:
+        label = _clean(str(row.get("longname") or row.get("shortname") or ""))
+        keys = {_norm(label)} - {""}
+        if not keys or _is_dup(keys, seen):
+            continue
+        seen.extend(keys)
+        # Both ways round: "Apple Hospitality REIT" has every word of "Apple".
+        theirs = _plain(_issuer(label) or label).upper()
+        there = fuzzy_ratio(asked, _plain(label).upper())
+        likeness = (2 * there + fuzzy_ratio(theirs, asked)) / 3 * kept
+        venue = _venue(str(row.get("exchDisp") or ""))
+        out.append((_symbol(row), label, venue, likeness))
+    out.sort(key=lambda line: -line[3])
+    return out[:limit]
 
 
 def venue_symbols(code: str, currency: str) -> list[str]:

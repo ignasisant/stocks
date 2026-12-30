@@ -62,16 +62,19 @@ export function CompanyName({ ticker }: { ticker: string }) {
 export function Company({
   value,
   onChange,
+  hint = "",
   disabled = false,
 }: {
   /** The listing picked; "" while none is. */
   value: string;
+  /** What to search for on opening: the statement's own name for it. */
+  hint?: string;
   onChange: (ticker: string) => void;
   disabled?: boolean;
 }) {
   const t = useT();
   const id = useId();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(hint);
   const [found, setFound] = useState<{ term: string; matches: Match[] | null } | null>(
     null,
   );

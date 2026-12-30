@@ -87,7 +87,19 @@ function setHolds(n: number): void {
   holdListeners.forEach((fn) => fn());
 }
 
-/** Whether a `PageLoading` card is up, and the corner banner should keep out. */
+/**
+ * Keep the corner banner out while `on`: this place already says what it waits
+ * for, and the banner would cover what is about to land there.
+ */
+export function useQuietBanner(on: boolean): void {
+  useEffect(() => {
+    if (!on) return;
+    setHolds(holds + 1);
+    return () => setHolds(holds - 1);
+  }, [on]);
+}
+
+/** Whether something else is saying it, and the corner banner should keep out. */
 function useActivityHeld(): boolean {
   return useSyncExternalStore(
     subscribeHolds,
@@ -619,10 +631,7 @@ export function PageLoading({ title, steps }: { title: string; steps: LoadingSte
   const t = useT();
   const [start] = useState(() => Date.now());
   const now = useNow(1000);
-  useEffect(() => {
-    setHolds(holds + 1);
-    return () => setHolds(holds - 1);
-  }, []);
+  useQuietBanner(true);
   const job = useServerProgress(true);
   const seconds = Math.max(0, Math.floor((now - start) / 1000));
   const landed = steps.filter((step) => step.waiting === null).length;

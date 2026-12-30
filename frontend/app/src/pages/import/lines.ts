@@ -54,3 +54,22 @@ export const ranked = (options: VenueOption[]): VenueOption[] =>
     .map((option, at) => ({ option, at }))
     .sort((a, b) => RANK[verdict(a.option)] - RANK[verdict(b.option)] || a.at - b.at)
     .map(({ option }) => option);
+
+/**
+ * `ask`, answered once: what it said is handed back however often it is called,
+ * and only a failure is asked again.
+ *
+ * Picking a line for one code changes prices, so every screen reloads
+ * (`writesBook`); the codes beside it have the same words and fills as before,
+ * and asking again would be a search and six price downloads each.
+ */
+export function once<T>(ask: () => Promise<T>): () => Promise<T> {
+  let said: Promise<T> | null = null;
+  return () => {
+    said ??= ask().catch((error: unknown) => {
+      said = null;
+      throw error;
+    });
+    return said;
+  };
+}
