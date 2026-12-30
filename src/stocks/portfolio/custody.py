@@ -104,7 +104,9 @@ def by_position(
         elif tx.action == "split" and tx.quantity > 0:
             # N:1 forward split: every open lot of the ticker scales, at every
             # broker — total cost basis unchanged (same as positions._split).
-            for lot in lots[tx.ticker]:
+            # Shares on their way between brokers split too, or the arrival
+            # would claim a quarter of them and open the rest as new.
+            for lot in (*lots[tx.ticker], *in_flight[tx.ticker]):
                 lot.quantity *= tx.quantity
         elif tx.action == RETURN_OF_CAPITAL:
             _return_capital(lots[tx.ticker], to_base(tx.price, tx.currency, tx.date))

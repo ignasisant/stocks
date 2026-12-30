@@ -92,8 +92,35 @@ def has_transfers(transactions: list[Transaction]) -> bool:
     return any(t.action in TRANSFERS for t in transactions)
 
 
+def in_todays_shares(transactions: list[Transaction]) -> list[float]:
+    """For each row, what one of its shares is in today's shares: the product
+    of the splits of its security that land after it (1.0 for anything but a
+    transfer leg).
+
+    Ten shares leave one broker, the company splits 4:1 on the way, forty
+    arrive: the same shares, and only in one unit do the two counts say so.
+    A split on a leg's own day lands at the open, before it (`mergers.order`),
+    so that leg is already in post-split shares.
+    """
+    splits: dict[str, list[tuple[tuple[str, int], float]]] = defaultdict(list)
+    for tx in transactions:
+        if tx.action == "split" and tx.quantity > 0:
+            splits[tx.ticker].append(((tx.date, mergers.order(tx)), tx.quantity))
+    out: list[float] = []
+    for tx in transactions:
+        factor = 1.0
+        if tx.action in TRANSFERS:
+            at = (tx.date, mergers.order(tx))
+            for when, ratio in splits.get(tx.ticker, ()):
+                if when > at:
+                    factor *= ratio
+        out.append(factor)
+    return out
+
+
 def unmatched_arrivals(transactions: list[Transaction]) -> dict[str, float]:
-    """ticker -> incoming shares no outgoing leg accounts for.
+    """ticker -> incoming shares no outgoing leg accounts for, counted in
+    today's shares (`in_todays_shares`).
 
     The rule every consumer shares: a `transfer_in` covered by a `transfer_out`
     of the same security is one move of the same shares and changes no share
@@ -104,11 +131,11 @@ def unmatched_arrivals(transactions: list[Transaction]) -> dict[str, float]:
     """
     incoming: dict[str, float] = defaultdict(float)
     outgoing: dict[str, float] = defaultdict(float)
-    for tx in transactions:
+    for tx, factor in zip(transactions, in_todays_shares(transactions), strict=True):
         if tx.action == TRANSFER_IN:
-            incoming[tx.ticker] += tx.quantity
+            incoming[tx.ticker] += tx.quantity * factor
         elif tx.action == TRANSFER_OUT:
-            outgoing[tx.ticker] += tx.quantity
+            outgoing[tx.ticker] += tx.quantity * factor
     return {
         ticker: max(0.0, qty - outgoing.get(ticker, 0.0))
         for ticker, qty in incoming.items()
@@ -288,18 +315,21 @@ def normalize(transactions: list[Transaction]) -> list[Transaction]:
     unmatched = unmatched_arrivals(transactions)
 
     out: list[Transaction] = []
-    for tx in sorted(transactions, key=lambda t: (t.date, t.id or 0)):
+    scaled = zip(transactions, in_todays_shares(transactions), strict=True)
+    for tx, factor in sorted(scaled, key=lambda p: (p[0].date, p[0].id or 0)):
         if tx.action == TRANSFER_OUT:
             continue
         if tx.action != TRANSFER_IN:
             out.append(tx)
             continue
-        opens = min(tx.quantity, unmatched.get(tx.ticker, 0.0))
+        # Netted in today's shares, opened in the leg's own: a split still to
+        # come scales the new lot like every other.
+        opens = min(tx.quantity * factor, unmatched.get(tx.ticker, 0.0))
         if opens <= _EPS:
             continue  # fully covered by a transfer out: a non-event
         unmatched[tx.ticker] -= opens
         out.append(Opening(
-            date=tx.date, ticker=tx.ticker, action="buy", quantity=opens,
+            date=tx.date, ticker=tx.ticker, action="buy", quantity=opens / factor,
             price=tx.price, currency=tx.currency, fee=tx.fee, note=tx.note, id=tx.id,
         ))
     return mergers.resolve(out)
