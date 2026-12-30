@@ -5,6 +5,7 @@ returns and risk, concentration. No network.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from typing import cast
 
 import pandas as pd
@@ -40,9 +41,22 @@ def weights_from_holdings(
     return equal_weights([h.ticker for h in holdings])
 
 
-def returns_frame(closes: dict[str, pd.Series]) -> pd.DataFrame:
-    """Daily simple returns, tickers as columns, aligned on the date index."""
+def returns_frame(
+    closes: dict[str, pd.Series], *, closed_days: bool = False
+) -> pd.DataFrame:
+    """Daily simple returns, tickers as columns, aligned on the date index.
+
+    `closed_days` reads a day a name did not trade as a day it did not move.
+    Calendars differ: a coin prints on Saturday, a share does not, and two
+    exchanges keep different holidays. Left as a gap, the share's next return
+    has no close to start from: beside a coin it lost every Monday, and each
+    weekend was the coin alone at the whole book's weight. Only for closes
+    already on one clock: two zones stamped apart would be filled into each
+    other rather than found to share no day.
+    """
     px = pd.DataFrame({t: s for t, s in closes.items() if s is not None})
+    if closed_days:
+        px = px.ffill().where(px.bfill().notna())
     return px.pct_change().iloc[1:]
 
 
@@ -164,6 +178,33 @@ def cumulative_returns(returns: pd.Series) -> pd.Series:
 # Days a daily-return series needs before its tail says anything. The 5th
 # percentile of fifteen days is the worst one; of a hundred it is a reading.
 MIN_VAR_DAYS = 60
+
+
+def session_returns(returns: pd.Series, tickers: Iterable[str]) -> pd.Series:
+    """A book's daily returns as one sample per day its holdings can trade.
+
+    A book valued every calendar day has two flat days in seven once it holds
+    a share, and still has them with a cent of bitcoin beside it. They are no
+    day's risk: left in, they push the tail day out of the worst twentieth and
+    the one-day VaR reads smaller than any session's. Each weekend is folded
+    into the Monday after it, which is the gap that Monday opens with.
+
+    A book of coins alone trades every day and is returned as it came.
+    """
+    names = [t for t in tickers if t]
+    index = returns.index
+    if (
+        returns.empty
+        or not isinstance(index, pd.DatetimeIndex)
+        or not names
+        or all(is_crypto(t) for t in names)
+    ):
+        return returns
+    days = index.tz_localize(None) if index.tz is not None else index
+    if not (days.day_of_week >= 5).any():
+        return returns
+    monday = days + pd.offsets.BDay(0)
+    return (1 + returns.fillna(0.0)).groupby(monday).prod() - 1
 
 
 def historical_var(returns: pd.Series, level: float = 0.95) -> float:

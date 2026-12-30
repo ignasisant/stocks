@@ -78,7 +78,7 @@ from stocks.data.insiders import (
     summarize,
     with_roles,
 )
-from stocks.data.listing import listing_currencies, quote_unit
+from stocks.data.listing import listing_currencies, major_per_quote, quote_unit
 from stocks.data.symbols import is_nav_line
 from stocks.jsonsafe import num as _num
 from stocks.portfolio import platforms
@@ -787,6 +787,7 @@ def _split_gaps(db, ticker: str) -> list:
         splits=fetch.splits,
         close_on=fetch.close_on,
         range_on=fetch.range_on,
+        scale=major_per_quote,
         source="page",
     )
 
@@ -1276,9 +1277,10 @@ def dividend_record(symbol: Symbol) -> DividendRecord:
     """What the company paid per share each year, the run of raises, the growth
     rate and the yield and payout now. Empty for a name that pays nothing.
 
-    The yield is the last twelve months' payments over the last price, and is
-    left out when the two are not in the same currency (a London line quotes
-    in pence). A failed history pull is the app-wide 503, never "pays nothing".
+    The yield is the last twelve months' payments over the last price, the
+    price brought to the whole currency first (a London line quotes in pence),
+    and is left out when the two are not in the same currency. A failed history
+    pull is the app-wide 503, never "pays nothing".
     """
     ticker = symbol.strip().upper()
     if is_crypto(ticker) or is_fund(ticker):
@@ -1289,7 +1291,9 @@ def dividend_record(symbol: Symbol) -> DividendRecord:
     made = payout.record(history, date.today())
     info = loaders.fundamentals(ticker).info or {}
     price = info.get("currentPrice") or info.get("regularMarketPrice")
-    same = str(info.get("currency") or "").upper() == (history.currency or "")
+    quoted, scale = quote_unit(info.get("currency"))
+    price = price * scale if price else price
+    same = (quoted or "") == (history.currency or "")
     ratio = info.get("payoutRatio")
     return DividendRecord(
         ticker=ticker,
@@ -2102,9 +2106,10 @@ def fund_fit(symbol: Symbol, account: Account, base: Base = None) -> FundFit:
             for t in loaders.ledger_state(db, mtime, ccy).txs
             if t.ticker in own or t.action == "split"
         ]
-        trades = [t for t in txs if t.action in ("buy", "sell")]
-        answer.trades = len(trades)
-        brokers = fees.by_broker(trades, base=ccy)
+        # The name's whole history, income rows included: that is how a coin
+        # received as a reward is told from one bought (`fees.by_broker`).
+        brokers = fees.by_broker(txs, base=ccy)
+        answer.trades = sum(b.trades for b in brokers.values())
         volume = sum(b.volume for b in brokers.values())
         if volume:
             answer.commission = sum(b.commission for b in brokers.values()) / volume

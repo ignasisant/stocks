@@ -83,6 +83,29 @@ def test_figures_are_written_the_way_the_reader_writes_them():
     assert "133.199 €" in es and "-1,88%" in es
 
 
+def test_a_loss_too_small_to_print_is_not_written_as_minus_nought():
+    for lang, text in (("en", "€0 (0.00%)"), ("es", "0 € (0,00%)")):
+        v = view(lang)
+        assert v.delta(-0.4, -0.00001) == text
+        assert v.delta(0.4, 0.00001) == text
+
+
+def test_a_week_that_prints_as_nought_is_neither_colour():
+    v = view("es", week=(-0.4, -0.00001))
+    assert "Tu semana: 0 € (0,00%)" in we.subject(v)
+    assert '</span> 0 € (0,00%)</p>' in we.render_html(v)  # no red span on it
+    assert 'class="down"' in we.render_html(view("es"))  # a real loss keeps it
+
+
+@pytest.mark.parametrize("currency", ["CHF", "SEK", "NOK", "DKK"])
+def test_a_currency_written_as_a_code_keeps_one_space(currency):
+    assert view("es", currency=currency).delta(-1234.5, -0.0251) == (
+        f"-1.234 {currency} (-2,51%)"
+    )
+    assert view("en", currency=currency).money(48_230.4) == f"{currency} 48,230"
+    assert view("en", currency=currency).signed(-1234.5) == f"-{currency} 1,234"
+
+
 def test_empty_sections_are_left_out_not_drawn_empty():
     v = view(best=[], worst=[], earnings=[], top_weight=None, largest=None,
              effective_names=None)

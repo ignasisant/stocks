@@ -1971,6 +1971,37 @@
   text-decoration: underline;
   cursor: pointer;
 }
+/* The answer's room while the book is priced: its own lines, unseen, under one
+   bar that says something is coming. */
+.pf-answer-wait {
+  position: relative;
+}
+.pf-answer-wait > :not(.pf-answer-bar) {
+  visibility: hidden;
+}
+.pf-answer-bar {
+  position: absolute;
+  inset: 0;
+  padding: inherit;
+  overflow: hidden;
+}
+/* A sentence's room while its figures are asked for. */
+.pf-unseen {
+  visibility: hidden;
+}
+/* On a narrow column the sentence under the answer is one line or two,
+   whichever book and month it is about, and the room held for it cannot know
+   which: it keeps two lines there, so the card is one height before the
+   figures land and after. */
+@container ag-main (max-width: 35rem) {
+  .pf-answer-sub {
+    min-height: 2lh;
+  }
+}
+/* The ask's place in the top row while the ledger says whether there is a book. */
+.pf-ask[data-wait] {
+  visibility: hidden;
+}
 .pf-answer-h {
   margin: 0 0 4px;
   font-size: 22px;

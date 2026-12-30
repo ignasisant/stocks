@@ -157,7 +157,7 @@ function Place({
       </div>
       {/* The name under the symbol: three medals over bare symbols ask the
           reader to know every listing in the sector by heart. */}
-      <CompanyName ticker={ticker} className="ag-sec-pod-name" />
+      <CompanyName ticker={ticker} className="ag-sec-pod-name" held />
       <div className="ag-sec-score">
         {score ?? na}
         <span>/100</span>

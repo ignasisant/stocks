@@ -121,7 +121,7 @@ def repair_splits(db: str) -> None:
     the memos below are filled on the repaired ledger (`portfolio.split_sweep`,
     `portfolio.mergers`). Best effort: a scan that fails costs the repair,
     never the warm."""
-    from stocks.data import fetch
+    from stocks.data import fetch, listing
     from stocks.portfolio import mergers, split_sweep
 
     asked = fetch.unanswered()
@@ -131,6 +131,7 @@ def repair_splits(db: str) -> None:
             splits=fetch.splits,
             close_on=fetch.close_on,
             range_on=fetch.range_on,
+            scale=listing.major_per_quote,
             place=fetch.place_swept,
             throttled=lambda: (
                 fetch.throttle_remaining() > 0 or fetch.unanswered() > asked

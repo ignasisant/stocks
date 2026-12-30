@@ -310,3 +310,45 @@ def test_a_position_the_replay_cannot_sell_today_is_skipped_not_a_crash(tmp_path
     found = harvest.build(book, tbl)
 
     assert [c.ticker for c in found.candidates] == ["TTD"]
+
+
+@pytest.mark.parametrize(
+    ("lang", "amounts"),
+    [
+        ("en", ("1,234 EUR", "-2,500 EUR", "+1,234 EUR")),
+        ("es", ("1.234 EUR", "-2.500 EUR", "+1.234 EUR")),
+        ("it", ("1.234 EUR", "-2.500 EUR", "+1.234 EUR")),
+    ],
+)
+def test_a_step_line_groups_money_the_way_the_reader_does(lang, amounts):
+    from types import SimpleNamespace as Found
+
+    from stocks.chat.engine import actions
+
+    found = Found(candidates=[1, 2], saving=1234.5, currency="EUR")
+    moved = Found(ticker="AAPL", target=10.0, amount=-2500.0, currency="EUR")
+    sale = Found(shares=10, ticker="AAPL", extra_tax=1234.0, currency="EUR")
+    lines = (
+        actions._harvest_step(found, lang)["out"],
+        actions._rebalance_step(moved, lang)["out"],
+        actions._sale_step(sale, lang)["out"],
+    )
+    for line, amount in zip(lines, amounts, strict=True):
+        assert line.endswith(amount)
+    nothing = Found(shares=1, ticker="AAPL", extra_tax=-0.2, currency="EUR")
+    assert actions._sale_step(nothing, lang)["out"].endswith(" 0 EUR")
+
+
+def test_a_row_with_no_price_today_still_counts_in_the_book(book, tbl):
+    """NVO unpriced, held at the 3,000 it cost: the book is 5,000, not the
+    2,000 that priced. WIN is 20% of it as on the Home page, not 50%, and
+    10% is 500 of 4,444: 5.56 shares sold, not the 7.78 half a book gave."""
+    tbl["cost"] = [3000.0, 1000.0, 600.0, 500.0]
+    tbl.loc["NVO", "value"] = float("nan")
+    stands = rebalance.build(book, tbl, "WIN", None)
+    assert stands.total == pytest.approx(5000.0)
+    assert stands.weight == pytest.approx(20.0)
+    moved = rebalance.build(book, tbl, "WIN", 10)
+    assert moved.shares == pytest.approx(-(1000 - 500) / 0.9 / 100)
+    assert (moved.value + moved.amount) / (moved.total + moved.amount) == (
+        pytest.approx(0.10))

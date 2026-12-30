@@ -18,8 +18,8 @@ individual. NOT tax advice — a planning aid. Rules encoded:
   stacks on top of taxable income, so `TaxSettings.other_income` decides where
   the 24% starts.
 * **Losses** carry forward indefinitely once claimed. Brought-forward losses
-  may only reduce gains down to the AEA — this module computes one year at a
-  time, so that restriction is surfaced as a note rather than applied.
+  may only reduce gains down to the AEA (TCGA 1992 s.1K), so unlike the
+  year's own losses they never waste it.
 
 Not modelled: the £50,000 proceeds reporting test is reported as a note but
 not as an obligation; no ISA/SIPP wrappers (nothing in a wrapper is taxable and
@@ -31,17 +31,22 @@ relief, no negligible-value claims, and no personal-allowance taper above
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 from stocks.portfolio.positions import RealizedSale
 from stocks.portfolio.tax.base import (
     Acquisitions,
+    Carried,
     Kpi,
     Note,
     ReportingFlag,
     TaxPeriod,
     TaxSettings,
+    carry_on,
     open_period,
     sales_in,
+    set_off,
+    total,
 )
 
 CODE = "UK"
@@ -119,20 +124,43 @@ def cgt(gain: float, other_income: float, year: int) -> float:
 class UkTaxPeriod(TaxPeriod):
     """One tax year (6 April – 5 April) of disposals."""
 
+    carries_balance: ClassVar[bool] = True
+
     proceeds_total: float = 0.0
     settings: TaxSettings = field(default_factory=TaxSettings)
 
     @property
+    def _net(self) -> float:
+        """Gains less the year's own losses, which come off before the AEA."""
+        return self.realized_gain - self.deductible_loss
+
+    @property
+    def _set_off(self) -> tuple[float, Carried]:
+        """Earlier losses, used only on what the AEA does not already cover."""
+        room = self._net - allowance_for(self.year)
+        return set_off(self.brought.get("losses", ()), room, self.year)
+
+    @property
+    def brought_forward(self) -> float:
+        return self._set_off[0]
+
+    @property
+    def left_over(self) -> dict[str, Carried]:
+        return {"losses": carry_on(self._set_off[1], self.year, -self._net)}
+
+    @property
     def allowance(self) -> float:
         """Annual Exempt Amount actually used — capped by the net gain."""
-        net = self.realized_gain - self.deductible_loss
-        return min(allowance_for(self.year), max(0.0, net))
+        if self.is_month:
+            return 0.0
+        return min(allowance_for(self.year), max(0.0, self._net))
 
     @property
     def net_taxable(self) -> float:
-        """Net gain after current-year losses and the AEA."""
-        net = self.realized_gain - self.deductible_loss
-        return max(0.0, net - self.allowance)
+        """Net gain after losses, earlier years' included, and the AEA."""
+        if self.is_month:
+            return self.result
+        return max(0.0, self._net - self.allowance - self.brought_forward)
 
     @property
     def estimated_tax(self) -> float:
@@ -140,8 +168,8 @@ class UkTaxPeriod(TaxPeriod):
 
     @property
     def carryforward_loss(self) -> float:
-        """Net loss to carry forward (indefinitely, once claimed)."""
-        return max(0.0, self.deductible_loss - self.realized_gain)
+        """Losses still open at the year's end (indefinitely, once claimed)."""
+        return total(self.left_over["losses"])
 
     @property
     def wasted_allowance(self) -> float:
@@ -160,15 +188,16 @@ class UkTaxPeriod(TaxPeriod):
     def notes(self) -> list[Note]:
         out: list[Note] = []
         if self.allowance:
-            out.append(Note("allowance_note", {"used": f"{self.allowance:,.0f}"}))
+            out.append(Note("allowance_note", {"used": round(self.allowance)}))
+        out += self.brought_notes()
         if self.wasted_allowance and self.realized_gain:
             out.append(
                 Note("wasted_allowance_note",
-                     {"wasted": f"{self.wasted_allowance:,.0f}"})
+                     {"wasted": round(self.wasted_allowance)})
             )
         if self.proceeds_total > PROCEEDS_REPORTING_TEST:
             out.append(
-                Note("proceeds_test_note", {"proceeds": f"{self.proceeds_total:,.0f}"})
+                Note("proceeds_test_note", {"proceeds": round(self.proceeds_total)})
             )
         if self.carryforward_loss:
             out.append(Note("carryforward_note"))

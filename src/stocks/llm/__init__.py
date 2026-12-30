@@ -903,8 +903,12 @@ _TPM_MARGIN = 0.9
 # How far a backend's count ran over ours, learned from its 413 ("Limit 8000,
 # Requested 8095" for a thread we had put under 7200, prod 2026-10-14). The
 # margin above covers prose; a turn heavy with tables and numbers tokenizes
-# worse on their side. Kept for the life of the process, only ever raised.
-_tpm_skew: dict[str, float] = {}
+# worse on their side. For a while only: the ratio is that prompt's, not the
+# backend's. A PDF page of figures counted 1.54x over at 00:45 left groq a cap
+# of 4675 for good, and the night's cards, which fit it, went to models ten
+# times slower (prod 2026-12-30).
+_SKEW_TTL_S = 600.0
+_tpm_skew: dict[str, tuple[float, float]] = {}  # backend -> (ratio, lifts at)
 _REQUESTED = re.compile(r"Limit (\d+), Requested (\d+)")
 
 # The limit a 413 named, per (backend, model), when it is under the backend's
@@ -922,6 +926,12 @@ _FREE_MODEL_TPM: dict[tuple[str, str], int] = {
 }
 
 
+def _skew_of(backend: str) -> float:
+    """The ratio `backend` lately counted over ours; 1.0 when none is known."""
+    skew, lifts = _tpm_skew.get(backend, (1.0, 0.0))
+    return skew if time.monotonic() < lifts else 1.0
+
+
 def _model_limit(b: _FreeBackend) -> int:
     """The per-minute limit `b`'s model admits: the backend's, lowered by a
     known or learned per-model cap. 0 = uncapped."""
@@ -936,7 +946,7 @@ def _tpm_cap(b: _FreeBackend) -> int:
     limit = _model_limit(b)
     if not limit:
         return 0
-    return int(limit * _TPM_MARGIN / _tpm_skew.get(b.id, 1.0))
+    return int(limit * _TPM_MARGIN / _skew_of(b.id))
 
 
 def _learn_skew(b: _FreeBackend, exc: Exception, sent: int) -> bool:
@@ -952,8 +962,8 @@ def _learn_skew(b: _FreeBackend, exc: Exception, sent: int) -> bool:
         _tpm_limit[(b.id, b.model)] = limit
         obs.warn("llm.free.tpm_limit", backend=b.id, model=b.model, limit=limit)
     skew = int(m.group(2)) / sent
-    if skew > _tpm_skew.get(b.id, 1.0):
-        _tpm_skew[b.id] = skew
+    if skew > _skew_of(b.id):
+        _tpm_skew[b.id] = (skew, time.monotonic() + _SKEW_TTL_S)
         obs.warn("llm.free.tpm_skew", backend=b.id, skew=round(skew, 3))
     return True
 
@@ -961,12 +971,14 @@ def _learn_skew(b: _FreeBackend, exc: Exception, sent: int) -> bool:
 # for a caller with one backend. The chain has a next one: groq's 429s ask for
 # 4-21 s each, so two retries held a request ~25 s before the fallback got its
 # turn, and an OpenRouter free model once took 180 s to read one PDF page
-# block. One retry still rides out a short groq window; past that it is the
-# next backend's turn. `timeout` is httpx's, per read — a stream that keeps
-# producing is never cut.
-_FREE_CLIENT: dict[str, Any] = {"max_retries": 1, "timeout": 60.0}
-# The tool loop retries on its own (`_tools_swap`): each round carries most of
-# groq's 8k a minute, so the next round's 429 names 10-36 s, and the SDK sat
+# block. Even one retry sleeps whatever the 429 names, inside the call, where
+# the first-word deadline cannot cut it: 76 waits of up to 46 s in a week
+# (prod 2026-12-30). None, then: the chain rides out a short window itself
+# (`_short_wait`), and past that it is the next model's turn. `timeout` is
+# httpx's, per read — a stream that keeps producing is never cut.
+_FREE_CLIENT: dict[str, Any] = {"max_retries": 0, "timeout": 60.0}
+# The tool loop too retries on its own (`_tools_swap`): each round carries most
+# of groq's 8k a minute, so the next round's 429 names 10-36 s, and the SDK sat
 # every one of them out — 132 s of a 205 s deep turn (prod 2026-11-10) — while
 # groq's other models, counted apart, were awake.
 _FREE_TOOLS_CLIENT: dict[str, Any] = {"max_retries": 0, "timeout": 60.0}
@@ -1139,10 +1151,35 @@ def patient() -> Generator[None]:
         _PATIENT.reset(token)
 
 
+# When the caller stops waiting, on `_clock`; None = it waits for the answer.
+_GIVE_UP_AT: contextvars.ContextVar[float | None] = contextvars.ContextVar(
+    "stocks_llm_give_up_at", default=None)
+
+
+@contextlib.contextmanager
+def give_up_after(seconds: float) -> Generator[None]:
+    """Bound the calls started in the block to `seconds` in all, for a caller
+    whose reader may have what they came for already: past it the free chain
+    asks no further model, and running out is not an incident."""
+    token = _GIVE_UP_AT.set(_clock() + seconds)
+    try:
+        yield
+    finally:
+        _GIVE_UP_AT.reset(token)
+
+
+def time_left() -> float:
+    """Seconds the caller still gives its calls (`give_up_after`), 0 once past
+    it, inf when it set none."""
+    at = _GIVE_UP_AT.get()
+    return float("inf") if at is None else max(0.0, at - _clock())
+
+
 def _short_wait(exc: Exception) -> float | None:
     """Seconds a rate-limited backend asked us to wait, when that is short."""
     secs = _retry_after(exc)
-    most = _PATIENT_WAIT_S if _PATIENT.get() else _MAX_RETRY_WAIT_S
+    most = min(_PATIENT_WAIT_S if _PATIENT.get() else _MAX_RETRY_WAIT_S,
+               time_left())
     return secs + 0.25 if secs is not None and secs <= most else None
 
 
@@ -1283,6 +1320,10 @@ class _Runaway:
                 return "loop"
             self.last = line
         return None
+
+
+class _GaveUp(FreeTierExhausted):
+    """The caller's own time (`give_up_after`) ran out before an answer."""
 
 
 class _Slow(TimeoutError):
@@ -1517,6 +1558,11 @@ def _refit(b: _FreeBackend, system: str, messages: list[dict],
     return tokens.fit(messages, system=system, budget=budget)
 
 
+def _given_up(b: _FreeBackend, attempt: int) -> _GaveUp:
+    obs.event("llm.free.given_up", backend=b.id, model=b.model, attempt=attempt)
+    return _GaveUp("the caller's time ran out before any free model answered")
+
+
 def _free_stream(api_key, model, system, messages):
     del api_key, model  # the chain supplies its own key and model per backend
     backends = _free_backends()
@@ -1545,7 +1591,10 @@ def _free_stream(api_key, model, system, messages):
             limit = ((_PATIENT_FIRST_TEXT_S if _PATIENT.get() else _FIRST_TEXT_S)
                      if candidates or attempt + 1 < len(plan)
                      else _LAST_FIRST_TEXT_S)
-            late = t0 + limit
+            left = time_left()
+            if left <= 0:
+                raise _given_up(b, attempt)
+            late = t0 + min(limit, left)
             first_ms = chunks = None
             runaway = _Runaway()
             try:
@@ -1553,6 +1602,9 @@ def _free_stream(api_key, model, system, messages):
                 chunks = b.stream(b.api_key, model, system, thread)
                 for chunk in chunks:
                     if isinstance(chunk, Idle):
+                        if not got and left < limit and _clock() > late:
+                            # The caller's clock, not the model's: no mark on it.
+                            raise _given_up(b, attempt)
                         if not got and _clock() > late:
                             _free_slow[(b.id, model)] = (time.monotonic()
                                                          + _SLOW_REST_S)
@@ -1584,6 +1636,10 @@ def _free_stream(api_key, model, system, messages):
                           attempt=attempt, first_ms=first_ms,
                           duration_ms=round((_clock() - t0) * 1000))
                 return
+            except _GaveUp:
+                if close := getattr(chunks, "close", None):
+                    close()
+                raise
             except Exception as exc:
                 if close := getattr(chunks, "close", None):
                     close()  # a dropped stream must not hold its connection

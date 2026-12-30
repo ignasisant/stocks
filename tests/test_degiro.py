@@ -124,6 +124,101 @@ def test_account_export_is_refused_by_name():
         result = degiro.parse_csv(text)
         assert result.transactions == []
         assert [s["reason"] for s in result.skipped] == [degiro.WRONG_ACCOUNT]
+        assert result.final  # nor may a model book its running balance
+
+
+ACCOUNT_HEAD = (
+    "Fecha,Hora,Fecha valor,Producto,ISIN,Descripción,Tipo,Variación,,Saldo,,"
+    "ID Orden\n"
+)
+ACCOUNT_DIVIDENDS = ACCOUNT_HEAD + (
+    '03-01-2024,10:00,03-01-2024,,,"Transferir a su Cuenta de Efectivo en '
+    'flatexDEGIRO Bank: 7,8 EUR",,,,EUR,"50,00",\n'
+    '03-01-2024,10:00,03-01-2024,,,Degiro Cash Sweep Transfer,,EUR,"-7,80",EUR,"42,20",\n'
+    '03-01-2024,09:30,02-01-2024,,,Ingreso Cambio de Divisa,,EUR,"7,80",EUR,"50,00",\n'
+    '03-01-2024,09:30,02-01-2024,,,Retirada Cambio de Divisa,"1,0900",'
+    'USD,"-8,50",USD,"0,00",\n'
+    '02-01-2024,09:00,29-12-2023,APPLE INC,US0378331005,Retención del dividendo,,'
+    'USD,"-1,50",USD,"8,50",\n'
+    '02-01-2024,09:00,29-12-2023,APPLE INC,US0378331005,Dividendo,,'
+    'USD,"10,00",USD,"10,00",\n'
+)
+
+
+def test_account_export_books_its_dividends():
+    result = degiro.parse_csv(ACCOUNT_DIVIDENDS)
+    (tx,) = result.transactions
+    # The change, never the running balance beside it; the day it was paid,
+    # which is the tax year it belongs to.
+    assert (tx.action, tx.ticker, tx.price, tx.fee, tx.currency, tx.date) == (
+        "dividend", "US0378331005", 10.0, 1.5, "USD", "2023-12-29")
+    assert tx.note == "degiro APPLE INC"
+    assert result.final
+    from stocks.portfolio.diagnostics import ROUTINE_SKIPS
+
+    assert len(result.skipped) == 4
+    assert {s["reason"] for s in result.skipped} <= ROUTINE_SKIPS
+
+
+def test_account_export_in_english():
+    (tx,) = degiro.parse_csv(
+        "Date,Time,Value date,Product,ISIN,Description,FX,Change,,Balance,,Order Id\n"
+        "02-01-2024,09:00,02-01-2024,APPLE,US0378331005,Dividend Tax,,"
+        "USD,-1.50,USD,8.50,\n"
+        "02-01-2024,09:00,02-01-2024,APPLE,US0378331005,Dividend,,USD,10.00,USD,10.00,\n"
+    ).transactions
+    assert (tx.price, tx.fee) == (10.0, 1.5)
+
+
+def _account(*rows):
+    """(description, amount) lines of one ISIN on one day."""
+    return degiro.parse_csv(ACCOUNT_HEAD + "".join(
+        f'02-01-2024,09:00,02-01-2024,APPLE,US0378331005,{what},,USD,"{amount}",'
+        'USD,"999,00",\n' for what, amount in rows
+    ))
+
+
+def test_a_corrected_dividend_nets_to_what_was_paid():
+    (tx,) = _account(
+        ("Dividendo", "12,00"), ("Retención del dividendo", "-3,60"),
+        ("Dividendo", "-12,00"), ("Retención del dividendo", "3,60"),
+        ("Dividendo", "10,00"), ("Retención del dividendo", "-1,50"),
+    ).transactions
+    assert (tx.price, tx.fee) == (10.0, 1.5)
+
+
+def test_account_lines_that_are_no_payment_stay_out():
+    from stocks.web import tx_text
+
+    undone = _account(("Dividendo", "12,00"), ("Dividendo", "-12,00"))
+    assert undone.transactions == []
+    assert {s["reason"] for s in undone.skipped} == {degiro.DIVIDEND_UNSETTLED}
+
+    result = _account(
+        ("Retención del dividendo", "-1,50"),
+        ("Compra 10 Apple@125 USD (US0378331005)", "-1250,00"),
+        ("Costes de transacción y/o externos de DEGIRO", "-2,00"),
+        ("DEGIRO Exchange Connection Fee 2024", "-2,50"),
+        ("STOCK DIVIDEND: Compra 9 @ 0 EUR", "0,00"),
+    )
+    assert result.transactions == []
+    reasons = [s["reason"] for s in result.skipped]
+    assert reasons.count(degiro.ACCOUNT_TRADE) == 2
+    assert "unrecognised type — not imported" in reasons
+    assert all(tx_text.skip_reason(r)[0] for r in reasons)
+
+
+def test_no_model_reads_an_account_export(monkeypatch):
+    from stocks.portfolio import autodetect
+
+    def asked(*_a, **_k):
+        raise AssertionError("the model was asked")
+
+    monkeypatch.setattr(autodetect, "_model_read", asked)
+    for prefer in (None, "revolut", "degiro"):
+        found = autodetect.read("Account.csv", ACCOUNT_DIVIDENDS.encode(), prefer=prefer)
+        assert found.platform == "degiro"
+        assert len(found.result.transactions) == 1
 
 
 def test_wrong_export_reads_in_the_readers_language():
@@ -421,3 +516,84 @@ def test_reimporting_over_an_old_pair_does_not_split_twice():
 def _held(db):
     held, _ = positions.build(all_transactions(db), to_base=lambda a, c, d: a)
     return held
+
+
+# --------------------------------------- a lone comma before three digits
+
+_ES_HEAD = (
+    "Fecha,Hora,Producto,ISIN,Bolsa de,Centro de ejecución,Número,Precio,,"
+    "Valor local,,Valor,,Tipo de cambio,Costes de transacción,,Total,,ID Orden\n"
+)
+_EN_HEAD = (
+    "Date,Time,Product,ISIN,Exchange,Venue,Quantity,Price,,Local value,,"
+    "Value,,Exchange rate,Transaction costs,,Total,,Order ID\n"
+)
+
+
+def _only(text: str) -> tuple[float, float]:
+    parsed = degiro.parse_csv(text)
+    assert parsed.skipped == []
+    (tx,) = parsed.transactions
+    return tx.quantity, tx.price
+
+
+def test_the_decimal_mark_is_what_the_files_numbers_prove():
+    assert degiro.decimal_mark(["12,375", "-990,00"]) == ","
+    assert degiro.decimal_mark(["1,200", "140.00"]) == "."
+    assert degiro.decimal_mark(["1.234,56"]) == ","
+    assert degiro.decimal_mark(["1,234,567"]) == "."
+    # Three digits after the only separator read both ways: no proof.
+    assert degiro.decimal_mark(["12,375", "80", "1.200"]) == ""
+    assert degiro.decimal_mark(["990,00", "140.5"]) == ""
+    assert degiro.decimal_mark(["02-02-2024", "IBERDROLA", ""]) == ""
+
+
+def test_a_lone_comma_follows_the_mark_the_file_proves():
+    assert degiro._num("12,375", ",") == 12.375
+    assert degiro._num("12,375", ".") == 12375.0
+    assert degiro._num("1,200", ".") == 1200.0
+    assert degiro._num("12,375") == 12375.0  # no proof: the old guess
+    assert degiro._num("1.200", ",") == 1200.0
+    assert degiro._num("1.200", ".") == degiro._num("1.200") == 1.2
+    assert degiro._num("1.234.567") == 1234567.0
+    assert degiro._num("140.5", ",") == 140.5
+
+
+def test_a_spanish_price_with_three_decimals_is_not_thousands():
+    """Iberdrola at 12,375: eighty shares cost 990 euros, not 990,000."""
+    row = ('02-02-2024,10:15,IBERDROLA,ES0144580Y14,MAD,XMAD,80,"12,375",EUR,'
+           '"-990,00",EUR,"-990,00",EUR,,"-2,00",EUR,"-992,00",EUR,ab1\n')
+    assert _only(_ES_HEAD + row) == (80.0, 12.375)
+
+
+def test_a_spanish_file_with_no_local_value_still_reads_three_decimals():
+    """Nothing on the row to check against: the other cells' commas say it."""
+    head = "Fecha,Hora,Producto,ISIN,Número,Precio,,Valor,,Total,\n"
+    row = ('02-02-2024,10:15,IBERDROLA,ES0144580Y14,80,"12,375",EUR,'
+           '"-990,00",EUR,"-992,00",EUR\n')
+    assert _only(head + row) == (80.0, 12.375)
+
+
+def test_an_english_file_keeps_its_thousands():
+    row = ('02-02-2024,10:15,NIPPON CO,JP3735400008,TSE,XTKS,"1,200","12,375",JPY,'
+           '"-14,850,000.00",JPY,"-90,000.00",EUR,165.0,-2.00,EUR,"-90,002.00",EUR,ab1\n')
+    assert _only(_EN_HEAD + row) == (1200.0, 12375.0)
+
+
+def test_a_price_no_other_number_settles_is_settled_by_the_row():
+    """Every amount whole: only quantity times price against the local value
+    says which reading of 12,375 is the trade."""
+    spanish = ("02-02-2024,10:15,IBERDROLA,ES0144580Y14,MAD,XMAD,80,\"12,375\",EUR,"
+               "-990,EUR,-990,EUR,,-2,EUR,-992,EUR,ab1\n")
+    english = ("02-02-2024,10:15,NIPPON CO,JP3735400008,TSE,XTKS,80,\"12,375\",JPY,"
+               "-990000,JPY,-6000,EUR,165,-2,EUR,-6002,EUR,ab1\n")
+    assert _only(_ES_HEAD + spanish) == (80.0, 12.375)
+    assert _only(_EN_HEAD + english) == (80.0, 12375.0)
+
+
+def test_a_row_neither_reading_explains_is_still_refused():
+    row = ('02-02-2024,10:15,IBERDROLA,ES0144580Y14,MAD,XMAD,80,"12,375",EUR,'
+           '"-5000,00",EUR,"-5000,00",EUR,,"-2,00",EUR,"-5002,00",EUR,ab1\n')
+    parsed = degiro.parse_csv(_ES_HEAD + row)
+    assert parsed.transactions == []
+    assert "row inconsistent" in parsed.skipped[0]["reason"]

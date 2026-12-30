@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
 from concurrent.futures import TimeoutError as FuturesTimeout
 
@@ -224,7 +225,7 @@ class _Lookup:
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
 
-    def place(self) -> None:
+    def place(self, done: Callable[[str], None] = lambda ticker: None) -> None:
         """Ask for the venue line of every bare code nothing maps yet, at once.
 
         `__call__` asks one code at a time under one shared deadline, so a
@@ -234,6 +235,7 @@ class _Lookup:
         a dollar one, not an ISIN, not already a line) that nothing maps. All
         in parallel within one lookup's budget; a search still running then
         finishes into the map, which the price pass reads (`fetch.resolve`).
+        `done` hears each code answered, and first those with nothing to ask.
         """
         unplaced = [
             ticker
@@ -243,12 +245,17 @@ class _Lookup:
             and currency.upper() not in ("", "USD")
             and fetch.resolve(ticker) == ticker
         ]
+        for ticker in self.currencies.keys() - set(unplaced):
+            if fetch.resolve(ticker) != ticker:
+                done(ticker)
         left = self.deadline - time.monotonic()
         if not unplaced or left <= 0 or fetch.throttle_remaining() > 0:
             return
         pool = ThreadPoolExecutor(max_workers=min(len(unplaced), _PLACE_WORKERS))
         try:
             asked = [pool.submit(self._search, ticker) for ticker in unplaced]
+            for ticker, future in zip(unplaced, asked, strict=True):
+                future.add_done_callback(lambda _, ticker=ticker: done(ticker))
             wait(asked, timeout=min(LOOKUP_BUDGET_S * 2, left))
         finally:
             pool.shutdown(wait=False, cancel_futures=False)

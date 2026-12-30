@@ -7,9 +7,12 @@
  */
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { seed, TickerCell } from "./tickers";
+import { get } from "./api";
+import { cachedName, renew, seed, TickerCell } from "./tickers";
+
+vi.mock("./api", () => ({ get: vi.fn() }));
 
 seed([
   { ticker: "ASML", symbol: "ASML.AS", name: "ASML Holding", logo: "/logo/asml.png" },
@@ -52,5 +55,17 @@ describe("TickerCell", () => {
   it("prints the bare ticker for a symbol nobody knows", () => {
     const out = html(<TickerCell ticker="ZZZZ" />);
     expect(out).toContain(">ZZZZ<");
+  });
+});
+
+describe("renew", () => {
+  it("asks again for a ticker whose line has just changed", async () => {
+    seed([{ ticker: "AOR1", symbol: "AOR1", name: "Before", logo: null }]);
+    vi.mocked(get).mockResolvedValue({
+      profiles: [{ ticker: "AOR1", symbol: "SLR.MC", name: "Solaria", logo: null }],
+    });
+    renew("aor1");
+    expect(cachedName("AOR1")).toBeNull();
+    await vi.waitFor(() => expect(cachedName("AOR1")).toBe("Solaria"));
   });
 });

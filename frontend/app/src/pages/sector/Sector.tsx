@@ -116,7 +116,8 @@ function Screen({ sectors }: { sectors: SectorSummary[] }) {
   const weights = useApi(
     () =>
       !settled
-        ? Promise.resolve<BookSectors | null>(null)
+        ? // Not asked yet, which is not the same as asked and refused (`null`).
+          Promise.resolve<BookSectors | null | undefined>(undefined)
         : get<BookSectors>("/pulse/book", { base }).catch(() => null),
     [settled, base],
   );
@@ -128,6 +129,9 @@ function Screen({ sectors }: { sectors: SectorSummary[] }) {
     weights.state === "loaded" && weights.data && !weights.data.unavailable
       ? (weights.data.sector_funds ?? null)
       : null;
+  const weightWait =
+    weights.state === "loading" ||
+    (weights.state === "loaded" && weights.data === undefined);
 
   if (!current) return <p className="ag-note">{t("sector.empty_title")}</p>;
 
@@ -171,6 +175,7 @@ function Screen({ sectors }: { sectors: SectorSummary[] }) {
                 held={held}
                 sectorWeight={sectorWeight(sectorWeights, data.sector)}
                 viaFunds={viaFunds?.[data.sector] ?? null}
+                weightWait={weightWait}
               />
               {data.podium.length > 0 && (
                 <Verdict

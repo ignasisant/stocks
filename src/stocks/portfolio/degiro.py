@@ -8,10 +8,11 @@ right. English and Spanish headers are recognised; the parser refuses the
 whole file unless the distinctive columns (date, product, ISIN, quantity,
 price) are all found — a statement from another broker can never be
 half-imported by accident (a ``Ticker`` header is an explicit refusal: DEGIRO
-exports never have one). DEGIRO's two other CSVs — Portfolio.csv (today's
-holdings) and Account.csv (the cash statement) — are refused by name, saying
-which export to download instead: they are what people pick by mistake, and
-"missing column(s): date" does not tell them where to go.
+exports never have one). DEGIRO's two other CSVs are what people pick by
+mistake. Portfolio.csv (today's holdings) is refused by name, saying which
+export to download instead: "missing column(s): date" does not tell them where
+to go. Account.csv (the cash statement) is read for its dividends, which are
+in no other export, and refused by name when it has none (`_parse_account`).
 
 Shape notes this parser absorbs:
 
@@ -42,8 +43,7 @@ Shape notes this parser absorbs:
   ISIN) is dropped rather than reported as a broken row.
 * Each row is cross-checked against its own "Local value" column (qty × price
   within 2%) so a mis-detected decimal separator cannot corrupt cost basis.
-* Dividends are NOT in Transactions.csv (they live in the Account statement)
-  — import them via the generic CSV or add manually.
+* Dividends are NOT in Transactions.csv; they come from Account.csv.
 * A corporate action (split, reverse split, ISIN change, stock-for-stock
   merger) is printed as two untraded rows at the same minute and value: the
   old holding out, the new one in. That pair imports as a ``split`` or as a
@@ -58,9 +58,10 @@ from __future__ import annotations
 import csv
 import dataclasses
 import io
+import re
 from dataclasses import dataclass
 
-from stocks.portfolio import mergers, statement
+from stocks.portfolio import lexicon, mergers, statement
 from stocks.portfolio.ledger import Transaction
 from stocks.portfolio.statement import ParseResult
 from stocks.portfolio.transfers import TRANSFER_IN, TRANSFER_OUT
@@ -84,6 +85,8 @@ _HEADERS = {
 _COST_PREFIXES = ("transaction", "costes", "gastos")
 _COST_CONTAINS = ("autofx",)
 _REQUIRED = ("date", "product", "isin", "quantity", "price")
+# The columns that hold numbers: what the file's decimal mark is read off.
+_FIGURES = ("quantity", "price", "local_value", "base_value", "total", "fx_rate")
 
 # DEGIRO's other exports, refused by name. The wording is matched whole by
 # stocks.web.tx_text.SKIP_REASONS, which says it in the reader's language.
@@ -92,8 +95,41 @@ WRONG_PORTFOLIO = (
     "Activity → Transactions → Export → CSV instead"
 )
 WRONG_ACCOUNT = (
-    "DEGIRO Account.csv — the cash statement, no trades; export "
-    "Activity → Transactions → Export → CSV instead"
+    "DEGIRO Account.csv — the cash statement, with no dividends; for the "
+    "trades export Activity → Transactions → Export → CSV instead"
+)
+
+# Account.csv, row by row. Its descriptions, unaccented and lowercased: a
+# dividend and the tax withheld on it are matched whole, so a line that only
+# mentions a dividend (a stock dividend, a correction) is never booked as one.
+_ACCOUNT_HEADERS = {
+    "date": ("date", "fecha"),
+    "value_date": ("value date", "fecha valor"),
+    "product": ("product", "producto"),
+    "isin": ("isin",),
+    "description": ("description", "descripción", "descripcion"),
+    "change": ("change", "variación", "variacion"),
+}
+_DIVIDEND = ("dividend", "dividendo")
+_WITHHELD = ("dividend tax", "retencion del dividendo")
+_FX = ("fx credit", "fx debit", "ingreso cambio de divisa",
+       "retirada cambio de divisa")
+_CASH = re.compile(r"cash sweep|flatexdegiro|flatex (deposit|withdrawal)"
+                   r"|^(deposit|withdrawal|ingreso|retirada)$")
+_FEE = re.compile(r"exchange connection fee|comision de conectividad")
+_TRADE = re.compile(r"^(buy|sell|compra|venta) \d"
+                    r"|transaction and/or third|costes de transaccion")
+
+ACCOUNT_TRADE = (
+    "a trade in DEGIRO's cash statement — it imports from the Transactions "
+    "export, with its price and costs"
+)
+WITHHELD_ALONE = (
+    "withholding tax — set it as the fee on the matching dividend row for the "
+    "double-tax credit"
+)
+DIVIDEND_UNSETTLED = (
+    "dividend and its corrections do not add up to a payment — review manually"
 )
 
 
@@ -109,6 +145,8 @@ def parse_csv(text: str) -> ParseResult:
     if "ticker" in header:
         return _refuse("has a Ticker column — not a DEGIRO Transactions.csv")
     wrong = _wrong_export(header)
+    if wrong == WRONG_ACCOUNT:
+        return _parse_account(header, rows)
     if wrong:
         return _refuse(wrong)
     idx, costs = _find_columns(header)
@@ -118,6 +156,8 @@ def parse_csv(text: str) -> ParseResult:
             "not a DEGIRO Transactions.csv — missing column(s): " + ", ".join(missing)
         )
 
+    figures = [idx[k] for k in _FIGURES if k in idx] + costs
+    mark = decimal_mark(_cell(row, pos) for row in rows[1:] for pos in figures)
     result = ParseResult()
     legs: list[_Leg] = []
     for i, row in enumerate(rows[1:], start=2):
@@ -126,7 +166,7 @@ def parse_csv(text: str) -> ParseResult:
         if _is_continuation(row, idx) or _is_non_event(row, idx):
             continue  # a wrapped product name / a zero-value bookkeeping pair
         try:
-            tx = _build_tx(header, row, idx, costs)
+            tx = _build_tx(header, row, idx, costs, mark)
         except (IndexError, ValueError) as exc:
             result.skipped.append({
                 "row": i,
@@ -261,8 +301,122 @@ def _refuse(reason: str) -> ParseResult:
     return ParseResult(skipped=[{"row": 1, "type": "header", "reason": reason}])
 
 
+def _parse_account(header: list[str], rows: list[list[str]]) -> ParseResult:
+    """The dividends in an Account.csv: gross as the price, the tax withheld as
+    the fee (what the double-tax credit reads).
+
+    The money columns are the reverse of Transactions.csv: the currency sits
+    under "Variación" and the amount in the unnamed cell to its right, with the
+    running balance laid out the same way beside it. Read by a column mapping,
+    the balance passes for the amount (prod 2026-12-28: a withholding offered
+    as a fee of the balance), so the result is `final`: no model reads the file.
+
+    A payment is every dividend and tax line of one ISIN, value date and
+    currency, summed: DEGIRO corrects one by printing it again with the sign
+    turned. The value date is the day the issuer paid; the booking date trails
+    it, past New Year at times, and would move the income to the next tax year.
+    """
+    idx = {
+        key: next((i for i, h in enumerate(header) if h in names), None)
+        for key, names in _ACCOUNT_HEADERS.items()
+    }
+    result = ParseResult(final=True)
+    dividends = False
+    paid: dict[tuple[str, str, str], list[_CashLine]] = {}
+    for i, row in enumerate(rows[1:], start=2):
+        if not _cell(row, idx["date"]):
+            continue  # blank, or a description wrapped onto a second line
+        what = " ".join(lexicon.plain(_cell(row, idx["description"])).split())
+        if what not in _DIVIDEND + _WITHHELD:
+            result.skipped.append(_cash_skip(i, row, idx, _cash_reason(what)))
+            continue
+        dividends = True
+        try:
+            line = _CashLine(i, row, what in _WITHHELD, _change(row, idx)[1])
+            isin = _cell(row, idx["isin"]).upper()
+            if not isin:
+                raise ValueError("missing ISIN")
+            currency = _change(row, idx)[0]
+            if not currency:
+                raise ValueError("amount column has no currency")
+            day = _parse_date(_cell(row, idx["value_date"]) or _cell(row, idx["date"]))
+        except ValueError as exc:
+            result.skipped.append(_cash_skip(i, row, idx, str(exc)))
+            continue
+        paid.setdefault((day, isin, currency), []).append(line)
+
+    for (day, isin, currency), lines in paid.items():
+        gross = round(sum(x.amount for x in lines if not x.tax), 4)
+        withheld = round(-sum(x.amount for x in lines if x.tax), 4)
+        if gross <= 0 or not 0 <= withheld < gross:
+            alone = all(x.tax for x in lines)
+            result.skipped += [
+                _cash_skip(x.line, x.row, idx,
+                           WITHHELD_ALONE if alone else DIVIDEND_UNSETTLED)
+                for x in lines
+            ]
+            continue
+        product = next((p for x in lines if (p := _cell(x.row, idx["product"]))), "")
+        result.transactions.append(Transaction(
+            date=day, ticker=isin, action="dividend", price=gross,
+            currency=currency, fee=withheld, note=f"degiro {product}".strip(),
+        ))
+    if not dividends:
+        return dataclasses.replace(_refuse(WRONG_ACCOUNT), final=True)
+    return result
+
+
+@dataclass(frozen=True)
+class _CashLine:
+    """One dividend or withholding line of an Account.csv."""
+
+    line: int
+    row: list[str]
+    tax: bool
+    amount: float
+
+
+def _change(row: list[str], idx: dict[str, int | None]) -> tuple[str, float]:
+    """(currency, amount) of a cash line; the balance is never looked at."""
+    pos = idx["change"]
+    if pos is None:
+        return "", 0.0
+    return _cell(row, pos).upper(), _num(_cell(row, pos + 1))
+
+
+def _cash_reason(what: str) -> str:
+    if what in _FX:
+        return "currency conversion — not position-affecting"
+    if _TRADE.search(what):
+        return ACCOUNT_TRADE
+    if _FEE.search(what):
+        return "fee row — add manually if you want it in cost basis"
+    if _CASH.search(what):
+        return "cash movement — not position-affecting"
+    return "unrecognised type — not imported"
+
+
+def _cash_skip(
+    line: int, row: list[str], idx: dict[str, int | None], reason: str
+) -> dict:
+    try:
+        currency, amount = _change(row, idx)
+    except ValueError:
+        currency, amount = "", 0.0
+    return {
+        "row": line,
+        "type": _cell(row, idx["description"]),
+        "reason": reason,
+        "date": _cell(row, idx["date"]),
+        "ticker": _cell(row, idx["isin"]).upper(),
+        "quantity": 0.0,
+        "amount": amount,
+        "currency": currency,
+    }
+
+
 def _wrong_export(header: list[str]) -> str | None:
-    """The refusal for DEGIRO's Portfolio.csv or Account.csv, else None.
+    """Which of DEGIRO's other exports this is, as its refusal, else None.
 
     Portfolio.csv is the only DEGIRO export with a combined "Symbol/ISIN"
     column; Account.csv the only one with a running balance ("Saldo") beside
@@ -407,16 +561,17 @@ def _fee(
 
 
 def _build_tx(
-    header: list[str], row: list[str], idx: dict[str, int], costs: list[int]
+    header: list[str], row: list[str], idx: dict[str, int], costs: list[int],
+    mark: str = "",
 ) -> Transaction:
     isin = _cell(row, idx["isin"]).upper()
     if not isin:
         raise ValueError("missing ISIN")
     date = _parse_date(_cell(row, idx["date"]))
-    qty = _num(_cell(row, idx["quantity"]))
+    qty = _num(_cell(row, idx["quantity"]), mark)
     if qty == 0:
         raise ValueError("row has no quantity")
-    price = _num(_cell(row, idx["price"]))
+    price = _num(_cell(row, idx["price"]), mark)
     if price <= 0:
         raise ValueError(f"row has non-positive price {price:g}")
     currency = _currency_of(header, row, idx["price"])
@@ -426,8 +581,15 @@ def _build_tx(
     # Guard against decimal-separator misreads: qty × price must match the
     # statement's own Local value column (same currency) within 2%.
     local_pos = idx.get("local_value")
-    local = abs(_num(_cell(row, local_pos))) if local_pos is not None else 0.0
+    local = abs(_num(_cell(row, local_pos), mark)) if local_pos is not None else 0.0
     if local > 0 and _currency_of(header, row, local_pos) == currency:
+        # A price the file's other numbers could not settle ("12,375" beside
+        # whole amounts) is settled by the row: the reading that adds up.
+        other = _other_reading(_cell(row, idx["price"]), price)
+        if other and abs(abs(qty) * other - local) <= local * 0.02 < abs(
+            abs(qty) * price - local
+        ):
+            price = other
         gross = abs(qty) * price
         if abs(gross - local) > local * 0.02:
             raise ValueError(
@@ -449,7 +611,22 @@ def _build_tx(
         currency=currency,
         fee=round(_fee(header, row, idx, costs, currency), 4),
         note=f"degiro {_cell(row, idx['product'])}".strip(),
+        ref=_execution(row, idx, date),
     )
+
+
+def _execution(row: list[str], idx: dict[str, int], date: str) -> str:
+    """What tells this execution from another of the same size and price.
+
+    The order and the minute it filled: two orders on one day, or one order
+    filled in two parts at two times, are two trades the duplicate check would
+    otherwise take for one (`validate._numbered`). Two parts in the same
+    minute still share it and stay with that check. Empty for a row with no
+    order id, which is bookkeeping and not an execution.
+    """
+    time = _cell(row, idx.get("time"))
+    order = _cell(row, idx.get("order_id"))
+    return f"{date} {time} {order}" if time and order else ""
 
 
 def _parse_date(value: str) -> str:
@@ -466,13 +643,15 @@ def _parse_date(value: str) -> str:
     raise ValueError(f"unrecognised date {value!r}")
 
 
-def _num(value: str) -> float:
+def _num(value: str, decimal: str = "") -> float:
     """Parse a locale-formatted number: "1.234,56", "1,234.56", "-2,5", "10".
 
     When both separators appear the rightmost one is the decimal mark. A lone
-    comma is a decimal mark unless it reads as a thousands group (",ddd" with
-    a multi-digit head) — the Local-value cross-check catches the rare
-    ambiguous case this heuristic gets wrong.
+    comma before three digits ("12,375") is twelve and a bit in a Spanish file
+    and twelve thousand in an English one, so `decimal`, the mark the file's
+    other numbers prove (`decimal_mark`), decides. Without it the comma is a
+    decimal mark unless it reads as a thousands group (a multi-digit head),
+    and the Local-value cross-check catches what that guess gets wrong.
     """
     v = value.strip().replace("\xa0", "").replace(" ", "")
     if not v:
@@ -484,11 +663,58 @@ def _num(value: str) -> float:
             v = v.replace(",", "")
     elif "," in v:
         head, _, tail = v.rpartition(",")
-        if v.count(",") > 1 or (len(tail) == 3 and len(head.lstrip("+-")) > 1):
+        if v.count(",") > 1 or (len(tail) == 3 and _grouped(head, decimal)):
             v = v.replace(",", "")
         else:
             v = head + "." + tail
+    elif v.count(".") > 1 or (decimal == "," and len(v.rpartition(".")[2]) == 3):
+        # "1.234.567" anywhere, and "1.200" in a file whose decimals are commas.
+        v = v.replace(".", "")
     try:
         return float(v)
     except ValueError:
         raise ValueError(f"unparseable number {value!r}") from None
+
+
+def _grouped(head: str, decimal: str) -> bool:
+    """Whether a lone comma before three digits groups thousands."""
+    if decimal:
+        return decimal == "."
+    return len(head.lstrip("+-")) > 1
+
+
+def _other_reading(value: str, read: float) -> float | None:
+    """The same cell with its lone comma read the other way, if it has two."""
+    for decimal in (",", "."):
+        try:
+            other = _num(value, decimal)
+        except ValueError:
+            return None
+        if other != read:
+            return other
+    return None
+
+
+_FIGURE = re.compile(r"[+-]?\d[\d.,]*")
+
+
+def decimal_mark(cells) -> str:
+    """The decimal mark a file's numbers prove: ",", "." or "" for neither.
+
+    Only a number that reads one way counts: both separators at once, or one
+    that is not followed by exactly three digits ("990,00", "140.5"). A file
+    whose numbers point both ways proves nothing.
+    """
+    seen = set()
+    for cell in cells:
+        v = cell.strip().replace("\xa0", "").replace(" ", "")
+        if not _FIGURE.fullmatch(v):
+            continue
+        comma, dot = v.count(","), v.count(".")
+        if comma and dot:
+            seen.add("," if v.rfind(",") > v.rfind(".") else ".")
+        elif comma > 1 or dot > 1:
+            seen.add("." if comma else ",")
+        elif (comma or dot) and len(re.split("[.,]", v)[1]) != 3:
+            seen.add("," if comma else ".")
+    return seen.pop() if len(seen) == 1 else ""

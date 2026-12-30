@@ -27,9 +27,9 @@ from datetime import date, timedelta
 import pandas as pd
 
 from stocks import obs
-from stocks.config import currency_symbol, public_origin
-from stocks.formatting import DECIMAL_COMMA, fmt_num, fmt_pct
-from stocks.notify import links, mail
+from stocks.config import public_origin
+from stocks.formatting import fmt_num
+from stocks.notify import links, mail, render
 from stocks.notify.render import date_line
 from stocks.notify.weekly import (
     BENCHMARK_LABEL,
@@ -136,19 +136,13 @@ class _View:
     # Spanish, "€133,199" and "-1.88%" in English — never a mix of both.
 
     def money(self, amount: float, sign: bool = False) -> str:
-        text = fmt_num(amount, 0, self.lang, signed=sign)
-        symbol = currency_symbol(self.data.currency)
-        if self.lang.split("-")[0] in DECIMAL_COMMA:
-            return f"{text} {symbol}"
-        if text[0] in "+-":
-            return f"{text[0]}{symbol}{text[1:]}"
-        return f"{symbol}{text}"
+        return render.money(amount, self.data.currency, self.lang, sign=sign)
 
     def signed(self, amount: float) -> str:
         return self.money(amount, sign=True)
 
     def pct(self, fraction: float, digits: int = 2, sign: bool = True) -> str:
-        return fmt_pct(fraction, digits, self.lang, signed=sign)
+        return render.percent(fraction, self.lang, digits, sign=sign)
 
     def delta(self, change: float, pct: float) -> str:
         return f"{self.signed(change)} ({self.pct(pct)})"
@@ -169,6 +163,7 @@ def activity(data: WeeklyData) -> Activity:
     """Trades, money in, realized gains, dividends and fees over the window
     the week's change is measured on (`window_span`), so they belong to it."""
     from stocks.analysis.return_attribution import attribution
+    from stocks.data import fx
     from stocks.portfolio import transfers
 
     out = Activity()
@@ -191,9 +186,15 @@ def activity(data: WeeklyData) -> Activity:
         split = attribution(data.hist, data.transactions, start=span[0],
                             base=data.currency)
         if split is not None:
-            out.net, out.dividends, out.fees = (
-                split.contributions, split.dividends, split.fees,
-            )
+            out.net, out.fees = split.contributions, split.fees
+        # What the ledger booked, not `split.dividends`: this is the list of
+        # what the account did, and a payment goes ex weeks before it arrives.
+        convert = fx.converter(data.currency)
+        out.dividends = sum(
+            convert(t.price, t.currency, t.date)
+            for t in data.transactions
+            if t.action == "dividend" and inside(t.date)
+        )
     return out
 
 
@@ -463,7 +464,7 @@ def _concentration(view: _View) -> list[str]:
 # ------------------------------------------------------------------ html
 
 
-def _e(text: object) -> str:
+def esc(text: object) -> str:
     return html.escape(str(text), quote=True)
 
 
@@ -475,24 +476,26 @@ def _tone(value: float | None) -> str:
 
 def _fig(text: str, value: float | None) -> str:
     tone = _tone(value)
-    if not tone:
-        return _e(text)
-    return f'<span class="{tone}" style="color:{LIGHT[tone]}">{_e(text)}</span>'
+    # A change that prints as nought ("0 € (0,00%)") is neither colour: the
+    # figure dropped its sign, and red beside it would put the loss back.
+    if not tone or not any(mark in text for mark in "+-"):
+        return esc(text)
+    return f'<span class="{tone}" style="color:{LIGHT[tone]}">{esc(text)}</span>'
 
 
 def _ticker(view: _View, ticker: str) -> str:
     url = links.ticker_url(ticker, view.base_url)
     if not url:
-        return f"<b>{_e(ticker)}</b>"
-    return (f'<a href="{_e(url)}" class="text" style="color:{LIGHT["text"]};'
-            f'font-weight:600;text-decoration:none">{_e(ticker)}</a>')
+        return f"<b>{esc(ticker)}</b>"
+    return (f'<a href="{esc(url)}" class="text" style="color:{LIGHT["text"]};'
+            f'font-weight:600;text-decoration:none">{esc(ticker)}</a>')
 
 
 def _section(title: str, body: str) -> str:
     return (
         '<tr><td class="card" style="padding:20px 24px 4px;background:'
         f'{LIGHT["card"]}"><h2 class="text" style="margin:0 0 10px;font-size:15px;'
-        f'font-weight:600;color:{LIGHT["text"]}">{_e(title)}</h2>{body}</td></tr>'
+        f'font-weight:600;color:{LIGHT["text"]}">{esc(title)}</h2>{body}</td></tr>'
     )
 
 
@@ -506,7 +509,7 @@ def _table(rows: list[list[str]], head: list[str] | None = None) -> str:
         out.append("<tr>" + "".join(
             f'<th class="muted" align="{"left" if i == 0 else "right"}" '
             f'style="padding:0 0 6px;font-size:12px;font-weight:500;'
-            f'color:{LIGHT["muted"]}">{_e(h)}</th>'
+            f'color:{LIGHT["muted"]}">{esc(h)}</th>'
             for i, h in enumerate(head)) + "</tr>")
     for row in rows:
         out.append("<tr>" + "".join(
@@ -517,30 +520,30 @@ def _table(rows: list[list[str]], head: list[str] | None = None) -> str:
     return "".join(out)
 
 
-def _button(label: str, url: str) -> str:
+def button(label: str, url: str) -> str:
     return (
-        f'<a href="{_e(url)}" class="cta" style="display:inline-block;'
+        f'<a href="{esc(url)}" class="cta" style="display:inline-block;'
         f'background:{LIGHT["cta"]};color:{LIGHT["on_cta"]};padding:11px 20px;'
         'border-radius:8px;font-size:14px;font-weight:600;text-decoration:none">'
-        f"{_e(label)}</a>"
+        f"{esc(label)}</a>"
     )
 
 
 def _hero(view: _View) -> str:
     change, pct = view.week
     note = (f'<p class="muted" style="margin:10px 0 0;font-size:13px;color:'
-            f'{LIGHT["muted"]}">{_e(_net_line(view))}</p>'
+            f'{LIGHT["muted"]}">{esc(_net_line(view))}</p>'
             if round(view.activity.net) else "")
     return (
         f'<tr><td class="card" style="padding:28px 24px 20px;background:{LIGHT["card"]}">'
         f'<p class="muted" style="margin:0;font-size:13px;color:{LIGHT["muted"]}">'
-        f'{_e(view.tr("value"))}</p>'
+        f'{esc(view.tr("value"))}</p>'
         f'<p class="text" style="margin:2px 0 0;font-size:30px;font-weight:700;'
         f'color:{LIGHT["text"]};font-variant-numeric:tabular-nums">'
-        f'{_e(view.money(view.total))}</p>'
+        f'{esc(view.money(view.total))}</p>'
         f'<p style="margin:6px 0 0;font-size:16px;font-weight:600">'
         f'<span class="muted" style="color:{LIGHT["muted"]};font-weight:500">'
-        f'{_e(view.tr("week"))}</span> '
+        f'{esc(view.tr("week"))}</span> '
         f'{_fig(view.delta(change, pct), change)}</p>{note}</td></tr>'
     )
 
@@ -556,7 +559,7 @@ def _returns(view: _View) -> str:
             other = d.benchmark_gain[days]
             index = _fig(view.delta(other, bench), other)
             diff = _fig(view.signed(gain - other), gain - other)
-        rows.append([_e(_row_name(view, days)), _fig(view.delta(gain, pct), gain),
+        rows.append([esc(_row_name(view, days)), _fig(view.delta(gain, pct), gain),
                      index, diff])
     if not rows:
         return ""
@@ -569,7 +572,7 @@ def _returns(view: _View) -> str:
 
 def _note(text: str) -> str:
     return (f'<p class="muted" style="margin:0 0 14px;font-size:12px;'
-            f'color:{LIGHT["muted"]}">{_e(text)}</p>')
+            f'color:{LIGHT["muted"]}">{esc(text)}</p>')
 
 
 def _movers(view: _View) -> str:
@@ -588,7 +591,7 @@ def _movers(view: _View) -> str:
 def _activity(view: _View) -> str:
     if not view.activity:
         return ""
-    rows = [[_e(k), _fig(v, tone)] for k, v, tone in _activity_rows(view)]
+    rows = [[esc(k), _fig(v, tone)] for k, v, tone in _activity_rows(view)]
     return _section(view.tr("activity_title"), _table(rows))
 
 
@@ -596,7 +599,7 @@ def _rules(view: _View) -> str:
     if not view.fired:
         return ""
     rows = [[_ticker(view, f.ticker),
-             _e(_rule_text(f, view.lang)) + " · " + _e(date_line(f.day, view.lang))]
+             esc(_rule_text(f, view.lang)) + " · " + esc(date_line(f.day, view.lang))]
             for f in view.fired]
     return _section(view.tr("rules_title"), _table(rows))
 
@@ -605,14 +608,14 @@ def _ahead_html(view: _View) -> str:
     ahead = _ahead(view)
     if not ahead:
         return ""
-    return _section(view.tr("ahead_title"), _table([[_e(line)] for _, line in ahead]))
+    return _section(view.tr("ahead_title"), _table([[esc(line)] for _, line in ahead]))
 
 
 def _concentration_html(view: _View) -> str:
     lines = _concentration(view)
     if not lines:
         return ""
-    return _section(view.tr("conc_title"), _table([[_e(line)] for line in lines]))
+    return _section(view.tr("conc_title"), _table([[esc(line)] for line in lines]))
 
 
 def _gaps(view: _View) -> str:
@@ -622,10 +625,10 @@ def _gaps(view: _View) -> str:
     for gap in view.gaps:
         url = view.url(gap.page, **gap.query)
         cta = view.tr(f"gap_{gap.key}_cta")
-        link = (f'<a href="{_e(url)}" class="link" style="color:{LIGHT["cta"]};'
+        link = (f'<a href="{esc(url)}" class="link" style="color:{LIGHT["cta"]};'
                 f'font-weight:600;text-decoration:none;white-space:nowrap">'
-                f"{_e(cta)} ›</a>" if url else "")
-        rows.append([_e(view.tr(f"gap_{gap.key}", **gap.args)), link])
+                f"{esc(cta)} ›</a>" if url else "")
+        rows.append([esc(view.tr(f"gap_{gap.key}", **gap.args)), link])
     return _section(view.tr("gaps_title"), _table(rows))
 
 
@@ -639,20 +642,20 @@ def _footer(view: _View) -> str:
         lines.append(tr("first"))
     text = "".join(
         f'<p class="muted" style="margin:0 0 6px;font-size:12px;color:'
-        f'{LIGHT["muted"]}">{_e(line)}</p>' for line in lines)
+        f'{LIGHT["muted"]}">{esc(line)}</p>' for line in lines)
     links_row = []
     if settings := view.url("profile", tab="notify"):
-        links_row.append(f'<a href="{_e(settings)}" class="muted" style="color:'
-                         f'{LIGHT["muted"]}">{_e(tr("settings"))}</a>')
+        links_row.append(f'<a href="{esc(settings)}" class="muted" style="color:'
+                         f'{LIGHT["muted"]}">{esc(tr("settings"))}</a>')
     if view.unsubscribe:
-        links_row.append(f'<a href="{_e(view.unsubscribe)}" class="muted" style="'
-                         f'color:{LIGHT["muted"]}">{_e(tr("unsubscribe"))}</a>')
-    button = ""
+        links_row.append(f'<a href="{esc(view.unsubscribe)}" class="muted" style="'
+                         f'color:{LIGHT["muted"]}">{esc(tr("unsubscribe"))}</a>')
+    opener = ""
     if home := view.url(links.PORTFOLIO):
-        button = f'<p style="margin:4px 0 18px">{_button(tr("open"), home)}</p>'
+        opener = f'<p style="margin:4px 0 18px">{button(tr("open"), home)}</p>'
     return (
         f'<tr><td class="card" style="padding:20px 24px 24px;background:{LIGHT["card"]}">'
-        f"{button}{text}"
+        f"{opener}{text}"
         + (f'<p style="margin:10px 0 0;font-size:12px">{" · ".join(links_row)}</p>'
            if links_row else "")
         + "</td></tr>"
@@ -673,26 +676,20 @@ _DARK_CSS = (
 )
 
 
-def render_html(view: _View, preheader_text: str = "") -> str:
-    d = view.data
-    title = view.tr("heading")
-    week_of = view.tr("week_of", date=date_line(d.as_of or d.date, view.lang))
-    sections = "".join([
-        _hero(view), _returns(view), _movers(view), _activity(view),
-        _rules(view), _ahead_html(view), _concentration_html(view), _gaps(view),
-        _footer(view),
-    ])
+def shell(lang: str, title: str, kicker: str, preheader_text: str,
+          sections: str) -> str:
+    """The page every email of ours is drawn in: `sections` are its table rows."""
     hidden = (
         '<div style="display:none;max-height:0;overflow:hidden;opacity:0">'
-        f"{_e(preheader_text)}{'&#8199;&#65279;&#847; ' * 30}</div>"
+        f"{esc(preheader_text)}{'&#8199;&#65279;&#847; ' * 30}</div>"
         if preheader_text else ""
     )
     return (
-        f'<!doctype html><html lang="{_e(view.lang)}"><head><meta charset="utf-8">'
+        f'<!doctype html><html lang="{esc(lang)}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<meta name="color-scheme" content="light dark">'
         '<meta name="supported-color-schemes" content="light dark">'
-        f"<title>{_e(title)}</title><style>{_DARK_CSS}</style></head>"
+        f"<title>{esc(title)}</title><style>{_DARK_CSS}</style></head>"
         f'<body class="page" style="margin:0;padding:0;background:{LIGHT["page"]};'
         "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,"
         f'Arial,sans-serif;color:{LIGHT["text"]}">{hidden}'
@@ -703,11 +700,23 @@ def render_html(view: _View, preheader_text: str = "") -> str:
         'style="max-width:600px;border-radius:12px;overflow:hidden">'
         f'<tr><td class="page" style="padding:0 4px 12px;background:{LIGHT["page"]}">'
         f'<p class="muted" style="margin:0;font-size:13px;color:{LIGHT["muted"]}">'
-        f"MyBrainStock · {_e(week_of)}</p>"
+        f"{esc(kicker)}</p>"
         f'<h1 class="text" style="margin:4px 0 0;font-size:20px;color:{LIGHT["text"]}">'
-        f"{_e(title)}</h1></td></tr>"
+        f"{esc(title)}</h1></td></tr>"
         f"{sections}</table></td></tr></table></body></html>"
     )
+
+
+def render_html(view: _View, preheader_text: str = "") -> str:
+    d = view.data
+    title = view.tr("heading")
+    week_of = view.tr("week_of", date=date_line(d.as_of or d.date, view.lang))
+    sections = "".join([
+        _hero(view), _returns(view), _movers(view), _activity(view),
+        _rules(view), _ahead_html(view), _concentration_html(view), _gaps(view),
+        _footer(view),
+    ])
+    return shell(view.lang, title, f"MyBrainStock · {week_of}", preheader_text, sections)
 
 
 # ------------------------------------------------------------------ send

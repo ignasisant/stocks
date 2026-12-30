@@ -90,8 +90,10 @@ export type Attribution = {
   fees: number;
   /** Zero unless something could not be placed (a name carried at cost). */
   other: number;
+  /** The dividends leaving as cash (<= 0): in the result, not in the end value. */
+  paid_out: number;
   end_value: number | null;
-  /** What the window made: end - start - net deposits. */
+  /** What the window made: every step but the deposits and `paid_out`. */
   result: number | null;
   contributors: AttributionMover[];
   detractors: AttributionMover[];
@@ -214,7 +216,12 @@ export type TaxPeriod = {
   notes: TaxNote[];
 };
 
-type TaxNote = { key: string; kwargs: Record<string, string> };
+export type TaxNote = {
+  key: string;
+  kwargs: Record<string, string>;
+  // Absent on an answer kept from before the server sent it.
+  amounts?: Record<string, number>;
+};
 
 /** A foreign-asset reporting threshold (Modelo 720, FBAR…) — a flag, not a verdict. */
 export type TaxFlag = {

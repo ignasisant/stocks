@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from stocks.portfolio import trading212
 
 HEADER = (
@@ -134,3 +136,63 @@ def test_the_isin_and_name_beside_a_code_come_along():
     result = trading212.parse_csv(text)
     assert result.isins == {"SAN": "ES0113900J37"}
     assert result.names == {"SAN": "Banco Santander"}
+
+
+FEES_HEAD = (
+    "Action,Time,ISIN,Ticker,Name,No. of shares,Price / share,"
+    "Currency (Price / share),Exchange rate,Total,Currency (Total),"
+    "Stamp duty reserve tax,Currency (Stamp duty reserve tax),"
+    "Currency conversion fee,Currency (Currency conversion fee),"
+    "French transaction tax,Currency (French transaction tax),ID\n"
+)
+
+
+def test_stamp_duty_and_the_conversion_fee_are_part_of_the_cost():
+    """Printed in the account's euros, booked in the trade's own currency at
+    the row's rate: 100 shares at 2650.5p with 86.10p to the euro."""
+    result = trading212.parse_csv(FEES_HEAD + (
+        "Market buy,2024-01-03 08:10:00,GB00BP6MXD84,SHEL,Shell,100,2650.5,GBX,"
+        "86.10,3098.47,EUR,15.39,EUR,4.63,EUR,,,A1\n"
+        "Market buy,2024-01-04 08:10:00,FR0000120271,TTE,TotalEnergies,10,60.00,EUR,"
+        "1,601.80,EUR,,,,,1.80,EUR,A2\n"
+        "Market buy,2024-01-05 14:30:00,US0378331005,AAPL,Apple,10,125.00,USD,"
+        "1.0854,1153.38,EUR,,,1.73,EUR,,,A3\n"
+    ))
+    shel, tte, aapl = result.transactions
+    assert (shel.currency, shel.price) == ("GBP", 26.505)
+    assert shel.fee == pytest.approx((15.39 + 4.63) * 86.10 / 100)  # 17.24 GBP
+    assert (tte.currency, tte.fee) == ("EUR", 1.80)
+    assert aapl.fee == pytest.approx(1.73 * 1.0854)
+    assert result.skipped == []
+
+
+def test_the_2023_layout_names_the_charges_currency_in_the_header():
+    result = trading212.parse_csv(
+        "Action,Time,ISIN,Ticker,Name,No. of shares,Price / share,"
+        "Currency (Price / share),Exchange rate,Total,Currency (Total),"
+        "Stamp duty reserve tax (GBP),Notes,ID,Currency conversion fee (GBP)\n"
+        "Market buy,2023-02-01 08:10:00,GB00BP6MXD84,SHEL,Shell,100,2400.0,GBX,"
+        "1,2412.00,GBP,12.00,,B1,\n"
+    )
+    (buy,) = result.transactions
+    assert (buy.price, buy.fee) == (24.0, 12.0)
+
+
+def test_a_charge_nothing_converts_is_left_out_not_guessed():
+    # A dollar trade from a euro account with no rate printed.
+    result = trading212.parse_csv(FEES_HEAD + (
+        "Market buy,2024-01-05 14:30:00,US0378331005,AAPL,Apple,10,125.00,USD,"
+        ",,EUR,,,1.73,EUR,,,A3\n"
+    ))
+    assert result.transactions[0].fee == 0.0
+
+
+def test_a_split_whose_close_row_is_negative_is_still_ten_for_one():
+    result = trading212.parse_csv(HEADER + (
+        "Stock split close,2024-06-10 10:00:00,US67066G1040,NVDA,Nvidia,-10,0,USD,"
+        ",,EUR,,,,S1\n"
+        "Stock split open,2024-06-10 10:00:00,US67066G1040,NVDA,Nvidia,100,0,USD,"
+        ",,EUR,,,,S2\n"
+    ))
+    (split,) = result.transactions
+    assert (split.action, split.quantity) == ("split", 10.0)

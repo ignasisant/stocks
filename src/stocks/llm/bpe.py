@@ -16,6 +16,13 @@ with one hash would be one lost, so `load` refuses to build; a string outside
 the vocabulary that shares a hash with one in it is a 1 in 10^14 event that
 miscounts one token.
 
+One difference is not ours to close: the split pattern asks what is a letter,
+and `regex` and tiktoken each answer from the Unicode table they were built
+with. A code point assigned after the older of the two is a letter to one and
+not to the other, so the pieces around it fall differently and the count is
+one token off (`\U0003d000/A`: five here, six there). No text the app sends
+is written in a script that new.
+
 The file is still tiktoken's: its loader downloads it, checks its digest and
 keeps it on disk (the image bakes it in, `TIKTOKEN_CACHE_DIR`).
 """

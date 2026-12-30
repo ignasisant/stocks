@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Row, VenueOption } from "./api";
-import { ranked, tradedAs, verdict } from "./lines";
+import { once, ranked, tradedAs, verdict } from "./lines";
 
 function row(
   date: string,
@@ -78,5 +78,25 @@ describe("ranked", () => {
       "MEQA.SG",
     ]);
     expect(options.map(verdict)).toEqual(["differs", "unknown", "agrees", "differs"]);
+  });
+});
+
+describe("once", () => {
+  it("does not ask again when another code's pick reloads the screen", async () => {
+    const ask = vi.fn(async () => ["SLR.MC"]);
+    const asked = once(ask);
+    expect(await asked()).toEqual(["SLR.MC"]);
+    expect(await asked()).toEqual(["SLR.MC"]);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again after a failure", async () => {
+    const ask = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error("503"))
+      .mockResolvedValue("IDR.MC");
+    const asked = once(ask);
+    await expect(asked()).rejects.toThrow("503");
+    expect(await asked()).toBe("IDR.MC");
   });
 });

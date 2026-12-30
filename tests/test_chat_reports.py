@@ -290,7 +290,7 @@ def test_dividend_years_carry_the_spanish_credit(tmp_path, monkeypatch):
     monkeypatch.setattr(ledger, "all_transactions", lambda _db: rows)
     from stocks.portfolio import dividends
 
-    monkeypatch.setattr(dividends, "prefetch", lambda _pairs: None)
+    monkeypatch.setattr(dividends, "prefetch", lambda _pairs, quote="EUR": None)
     monkeypatch.setattr(dividends, "converter", lambda _base: (lambda a, c, d: a))
     found = income.build(db, None, today=TODAY)
     (year,) = found.years
@@ -316,7 +316,7 @@ def test_every_year_booked_is_in_the_income_and_its_total(tmp_path, monkeypatch)
     rows = [paid("2024-08-15", "OLD", 13.26), paid("2025-02-13", "AAPL", 25.62, 2.0),
             paid("2026-03-12", "MSFT", 15.62)]
     monkeypatch.setattr(ledger, "all_transactions", lambda _db: rows)
-    monkeypatch.setattr(dividends, "prefetch", lambda _pairs: None)
+    monkeypatch.setattr(dividends, "prefetch", lambda _pairs, quote="EUR": None)
     monkeypatch.setattr(dividends, "converter", lambda _base: (lambda a, c, d: a))
     found = income.build(db, None, today=TODAY)
     assert [y.year for y in found.years] == [2026, 2025, 2024]

@@ -20,7 +20,10 @@ rates, no Section 1256 or option straddles). Rules encoded:
   preferential rates, stacked above ordinary taxable income.
 * **Net capital loss (IRC 1211(b)).** Deductible against ordinary income up to
   $3,000 a year ($1,500 married filing separately); the rest carries forward
-  indefinitely, retaining character.
+  indefinitely, retaining character (IRC 1212(b)). The deduction uses up the
+  short-term part first, as the Schedule D carryover worksheet does. A year
+  without a sale takes its $3,000 too: that needs ordinary income to deduct
+  from, which is assumed, as `other_income` is often left at 0.
 * **NIIT (IRC 1411).** Optional 3.8% on net investment income above the MAGI
   threshold. Off by default: it needs income we don't hold.
 * **Reporting flags.** FBAR (FinCEN 114, $10,000 aggregate foreign accounts)
@@ -38,15 +41,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+from typing import ClassVar
 
 from stocks.portfolio.positions import RealizedSale
 from stocks.portfolio.tax.base import (
     Acquisitions,
+    Carried,
     Kpi,
     Note,
     ReportingFlag,
     TaxPeriod,
     TaxSettings,
+    carry_on,
     days_window,
     flag,
     open_period,
@@ -54,6 +60,7 @@ from stocks.portfolio.tax.base import (
     repurchases,
     sales_in,
     securities_only,
+    total,
 )
 
 CODE = "US"
@@ -198,6 +205,8 @@ class UsTaxPeriod(TaxPeriod):
     split the brackets actually need.
     """
 
+    carries_balance: ClassVar[bool] = True
+
     short_gain: float = 0.0
     short_loss: float = 0.0
     short_disallowed: float = 0.0
@@ -227,21 +236,54 @@ class UsTaxPeriod(TaxPeriod):
         )
 
     @property
+    def _carried_in(self) -> tuple[float, float]:
+        """(short, long) loss carryovers: Schedule D lines 6 and 14."""
+        return (
+            total(self.brought.get("short", ())),
+            total(self.brought.get("long", ())),
+        )
+
+    @property
+    def _buckets(self) -> tuple[float, float]:
+        """(short, long) results once the carryovers join their own bucket."""
+        short, long = self._carried_in
+        return self.short_net - short, self.long_net - long
+
+    @property
+    def brought_forward(self) -> float:
+        return sum(self._carried_in)
+
+    @property
     def net_taxable(self) -> float:
         """Overall net capital gain (or loss) after cross-bucket netting."""
-        return self.short_net + self.long_net
+        return sum(self._buckets)
 
     @property
     def _taxable_buckets(self) -> tuple[float, float]:
         """(short, long) amounts actually taxed, after they offset each other."""
-        total = self.net_taxable
-        if total <= 0:
+        short, long = self._buckets
+        net = short + long
+        if net <= 0:
             return 0.0, 0.0
-        if self.short_net <= 0:
-            return 0.0, total
-        if self.long_net <= 0:
-            return total, 0.0
-        return self.short_net, self.long_net
+        if short <= 0:
+            return 0.0, net
+        if long <= 0:
+            return net, 0.0
+        return short, long
+
+    @property
+    def left_over(self) -> dict[str, Carried]:
+        """Each bucket's loss after the other's gain and the ordinary offset."""
+        short, long = self._buckets
+        short_loss = max(0.0, -short - max(0.0, long))
+        long_loss = max(0.0, -long - max(0.0, short))
+        first = min(short_loss, self.ordinary_offset)
+        return {
+            "short": carry_on((), self.year, short_loss - first),
+            "long": carry_on(
+                (), self.year, long_loss - (self.ordinary_offset - first)
+            ),
+        }
 
     @property
     def ordinary_offset(self) -> float:
@@ -321,19 +363,20 @@ class UsTaxPeriod(TaxPeriod):
         out: list[Note] = []
         if self.disallowed_loss:
             out.append(
-                Note("wash_sale_note", {"disallowed": f"{self.disallowed_loss:,.0f}"})
+                Note("wash_sale_note", {"disallowed": round(self.disallowed_loss)})
             )
         if self.recovered_loss:
             out.append(
-                Note("recovered_note", {"recovered": f"{self.recovered_loss:,.0f}"})
+                Note("recovered_note", {"recovered": round(self.recovered_loss)})
             )
+        out += self.brought_notes()
         if self.ordinary_offset:
             out.append(
                 Note(
                     "ordinary_offset_note",
                     {
-                        "offset": f"{self.ordinary_offset:,.0f}",
-                        "saving": f"{self.ordinary_offset_saving:,.0f}",
+                        "offset": round(self.ordinary_offset),
+                        "saving": round(self.ordinary_offset_saving),
                     },
                 )
             )

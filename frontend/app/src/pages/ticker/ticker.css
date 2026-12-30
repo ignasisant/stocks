@@ -197,6 +197,22 @@
   display: none;
 }
 
+/* "What is it worth?" while its three answers are on their way (`worthReady`
+   in Ticker.tsx): the room the card takes with two of them drawn, and the
+   card filling it rather than a gap left under it. */
+.tk-slot:has(.tk-worth-wait) {
+  min-height: 0;
+}
+.tk-worth-wait {
+  display: grid;
+  min-height: 312px;
+}
+@media (min-width: 641px) {
+  .tk-worth-wait {
+    min-height: 236px;
+  }
+}
+
 /* ---------------------------------------------------------- section tabs */
 
 /* The page's index (`SectionTabs.tsx`), pinned under the top edge once the
@@ -1814,6 +1830,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* iOS sizes its own date control and runs off the side of the sheet. */
+.tk-trade-field input[type="date"] {
+  min-width: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.tk-trade-field input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+}
+
 /* Price and its currency on one line: the currency is three letters. */
 .tk-trade-pair {
   display: grid;
@@ -1920,6 +1947,25 @@
 
 .tk-more-sheet[data-leaving] {
   transform: translate3d(0, 100%, 0);
+}
+
+/* The number pad is up (`ui/pad.css`): the keys are the sheet's foot, and the
+   last of them is the form's own button. */
+.tk-more-sheet[data-pad] {
+  --pad-edge: 16px;
+  --pad-inset: env(safe-area-inset-bottom);
+  --pad-ground: var(--ag-surface-card);
+  max-height: 94dvh;
+  padding-bottom: 0;
+}
+
+[data-pad] .tk-add,
+[data-pad] .tk-trade-form .tk-remove-actions {
+  display: none;
+}
+
+.tk-alert-reading:empty {
+  display: none;
 }
 
 .tk-more-sheet .tk-more-item {
@@ -2481,6 +2527,33 @@
 /* Above the grid: the Review page's verdict on the name as a new buy. */
 .tk-judged {
   margin-bottom: 12px;
+}
+
+/* Its room, held while its figures are on their way (`JudgedWait`). The
+   verdict wraps with the column it has, not the window: one row from 584px,
+   two from 432px, three under that — and a finger's link is taller. */
+.tk-judged-wait {
+  height: 118px;
+}
+.tk-judged-wait .ag-skeleton-row {
+  display: block;
+  width: min(100%, 26rem);
+  height: 19px;
+}
+@media (pointer: coarse) {
+  .tk-judged-wait {
+    height: 147px;
+  }
+}
+@container ag-main (min-width: 27rem) {
+  .tk-judged-wait {
+    height: 97px;
+  }
+}
+@container ag-main (min-width: 36.5rem) {
+  .tk-judged-wait {
+    height: 48px;
+  }
 }
 
 .tk-judged-head {
@@ -3364,4 +3437,8 @@
 /* A phone's holding strip, held for a name that was held last time. */
 .tk-hold-wait {
   height: 119px;
+}
+/* A desktop's position card, the same. */
+.tk-position-wait {
+  height: 195px;
 }

@@ -36,7 +36,10 @@ export function useDialog(
 
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
-      const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      // The number pad's keys are buttons no Tab reaches.
+      const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+        (item) => item.tabIndex >= 0,
+      );
       if (!items.length) {
         event.preventDefault();
         return;

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { acceptOf, commit, nameOf, reportUnreadable, written } from "./api";
+import { acceptOf, commit, held, nameOf, reportUnreadable, written } from "./api";
 import type { Preview, Row } from "./api";
 
 const KINDS = ["csv", "pdf", "xlsx"];
@@ -105,5 +105,12 @@ describe("written", () => {
 
   it("writes the duplicates too only when they are opted in", () => {
     expect(written(preview, true).map((r) => r.ticker)).toEqual(["AAPL", "MSFT"]);
+  });
+
+  it("sends back the booked rows the file can tell apart, to be counted", () => {
+    const numbered = { ...row("NVDA", true), ref: "A1" };
+    const both = { importable: [...preview.importable, numbered] } as Preview;
+    expect(held(both, false).map((r) => r.ticker)).toEqual(["NVDA"]);
+    expect(held(both, true)).toEqual([]);
   });
 });

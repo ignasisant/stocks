@@ -114,7 +114,7 @@ import {
   MoatSection,
 } from "./Sections";
 import { FundFitSection } from "./FundFit";
-import { ReadingSection, readingFigures } from "./Reading";
+import { JudgedWait, ReadingSection, readingFigures } from "./Reading";
 import { SectionTabs, sectionId, type SectionKey } from "./SectionTabs";
 import { TransactionsSection } from "./Transactions";
 import { DASH, percent } from "../../shell/format";
@@ -185,6 +185,8 @@ export default function Page() {
   // over a list the reader has touched (`picksPeers`).
   const [peers, setPeers] = useState<string[]>([]);
   const [peersPicked, setPeersPicked] = useState(false);
+  // The company whose rivals have been asked for and answered, found or not.
+  const [rivalsFor, setRivalsFor] = useState<string | null>(null);
   useEffect(() => {
     setPeers([]);
     setPeersPicked(false);
@@ -409,7 +411,7 @@ export default function Page() {
     [ticker, company, wantsFinancials],
   );
   const valuation = useApi(
-    () => (ticker && company ? getValuation(ticker) : Promise.resolve(null)),
+    () => (ticker && company ? getValuation(ticker) : Promise.resolve(undefined)),
     [ticker, company],
   );
   const dcf = useApi(
@@ -593,7 +595,10 @@ export default function Page() {
           .map((one) => one.ticker);
         setPeers((was) => (was.length ? was : rivals));
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (live) setRivalsFor(ticker);
+      });
     return () => {
       live = false;
     };
@@ -616,6 +621,56 @@ export default function Page() {
   useEffect(() => {
     if (positionLoaded) setWasHeld(isHeld);
   }, [positionLoaded, isHeld, setWasHeld]);
+  // The holding's room, for a name that had one: its cards land above ones
+  // already drawn, at the top of the page where nothing can scroll to make up
+  // for it (`shell/keepPlace`).
+  const holdsRoom = shape.holdable && wasHeld && position.state === "loading";
+  // The reading's own room is a company's: a coin, a fund or an index that
+  // was seen to be one does not open on a card that then goes away.
+  const [wasCompany, setWasCompany] = useKept(
+    ticker ? `ticker.company.${ticker}` : null,
+    true,
+    isBoolean,
+  );
+  const profileLoaded = profile.state === "loaded";
+  useEffect(() => {
+    if (profileLoaded) setWasCompany(company);
+  }, [profileLoaded, company, setWasCompany]);
+  // The same for the verdict under the reading: held unless this name had
+  // none the last time, so an unrated one does not open on an empty gap.
+  const [wasJudged, setWasJudged] = useKept(
+    ticker ? `ticker.judged.${ticker}` : null,
+    true,
+    isBoolean,
+  );
+  const verdict = metrics.state === "loaded" ? metrics.data?.judged?.verdict : null;
+  const metricsAnswered = metrics.state === "loaded" && metrics.data !== undefined;
+  useEffect(() => {
+    if (metricsAnswered) setWasJudged(Boolean(verdict) && verdict !== "unrated");
+  }, [metricsAnswered, verdict, setWasJudged]);
+  // The three ways to value it land one by one, each a row more: the card
+  // waits for the last, so it is drawn once and not grown under the cards
+  // below it. The rivals are two requests in a row and seconds when cold, so
+  // they get a moment and no more: past it the card is drawn with what it has.
+  const rivalsSettled =
+    (peersPicked || rivalsFor === ticker) &&
+    (peers.length === 0 ||
+      (comps.state === "loaded" ? comps.data !== null : comps.state !== "loading"));
+  const valued = settled(dcf) && settled(analysts);
+  const [rivalsLate, setRivalsLate] = useState<string | null>(null);
+  useEffect(() => {
+    if (!valued || !ticker) return;
+    const timer = window.setTimeout(() => setRivalsLate(ticker), RIVALS_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [valued, ticker]);
+  const worthReady = valued && (rivalsSettled || rivalsLate === ticker);
+  // Once drawn it stays drawn: rivals picked in the comparison reload its
+  // third row, and the card is not swapped for its wait meanwhile.
+  const [worthFor, setWorthFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (worthReady && ticker) setWorthFor(ticker);
+  }, [worthReady, ticker]);
+  const worthShown = worthReady || worthFor === ticker;
   const entry =
     entries.find((one) => one.ticker.toUpperCase() === (ticker ?? "")) ?? null;
   // The grid's own P/E, for the valuation card's vintage warning: the two are
@@ -660,15 +715,17 @@ export default function Page() {
   // else the account's. The live price only pre-fills a field in its currency.
   const quoted = majorUnit(live?.currency ?? null, live?.price ?? null);
   const tradeCurrency = held?.currency || quoted.currency || base;
+  const heldShares = held?.held ? held.shares : null;
   const trade = useMemo<TradeDefaults | null>(
     () =>
       shape.holdable && !absent && tradeCurrency
         ? {
             currency: tradeCurrency,
             price: quoted.currency === tradeCurrency ? quoted.price : null,
+            held: heldShares,
           }
         : null,
-    [shape.holdable, absent, tradeCurrency, quoted.currency, quoted.price],
+    [shape.holdable, absent, tradeCurrency, quoted.currency, quoted.price, heldShares],
   );
   const mini = (
     <>
@@ -689,7 +746,7 @@ export default function Page() {
   // answers the reading already holds: a card nobody opened asks for nothing.
   const figures = readingFigures(t, {
     trend: trend.state === "loaded" ? trend.data : null,
-    valuation: valuation.state === "loaded" ? valuation.data : null,
+    valuation: valuation.state === "loaded" ? (valuation.data ?? null) : null,
     events: events.state === "loaded" ? (events.data?.earnings ?? []) : [],
     quote: live,
     moat: loaded(moat),
@@ -819,7 +876,9 @@ export default function Page() {
             {/* Until the profile says what this is, the room a company's tabs and
               reading will take is held: they arrive above the price card, and
               a card that was already drawn would be pushed down the page. */}
-            {profile.state === "loading" ? <ReadingWait /> : null}
+            {profile.state === "loading" && wasCompany ? (
+              <ReadingWait judged={wasJudged} />
+            ) : null}
 
             {/* A company's answers to the six questions, before any of the cards
               that hold them. */}
@@ -829,7 +888,9 @@ export default function Page() {
                   {() => (
                     <ReadingSection
                       trend={trend.state === "loaded" ? trend.data : null}
-                      valuation={valuation.state === "loaded" ? valuation.data : null}
+                      valuation={
+                        valuation.state === "loaded" ? (valuation.data ?? null) : null
+                      }
                       events={
                         events.state === "loaded" ? (events.data?.earnings ?? []) : []
                       }
@@ -838,6 +899,12 @@ export default function Page() {
                       analysts={loaded(analysts)}
                       insiders={loaded(insiders)}
                       moat={loaded(moat)}
+                      waiting={{
+                        valuation: !settled(valuation),
+                        trend: trend.state === "loading",
+                        events: events.state === "loading",
+                      }}
+                      judgedRoom={wasJudged}
                     />
                   )}
                 </Watch>
@@ -862,10 +929,13 @@ export default function Page() {
                 fund={fund.state === "loaded" ? fund.data : null}
                 stats={stats.state === "loaded" ? stats.data : null}
                 cycle={events.state === "loaded" ? (events.data?.cycle ?? []) : []}
-                valuation={valuation.state === "loaded" ? valuation.data : null}
+                valuation={
+                  valuation.state === "loaded" ? (valuation.data ?? null) : null
+                }
                 trend={trend.state === "loaded" ? trend.data : null}
                 ticker={ticker}
                 mine={mine}
+                positionRoom={holdsRoom}
               />
               <Slot
                 key={`levels:${ticker}`}
@@ -878,7 +948,7 @@ export default function Page() {
                   <LevelsSection data={levels.data} currency={live?.currency ?? null} />
                 ) : null}
               </Slot>
-              {held ? (
+              {held || holdsRoom ? (
                 <Slot
                   key={`downside:${ticker}`}
                   id="downside"
@@ -951,18 +1021,28 @@ export default function Page() {
                   {/* The three ways to value it on one axis, then its multiples
                     against the rivals': the cards below hold the detail. */}
                   <Watch id="worth" onSeen={onSeen}>
-                    {() => (
-                      <>
-                        <WorthSection
-                          dcf={dcf.state === "loaded" ? dcf.data : null}
-                          analysts={analysts.state === "loaded" ? analysts.data : null}
-                          comps={comps.state === "loaded" ? comps.data : null}
-                        />
-                        <PeerBars
-                          comps={comps.state === "loaded" ? comps.data : null}
-                        />
-                      </>
-                    )}
+                    {() =>
+                      worthShown ? (
+                        <>
+                          <WorthSection
+                            dcf={dcf.state === "loaded" ? dcf.data : null}
+                            analysts={
+                              analysts.state === "loaded" ? analysts.data : null
+                            }
+                            comps={comps.state === "loaded" ? comps.data : null}
+                          />
+                          <PeerBars
+                            comps={comps.state === "loaded" ? comps.data : null}
+                          />
+                        </>
+                      ) : (
+                        <div className="tk-worth-wait">
+                          <Card title={t("ticker.worth_title")}>
+                            <Skeleton rows={4} />
+                          </Card>
+                        </div>
+                      )
+                    }
                   </Watch>
                   {/* Its figures are the price card's too, so they are already
                     here; the slot waits for the grid's P/E it is checked
@@ -1287,6 +1367,9 @@ export default function Page() {
 /** Rivals filled in for a company whose reader has not picked their own. */
 const AUTO_PEERS = 3;
 
+/** How long "what is it worth" waits for the rivals' row before it is drawn without it. */
+const RIVALS_WAIT_MS = 1200;
+
 /**
  * The page's sections in reading order, for the strip of tabs: only the ones
  * this kind of asset draws.
@@ -1321,7 +1404,7 @@ function pageSections(
  * The tab strip and the reading's tiles as empty shapes the size they take
  * once drawn, so the page below them stays where it is when they arrive.
  */
-function ReadingWait() {
+function ReadingWait({ judged }: { judged: boolean }) {
   const t = useT();
   return (
     <>
@@ -1337,6 +1420,7 @@ function ReadingWait() {
               </li>
             ))}
           </ul>
+          {judged ? <JudgedWait /> : null}
         </Card>
       </section>
     </>

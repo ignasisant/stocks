@@ -363,6 +363,54 @@ def test_a_slow_model_does_not_hold_up_a_parser_that_read_the_file(monkeypatch):
     assert finished.wait(5)
 
 
+def test_a_late_read_is_bounded_and_a_cut_one_is_not_remembered(monkeypatch):
+    # Prod 2026-12-30: the rows were committed at 00:44:56 and the model read
+    # went on till 00:51, through every free model, and paged as an ERROR.
+    from stocks import llm
+    from stocks.portfolio import llm_map
+    from stocks.portfolio.statement import ParseResult
+
+    left = []
+
+    def extract(filename, data, provider, api_key, fiat=""):
+        left.append(llm.time_left())
+        return llm_map.Extraction(ParseResult(), kind=llm_map.KIND_TRADES)
+
+    monkeypatch.setattr(llm_map, "extract", extract)
+    args = ("a.pdf", b"%PDF", _StubProvider(), "k", "jane")
+    autodetect.forget()
+    autodetect._model_read_within(5, *args)
+    assert 0 < left[0] <= autodetect.MODEL_LATE_S
+    autodetect._model_read_within(5, *args)
+    assert len(left) == 1  # in time: the next preview reuses it
+
+    autodetect.forget()
+    monkeypatch.setattr(autodetect, "MODEL_LATE_S", 0.0)
+    autodetect._model_read_within(5, *args)
+    autodetect._model_read_within(5, *args)
+    assert len(left) == 3  # pages may be missing: read again
+    autodetect.forget()
+
+
+def test_no_page_is_sent_once_the_time_is_up():
+    from stocks import llm
+    from stocks.portfolio import llm_map
+
+    sent = []
+
+    class _Provider:
+        id = classifier_model = default_model = "stub"
+
+        def complete(self, *args):
+            sent.append(args)
+            return "{}"
+
+    with llm.give_up_after(0):
+        found = llm_map._read_batches(["page 1", "page 2"], _Provider(), "k",
+                                      "sys", 8, "page block")
+    assert sent == [] and found.unavailable
+
+
 def test_a_file_no_parser_reads_waits_for_the_model(monkeypatch):
     from stocks.portfolio import llm_map
     from stocks.portfolio.ledger import Transaction

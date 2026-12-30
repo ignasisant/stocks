@@ -1,11 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { EditPlan } from "../../api.gen";
+import { amount } from "../../shell/numbers";
 import {
   type Draft,
   TradeForm,
   TradePlan,
-  amount,
   count,
   localDay,
   majorUnit,

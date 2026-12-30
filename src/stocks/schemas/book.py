@@ -314,8 +314,9 @@ class Attribution(BaseModel):
     dividends: float = Field(
         default=0.0,
         description=(
-            "Gross dividends booked in the window. The value path is built from "
-            "adjusted closes, so they are taken out of `price`, not added on top."
+            "Gross dividends the shares held were paid in the window, on their "
+            "ex-dates, read off the prices: the ones the TWR and IRR count. "
+            "`price` carries the ex-date fall."
         ),
     )
     fees: float = Field(default=0.0, description="Trade commissions (<= 0).")
@@ -324,6 +325,13 @@ class Attribution(BaseModel):
         description=(
             "What no bar above can place, e.g. a name carried at cost. Zero "
             "unless beyond rounding."
+        ),
+    )
+    paid_out: float = Field(
+        default=0.0,
+        description=(
+            "`dividends` leaving as cash (<= 0): earned, so in `result`, but "
+            "not part of the shares `end_value` prices."
         ),
     )
     end_value: float | None = Field(
@@ -336,8 +344,9 @@ class Attribution(BaseModel):
     result: float | None = Field(
         default=None,
         description=(
-            "The window's result: end value less start value less what was "
-            "put in, i.e. price + currency + dividends + fees + other."
+            "The window's result: price + currency + dividends + fees + other, "
+            "i.e. end value less start value less what was put in, plus the "
+            "dividends paid out."
         ),
     )
     contributors: list[AttributionMover] = Field(

@@ -43,7 +43,7 @@ import unicodedata
 from datetime import date, datetime
 
 from stocks.portfolio import statement, upload_guard
-from stocks.portfolio.degiro import _num
+from stocks.portfolio.degiro import _num, _other_reading, decimal_mark
 from stocks.portfolio.ledger import Transaction
 from stocks.portfolio.statement import ParseResult
 
@@ -82,6 +82,8 @@ _HEADERS = {
     ),
 }
 _REQUIRED = ("date", "side", "quantity", "price", "currency")
+# The columns that hold numbers: what the file's decimal mark is read off.
+_FIGURES = ("quantity", "price", "traded_value", "booked", "costs")
 
 # Instrument-type values that are position-affecting stock/ETF trades; other
 # types (FxSpot, CfdOnStock, FuturesContract…) are skipped, never imported.
@@ -151,8 +153,12 @@ def _parse_rows(rows: list[list[str]]) -> ParseResult:
             ),
         }])
 
+    body = rows[header_at + 1 :]
+    mark = decimal_mark(
+        _cell(row, idx.get(key)) for row in body for key in _FIGURES
+    )
     result = ParseResult()
-    for i, row in enumerate(rows[header_at + 1 :], start=header_at + 2):
+    for i, row in enumerate(body, start=header_at + 2):
         if not any(c.strip() for c in row):
             continue  # blank line
         kind = _cell(row, idx.get("type"))
@@ -160,7 +166,7 @@ def _parse_rows(rows: list[list[str]]) -> ParseResult:
             result.skipped.append(_skip(row, idx, i, kind, "not a stock/ETF trade"))
             continue
         try:
-            result.transactions.append(_build_tx(row, idx))
+            result.transactions.append(_build_tx(row, idx, mark))
         except (IndexError, ValueError) as exc:
             result.skipped.append(_skip(row, idx, i, kind or "trade", str(exc)))
     return result
@@ -214,37 +220,44 @@ def _skip(
     }
 
 
-def _build_tx(row: list[str], idx: dict[str, int]) -> Transaction:
+def _build_tx(row: list[str], idx: dict[str, int], mark: str = "") -> Transaction:
     ticker = _resolve_ticker(
         _cell(row, idx.get("symbol")), _cell(row, idx.get("isin"))
     )
     action = _side(_cell(row, idx["side"]))
     date_ = _parse_date(_cell(row, idx["date"]))
-    qty = abs(_num(_cell(row, idx["quantity"])))
+    qty = abs(_num(_cell(row, idx["quantity"]), mark))
     if qty == 0:
         raise ValueError("row has no quantity")
-    price = _num(_cell(row, idx["price"]))
+    price = _num(_cell(row, idx["price"]), mark)
     if price <= 0:
         raise ValueError(f"row has non-positive price {price:g}")
     currency = _cell(row, idx["currency"]).upper()
     if not currency:
         raise ValueError("row has no currency")
-    gross = qty * price
 
     # Guard against decimal-separator misreads: qty × price must match the
-    # statement's own traded-value column within 2%.
-    traded = abs(_num(_cell(row, idx.get("traded_value"))))
+    # statement's own traded-value column within 2%. A price the file's other
+    # numbers could not settle ("12,375") is settled here, by the reading
+    # that adds up.
+    traded = abs(_num(_cell(row, idx.get("traded_value")), mark))
+    other = _other_reading(_cell(row, idx["price"]), price)
+    if traded > 0 and other and abs(qty * other - traded) <= traded * 0.02 < abs(
+        qty * price - traded
+    ):
+        price = other
+    gross = qty * price
     if traded > 0 and abs(gross - traded) > traded * 0.02:
         raise ValueError(
             f"row inconsistent: {qty:g} × {price:g} = {gross:.2f} "
             f"but traded value is {traded:.2f}"
         )
 
-    fee = abs(_num(_cell(row, idx.get("costs"))))
+    fee = abs(_num(_cell(row, idx.get("costs")), mark))
     if fee == 0:
         # Booked amount = gross ± costs when booked in the trade currency; a
         # difference beyond 2% means it's in the account currency — leave 0.
-        booked = abs(_num(_cell(row, idx.get("booked"))))
+        booked = abs(_num(_cell(row, idx.get("booked")), mark))
         if booked > 0 and abs(booked - gross) <= gross * 0.02:
             fee = round(abs(booked - gross), 6)
 

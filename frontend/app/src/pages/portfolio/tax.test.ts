@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { TaxSale } from "./api";
+import { moneyIn } from "../../shell/format";
 import { perShare, salesByPosition, salesByTicker } from "./Tax";
+import { noteSlots } from "./taxWords";
 
 const sale = (ticker: string, gain: number): TaxSale => ({
   ticker,
@@ -91,5 +93,44 @@ describe("perShare", () => {
       buy: null,
       sell: null,
     });
+  });
+});
+
+describe("noteSlots", () => {
+  const plain = (slots: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(slots).map(([k, v]) => [k, v.replace(/\u00a0/g, " ")]),
+    );
+  const note = {
+    key: "brought_note",
+    kwargs: { year: "2025", rate: "9.5" },
+    amounts: { brought: 12920, costs: 3.5 },
+  };
+
+  it("writes money, not the year, the reader's way", () => {
+    expect(plain(noteSlots(note, moneyIn("es", "EUR"), "es"))).toEqual({
+      year: "2025",
+      rate: "9,5",
+      brought: "12.920 €",
+      costs: "3,50 €",
+    });
+    expect(plain(noteSlots(note, moneyIn("en", "EUR"), "en")).brought).toBe("€12,920");
+  });
+
+  it("writes a four-digit amount as the figures beside it do", () => {
+    const money = moneyIn("es", "EUR");
+    const slots = noteSlots(
+      { key: "x", kwargs: {}, amounts: { a: 2920 } },
+      money,
+      "es",
+    );
+    expect(slots.a).toBe(money(2920));
+    expect(plain(slots).a).toBe("2.920 €");
+  });
+
+  it("reads an answer kept from before amounts existed", () => {
+    expect(
+      noteSlots({ key: "x", kwargs: { used: "5" } }, moneyIn("en", "EUR"), "en"),
+    ).toEqual({ used: "5" });
   });
 });

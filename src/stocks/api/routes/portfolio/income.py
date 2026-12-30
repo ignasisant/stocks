@@ -49,9 +49,9 @@ def fees_(
     db = str(account.db)
     mtime = loaders.db_mtime(db)
     txs = loaders.ledger_state(db, mtime, ccy).txs
-    if year is not None:
-        txs = [t for t in txs if t.date.startswith(f"{year}-")]
-    brokers = fees.by_broker(txs, base=ccy)
+    # The year is the functions' to keep, not this list's: a split dated after
+    # it still scales that year's fills (`fees.spread_by_broker`).
+    brokers = fees.by_broker(txs, base=ccy, year=year)
     if not brokers:
         return Fees(base=ccy)
 
@@ -64,7 +64,9 @@ def fees_(
     spreads: dict[str, fees.SpreadStats] = {}
     measured = False
     try:
-        spreads = fees.spread_by_broker(txs, loaders.trade_bars(db, mtime), base=ccy)
+        spreads = fees.spread_by_broker(
+            txs, loaders.trade_bars(db, mtime), base=ccy, year=year
+        )
         measured = True
     except (YFRateLimitError, URLError):
         pass

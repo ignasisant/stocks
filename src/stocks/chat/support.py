@@ -449,6 +449,29 @@ def label(name: str, lang: str) -> str:
     return re.sub(r"\s*(?:\(.*\)|…)$", "", said)
 
 
+def named(passages: Sequence[Passage]) -> set[str]:
+    """The buttons and pages `passages` put in bold, of those LABELS knows."""
+    return {n for p in passages for bold in re.findall(r"\*\*(.+?)\*\*", p.text)
+            for n in bold.split(" → ") if n in LABELS}
+
+
+def shown(passages: Sequence[Passage]) -> str:
+    """Those names in every language the app speaks but the guide's, for a
+    search result: it does not know who reads it, and without the names a
+    Spanish answer sent the reader to press "Clear last import" (prod eval
+    2026-12-28). Empty when the passages name none."""
+    from stocks.i18n import DEFAULT_LANG, LANGUAGES
+
+    others = [lang for lang in LANGUAGES if lang != DEFAULT_LANG]
+    names = "; ".join(
+        f"{n} = " + ", ".join(f"{label(n, lang)} ({lang})" for lang in others)
+        for n in sorted(named(passages)))
+    return names and (
+        "The app shows these buttons and pages under another name in each "
+        "language. Outside English, write the name of the language you answer "
+        f"in, never the English one nor a translation of your own: {names}.")
+
+
 # How to ask for it, in words `asked` reads.
 _ASK_FOR = {"en": "tell the team that", "es": "avisa al equipo de que",
             "it": "avvisa il team che"}
@@ -462,12 +485,11 @@ class Case:
     def line(self, lang: str = "en") -> str:
         """The prompt's paragraph: this account's state, and how to help."""
         state = "\n".join(f"- {f}" for f in self.facts)
-        named = {n for p in self.docs for bold in re.findall(r"\*\*(.+?)\*\*", p.text)
-                 for n in bold.split(" → ") if n in LABELS}
-        named |= {"Settings", "Notifications"} if any(
+        said = named(self.docs)
+        said |= {"Settings", "Notifications"} if any(
             "Settings →" in f for f in self.facts) else set()
         names = "" if lang == "en" else "; ".join(
-            f"{n} = {label(n, lang)}" for n in sorted(named))
+            f"{n} = {label(n, lang)}" for n in sorted(said))
         return (
             "\n\n---\nThis may be a support question about the app or the "
             "account; if it is about investing, ignore this part. "

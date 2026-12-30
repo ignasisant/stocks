@@ -959,3 +959,123 @@ def test_the_move_s_own_close_decides_which_pages_explain_it(monkeypatch):
     stale = chat_web.for_the_day(hits, "¿Por qué baja hoy NVDA?",
                                  "2026-12-01T16:00:00-05:00")
     assert [r.url for r in stale] == [h.url for h in hits]
+
+
+# ------------------------------------------- the central banks' calendars
+
+
+def _ddgs(monkeypatch, hits=(), boom=False):
+    """DuckDuckGo answering `hits` to everything, or refusing."""
+    import ddgs
+
+    class Fake:
+        def __init__(self, *a, **k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def text(self, q, max_results=0):
+            if boom:
+                raise RuntimeError("202 Ratelimit")
+            return list(hits)
+
+    chat_web._SEARCHED.clear()
+    monkeypatch.setattr(ddgs, "DDGS", Fake)
+    monkeypatch.setattr(chat_web, "available", lambda: True)
+
+
+def _on(monkeypatch, day: str) -> None:
+    from datetime import date
+
+    from stocks.chat import clock
+
+    monkeypatch.setattr(clock, "today", lambda: date.fromisoformat(day))
+
+
+@pytest.mark.parametrize("query", [
+    "Federal Reserve meeting calendar 2026 next meeting date",
+    "Fed meeting schedule 2026",
+    "Cuándo es la próxima reunión de la Fed 2026",
+    "prossima riunione Fed",
+])
+def test_the_fed_s_next_meeting_is_known_with_the_search_down(monkeypatch, query):
+    # Prod eval 2026-12-29: three throttled searches, and the reader was told
+    # to look the date up while the app's own calendar held it.
+    _ddgs(monkeypatch, boom=True)
+    _on(monkeypatch, "2026-12-29")
+    (hit,) = chat_web.search([query], read_limit=0)
+    assert hit.url.startswith("https://www.federalreserve.gov/")
+    assert "next decision: 2027-01-27" in hit.body
+    assert "last decision: 2026-12-09" in hit.body
+    assert "background" not in hit.dated
+
+
+def test_the_ecb_has_its_own_calendar(monkeypatch):
+    _ddgs(monkeypatch)
+    _on(monkeypatch, "2026-12-29")
+    (hit,) = chat_web.search(["próxima reunión del BCE"], read_limit=0)
+    assert "ecb.europa.eu" in hit.url and "2027-02-04" in hit.body
+
+
+def test_the_calendar_leads_the_pages_and_is_never_fetched(monkeypatch):
+    _ddgs(monkeypatch, [{"title": f"Fed meeting {i}", "href": f"https://n.com/a/{i}",
+                         "body": "fed"} for i in range(8)])
+    _on(monkeypatch, "2026-12-29")
+    opened = []
+    monkeypatch.setattr(chat_web, "read_page",
+                        lambda url, *a, **k: opened.append(url) or "")
+    got = chat_web.search(["next Fed meeting"])
+    assert "federalreserve.gov" in got[0].url
+    assert len(got) == chat_web.MAX_RESULTS
+    assert opened and not any("federalreserve.gov" in u for u in opened)
+
+
+@pytest.mark.parametrize("query", [
+    "Fed rate cut effect on tech stocks",   # not a date
+    "next FedEx earnings date",             # not the Fed
+    "NVDA next earnings date",
+    "BCE dividend date 2026",               # the Canadian telecom
+    "BCE dividend calendar 2026",
+    "when did the Fed last cut rates",      # a change, not a meeting
+])
+def test_other_searches_get_no_calendar(monkeypatch, query):
+    _ddgs(monkeypatch)
+    assert chat_web.search([query], read_limit=0) == []
+
+
+def test_past_the_calendar_s_end_nothing_is_said(monkeypatch):
+    _ddgs(monkeypatch)
+    _on(monkeypatch, "2031-01-01")
+    assert chat_web.search(["next Fed meeting"], read_limit=0) == []
+
+
+def test_the_calendar_is_not_a_cause_for_the_day_s_move(monkeypatch):
+    _ddgs(monkeypatch)
+    _on(monkeypatch, "2026-12-29")
+    hits = chat_web.search(["next Fed meeting"], read_limit=0)
+    assert hits
+    assert chat_web.for_the_day(hits, "¿Por qué ha bajado NVDA hoy?") == []
+
+
+# ------------------------------------------------ words that name nothing
+
+
+def test_a_page_sharing_only_small_words_is_dropped():
+    # Prod eval 2026-12-29: "Quality against price this one", about ADBE, was
+    # answered with two Dragon Ball pages among its sources.
+    query = "ADBE Quality against price this one 2026"
+    stray = Result("Dragon Ball - Wikipedia",
+                   "https://en.wikipedia.org/wiki/Dragon_Ball",
+                   "One of the best known series, Goku fights against Vegeta.")
+    adobe = Result("Adobe (ADBE) Analyst Ratings",
+                   "https://stockanalysis.com/stocks/adbe/ratings/", "Ratings")
+    assert chat_web.relevant([stray, adobe], [query]) == [adobe]
+
+
+def test_a_spanish_follow_up_s_small_words_are_not_its_subject():
+    stray = Result("Todo sobre este juego", "https://j.com/a/1", "Una guía para esto")
+    assert chat_web.relevant([stray], ["ADBE calidad para esta sobre una"]) == []

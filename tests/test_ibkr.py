@@ -247,3 +247,337 @@ def test_a_statement_resaved_with_semicolons_imports_like_the_original():
     resaved = ibkr.parse_csv(out.getvalue())
     assert resaved.transactions == original.transactions
     assert resaved.skipped == original.skipped
+
+
+# ------------------------------------------------- what the audit found wrong
+_TRADES = (
+    "Statement,Header,Field Name,Field Value\n"
+    "Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,"
+    "Date/Time,Quantity,T. Price,C. Price,Proceeds,Comm/Fee,Basis,"
+    "Realized P/L,MTM P/L,Code\n"
+)
+_DIVIDENDS = "Dividends,Header,Currency,Date,Description,Amount\n"
+_TAX = "Withholding Tax,Header,Currency,Date,Description,Amount,Code\n"
+_NAMES = (
+    "Financial Instrument Information,Header,Asset Category,Symbol,"
+    "Description,Conid,Security ID,Listing Exch,Multiplier,Type,Code\n"
+)
+
+
+def _order(symbol: str, currency: str = "USD", fee: str = "-1") -> str:
+    return (
+        f'Trades,Data,Order,Stocks,{currency},{symbol},"2025-03-03, 09:30:00",'
+        f"10,50,50,-500,{fee},501,0,0,O\n"
+    )
+
+
+def _paid(day: str, amount: str, what: str = "(Ordinary Dividend)") -> str:
+    return (
+        f"Dividends,Data,USD,{day},AAPL(US0378331005) Cash Dividend USD 0.26"
+        f" per Share {what},{amount}\n"
+    )
+
+
+def _taxed(day: str, amount: str) -> str:
+    return (
+        f"Withholding Tax,Data,USD,{day},AAPL(US0378331005) Cash Dividend USD"
+        f" 0.26 per Share - US Tax,{amount},\n"
+    )
+
+
+def test_symbols_are_spelled_the_way_yahoo_lists_them():
+    """IBKR writes a class with a space or a dot and ends London lines in a
+    dot; with the venue on top the row was a name nobody quotes."""
+    names = "".join(
+        f"Financial Instrument Information,Data,Stocks,{symbol},x,1,,{venue},1,COMMON,\n"
+        for symbol, venue in [
+            ("BP.", "LSE"), ("700", "SEHK"), ("BRK B", "NYSE"),
+            ("RCI.B", "TSE"), ("VOLV.B", "SFB"),
+        ]
+    )
+    text = _TRADES + "".join(
+        _order(s, c) for s, c in [
+            ("BP.", "GBP"), ("700", "HKD"), ("BRK B", "USD"), ("RCI.B", "CAD"),
+            ("VOLV.B", "SEK"),
+        ]
+    ) + _NAMES + names
+    booked = [t.ticker for t in ibkr.parse_csv(text).transactions]
+    assert booked == ["BP.L", "0700.HK", "BRK-B", "RCI-B.TO", "VOLV-B.ST"]
+
+
+def test_a_commission_in_scientific_notation_is_the_number_it_is():
+    result = ibkr.parse_csv(_TRADES + _order("AAPL", fee="-1.3E-05"))
+    (trade,) = result.transactions
+    assert trade.fee == 1.3e-05 and result.skipped == []
+
+
+def test_a_reversed_dividend_cancels_the_payment_it_takes_back():
+    """Paid 2.60, taken back, paid again as 2.50: the year earned 2.50."""
+    text = (
+        _DIVIDENDS + _paid("2025-05-15", "2.6")
+        + _paid("2025-05-20", "-2.6", "- Reversal (Ordinary Dividend)")
+        + _paid("2025-05-20", "2.5")
+        + _TAX + _taxed("2025-05-15", "-0.39") + _taxed("2025-05-20", "0.39")
+        + _taxed("2025-05-20", "-0.38")
+    )
+    result = ibkr.parse_csv(text)
+    (paid,) = result.transactions
+    assert (paid.date, paid.price, paid.fee) == ("2025-05-20", 2.5, 0.38)
+    reasons = [s["reason"] for s in result.skipped]
+    assert reasons.count(ibkr.REVERSAL_NETTED) == 1
+    assert reasons.count(ibkr.TAX_REVERSED) == 2
+
+
+def test_a_reversal_of_a_payment_in_another_file_is_left_to_the_reader():
+    result = ibkr.parse_csv(
+        _DIVIDENDS + _paid("2025-05-20", "-2.6", "- Reversal (Ordinary Dividend)")
+        + _paid("2025-05-20", "2.5")
+    )
+    assert [t.price for t in result.transactions] == [2.5]
+    assert [s["reason"] for s in result.skipped] == [ibkr.REVERSAL_ALONE]
+
+
+_RESTATED = (
+    _DIVIDENDS + _paid("2025-05-15", "2.6")
+    + _paid("2025-05-20", "-2.6", "- Reversal (Ordinary Dividend)")
+    + _paid("2025-05-20", "2.5")
+)
+
+
+def _before() -> list:
+    """The book an import made before reversals were read: both payments."""
+    return ibkr.parse_csv(
+        _DIVIDENDS + _paid("2025-05-15", "2.6") + _paid("2025-05-20", "2.5")
+    ).transactions
+
+
+def test_a_cancelled_payment_the_book_still_holds_is_named_for_deletion():
+    result = ibkr.parse_csv(_RESTATED)
+    assert ibkr.still_booked(result, _before()) == 1
+    (said,) = result.skipped
+    assert said["reason"] == ibkr.REVERSAL_IN_BOOK
+    # The row to delete, not the reversal's own line: paid 2.60 on the 15th.
+    assert (said["date"], said["amount"]) == ("2025-05-15", 2.6)
+    assert [t.price for t in result.transactions] == [2.5]
+
+
+def test_a_cancelled_payment_is_found_under_the_listing_it_was_booked_on():
+    """BP. is booked as BP.L and 700 as 0700.HK: the payment the reversal took
+    out never reached the rows the instrument table relabels."""
+    names = (
+        _NAMES
+        + "Financial Instrument Information,Data,Stocks,BP.,BP PLC,1,GB0007980591,LSE\n"
+        + "Financial Instrument Information,Data,Stocks,700,TENCENT,2,KYG875721634,SEHK\n"
+    )
+
+    def paid(symbol, day, amount, what="(Ordinary Dividend)"):
+        return (f"Dividends,Data,GBP,{day},{symbol}(XX0000000000) Cash Dividend "
+                f"GBP 0.26 per Share {what},{amount}\n")
+
+    for symbol, booked in (("BP.", "BP.L"), ("700", "0700.HK")):
+        old = ibkr.parse_csv(
+            _DIVIDENDS + paid(symbol, "2025-05-15", "2.6")
+            + paid(symbol, "2025-05-20", "2.5") + names
+        ).transactions
+        assert {t.ticker for t in old} == {booked}
+        restated = ibkr.parse_csv(
+            _DIVIDENDS + paid(symbol, "2025-05-15", "2.6")
+            + paid(symbol, "2025-05-20", "-2.6", "- Reversal (Ordinary Dividend)")
+            + paid(symbol, "2025-05-20", "2.5") + names
+        )
+        assert ibkr.still_booked(restated, old) == 1, symbol
+        alone = ibkr.parse_csv(
+            _DIVIDENDS
+            + paid(symbol, "2025-05-15", "-2.6", "- Reversal (Ordinary Dividend)")
+            + names
+        )
+        assert ibkr.still_booked(alone, old) == 1, symbol
+
+
+def test_a_book_without_the_cancelled_payment_is_told_nothing():
+    result = ibkr.parse_csv(_RESTATED)
+    clean = [t for t in _before() if t.price == 2.5]
+    assert ibkr.still_booked(result, clean) == 0
+    assert ibkr.still_booked(result, []) == 0
+    assert [s["reason"] for s in result.skipped] == [ibkr.REVERSAL_NETTED]
+
+
+def test_a_payment_reposted_as_it_was_is_not_taken_for_the_cancelled_one():
+    """Taken back and paid again the same day for the same amount: the one row
+    the book holds is the payment that stands."""
+    text = (
+        _DIVIDENDS + _paid("2025-05-15", "2.6")
+        + _paid("2025-05-15", "-2.6", "- Reversal (Ordinary Dividend)")
+        + _paid("2025-05-15", "2.6")
+    )
+    result = ibkr.parse_csv(text)
+    book = ibkr.parse_csv(_DIVIDENDS + _paid("2025-05-15", "2.6")).transactions
+    assert ibkr.still_booked(result, book) == 0
+    assert ibkr.still_booked(result, book * 2) == 1
+
+
+def test_a_reversal_alone_finds_its_payment_in_the_book_on_its_own_day():
+    alone = _DIVIDENDS + _paid("2025-05-15", "-2.6", "- Reversal (Ordinary Dividend)")
+    result = ibkr.parse_csv(alone)
+    assert ibkr.still_booked(result, _before()) == 1
+    assert [s["reason"] for s in result.skipped] == [ibkr.REVERSAL_IN_BOOK]
+    later = ibkr.parse_csv(alone.replace("2025-05-15", "2025-06-02"))
+    assert ibkr.still_booked(later, _before()) == 0
+    assert [s["reason"] for s in later.skipped] == [ibkr.REVERSAL_ALONE]
+
+
+def test_another_brokers_dividend_is_never_the_cancelled_one():
+    from dataclasses import replace
+
+    theirs = [replace(t, note="degiro dividend") for t in _before()]
+    result = ibkr.parse_csv(_RESTATED)
+    assert ibkr.still_booked(result, theirs) == 0
+
+
+def test_a_refunded_tax_is_never_read_as_tax_paid():
+    result = ibkr.parse_csv(
+        _DIVIDENDS + _paid("2025-05-15", "2.6") + _TAX + _taxed("2025-05-15", "0.39")
+    )
+    assert result.transactions[0].fee == 0
+
+
+_ACTIONS = (
+    "Corporate Actions,Header,Asset Category,Currency,Report Date,Date/Time,"
+    "Description,Quantity,Proceeds,Value,Realized P/L,Code\n"
+)
+
+
+def _action(desc: str, qty: str, proceeds: str = "0", report: str = "2025-06-10") -> str:
+    return (
+        f'Corporate Actions,Data,Stocks,USD,{report},"2025-06-09, 20:25:00",'
+        f'"{desc}",{qty},{proceeds},0,0,\n'
+    )
+
+
+def test_a_split_reaches_validation_as_a_split_row():
+    from datetime import date
+
+    from stocks.portfolio.validate import validate
+
+    text = (
+        _TRADES + _order("NVDA") + _ACTIONS
+        + _action("NVDA(US67066G1040) Split 10 for 1 (NVDA, NVIDIA CORP, "
+                  "US67066G1040)", "90")
+        + _action("Total", "0").replace("Stocks,USD", "Total,")
+    )
+    result = ibkr.parse_csv(text)
+    (row,) = [s for s in result.skipped if s["type"] == "stock split"]
+    assert (row["ticker"], row["date"], row["quantity"]) == ("NVDA", "2025-06-09", 90)
+    checked = validate(result, [], known={"NVDA"}, today=date(2026, 1, 5))
+    (split,) = [t for t in checked.importable if t.action == "split"]
+    assert (split.quantity, split.note[:10]) == (10.0, "ibkr split")
+
+
+def test_a_split_the_book_already_holds_is_not_written_twice():
+    from datetime import date
+
+    from stocks.portfolio.ledger import Transaction
+    from stocks.portfolio.validate import validate
+
+    book = [
+        Transaction("2025-03-03", "NVDA", "buy", 10, 50.0, "USD"),
+        Transaction("2025-06-10", "NVDA", "split", 10, 0.0, "USD"),
+    ]
+    text = _DIVIDENDS + _paid("2025-07-01", "1") + _ACTIONS + _action(
+        "NVDA(US67066G1040) Split 10 for 1 (NVDA, NVIDIA CORP, US67066G1040)", "90"
+    )
+    checked = validate(
+        ibkr.parse_csv(text), book, known={"NVDA", "AAPL"}, today=date(2026, 1, 5)
+    )
+    assert [t for t in checked.importable if t.action == "split"] == []
+
+
+def test_the_two_lines_of_an_uneven_split_are_one_event():
+    text = _TRADES + _ACTIONS + _action(
+        "VISL(US92836Y2019) Split 1 for 6 (VISL, VISLINK, US92836Y2019)", "-60"
+    ) + _action(
+        "VISL(US92836Y2019) Split 1 for 6 (VISL, VISLINK, US92836Y3009)", "10"
+    )
+    (row,) = [s for s in ibkr.parse_csv(text).skipped if s["type"] == "stock split"]
+    assert row["quantity"] == -50
+
+
+def test_a_merger_paid_in_cash_is_the_sale_it_is():
+    text = _TRADES + _ACTIONS + _action(
+        "CHL(US16941M1099) Merged(Liquidation) FOR USD 30.20446 PER SHARE "
+        "(CHL, CHINA MOBILE LTD-SPON ADR, US16941M1099)", "-10", "302.0446",
+    ) + _action(
+        "CHL(US16941M1099) Merged(Liquidation) FOR USD 30.20446 PER SHARE "
+        "(CHL, CHINA MOBILE LTD-SPON ADR, US16941M1099)", "-10", "302.0446",
+        report="Closed Lot:",
+    )
+    (sale,) = ibkr.parse_csv(text).transactions
+    assert (sale.action, sale.ticker, sale.quantity) == ("sell", "CHL", 10)
+    assert sale.price == 30.20446 and sale.date == "2025-06-09"
+
+
+def test_any_other_corporate_action_is_listed_never_guessed():
+    text = _TRADES + _ACTIONS + _action(
+        "PFE(US7170811035) Spinoff  124079 for 1000000 (VTRS, VIATRIS INC-W/I, "
+        "US92556V1061)", "12",
+    )
+    result = ibkr.parse_csv(text)
+    assert result.transactions == []
+    assert [s["reason"] for s in result.skipped] == [ibkr.CORPORATE_ACTION]
+
+
+def test_an_adr_fee_is_a_cost_of_its_position_and_other_fees_are_listed():
+    text = (
+        _TRADES
+        + "Fees,Header,Subtitle,Currency,Date,Description,Amount\n"
+        "Fees,Data,Other Fees,USD,2025-05-05,TSM(US8740391003) ADR Fee USD 0.02"
+        " per Share,-2\n"
+        "Fees,Data,Other Fees,USD,2025-05-06,Market data subscription,-4.5\n"
+        "Fees,Data,Total,,,,-6.5\n"
+    )
+    result = ibkr.parse_csv(text)
+    (fee,) = result.transactions
+    assert (fee.action, fee.ticker, fee.price, fee.note) == (
+        "fee", "TSM", 2.0, "ibkr ADR custody")
+    assert [s["reason"] for s in result.skipped] == [ibkr.ACCOUNT_FEE]
+
+
+def test_shares_moved_in_are_listed_not_booked_at_the_day_s_price():
+    """The row values them at the market the day they moved, not at cost."""
+    text = (
+        _TRADES
+        + "Transfers,Header,Asset Category,Currency,Symbol,Date,Type,Direction,"
+        "Xfer Company,Xfer Account,Qty,Xfer Price,Market Value,Realized P/L,"
+        "Cash Amount,Code\n"
+        "Transfers,Data,Stocks,USD,MSFT,2025-02-01,ACATS,In,X,1,10,0,4000,0,0,\n"
+        "Transfers,Data,Total,,,,,,,,,,4000,0,0,\n"
+    )
+    result = ibkr.parse_csv(text)
+    assert result.transactions == []
+    (row,) = result.skipped
+    assert (row["ticker"], row["quantity"], row["reason"]) == (
+        "MSFT", 10, ibkr.SHARE_TRANSFER)
+
+
+def test_a_fee_does_not_stop_a_quiet_statement_from_opening_its_holdings():
+    """A statement with no trades books its positions; one ADR fee in it is
+    not a trade."""
+    fees = (
+        "Fees,Header,Subtitle,Currency,Date,Description,Amount\n"
+        "Fees,Data,Other Fees,USD,2026-09-10,MSFT(US5949181045) ADR Fee USD 0.02"
+        " per Share,-2\n"
+    )
+    quiet = ibkr.parse_csv(IBKR_ES_CSV)
+    with_fee = ibkr.parse_csv(fees + IBKR_ES_CSV)
+    arrived = [t for t in with_fee.transactions if t.action == "transfer_in"]
+    assert len(arrived) == len(quiet.transactions) > 0
+
+
+def test_every_new_reason_has_its_words_in_the_catalog():
+    from stocks.web.tx_text import skip_reason
+
+    for reason in (ibkr.CORPORATE_ACTION, ibkr.SHARE_TRANSFER, ibkr.ACCOUNT_FEE,
+                   ibkr.REVERSAL_NETTED, ibkr.REVERSAL_ALONE, ibkr.TAX_REVERSED,
+                   ibkr.REVERSAL_IN_BOOK,
+                   ibkr.SPLIT_ROW):
+        assert skip_reason(reason)[0], reason

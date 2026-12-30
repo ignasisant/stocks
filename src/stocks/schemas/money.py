@@ -92,10 +92,11 @@ class DividendYear(BaseModel):
     withheld: float
     net: float
     creditable: float = Field(
-        description="Foreign tax creditable at home, capped at the treaty rate."
+        description="Foreign tax creditable in Spain, capped at the rate of its treaty "
+        "with the issuer's country. Spanish withholding is not in it."
     )
     reclaimable: float = Field(
-        description="Withholding above the cap — reclaim from the source country."
+        description="Foreign withholding above that cap: reclaim from the source country."
     )
     estimated_gross: float | None = Field(
         default=None, description="What the shares were entitled to that year."
@@ -268,12 +269,17 @@ class TaxPeriod(BaseModel):
 class TaxNote(BaseModel):
     """One localized sentence under a period's figures: a key and its slots.
 
-    Language-neutral on purpose, like `TaxKpi`: the number slots arrive already
-    formatted (`"1,240"`), so a client only substitutes and never re-derives.
+    Language-neutral on purpose, like `TaxKpi`: a money slot is a number in
+    the report's currency, for the client to write the reader's way; a year or
+    a rate is text.
     """
 
     key: str
     kwargs: dict[str, str] = Field(default_factory=dict)
+    amounts: dict[str, float] = Field(
+        default_factory=dict,
+        description="Money slots, rounded, in the report's currency.",
+    )
 
 
 class TaxFlag(BaseModel):

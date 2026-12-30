@@ -1202,6 +1202,18 @@
   }
 }
 
+/* The number pad is up (`ui/pad.css`): the keys are the sheet's foot. */
+.ag-panel-card[data-pad] {
+  --pad-edge: 16px;
+  --pad-inset: env(safe-area-inset-bottom);
+  max-height: 94dvh;
+  padding-bottom: 0;
+}
+
+.ag-panel-card[data-pad] > .ag-pad {
+  margin-top: auto;
+}
+
 .ag-panel-head {
   display: flex;
   flex: none;

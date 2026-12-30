@@ -7,11 +7,11 @@ from stocks.portfolio.positions import RealizedSale
 from stocks.portfolio.tax import TaxSettings
 from stocks.portfolio.tax.fr import (
     INCOME_TAX_RATE,
-    PFU_RATE,
-    SOCIAL_RATE,
     fiscal_period,
     pfu,
+    pfu_rate,
     reporting_flags,
+    social_rate,
 )
 
 
@@ -27,20 +27,23 @@ def keys(period):
     return {n.key for n in period.notes()}
 
 
-# --- the flat 30% ---
+# --- the flat rate ---
 
-def test_the_pfu_is_twelve_point_eight_plus_seventeen_point_two():
-    assert INCOME_TAX_RATE + SOCIAL_RATE == pytest.approx(PFU_RATE)
-    assert PFU_RATE == pytest.approx(0.30)
-    assert pfu(10_000) == pytest.approx(3_000)
+def test_the_social_charges_rose_with_the_income_of_2025():
+    """LFSS 2026, art. 12: gains on securities from the income of 2025."""
+    assert INCOME_TAX_RATE == pytest.approx(0.128)
+    assert (social_rate(2024), social_rate(2025)) == pytest.approx((0.172, 0.186))
+    assert (pfu_rate(2024), pfu_rate(2025)) == pytest.approx((0.30, 0.314))
+    assert pfu(10_000, 2024) == pytest.approx(3_000)
+    assert pfu(10_000, 2026) == pytest.approx(3_140)
 
 
 def test_the_two_halves_are_reported_separately_and_add_up():
     ty = year([sale("2025-03-10", 10_000, 20_000)])
     assert ty.net_taxable == pytest.approx(10_000)
     assert ty.income_tax == pytest.approx(1_280)
-    assert ty.social_charges == pytest.approx(1_720)
-    assert ty.estimated_tax == pytest.approx(3_000)
+    assert ty.social_charges == pytest.approx(1_860)
+    assert ty.estimated_tax == pytest.approx(3_140)
     values = {k.key: k.value for k in ty.kpis()}
     assert values["income_tax"] + values["social_charges"] == pytest.approx(
         values["estimated_tax"]
@@ -53,7 +56,7 @@ def test_losses_net_against_gains_inside_the_year():
         sale("2025-06-10", 10_000, 7_000, ticker="OR.PA"),  # -3,000
     ])
     assert ty.net_taxable == pytest.approx(5_000)
-    assert ty.estimated_tax == pytest.approx(1_500)
+    assert ty.estimated_tax == pytest.approx(1_570)
 
 
 def test_a_net_loss_taxes_nothing_and_carries_forward_ten_years():
@@ -70,6 +73,7 @@ def test_the_split_and_the_pea_are_always_worth_saying():
     ty = year([sale("2025-03-10", 10_000, 12_000)])
     assert {"pfu_note", "pea_note"} <= keys(ty)
     assert "cehr_note" not in keys(ty)
+    assert "pfu_2024_note" in keys(year([sale("2024-03-10", 1_000, 2_000)], 2024))
 
 
 def test_a_big_result_warns_about_the_cehr():

@@ -820,13 +820,18 @@ def check_theses(paths, prefs: dict, day: date,
 # quarter of an hour before the card's, inside the tick's request so it keeps
 # its CPU: the card's round (above) has 30 s for a book of forty theses and
 # reads a few a night. Every owed name's news is fetched at once, up to
-# THESIS_PASS_FETCH_S; the model is then asked name by name until the whole
-# round has run THESIS_PASS_S. What is left is the card's round's, and the
-# card says what neither read. Under the tick's budget and Cloud Run's 300 s
-# request: a run started at the tick's 120 s ends by ~260 s.
+# THESIS_PASS_FETCH_S; the model is then asked name by name, THESIS_PASS_ASKERS
+# at once, until the whole round has run THESIS_PASS_S. What is left is the
+# card's round's, and the card says what neither read. Under the tick's budget
+# and Cloud Run's 300 s request: a run started at the tick's 120 s ends by
+# ~260 s.
 THESIS_PASS_S = 120.0
 THESIS_PASS_FETCH_S = 45.0
 THESIS_PASS_FETCHERS = 4
+# Theses judged side by side. One at a time, a reader's own model taking 9-17 s
+# a call read 7 to 11 of the ~26 that needed one, and 8 to 19 of forty stayed
+# unread three nights running (prod 2026-12-28 → 12-30).
+THESIS_PASS_ASKERS = 3
 # A call for every thesis of a forty-name book: at 20 the round stopped with
 # 2 and 7 unread on nights it had time to spare (prod 2026-12-02, 12-04) and
 # the short-round alert fired on a book that fits. THESIS_PASS_S still ends a
@@ -879,7 +884,7 @@ def read_theses(paths) -> str:
             raise TimeoutError("not fetched in time")
         return fetched[ticker]
 
-    asked = 0
+    asked: list[str] = []
     # One tally for the round: a key that keeps timing out gives the rest of
     # the round to the next candidate (`engine.complete_attempts` `slow`).
     judge = exit_judge.make_thesis_judge(
@@ -887,21 +892,20 @@ def read_theses(paths) -> str:
         timeout_s=THESIS_CALL_TIMEOUT_S, name_of=judged_name, slow={})
 
     def counted(ticker: str, pillars: list[str], passages: list[dict]):
-        nonlocal asked
-        asked += 1
+        asked.append(ticker)  # from several threads at once
         return judge(ticker, pillars, passages)
 
     met = journal.safely(
         journal.check_theses, paths.journal, day,
         passages_of=passages_of, judge=counted,
         budget_s=max(0.0, THESIS_PASS_S - (time.monotonic() - began)),
-        max_calls=THESIS_PASS_MAX_CALLS) or []
+        max_calls=THESIS_PASS_MAX_CALLS, workers=THESIS_PASS_ASKERS) or []
     left = len(journal.safely(journal.thesis_reads, paths.journal, day) or [])
     seconds = round(time.monotonic() - began, 1)
     obs.event("briefing.thesis_pass", owed=len(owed), fetched=len(fetched),
-              asked=asked, met=len(met), left=left, seconds=seconds)
+              asked=len(asked), met=len(met), left=left, seconds=seconds)
     _short_streak(paths, prefs, day, left, owed=len(owed), fetched=len(fetched),
-                  asked=asked, seconds=seconds)
+                  asked=len(asked), seconds=seconds)
     return f"read {len(owed) - left}/{len(owed)}, met {len(met)}"
 
 
