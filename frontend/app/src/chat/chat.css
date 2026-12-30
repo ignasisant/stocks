@@ -3998,8 +3998,9 @@ a.ag-chat-btn {
   :root[data-chat] .ag-nav .ag-nav-group .ag-nav-on .ag-icon {
     color: var(--ag-text-muted);
   }
+  /* Marked as every other tab of the bar is: ink on the label, accent on the
+     glyph (`styles.css`), and no bar of its own over it. */
   :root[data-chat] .ag-nav .ag-nav-ask {
-    box-shadow: inset 0 3px 0 var(--ag-brand-accent);
     color: var(--ag-purple-300);
   }
   .ag-chat-grip {
