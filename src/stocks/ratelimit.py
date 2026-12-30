@@ -14,6 +14,7 @@ burst control is fine.
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import threading
 import time
@@ -75,9 +76,24 @@ def remaining(key: str, *, max_events: int = CHAT_MAX_TURNS,
 # How many proxies sit in front of this process, each appending the address it
 # was reached from to X-Forwarded-For. Cloud Run's frontend is one, and it
 # appends the caller and nothing of its own (measured in prod, 2026-12-02), so
-# the client is the last entry. Behind a CDN in front of Cloud Run it is the
-# second from the right, and with no proxy at all the socket peer.
+# the client is the last entry. With no proxy at all it is the socket peer.
+# Leave it at 1 with Cloudflare in front too: `client_ip` recognises
+# Cloudflare by its address, because the run.app URL stays reachable without it
+# and one hop count cannot be right for both roads.
 TRUSTED_PROXY_HOPS = 1
+
+# Cloudflare's published edge ranges (https://www.cloudflare.com/ips/, read
+# 2026-12-30). A range missing here only costs precision: its visitors share
+# the edge's address, as they would with no Cloudflare handling at all.
+_CLOUDFLARE = tuple(ipaddress.ip_network(net) for net in (
+    "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+    "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20",
+    "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17",
+    "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13",
+    "131.0.72.0/22",
+    "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32",
+    "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32",
+))
 
 
 class _Peer(Protocol):
@@ -116,6 +132,23 @@ def _trusted_hops() -> int:
         return TRUSTED_PROXY_HOPS
 
 
+def _is_cloudflare(address: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return any(ip in net for net in _CLOUDFLARE)
+
+
+def _visitor(request: _Addressed) -> str | None:
+    """Who Cloudflare says it is speaking for, or None when that is no address."""
+    try:
+        return str(ipaddress.ip_address(
+            request.headers.get("cf-connecting-ip", "").strip()))
+    except ValueError:
+        return None
+
+
 def client_ip(request: _Addressed) -> str:
     """The caller's address as far as it can be trusted.
 
@@ -125,6 +158,10 @@ def client_ip(request: _Addressed) -> str:
     Everything to the left of that a client can write itself. Not the socket
     peer either when a header is there: uvicorn runs with --proxy-headers, and
     its peer is the header's leftmost entry, the one a client chooses.
+
+    When that trusted entry is a Cloudflare edge, the visitor is in
+    CF-Connecting-IP, which Cloudflare overwrites on every request. From any
+    other address the header is something the client typed, and is ignored.
 
     A determined attacker still has as many "addresses" as it has real ones,
     which is why this is a speed bump in front of the account-level limits,
@@ -137,5 +174,6 @@ def client_ip(request: _Addressed) -> str:
     ]
     hops = _trusted_hops()
     if hops and len(parts) >= hops:
-        return parts[-hops]
+        seen = parts[-hops]
+        return (_visitor(request) or seen) if _is_cloudflare(seen) else seen
     return request.client.host if request.client else "unknown"

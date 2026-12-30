@@ -25,6 +25,14 @@ no Tailwind.
 
 ## Depth & surfaces
 
+- Assistant drawer (2026-12-30): an answer has no box and runs the drawer's
+  width; a card is kept for what asks for something (`.ag-chat-ask`, a
+  proposal with its question, figures and buttons), for a failure and for a
+  surface. Rows that belong together (starters, threads, providers, memories)
+  are one card with hairlines, `.ag-chat-rows-card`, never a stack of boxes. A
+  screen that replaces the conversation opens with `SubHead` (back + name,
+  sticky) and hides the status row. On/off is `.ag-chat-switch`, never a bare
+  checkbox. The question field is one box holding clip, words, tools and Send.
 - Section cards wear one face (prototype DS, 2026-11-13): `--ag-surface-raised`,
   `1px solid var(--ag-border)` hairline, `border-radius: var(--ag-radius-lg)`
   (16px), **no shadow**, padding 18px (14px and `--ag-radius-md` when

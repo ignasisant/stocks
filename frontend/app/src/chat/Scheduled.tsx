@@ -231,6 +231,7 @@ function Job({
           <input
             type="checkbox"
             role="switch"
+            className="ag-chat-switch"
             checked={slot.on}
             disabled={saving}
             aria-label={name}

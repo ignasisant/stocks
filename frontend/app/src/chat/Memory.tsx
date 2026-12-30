@@ -23,6 +23,8 @@ import { ApiError, scoped } from "../shell/api";
 import { dropDraft, readDraft, writeDraft } from "../shell/draft";
 import { useLang, useT } from "../shell/i18n";
 import { Status } from "../ui/Status";
+import { inView } from "./inView";
+import { SubHead } from "./SubHead";
 import {
   addMemory,
   clearMemories,
@@ -264,7 +266,7 @@ function Row({
 
   if (mode === "delete") {
     return (
-      <div className="ag-chat-card ag-chat-editing">
+      <div className="ag-chat-card ag-chat-editing" ref={inView}>
         <p className="ag-chat-confirm">
           {t("chat.mem_delete_confirm", { text: memory.text })}
         </p>
@@ -640,11 +642,11 @@ export function MemoryView({
 
   return (
     <div className="ag-chat-body ag-chat-settings ag-chat-memory">
-      <button type="button" className="ag-chat-back" onClick={onBack}>
-        <Glyph name="back" size={16} />
-        {t(from === "settings" ? "chat.mem_back" : "chat.mem_back_chat")}
-      </button>
-      <p className="ag-chat-group">{t("chat.sec_memory")}</p>
+      <SubHead
+        title={t("chat.menu_memory")}
+        back={t(from === "settings" ? "chat.mem_back" : "chat.mem_back_chat")}
+        onBack={onBack}
+      />
       <p className="ag-chat-hint">{t("chat.mem_explain")}</p>
 
       <div className="ag-chat-card ag-chat-memory-head">
@@ -653,6 +655,7 @@ export function MemoryView({
           <input
             type="checkbox"
             role="switch"
+            className="ag-chat-switch"
             checked={on}
             disabled={busy}
             onChange={(event) => onSwitch(event.target.checked)}
@@ -752,7 +755,7 @@ export function MemoryView({
             )}
           </div>
           {confirming && (
-            <div className="ag-chat-confirm">
+            <div className="ag-chat-confirm" ref={inView}>
               <p>{t("chat.mem_clear_confirm", { n: list.length })}</p>
               {clearing ? (
                 <Status label={t("chat.mem_forgetting")} />
@@ -777,17 +780,23 @@ export function MemoryView({
               {clearFailed && <p className="ag-chat-note">{t("chat.api_error")}</p>}
             </div>
           )}
-          {shown.map((memory) => (
-            <Row
-              key={memory.id}
-              memory={memory}
-              maxChars={read.max_chars}
-              least={full && read.suggest_drop === memory.id}
-              onSaved={(next) => put(list.map((m) => (m.id === next.id ? next : m)))}
-              onDropped={() => put(list.filter((m) => m.id !== memory.id))}
-              onOpen={onOpen}
-            />
-          ))}
+          {shown.length > 0 && (
+            <div className="ag-chat-rows-card">
+              {shown.map((memory) => (
+                <Row
+                  key={memory.id}
+                  memory={memory}
+                  maxChars={read.max_chars}
+                  least={full && read.suggest_drop === memory.id}
+                  onSaved={(next) =>
+                    put(list.map((m) => (m.id === next.id ? next : m)))
+                  }
+                  onDropped={() => put(list.filter((m) => m.id !== memory.id))}
+                  onOpen={onOpen}
+                />
+              ))}
+            </div>
+          )}
           {!list.length && <p className="ag-chat-note">{t("chat.mem_empty")}</p>}
           {expired.length > 0 && (
             <>
@@ -800,20 +809,23 @@ export function MemoryView({
                 <span>{t("chat.mem_expired_group", { n: expired.length })}</span>
                 <span aria-hidden="true">{expiredOpen ? "–" : "+"}</span>
               </button>
-              {expiredOpen &&
-                expired.map((memory) => (
-                  <Row
-                    key={memory.id}
-                    memory={memory}
-                    maxChars={read.max_chars}
-                    least={false}
-                    onSaved={(next) =>
-                      put(list.map((m) => (m.id === next.id ? next : m)))
-                    }
-                    onDropped={() => put(list.filter((m) => m.id !== memory.id))}
-                    onOpen={onOpen}
-                  />
-                ))}
+              {expiredOpen && (
+                <div className="ag-chat-rows-card">
+                  {expired.map((memory) => (
+                    <Row
+                      key={memory.id}
+                      memory={memory}
+                      maxChars={read.max_chars}
+                      least={false}
+                      onSaved={(next) =>
+                        put(list.map((m) => (m.id === next.id ? next : m)))
+                      }
+                      onDropped={() => put(list.filter((m) => m.id !== memory.id))}
+                      onOpen={onOpen}
+                    />
+                  ))}
+                </div>
+              )}
             </>
           )}
         </>

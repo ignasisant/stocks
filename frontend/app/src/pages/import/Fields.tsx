@@ -4,6 +4,7 @@
 import { useId } from "react";
 import type { ReactNode } from "react";
 import { useT } from "../../shell/i18n";
+import { NumberInput } from "../../ui/NumPad";
 import { MIN_DAY, today } from "./dating";
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -61,13 +62,10 @@ export function Amount({
 }) {
   return (
     <Field label={label}>
-      <input
-        autoComplete="off"
+      <NumberInput
         className="ims-input"
         disabled={disabled}
-        inputMode="decimal"
         onChange={(event) => onChange(event.target.value)}
-        type="text"
         value={value}
       />
     </Field>
@@ -100,14 +98,11 @@ export function Priced({
         {label}
       </label>
       <span className="ims-priced">
-        <input
-          autoComplete="off"
+        <NumberInput
           className="ims-input"
           disabled={disabled}
           id={id}
-          inputMode="decimal"
           onChange={(event) => onChange(event.target.value)}
-          type="text"
           value={value}
         />
         <select
