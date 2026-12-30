@@ -621,13 +621,20 @@
   line-height: 1.5;
 }
 
-/* The reader's own words sit right and tinted; the answer runs full width,
-   because it is the thing being read rather than a thing being quoted. */
+/* The reader's own words sit right and tinted; the answer has no box at all
+   and runs the full width, because it is the thing being read rather than a
+   thing being quoted. A card is kept for what asks for something: a proposal
+   (`.ag-chat-ask`), a refusal, a surface. */
 .ag-chat-mine .ag-chat-bubble {
   margin-left: auto;
   max-width: 85%;
   background: var(--ag-cta-tint);
   border: 1px solid var(--ag-cta-tint-edge);
+}
+
+/* Its copy and edit already stand between the question and the answer. */
+.ag-chat-mine {
+  margin-bottom: 6px;
 }
 
 /* A long question of the reader's own folds to three lines (the bubble's
@@ -662,15 +669,16 @@
 }
 
 .ag-chat-assistant .ag-chat-bubble {
-  background: var(--ag-surface-card);
-  border: 1px solid var(--ag-border);
+  padding: 2px 0;
 }
 
-/* A turn that failed keeps the answer's card, edged darker: red and green
+/* A turn that failed is a card, edged darker: red and green
    are the prices'. Only a wait (the burst wall, the free allowance) takes the
    one status colour, as a bar down its start edge. */
 .ag-chat-assistant .ag-chat-bad {
-  border-color: var(--ag-border-focus);
+  padding: 11px 12px;
+  border: 1px solid var(--ag-border-focus);
+  background: var(--ag-surface-card);
 }
 
 .ag-chat-assistant .ag-chat-bad[data-tone="wait"] {
@@ -849,6 +857,21 @@
   color: var(--ag-text-muted);
 }
 
+.ag-chat-lens {
+  font-size: var(--ag-fs-xs);
+}
+
+/* What the answer leans on, one line above it: its lens and the earlier
+   conversations it read, whose list opens under both. */
+.ag-chat-from {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  align-items: center;
+  margin-bottom: 4px;
+  font-size: var(--ag-fs-xs);
+}
+
 .ag-chat-retry {
   border: 0;
   background: none;
@@ -885,7 +908,7 @@
 /* "Based on 2 earlier conversations": a quiet line above the answer, and the
    conversations themselves once it is pressed. */
 .ag-chat-recall {
-  margin: 0 0 6px;
+  display: contents;
 }
 
 .ag-chat-recall > .ag-chat-meta-btn {
@@ -901,9 +924,10 @@
 
 .ag-chat-recall-list {
   display: flex;
+  flex-basis: 100%;
   flex-direction: column;
   gap: 4px;
-  margin: 4px 0 0;
+  margin: 4px 0;
   padding: 0;
   list-style: none;
 }
@@ -966,26 +990,25 @@
   -webkit-line-clamp: 2;
 }
 
-/* "Memory updated", under the turn that changed it, with its undo. Tinted
-   like the reader's own words: it is what they asked for, kept. Wraps on a
-   phone so the two buttons drop under the line rather than squeezing it. */
+/* "Memory updated", under the turn that changed it, with its undo. A quiet
+   fill: it is a note about the answer, not the answer. Wraps in a drawer so
+   the two buttons drop under the line rather than squeezing it. */
 .ag-chat-memo {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 8px;
   align-items: center;
-  margin-top: 6px;
-  padding: 5px 8px;
-  border: 1px solid var(--ag-cta-tint-edge);
-  border-radius: var(--ag-radius-sm);
-  background: var(--ag-cta-tint);
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-surface-card);
   font-size: var(--ag-fs-xs);
 }
 
 .ag-chat-memo-said {
   display: inline-flex;
   min-width: 0;
-  flex: 1 1 14em;
+  flex: 1 1 24em;
   flex-wrap: wrap;
   gap: 2px 6px;
   align-items: center;
@@ -1019,6 +1042,7 @@
 .ag-chat-memo-acts {
   display: inline-flex;
   gap: 2px;
+  margin-left: -6px;
 }
 
 .ag-chat-memo .ag-chat-meta-btn {
@@ -1068,7 +1092,6 @@
 
 .ag-chat-memory-row {
   align-items: flex-start;
-  border-color: var(--ag-border);
 }
 
 .ag-chat-memory-body {
@@ -1106,6 +1129,27 @@
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+/* The conversation it came from sits in a line of small print: the target is
+   taller than the words, and nothing is pushed apart for it. */
+@media (pointer: coarse) {
+  .ag-chat-memory-from {
+    position: relative;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .ag-chat-memory-from::after {
+    position: absolute;
+    inset: -15px 0;
+    content: "";
+  }
+
+  .ag-chat-memory-fold {
+    min-height: 44px;
+    align-items: center;
+  }
 }
 
 @media (hover: hover) {
@@ -1203,6 +1247,15 @@
   }
 }
 
+/* Its own card, unlike the rows of a list. */
+.ag-chat-memory-head,
+.ag-chat-memory-tidy {
+  flex: none;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-surface-card);
+}
+
 /* The switch, the count and the note are one card: the state of the memory. */
 .ag-chat-card.ag-chat-memory-head {
   display: flex;
@@ -1223,45 +1276,6 @@
   justify-content: space-between;
   font-size: var(--ag-fs-sm);
   font-weight: 600;
-}
-
-.ag-chat-memory-switch input {
-  position: relative;
-  width: 40px;
-  height: 24px;
-  flex: none;
-  margin: 0;
-  border: 1px solid var(--ag-border);
-  border-radius: 999px;
-  background: var(--ag-surface-hover);
-  appearance: none;
-  cursor: pointer;
-}
-
-.ag-chat-memory-switch input::after {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--ag-text-secondary);
-  content: "";
-  transition: transform 100ms;
-}
-
-.ag-chat-memory-switch input:checked {
-  border-color: var(--ag-brand-cta);
-  background: var(--ag-brand-cta);
-}
-
-.ag-chat-memory-switch input:checked::after {
-  background: var(--ag-on-brand);
-  transform: translateX(16px);
-}
-
-.ag-chat-memory-switch input:disabled {
-  opacity: 0.5;
 }
 
 .ag-chat-memory-count {
@@ -1290,8 +1304,8 @@
   flex-direction: column;
   gap: 6px;
   align-items: stretch;
-  padding: 0 12px;
-  border-color: var(--ag-brand-accent);
+  padding: 6px 12px;
+  border-color: var(--ag-cta-tint-edge);
 }
 
 .ag-chat-card.ag-chat-memory-tidy:has(> :nth-child(2)) {
@@ -1309,9 +1323,7 @@
 }
 
 .ag-chat-memory-tidy .ag-chat-memory-row {
-  border-width: 1px 0 0;
-  border-radius: 0;
-  background: none;
+  border-top: 1px solid var(--ag-border);
 }
 
 .ag-chat-memory-open {
@@ -1354,12 +1366,9 @@
 
 .ag-chat-memory-kind {
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--ag-radius-xs);
   background: var(--ag-cta-tint);
   color: var(--ag-text-primary);
-  font-family: var(--ag-font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 /* Forgetting is quieter than editing until it is hovered. */
@@ -1680,14 +1689,24 @@
 
 .ag-chat-composer {
   container-type: inline-size;
-  border-top: 1px solid var(--ag-border);
   padding: 8px 12px 12px;
 }
 
+/* One field: the clip, the words, the tools and Send share its box, so the
+   ring lights the whole of it. */
 .ag-chat-form {
   display: flex;
-  gap: 8px;
+  gap: 2px;
   align-items: flex-end;
+  padding: 4px;
+  border: 1px solid var(--ag-border-focus);
+  border-radius: var(--ag-radius-lg);
+  background: var(--ag-surface-card);
+}
+
+.ag-chat-form:has(.ag-chat-field:focus-visible) {
+  border-color: var(--ag-brand-accent);
+  box-shadow: 0 0 0 1px var(--ag-brand-accent);
 }
 
 /* A cover screen (a folded phone, ~260px): beside the clip and Send the field
@@ -1709,10 +1728,9 @@
   flex: 1;
   /* Grows with a drafted question up to the cap, then scrolls. */
   field-sizing: content;
-  padding: 9px 12px;
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-md);
-  background: var(--ag-surface-card);
+  padding: 9px 6px;
+  border: 0;
+  background: none;
   color: var(--ag-text-primary);
   font: inherit;
   font-size: var(--ag-fs-base);
@@ -1721,8 +1739,6 @@
 
 .ag-chat-field:focus-visible {
   outline: none;
-  border-color: var(--ag-brand-accent);
-  box-shadow: 0 0 0 1px var(--ag-brand-accent);
 }
 
 /* Pasted screenshots, waiting above the field for their question. Square
@@ -2264,8 +2280,8 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   border: none;
   border-radius: var(--ag-radius-pill);
   background: transparent;
@@ -2403,6 +2419,14 @@
   color: var(--ag-text-secondary);
   font-size: 12px;
   cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .ag-chat-import summary {
+    min-height: 44px;
+    box-sizing: border-box;
+    align-content: center;
+  }
 }
 
 /* The rows folded on a phone: the summary is a full 44px target. */
@@ -2980,6 +3004,12 @@ button.ag-chat-op-mark::before {
   flex: 1 1 auto;
 }
 
+@media (pointer: coarse) {
+  .ag-chat-picker .ag-seg-opt {
+    min-height: 44px;
+  }
+}
+
 .ag-chat-picker .ag-chat-group:not(:first-child) {
   margin-top: 12px;
 }
@@ -3084,6 +3114,111 @@ a.ag-chat-btn {
   letter-spacing: 0.06em;
 }
 
+/* Rows that belong together are one card with a rule between them, not a stack
+   of boxes: starters, threads, providers, memories. */
+.ag-chat-rows-card {
+  overflow: hidden;
+  flex: none;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-surface-card);
+}
+
+.ag-chat-rows-card > :not(:first-child) {
+  border-top: 1px solid var(--ag-border);
+}
+
+/* The card clips, so its rows draw their focus ring inside. */
+.ag-chat-rows-card :focus-visible {
+  outline-offset: -2px;
+}
+
+/* The bar over a screen that replaces the conversation (`SubHead`). It covers
+   its scroller's own 12px of padding, and stays while the rows pass under. */
+.ag-chat-subhead {
+  position: sticky;
+  z-index: 2;
+  top: -12px;
+  display: flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  margin: -12px -12px 12px;
+  padding: 4px 12px 4px 6px;
+  border-bottom: 1px solid var(--ag-border);
+  background: var(--ag-surface-raised);
+}
+
+.ag-chat-subhead h2 {
+  margin: 0;
+  font-size: var(--ag-fs-base);
+  font-weight: 600;
+}
+
+/* Settings lays its children out with a gap, which is air enough. */
+.ag-chat-settings > .ag-chat-subhead {
+  margin-bottom: 0;
+}
+
+/* A setting that is on or off: the words, and the switch at the row's end. */
+.ag-chat-setrow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  font-size: var(--ag-fs-sm);
+  cursor: pointer;
+}
+
+.ag-chat-switch {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  flex: none;
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid var(--ag-border-focus);
+  border-radius: var(--ag-radius-pill);
+  background: var(--ag-surface-hover);
+  appearance: none;
+  cursor: pointer;
+}
+
+.ag-chat-switch::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ag-text-secondary);
+  content: "";
+  transition: transform var(--ag-dur-press) var(--ag-ease-out);
+}
+
+.ag-chat-switch:checked {
+  border-color: var(--ag-brand-cta);
+  background: var(--ag-brand-cta);
+}
+
+.ag-chat-switch:checked::after {
+  background: var(--ag-on-brand);
+  transform: translateX(16px);
+}
+
+.ag-chat-switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ag-chat-switch:focus-visible {
+  outline: 2px solid var(--ag-brand-accent);
+  outline-offset: 2px;
+}
+
 /* In the thread list it separates two date groups, so it needs the air above
    it that a label inside the skills box does not. */
 .ag-chat-view .ag-chat-group {
@@ -3101,7 +3236,7 @@ a.ag-chat-btn {
 
 .ag-chat-setup h3 {
   margin: 0;
-  font-size: var(--ag-fs-md, 0.8125rem);
+  font-size: var(--ag-fs-lg);
 }
 
 .ag-chat-setup .ag-chat-btn {
@@ -3253,6 +3388,10 @@ a.ag-chat-btn {
 
 /* Every group label after the first wants air above it: the screen is four
    sections stacked, not one form. */
+.ag-chat-settings .ag-chat-group:first-of-type {
+  margin-top: 4px;
+}
+
 .ag-chat-settings .ag-chat-group:not(:first-of-type) {
   margin-top: 16px;
 }
@@ -3276,18 +3415,17 @@ a.ag-chat-btn {
 }
 
 .ag-chat-back {
-  display: flex;
-  align-self: flex-start;
-  gap: 4px;
-  align-items: center;
-  padding: 4px 6px 4px 2px;
-  border: none;
-  border-radius: var(--ag-radius-sm);
-  background: transparent;
-  color: var(--ag-text-secondary);
-  font: inherit;
-  font-size: var(--ag-fs-sm);
-  cursor: pointer;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+}
+
+@media (pointer: coarse) {
+  .ag-chat-back {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 @media (hover: hover) {
@@ -3296,22 +3434,15 @@ a.ag-chat-btn {
   }
 }
 
-/* Two per row at 380px, and they wrap rather than shrink: four brand names in
-   one row is what a segmented control could not do. */
-.ag-chat-tiles {
-  display: grid;
-  gap: 6px;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-}
-
 .ag-chat-tile {
   display: flex;
   gap: 10px;
   align-items: center;
-  padding: 8px 10px;
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-md);
-  background: var(--ag-surface-card);
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
   color: var(--ag-text-primary);
   font: inherit;
   text-align: left;
@@ -3320,20 +3451,26 @@ a.ag-chat-btn {
 
 @media (hover: hover) {
   .ag-chat-tile:hover:not(:disabled) {
-    border-color: var(--ag-border-focus);
+    background: var(--ag-surface-hover);
   }
 }
 
 .ag-chat-tile-on {
-  border-color: var(--ag-brand-cta);
-  background: var(--ag-surface-sunken);
+  background: var(--ag-cta-tint);
 }
 
 .ag-chat-tile-text {
   display: flex;
   min-width: 0;
-  flex-direction: column;
-  gap: 2px;
+  flex: 1;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.ag-chat-tile > svg {
+  flex: none;
+  color: var(--ag-brand-accent);
 }
 
 .ag-chat-tile-name {
@@ -3486,6 +3623,7 @@ a.ag-chat-btn {
 }
 
 .ag-chat-bar {
+  flex: none;
   width: 100%;
   height: 6px;
   border: none;
@@ -3584,9 +3722,8 @@ a.ag-chat-btn {
   gap: 2px;
   align-items: center;
   width: 100%;
+  box-sizing: border-box;
   padding: 2px;
-  border: 1px solid transparent;
-  border-radius: var(--ag-radius-sm);
   color: var(--ag-text-primary);
 }
 
@@ -3597,8 +3734,8 @@ a.ag-chat-btn {
 }
 
 .ag-chat-card-on {
-  border-color: var(--ag-brand-accent);
   background: var(--ag-cta-tint);
+  box-shadow: inset 3px 0 0 var(--ag-brand-accent);
 }
 
 /* `min-width: 0` is what lets the title ellipsis: a flex item's floor is its
@@ -3609,7 +3746,9 @@ a.ag-chat-btn {
   flex: 1;
   flex-direction: column;
   gap: 1px;
-  padding: 6px 8px;
+  min-height: 44px;
+  justify-content: center;
+  padding: 6px 10px;
   border: 0;
   border-radius: var(--ag-radius-sm);
   background: none;
@@ -3699,19 +3838,16 @@ a.ag-chat-btn {
   font-size: var(--ag-fs-sm);
 }
 
+/* In a row of the list the row is already the box. */
+.ag-chat-editing > .ag-chat-confirm {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+}
+
 .ag-chat-confirm-row {
   display: flex;
   gap: 6px;
-}
-
-/* The way out of the list, clear of the last thread in it. */
-.ag-chat-back {
-  margin: 16px 0 4px;
-}
-
-/* Settings opens on it, so it sits at the top of the padding, not 16px under. */
-.ag-chat-settings > .ag-chat-back {
-  margin: 0 0 4px -2px;
 }
 
 /* ---------------------------------------------------------- empty state */
@@ -3728,6 +3864,7 @@ a.ag-chat-btn {
   display: block;
   margin-bottom: 2px;
   font-size: var(--ag-fs-lg);
+  font-weight: 600;
 }
 
 .ag-chat-empty-body {
@@ -3873,18 +4010,19 @@ a.ag-chat-btn {
 }
 
 .ag-chat-starters {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   margin-top: 14px;
 }
 
 .ag-chat-starter {
-  padding: 8px 10px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
   touch-action: manipulation;
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-sm);
-  background: var(--ag-surface-card);
+  border: 0;
+  background: none;
   color: var(--ag-text-primary);
   font: inherit;
   font-size: var(--ag-fs-sm);
@@ -3892,17 +4030,58 @@ a.ag-chat-btn {
   cursor: pointer;
 }
 
+/* The bars stand where the rows will: as tall, and in the same card. */
+.ag-chat-starters .ag-skeleton {
+  gap: 0;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+}
+
+.ag-chat-starters .ag-skeleton-row {
+  height: 40px;
+  border-radius: 0;
+  background: linear-gradient(var(--ag-surface-hover), var(--ag-surface-hover)) 12px
+    center / 60% 12px no-repeat;
+}
+
+.ag-chat-starters .ag-skeleton-row + .ag-skeleton-row {
+  border-top: 1px solid var(--ag-border);
+}
+
+@media (pointer: coarse) {
+  .ag-chat-starters .ag-skeleton-row {
+    height: 44px;
+  }
+}
+
+.ag-chat-starter > span {
+  min-width: 0;
+  flex: 1;
+}
+
+.ag-chat-starter > svg {
+  flex: none;
+  color: var(--ag-text-muted);
+}
+
 @media (hover: hover) {
   .ag-chat-starter:hover {
-    border-color: var(--ag-border-focus);
     background: var(--ag-surface-hover);
   }
 }
 
+@media (pointer: coarse) {
+  .ag-chat-starter {
+    min-height: 44px;
+  }
+}
+
+/* Two by two, as wide as the words: what it can do is read once, and the
+   questions under it are what the screen is for. */
 .ag-chat-caps {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
+  gap: 6px 20px;
   margin-top: 12px;
 }
 
@@ -4085,6 +4264,34 @@ a.ag-chat-btn {
   flex-direction: column;
   gap: 8px;
   margin-top: 6px;
+}
+
+/* While it waits for its answer, the question, the figures it would write and
+   the buttons are one card (`Turn`): apart, the buttons read as belonging to
+   nothing. The form inside loses its own box. */
+.ag-chat-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--ag-cta-tint-edge);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-surface-card);
+}
+
+.ag-chat-ask .ag-chat-bubble {
+  padding: 0;
+}
+
+.ag-chat-ask .ag-chat-decide,
+.ag-chat-ask .ag-chat-surface {
+  margin-top: 0;
+}
+
+.ag-chat-ask .ag-chat-surface {
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 /* The research under a pending answer (`Turn.Live`): the trace's own lines,
@@ -4371,27 +4578,31 @@ a.ag-chat-btn {
   background: var(--ag-surface-card);
 }
 
-/* The bull and bear cases (`Debate`), one above the other: two columns in a
+/* The bull and bear cases (`Debate`), one card with a side on each half, one
+   above the other: two columns in a
    drawer squeeze each case into a ragged strip, and the cases are read, not
    compared line by line. Same type as the answer under them — they are
    argument, not footnote. */
 .ag-chat-debate {
   display: flex;
   flex-direction: column;
-  gap: 8px;
   width: 100%;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
+  overflow: hidden;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+  background: var(--ag-surface-card);
 }
 
 .ag-chat-case {
   min-width: 0;
-  padding: 9px 12px;
-  border: 1px solid var(--ag-border);
-  border-left-width: 3px;
-  border-radius: var(--ag-radius-md);
-  background: var(--ag-surface-card);
+  padding: 10px 12px 10px 14px;
   font-size: var(--ag-fs-base);
   line-height: 1.5;
+}
+
+.ag-chat-case + .ag-chat-case {
+  border-top: 1px solid var(--ag-border);
 }
 
 .ag-chat-case > :last-child {
@@ -4399,11 +4610,11 @@ a.ag-chat-btn {
 }
 
 .ag-chat-case-bull {
-  border-left-color: var(--ag-up);
+  box-shadow: inset 3px 0 0 var(--ag-up);
 }
 
 .ag-chat-case-bear {
-  border-left-color: var(--ag-down);
+  box-shadow: inset 3px 0 0 var(--ag-down);
 }
 
 .ag-chat-case-head {
@@ -4450,6 +4661,12 @@ a.ag-chat-btn {
   bottom: auto;
   height: var(--kb-h, 100%);
   padding-bottom: 0;
+}
+
+/* With half the screen gone, what is being replied to comes before a rating:
+   it left one line of the thread. Back when the keyboard closes. */
+.ag-chat-panel[data-keyboard] .ag-chat-rate-thread {
+  display: none;
 }
 
 /* Horizontal moves on the header are the drag; vertical ones stay the page's. */
@@ -4824,14 +5041,6 @@ a.ag-chat-btn {
   cursor: pointer;
 }
 
-.ag-sched-switch input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--ag-brand-accent);
-  cursor: pointer;
-}
-
 .ag-sched-edit {
   display: flex;
   flex-direction: column;
@@ -4894,11 +5103,6 @@ a.ag-chat-btn {
 
   .ag-sched-switch {
     min-width: 44px;
-  }
-
-  .ag-sched-switch input {
-    width: 20px;
-    height: 20px;
   }
 
   /* iOS zooms into a field under 16px on focus. */
@@ -4981,18 +5185,15 @@ a.ag-chat-btn {
    `share/share.css`. */
 .ag-share-mask {
   display: flex;
-  gap: 10px;
-  align-items: flex-start;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
   font-size: var(--ag-fs-sm);
   cursor: pointer;
 }
 
-.ag-share-mask input {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 1px 0 0;
-  accent-color: var(--ag-brand-accent);
+.ag-share-mask > input {
+  order: 1;
 }
 
 .ag-share-mask > span {
@@ -5051,11 +5252,9 @@ a.ag-chat-btn {
   align-items: center;
   gap: 10px;
   width: 100%;
-  margin-top: 8px;
   padding: 10px 12px;
-  border: 1px solid var(--ag-border);
-  border-radius: var(--ag-radius-md);
-  background: var(--ag-surface-card);
+  border: 0;
+  background: none;
   color: var(--ag-text-primary);
   font: inherit;
   text-align: left;
@@ -5082,7 +5281,7 @@ a.ag-chat-btn {
 }
 @media (hover: hover) {
   .ag-chat-navrow:hover {
-    border-color: var(--ag-border-focus);
+    background: var(--ag-surface-hover);
   }
 }
 @media (pointer: coarse) {

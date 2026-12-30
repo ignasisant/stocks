@@ -157,7 +157,7 @@ export function ActionCard({
           <div className="ag-guide-acts">
             <button
               type="button"
-              className="ag-chat-btn ag-chat-btn-on"
+              className="ag-chat-btn ag-chat-btn-cta"
               disabled={filling && !ready}
               onClick={() => void answer(true)}
             >

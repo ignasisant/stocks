@@ -133,6 +133,8 @@ export function ShareSheet({
       <label className="ag-share-mask">
         <input
           type="checkbox"
+          role="switch"
+          className="ag-chat-switch"
           checked={masked}
           disabled={busy}
           onChange={(event) => setMasked(event.target.checked)}

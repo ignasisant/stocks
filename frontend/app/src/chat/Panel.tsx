@@ -42,7 +42,7 @@ import { PushOffer } from "./PushOffer";
 import { Settings } from "./Settings";
 import { Setup, needsSetup } from "./Setup";
 import { Tabs } from "./Tabs";
-import { END_PX, forget, left, note, recall, toldOnly } from "./spot";
+import { END_PX, forget, left, note, recall, toldOnly, stayedAtEnd } from "./spot";
 import { close as closeTab, fit, readTabs, same, saveTabs } from "./strip";
 import { Threads } from "./Threads";
 import { ThreadRate } from "./ThreadRate";
@@ -467,6 +467,55 @@ export default function Panel({
     if (was.id === activeId) void scrollToBottom(calm ? "instant" : undefined);
   }, [activeId, turnCount, scrollToBottom, calm]);
 
+  // The keyboard takes half the region, and the library only watches what is
+  // in it: a reader at the end would be left mid-thread, the answer they are
+  // replying to under the keys, and no longer followed. And when it closes,
+  // as a question is sent, the browser pulls the scroll back to fit, which
+  // the library takes for the reader scrolling up and stops following. So
+  // whoever was at the end is put back there, once its handling of that
+  // scroll (the next frame, plus a timeout of its own) is over.
+  useEffect(() => {
+    if (!region || !drawn || typeof ResizeObserver === "undefined") return;
+    let height = region.clientHeight;
+    let frame = 0;
+    let timer = 0;
+    let owed = false;
+    const watch = new ResizeObserver(() => {
+      const was = height;
+      height = region.clientHeight;
+      owed ||= stayedAtEnd(region, was);
+      if (!owed) return;
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      frame = requestAnimationFrame(() => {
+        timer = window.setTimeout(() => {
+          void scrollToBottom("instant");
+          // iOS resizes in steps: owed until they stop, or one landing right
+          // after this would be measured against a place not yet reached.
+          timer = window.setTimeout(() => {
+            owed = false;
+          }, 500);
+        }, 10);
+      });
+    });
+    watch.observe(region);
+    return () => {
+      watch.disconnect();
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [region, drawn, scrollToBottom]);
+  // Asking is going to the end, wherever the thread was scrolled to. Only a
+  // question of the reader's: an answer that lands leaves them where they are.
+  const questions = chat.turns.filter((turn) => turn.role === "user").length;
+  const lastSeen = useRef({ id: activeId, questions, turns: turnCount });
+  useEffect(() => {
+    const was = lastSeen.current;
+    lastSeen.current = { id: activeId, questions, turns: turnCount };
+    if (chat.busy && was.id === activeId && was.turns > 0 && questions > was.questions)
+      void scrollToBottom(calm ? "instant" : undefined);
+  }, [activeId, questions, turnCount, chat.busy, scrollToBottom, calm]);
+
   // The tabs over a wide drawer (`strip.ts`): the thread on screen joins them,
   // and a deleted one leaves, whichever way either happened.
   const [tabs, setTabs] = useState<string[]>(readTabs);
@@ -635,7 +684,9 @@ export default function Panel({
         />
       )}
 
-      {provider && (
+      {/* Not over the list, settings or memory: they carry a bar of their own,
+          and a third would take the room the screen was opened for. */}
+      {provider && (view === "thread" || view === "shared") && (
         <div className="ag-chat-status">
           <span
             className="ag-chat-provider"
@@ -678,7 +729,7 @@ export default function Panel({
 
       {state && view === "threads" && (
         <Threads
-          threads={chat.threads ?? []}
+          threads={chat.threads}
           unread={chat.unread}
           scheduledOpen={scheduledOpen}
           onBack={() => setView("thread")}

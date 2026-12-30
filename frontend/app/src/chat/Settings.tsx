@@ -35,6 +35,8 @@ import { ApiError } from "../shell/api";
 import { Icon } from "../shell/Icon";
 import { useRoute } from "../shell/router";
 import { Status } from "../ui/Status";
+import { inView } from "./inView";
+import { SubHead } from "./SubHead";
 import { forgetKey, readModels, readState, revealKey, storeKey } from "./api";
 import { ConnectFailed, connectUrl, finishConnect, type ConnectAsk } from "./connect";
 import { keyError, providerLabel, providerTag } from "./format";
@@ -510,15 +512,16 @@ export function Settings({
 
   return (
     <div className="ag-chat-body ag-chat-settings">
-      <button type="button" className="ag-chat-back" onClick={onBack}>
-        <Glyph name="back" size={16} />
-        {t("chat.back_thread")}
-      </button>
+      <SubHead
+        title={t("chat.settings_short")}
+        back={t("chat.back_thread")}
+        onBack={onBack}
+      />
 
       <Group>{t("chat.sec_provider")}</Group>
-      {/* Tiles rather than a segmented control: four brand names do not fit a
-          380px row, and each one has to say whether it needs a key. */}
-      <div className="ag-chat-tiles">
+      {/* One row each rather than a segmented control: four brand names do not
+          fit a 380px row, and each one has to say whether it needs a key. */}
+      <div className="ag-chat-rows-card ag-chat-tiles">
         {state.providers.map((provider) => (
           <button
             key={provider.id}
@@ -533,6 +536,7 @@ export function Settings({
               <span className="ag-chat-tile-name">{provider.label}</span>
               <span className="ag-chat-tile-tag">{tag(provider)}</span>
             </span>
+            {provider.id === picked?.id && <Glyph name="check" size={16} />}
           </button>
         ))}
       </div>
@@ -607,34 +611,38 @@ export function Settings({
       )}
 
       <Group>{t("chat.sec_memory")}</Group>
-      <label className="ag-chat-check">
-        <input
-          type="checkbox"
-          checked={state.recall ?? true}
-          disabled={busy}
-          onChange={(event) => onSave({ recall: event.target.checked })}
-        />
-        {t("chat.recall_switch")}
-      </label>
-      {/* One row, one tap: what it is, whether it is on, and the way in. */}
-      {onMemory && (
-        <button type="button" className="ag-chat-navrow" onClick={onMemory}>
-          <Glyph name="memory" size={16} />
-          <span className="ag-chat-navrow-text">
-            <span>{t("chat.mem_manage")}</span>
-            <small>
-              {t((state.memory ?? true) ? "chat.mem_row_on" : "chat.mem_row_off")}
-            </small>
-          </span>
-          <span className="ag-chat-navrow-go" aria-hidden="true">
-            <Glyph name="back" size={14} />
-          </span>
-        </button>
-      )}
+      <div className="ag-chat-rows-card">
+        <label className="ag-chat-setrow">
+          <span>{t("chat.recall_switch")}</span>
+          <input
+            type="checkbox"
+            role="switch"
+            className="ag-chat-switch"
+            checked={state.recall ?? true}
+            disabled={busy}
+            onChange={(event) => onSave({ recall: event.target.checked })}
+          />
+        </label>
+        {/* One row, one tap: what it is, whether it is on, and the way in. */}
+        {onMemory && (
+          <button type="button" className="ag-chat-navrow" onClick={onMemory}>
+            <Glyph name="memory" size={16} />
+            <span className="ag-chat-navrow-text">
+              <span>{t("chat.mem_manage")}</span>
+              <small>
+                {t((state.memory ?? true) ? "chat.mem_row_on" : "chat.mem_row_off")}
+              </small>
+            </span>
+            <span className="ag-chat-navrow-go" aria-hidden="true">
+              <Glyph name="back" size={14} />
+            </span>
+          </button>
+        )}
+      </div>
 
       {thread && <Group>{t("chat.sec_thread")}</Group>}
       {!thread ? null : confirming ? (
-        <div className="ag-chat-confirm">
+        <div className="ag-chat-confirm" ref={inView}>
           <Markdown
             text={t("chat.delete_confirm", {
               title: thread.title || t("chat.untitled"),
@@ -644,7 +652,7 @@ export function Settings({
           <div className="ag-chat-import-acts">
             <button
               type="button"
-              className="ag-chat-btn ag-chat-btn-on"
+              className="ag-chat-btn ag-chat-btn-bad"
               onClick={() => {
                 setConfirming(false);
                 onDeleteThread(thread.id);

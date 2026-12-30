@@ -253,6 +253,26 @@ export function useFieldInView(
 const KEYBOARD_MIN = 120;
 
 /**
+ * The same with a field being typed in: iOS 27 shrinks the window for the
+ * keyboard but lays fixed boxes out behind its own see-through bars too, about
+ * 100 px more than it shows, and pans the header out by that much.
+ */
+const TYPING_MIN = 20;
+
+/**
+ * Whether a keyboard takes enough of the layout viewport to hold the panel to
+ * what is left. A pinch-zoom shortens the visual viewport too, with none.
+ */
+export function keyboardTakes(
+  layout: number,
+  visible: number,
+  scale: number,
+  typing: boolean,
+): boolean {
+  return scale <= 1.01 && layout - visible >= (typing ? TYPING_MIN : KEYBOARD_MIN);
+}
+
+/**
  * Hold a full-height overlay to the part of the screen the keyboard leaves.
  *
  * iOS does not shrink the layout viewport for its keyboard: a fixed panel
@@ -271,15 +291,21 @@ export function useKeyboardFit(
     const vv = typeof window === "undefined" ? undefined : window.visualViewport;
     if (!el || !vv || !enabled) return;
     const fit = () => {
-      const hidden = window.innerHeight - vv.height;
-      // A pinch-zoom shortens the visual viewport too, with no keyboard.
-      if (hidden < KEYBOARD_MIN || vv.scale > 1.01) {
+      const layout = Math.max(
+        window.innerHeight,
+        document.documentElement.clientHeight,
+      );
+      const field = document.activeElement;
+      const typing = !!field?.matches("input, textarea") && el.contains(field);
+      if (!keyboardTakes(layout, vv.height, vv.scale, typing)) {
         delete el.dataset.keyboard;
         return;
       }
-      el.dataset.keyboard = "";
+      // Measured before it is marked: marked first, the panel is laid out once
+      // at a height that is not the strip's, and a thread at its end scrolls.
       el.style.setProperty("--kb-top", `${vv.offsetTop}px`);
       el.style.setProperty("--kb-h", `${vv.height}px`);
+      el.dataset.keyboard = "";
     };
     fit();
     vv.addEventListener("resize", fit);
