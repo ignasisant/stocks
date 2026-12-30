@@ -47,10 +47,10 @@ model call. One that read the file without that proof waits for the model
 only `MODEL_WAIT_S`: past that the parser's rows stand, rather than holding
 the upload behind a free chain that is queueing on rate limits (a 53-row
 Revolut PDF once took 204 s to preview, every one of them spent on a model
-read that found 9 rows and lost). The late read still finishes in the
-background and is remembered, so the reader's next preview of the same file
-gets the full comparison. A file no parser read waits for the model in full:
-there it is the only reader.
+read that found 9 rows and lost). The late read goes on in the background, up
+to `MODEL_LATE_S`, and is remembered if it finishes, so the reader's next
+preview of the same file gets the full comparison. A file no parser read waits
+for the model in full: there it is the only reader.
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from stocks import obs
+from stocks import llm, obs
 from stocks.portfolio import llm_map, platforms, statement
 from stocks.portfolio.statement import ParseResult
 
@@ -348,6 +348,11 @@ MODEL_MAX = 32
 # How long a parser's read waits for the model's check before it stands alone.
 MODEL_WAIT_S = 20.0
 
+# And how long that read may take in all, waited for or not. By then the rows
+# are usually committed: on 2026-12-30 one went on for six minutes after them,
+# through every free model the whole app shares, and ended as an ERROR.
+MODEL_LATE_S = 60.0
+
 _model_memo: OrderedDict[tuple, tuple[float, llm_map.Extraction]] = OrderedDict()
 _model_lock = threading.Lock()
 
@@ -399,7 +404,7 @@ def _model_read(filename: str, data: bytes, provider: Provider | None,
         }]), unavailable=True)
     if found is None:
         return None
-    if scope and not found.unavailable:
+    if scope and not found.unavailable and llm.time_left() > 0:
         with _model_lock:
             _model_memo[key] = (now, copy.deepcopy(found))
             _model_memo.move_to_end(key)
@@ -413,14 +418,19 @@ def _model_read_within(wait: float, *args: Any) -> tuple[llm_map.Extraction | No
 
     A late read is not cancelled — it runs on, in the caller's context (the
     obs binding names whose upload it is), and lands in the memo for the
-    next read of the same bytes."""
+    next read of the same bytes. Until `MODEL_LATE_S`: one cut there may lack
+    pages, so it is not remembered."""
     box: dict[str, llm_map.Extraction | None] = {}
     done = threading.Event()
     ctx = contextvars.copy_context()
 
+    def bounded() -> llm_map.Extraction | None:
+        with llm.give_up_after(MODEL_LATE_S):
+            return _model_read(*args)
+
     def run() -> None:
         try:
-            box["found"] = ctx.run(_model_read, *args)
+            box["found"] = ctx.run(bounded)
         finally:
             done.set()
 

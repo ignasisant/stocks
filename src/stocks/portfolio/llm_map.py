@@ -46,7 +46,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from stocks import obs
+from stocks import llm, obs
 from stocks.data import crypto, named_funds
 from stocks.llm import structured
 from stocks.portfolio import instruments, lexicon, platforms, upload_guard
@@ -120,6 +120,8 @@ def _ask(provider: Provider, api_key: str, fn: str, system: str,
 
 def _send(provider: Provider, api_key: str, system: str, content: str) -> str:
     """One call with a prompt that is already complete."""
+    if llm.time_left() <= 0:  # a long file's next page, after the reader left
+        raise ProviderUnavailable("the time given to this read ran out")
     try:
         return provider.complete(
             api_key, _model(provider), system,

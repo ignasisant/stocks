@@ -379,7 +379,7 @@ def test_a_413_learns_the_skew_and_retries_groq_cut_last(monkeypatch):
     assert list(llm._free_stream("", "auto", "sys", thread)) == ["g"]
     assert [who for who, _ in seen] == ["groq", "openrouter", "groq"]
     assert seen[-1][1] < seen[0][1]
-    assert llm._tpm_skew["groq"] == pytest.approx(1.15, abs=0.01)
+    assert llm._skew_of("groq") == pytest.approx(1.15, abs=0.01)
 
 
 def test_a_413_with_a_lower_limit_refits_under_that_model_s_limit(monkeypatch):
@@ -613,3 +613,93 @@ def test_the_file_is_read_once_per_process(global_counter, monkeypatch):
     for _ in range(3):
         engine._spend_global_free()
     assert sum(1 for r in reads if r == global_counter) <= 1
+
+
+# ------------------------------------------------- what one bad minute leaves
+
+
+def _http(status, text):
+    exc = RuntimeError(text)
+    exc.status_code = status
+    return exc
+
+
+def test_the_sdk_never_sits_out_a_rate_limit_inside_the_chain(monkeypatch):
+    # Prod 2026-12-29 23:44: the SDK's own retry slept the 46 s groq's 429
+    # asked for, inside `create()`, where no first-word deadline can cut it.
+    # 76 such waits in the week, 1 to 46 s each.
+    made = []
+
+    class _Client:
+        def __init__(self, **kw):
+            made.append(kw)
+            raise RuntimeError("no network")
+
+    monkeypatch.setattr("openai.OpenAI", _Client)
+    monkeypatch.setattr(llm, "_free_secrets", lambda: {"groq": "gsk-x"})
+    with pytest.raises(FreeTierExhausted):
+        list(llm._free_stream("", "auto", "sys", []))
+    assert made and all(kw["max_retries"] == 0 for kw in made)
+
+
+def test_a_learned_skew_is_forgotten_after_a_while(monkeypatch):
+    # Prod 2026-12-30: one PDF page of figures counted 1.54x over at 00:45,
+    # and at 02:15 groq was still passed over for prompts that fit it.
+    now = [1000.0]
+    monkeypatch.setattr(llm.time, "monotonic", lambda: now[0])
+    b = _FreeBackend("groq", "k", "m", lambda *a: iter(()), tpm=8000)
+    assert llm._learn_skew(b, _http(413, "Limit 8000, Requested 8956"), 5816)
+    assert llm._tpm_cap(b) < 4700
+    now[0] += llm._SKEW_TTL_S - 1
+    assert llm._tpm_cap(b) < 4700
+    now[0] += 2
+    assert llm._tpm_cap(b) == 7200
+    # And a smaller one learned afterwards is not held to the old peak.
+    assert llm._learn_skew(b, _http(413, "Limit 8000, Requested 8800"), 8000)
+    assert llm._tpm_cap(b) == int(7200 / 1.1)
+
+
+# ------------------------------------------------- a caller that has left
+
+
+def _thinking_forever(clock, bid="groq", step=5.0):
+    """Never writes; each frame moves the chain's clocks `step` seconds."""
+    def stream(api_key, model, system, messages):
+        while True:
+            clock[0] += step
+            yield llm.Idle()
+
+    return _FreeBackend(bid, "k", f"m-{bid}", stream)
+
+
+def test_a_read_past_its_time_asks_no_further_model_and_pages_nobody(monkeypatch):
+    clock, logged, asked = [0.0], [], []
+    monkeypatch.setattr(llm, "_clock", lambda: clock[0])
+    monkeypatch.setattr(llm, "_free_slow", {})
+    for level in ("event", "warn", "error"):
+        monkeypatch.setattr(llm.obs, level, lambda name, *a, _l=level, **kw:
+                            logged.append((_l, name)))
+
+    def answers(api_key, model, system, messages):
+        asked.append(model)
+        yield "late"
+
+    monkeypatch.setattr(llm, "_free_backends", lambda: [
+        _thinking_forever(clock), _FreeBackend("openrouter", "k", "o", answers)])
+    with llm.give_up_after(12), pytest.raises(FreeTierExhausted):
+        list(llm._free_stream("", "auto", "sys", []))
+    assert clock[0] <= 20 and asked == []
+    assert ("event", "llm.free.given_up") in logged
+    assert not [x for x in logged if x[0] == "error"]
+    # Cut by the caller's clock, not its own: the model is not marked slow.
+    assert llm._free_slow == {}
+
+
+def test_the_last_model_gets_no_three_minutes_from_a_caller_that_left(monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(llm, "_clock", lambda: clock[0])
+    monkeypatch.setattr(llm, "_free_slow", {})
+    monkeypatch.setattr(llm, "_free_backends", lambda: [_thinking_forever(clock)])
+    with llm.give_up_after(30), pytest.raises(FreeTierExhausted):
+        list(llm._free_stream("", "auto", "sys", []))
+    assert clock[0] <= 40
