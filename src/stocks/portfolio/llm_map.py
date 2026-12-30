@@ -604,6 +604,12 @@ _HEADER_SCAN = 60
 # European and US number shapes, told apart by which separator comes last.
 _EU_NUMBER = re.compile(r"^\d{1,3}(\.\d{3})*,\d+$")
 _US_NUMBER = re.compile(r"^\d{1,3}(,\d{3})*\.\d+$")
+# One separator and exactly three digits after it: "1.000" is a thousand in
+# Madrid and one in New York, so the cell says nothing about the file.
+_EITHER_NUMBER = re.compile(r"^[1-9]\d{0,2}[.,]\d{3}$")
+# The same separator twice can only be grouping ("1.234.567", "1,234,567").
+_EU_GROUPED = re.compile(r"^\d{1,3}(\.\d{3}){2,}$")
+_US_GROUPED = re.compile(r"^\d{1,3}(,\d{3}){2,}$")
 
 # A symbol column's cells: short, no spaces, not a number. Loose on purpose —
 # it only has to beat the other columns of the same file.
@@ -701,9 +707,13 @@ def _sniff_separators(
             if i is None or i >= len(row):
                 continue
             cell = _MONEY_JUNK.sub("", row[i]).strip("()+-")
-            if _EU_NUMBER.match(cell):
+            if _EITHER_NUMBER.match(cell):
+                # Counted for both, it tied a Spanish file ("1.000" shares at
+                # "4,5") and the tie read it as American: one share at no price.
+                continue
+            if _EU_NUMBER.match(cell) or _EU_GROUPED.match(cell):
                 european += 1
-            elif _US_NUMBER.match(cell):
+            elif _US_NUMBER.match(cell) or _US_GROUPED.match(cell):
                 american += 1
     if european > american:
         return ",", "."

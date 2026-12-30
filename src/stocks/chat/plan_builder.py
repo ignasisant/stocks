@@ -204,14 +204,33 @@ def _typed_cash(value: object) -> float | None:
         return None
 
 
+# One kind of separator, three digits after each and no leading nought:
+# grouping, since nobody sets aside money to the tenth of a cent ("1.500",
+# "12,000", "1.500.000").
+_GROUPED = re.compile(r"[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*")
+
+
 def amount_of(value: object) -> float | None:
-    """A typed contribution ("300", "1.500,50") as a number; None when blank.
-    Raises ValueError for text that is not one."""
+    """A typed contribution ("300", "1.500", "1.500,50", "1,500.50") as a
+    number; None when blank. Raises ValueError for text that is not one.
+
+    With both separators the last one is the decimal; one that repeats, or
+    that stands before exactly three digits, groups thousands: "1.500" a month
+    was saved as one and a half.
+    """
     text = str(value if value is not None else "").strip().replace(" ", "")
     if not text:
         return None
-    if "," in text:
-        text = text.replace(".", "").replace(",", ".")
+    last = max(text.rfind("."), text.rfind(","))
+    if last >= 0:
+        mark = text[last]
+        other = "," if mark == "." else "."
+        if other in text:
+            text = text.replace(other, "").replace(mark, ".")
+        elif _GROUPED.fullmatch(text):
+            text = text.replace(mark, "")
+        else:
+            text = text.replace(mark, ".")
     number = float(text)
     if not math.isfinite(number) or number < 0:
         raise ValueError("not an amount")
