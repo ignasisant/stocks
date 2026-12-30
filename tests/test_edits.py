@@ -211,3 +211,43 @@ def test_a_currency_the_ecb_does_not_quote_is_taken_and_a_made_up_one_is_not(db)
     assert _added(db, currency="twd")["currency"] == "TWD"
     with pytest.raises(edits.EditError, match="not a currency code"):
         _added(db, currency="XQZ")
+
+
+def _two_currencies(tmp_path):
+    path = tmp_path / "two.db"
+    ledger.add_many([
+        Transaction("2024-01-01", "CAT", "buy", 10, 100, "USD", 0, "ibkr"),
+        Transaction("2024-02-01", "CAT", "buy", 10, 90, "EUR", 0, "degiro"),
+    ], path)
+    return path
+
+
+def _sale(quantity):
+    return [{"op": "add", "row": {
+        "date": "2025-01-01", "ticker": "CAT", "action": "sell",
+        "quantity": quantity, "price": 120, "currency": "EUR", "note": "degiro",
+    }}]
+
+
+def test_a_name_bought_in_two_currencies_is_one_holding_to_sell_from(tmp_path):
+    """Twenty shares, ten paid in dollars and ten in euros: selling fifteen in
+    euros was refused as an oversell of the ten euro ones."""
+    path = _two_currencies(tmp_path)
+    planned = edits.plan(_sale(15), path)
+    assert planned.ok and planned.problems == []
+    assert sum(e.held_after for e in planned.effects) == 5.0
+    edits.commit(_sale(15), planned.token, source="api", path=path)
+    assert len(ledger.all_transactions(path)) == 3
+
+
+def test_selling_more_than_both_currencies_hold_is_still_refused(tmp_path):
+    planned = edits.plan(_sale(25), _two_currencies(tmp_path))
+    assert not planned.ok and "exceeds held" in planned.problems[0]
+
+
+def test_a_sale_one_currency_covers_is_still_read_in_that_currency(tmp_path):
+    planned = edits.plan(_sale(4), _two_currencies(tmp_path))
+    assert planned.ok
+    assert [(e.currency, e.held_before, e.held_after) for e in planned.effects] == [
+        ("EUR", 10.0, 6.0)
+    ]

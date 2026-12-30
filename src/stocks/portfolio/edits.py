@@ -379,6 +379,14 @@ def _replay(rows: list[Transaction]) -> dict[tuple[str, str], _State]:
 
     One security at a time, like the import preview's gain: a sale the book
     cannot cover breaks that security's answer and nobody else's.
+
+    A security is one holding whatever it was paid in (`positions.build`
+    replays the ticker, not the currency), so one that cannot cover a sale in
+    one currency alone is replayed again across all of them before it is
+    called broken: Caterpillar bought in dollars at one broker and in euros
+    at another has twenty shares, and selling fifteen in euros was refused
+    as an oversell of ten. Its figures then add up amounts in both
+    currencies, each row at its own face value.
     """
     groups: dict[tuple[str, str], list[Transaction]] = defaultdict(list)
     relabeled = transfers.relabel(rows)
@@ -387,25 +395,45 @@ def _replay(rows: list[Transaction]) -> dict[tuple[str, str], _State]:
             continue
         groups[(tx.ticker, tx.currency)].append(tx)
     out: dict[tuple[str, str], _State] = {}
+    short: dict[str, str] = {}
     for keys in _merged_groups(groups, relabeled):
-        group = [tx for key in keys for tx in groups[key]]
-        states = {key: _State() for key in keys}
-        try:
-            held, sales = positions.build(group, to_base=_native, matching="fifo")
-        except ValueError as err:
-            for state in states.values():
-                state.broken = str(err)
-        else:
-            for p in held:
-                state = states.setdefault((p.ticker, p.currency), _State())
-                state.held += p.quantity
-                state.cost += p.cost
-            for sale in sales:
-                state = states.setdefault((sale.ticker, sale.currency), _State())
-                year = sale.sell_date[:4]
-                state.realized[year] = state.realized.get(year, 0.0) + sale.gain
+        states, error = _states(keys, [tx for key in keys for tx in groups[key]])
         out.update(states)
+        if error:
+            short.update(dict.fromkeys((key[0] for key in keys), error))
+    while short:
+        # Everything that shares a name with the one that came up short.
+        names = {next(iter(short))}
+        keys = [key for key in groups if key[0] in names]
+        whole = [tx for key in keys for tx in groups[key]]
+        states, error = _states(keys, whole)
+        if not error and len({key[1] for key in keys}) > 1:
+            out.update(states)
+        for name in names:
+            short.pop(name, None)
     return out
+
+
+def _states(
+    keys: list[tuple[str, str]], group: list[Transaction]
+) -> tuple[dict[tuple[str, str], _State], str]:
+    """One replay of `group`, filed under `keys`; and why it broke, if it did."""
+    states = {key: _State() for key in keys}
+    try:
+        held, sales = positions.build(group, to_base=_native, matching="fifo")
+    except ValueError as err:
+        for state in states.values():
+            state.broken = str(err)
+        return states, str(err)
+    for p in held:
+        state = states.setdefault((p.ticker, p.currency), _State())
+        state.held += p.quantity
+        state.cost += p.cost
+    for sale in sales:
+        state = states.setdefault((sale.ticker, sale.currency), _State())
+        year = sale.sell_date[:4]
+        state.realized[year] = state.realized.get(year, 0.0) + sale.gain
+    return states, ""
 
 
 def _merged_groups(
