@@ -40,6 +40,7 @@ from stocks.data.crypto import crypto_name, is_crypto, is_currency_pair
 from stocks.data.symbols import is_nav_line, resolved_codes
 from stocks.portfolio import (
     consistency,
+    dust,
     ledger,
     lexicon,
     mergers,
@@ -958,10 +959,11 @@ def _replay(
         if tx.action == "buy":
             held[tx.ticker] = q + tx.quantity
         elif tx.action == "sell":
-            if tx.quantity - q > 1e-6 and c is not None:
+            if tx.quantity - q > 1e-6 and c is not None and dust.exceeds(tx, q):
                 short.append((c, q))
                 continue
-            held[tx.ticker] = q - tx.quantity
+            # A sale a hair over is read as selling what is held (dust).
+            held[tx.ticker] = max(q - tx.quantity, 0.0) if q > 1e-9 else q - tx.quantity
         elif tx.action == transfers.TRANSFER_OUT:
             if departures and tx.quantity - q > 1e-6 and c is not None:
                 short.append((c, q))

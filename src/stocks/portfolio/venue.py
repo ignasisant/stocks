@@ -33,7 +33,7 @@ proven by price like a venue, on a wider band (`COIN_TOLERANCE`).
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 
 from stocks.data import symbols
 from stocks.data.crypto import CRYPTO_NAMES, is_crypto, to_pair
@@ -139,6 +139,21 @@ def _fill(t: Transaction) -> tuple:
     return (t.ticker, t.date, t.action, round(t.quantity, 6), round(t.price, 4))
 
 
+def gaps(
+    symbol: str,
+    samples: Sequence[tuple[str, float]],
+    currency: str,
+    close: Callable[[str, str], float | None],
+) -> Iterator[float]:
+    """How far each sampled fill sits from `symbol`'s close that day, as a share
+    of the close; a day with no close is left out. Lazy: a close is a download."""
+    units = (1.0, 0.01, 100.0) if currency in MINOR_UNIT else (1.0,)
+    for day, price in samples:
+        last = close(symbol, day)
+        if last and last > 0:
+            yield min(abs(price - last * u) / (last * u) for u in units)
+
+
 def agrees(
     symbol: str,
     samples: Sequence[tuple[str, float]],
@@ -148,14 +163,10 @@ def agrees(
 ) -> bool | None:
     """Whether `symbol` closed near every sampled fill; None when no sampled
     day has a close at all (unlisted there, or Yahoo could not be asked)."""
-    units = (1.0, 0.01, 100.0) if currency in MINOR_UNIT else (1.0,)
     seen = False
-    for day, price in samples:
-        last = close(symbol, day)
-        if not last or last <= 0:
-            continue
+    for gap in gaps(symbol, samples, currency, close):
         seen = True
-        if not any(abs(price - last * u) <= tolerance * last * u for u in units):
+        if gap > tolerance:
             return False
     return True if seen else None
 

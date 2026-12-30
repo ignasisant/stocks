@@ -744,3 +744,75 @@ def test_a_coins_pair_is_never_a_brokers_code(monkeypatch):
     monkeypatch.setattr(symbols, "_quotes", lambda *a, **k: pytest.fail("searched"))
     assert symbols.code_symbol("AVAX-EUR") is None
     assert symbols.symbol_for_code("AVAX-EUR", "EUR") is None
+
+
+# ------------------------------------------- what an unplaced code could be
+
+
+def _yahoo(monkeypatch, answers):
+    """A search that answers only the queries in `answers`; returns the asked."""
+    asked = []
+
+    def get_json(url, timeout):
+        import urllib.parse
+
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["q"][0]
+        asked.append(query)
+        return {
+            "quotes": [
+                {"symbol": s, "quoteType": "EQUITY", "longname": n, "exchDisp": ""}
+                for s, n in answers.get(query, [])
+            ]
+        }
+
+    monkeypatch.setattr(symbols, "get_json", get_json)
+    monkeypatch.setattr(symbols, "_blocked_until", 0.0)
+    return asked
+
+
+SOLARIA = "Solaria Energía y Medio Ambiente, S.A."
+
+
+def test_a_code_its_broker_numbered_is_offered_the_issuers_own_line(monkeypatch):
+    _yahoo(
+        monkeypatch,
+        {
+            "AOR.DE": [("AOR.DE", SOLARIA)],
+            "Solaria Energia y Medio Ambiente": [("AOR.SG", SOLARIA)],
+            "Solaria": [("SLR.MC", SOLARIA), ("SOL.MI", "Solaris SpA")],
+        },
+    )
+    found = symbols.guesses("AOR1", "EUR")
+    assert [g.symbol for g in found] == ["SLR.MC", "AOR.DE", "AOR.SG"]
+    assert {g.basis for g in found} == {"code"}
+
+
+def test_the_printed_name_is_tried_before_the_code(monkeypatch):
+    asked = _yahoo(monkeypatch, {"TELEFONICA": [("TEF.MC", "Telefónica, S.A.")]})
+    found = symbols.guesses("QQQQ", "EUR", name="TELEFONICA SA")
+    assert [(g.symbol, g.basis) for g in found] == [("TEF.MC", "name")]
+    assert asked[0] == "TELEFONICA"
+
+
+def test_nothing_is_guessed_for_a_currency_with_no_venues(monkeypatch):
+    asked = _yahoo(monkeypatch, {})
+    assert symbols.guesses("AOR1", "XXX") == []
+    assert asked == []
+
+
+def test_a_search_goes_out_without_accents(monkeypatch):
+    """Yahoo finds nothing for "Línea Directa" as a Spaniard types it."""
+    asked = _yahoo(monkeypatch, {"Linea Directa": [("LDA.MC", "Línea Directa")]})
+    assert [r[0] for r in symbols.lines_for("Línea Directa", "EUR")] == ["LDA.MC"]
+    assert asked == ["Linea Directa"]
+    assert symbols._plain("Société Møller 日本ガス") == "Societe Møller 日本ガス"
+
+
+def test_a_printed_name_ranks_the_company_over_its_namesakes(monkeypatch):
+    _yahoo(
+        monkeypatch,
+        {"APPLE": [("APLE", "Apple Hospitality REIT, Inc."), ("AAPL", "Apple Inc.")]},
+    )
+    found = symbols.lines_named("APPLE INC", "USD")
+    assert [line[0] for line in found] == ["AAPL", "APLE"]
+    assert found[0][3] > 0.9 > found[1][3]

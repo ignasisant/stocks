@@ -53,7 +53,7 @@ from datetime import timedelta as _timedelta
 from functools import cache
 
 from stocks.data.symbols import is_nav_line
-from stocks.portfolio import ledger, mergers
+from stocks.portfolio import dust, ledger, mergers
 from stocks.portfolio.fees import broker_of
 from stocks.portfolio.ledger import Transaction
 
@@ -307,7 +307,7 @@ def normalize(transactions: list[Transaction]) -> list[Transaction]:
     """
     transactions = relabel(transactions)
     if not has_transfers(transactions):
-        return mergers.resolve(transactions)
+        return dust.settle(mergers.resolve(transactions))
 
     # Whatever the outgoing legs cannot cover is an opening balance, spread
     # over the incoming legs oldest-first so a partially covered position
@@ -332,7 +332,7 @@ def normalize(transactions: list[Transaction]) -> list[Transaction]:
             date=tx.date, ticker=tx.ticker, action="buy", quantity=opens / factor,
             price=tx.price, currency=tx.currency, fee=tx.fee, note=tx.note, id=tx.id,
         ))
-    return mergers.resolve(out)
+    return dust.settle(mergers.resolve(out))
 
 
 # ------------------------------------------------------ pairing a real move

@@ -563,3 +563,150 @@ input.ims-input {
     color: var(--ag-text-primary);
   }
 }
+
+/* ---- A company offered (`Suggest.tsx`) ---- */
+
+.ims-rows-wait {
+  /* An offer's height on a phone, so the codes below stay put. */
+  min-height: 88px;
+  justify-content: center;
+  padding: 10px 14px;
+}
+
+.ims-sure {
+  flex: none;
+  padding: 3px 8px;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-sm);
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ims-sure-high {
+  border-color: var(--ag-brand-accent);
+  color: var(--ag-brand-accent);
+}
+
+.ims-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.im-venue-placed {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.im-venue-placed > .im-glyph {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--ag-candle-up);
+}
+
+/* ---- The file being read (`Reading.tsx`) ---- */
+
+.ims-reading {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ims-reading-bar {
+  overflow: hidden;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ag-border);
+}
+
+.ims-reading-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ag-brand-accent);
+  transform-origin: left;
+  transition: transform 0.6s ease-out;
+}
+
+.ims-reading-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The second line has its room from the start: nothing moves when it is said. */
+.ims-reading-steps > li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: center;
+  min-height: 52px;
+  color: var(--ag-text-muted);
+}
+
+.ims-reading-steps > .ims-reading-on,
+.ims-reading-steps > .ims-reading-done {
+  color: var(--ag-text-primary);
+}
+
+.ims-reading-on .ims-reading-name {
+  font-weight: 600;
+}
+
+.ims-reading-dot {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--ag-border);
+  border-radius: 50%;
+}
+
+.ims-reading-dot .im-glyph {
+  width: 14px;
+  height: 14px;
+}
+
+.ims-reading-done .ims-reading-dot {
+  border-color: var(--ag-brand-accent);
+  color: var(--ag-brand-accent);
+}
+
+.ims-reading-on .ims-reading-dot {
+  border-color: var(--ag-brand-accent);
+  border-right-color: var(--ag-border);
+  animation: ims-reading-turn 0.9s linear infinite;
+}
+
+.ims-reading-said {
+  grid-column: 2;
+  min-height: 1.4em;
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+@keyframes ims-reading-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ims-reading-on .ims-reading-dot {
+    border-right-color: var(--ag-brand-accent);
+    animation: none;
+  }
+
+  .ims-reading-bar > span {
+    transition: none;
+  }
+}

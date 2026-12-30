@@ -509,6 +509,28 @@ def test_a_lookup_that_hangs_is_given_up_on(client, account, signed_in, monkeypa
     assert payload["unlisted"] == [], "could not check is not a verdict"
 
 
+def test_a_code_the_quotes_hear_disowned_is_asked_about(
+    client, account, signed_in, monkeypatch
+):
+    """On a slow Yahoo the lookup gives up with no verdict and the quote request
+    reaches it: the reader is asked which company it is all the same."""
+    from stocks.data import fetch
+
+    patch_import(monkeypatch, "_ticker_exists", lambda t: None)
+
+    def quotes(tickers):
+        fetch.mark_unlisted("ZZZQX")
+        return {}
+
+    patch_loaders(monkeypatch, "quotes", quotes)
+    unusual = (
+        "date,ticker,action,quantity,price,currency,fee,note\n"
+        "2024-01-02,ZZZQX,buy,10,100.00,EUR,1.00,revolut Something\n"
+    )
+    payload = signed_in.post("/v1/import/preview", json=body(unusual)).json()
+    assert payload["unlisted"] == ["ZZZQX"]
+
+
 def test_a_symbol_yahoo_says_it_does_not_list_is_named_in_the_preview(
     client, account, signed_in, monkeypatch
 ):
@@ -839,9 +861,107 @@ def test_a_code_is_offered_the_lines_its_name_finds_priced_on_its_fills(
     ]
 
 
-def test_with_no_name_the_code_itself_is_searched(account, signed_in, picker):
-    signed_in.post("/v1/import/venues", json=merlin())
-    assert picker == ["MEQA"]
+def test_with_no_name_the_code_suggests_what_it_could_be(account, signed_in, picker):
+    """The code finds a floor's line, and that line's name the issuer's own.
+    Only a line whose closes fit is offered: MEQA.F is ruled out."""
+    payload = signed_in.post("/v1/import/venues", json=merlin()).json()
+    assert picker == ["MEQA", "Merlin Properties"]
+    assert [(o["symbol"], o["confidence"]) for o in payload["options"]] == [
+        ("MRL.MC", "high")
+    ]
+
+
+def test_the_name_the_statement_prints_is_searched_first(account, signed_in, picker):
+    signed_in.post("/v1/import/venues", json=merlin(name="Merlin Properties SOCIMI SA"))
+    assert picker[0] == "Merlin Properties"
+
+
+def test_a_search_the_reader_makes_carries_no_confidence(account, signed_in, picker):
+    payload = signed_in.post("/v1/import/venues", json=merlin(query="Merlin")).json()
+    assert [o["confidence"] for o in payload["options"]] == [None, None]
+
+
+def _option(symbol, name, agrees, confidence=None):
+    from stocks.api.routes.import_statement.venue_lines import VenueOption
+
+    return VenueOption(
+        symbol=symbol, name=name, exchange="", close=1.0, agrees=agrees,
+        confidence=confidence,
+    )
+
+
+def test_two_lines_of_one_company_are_one_suggestion_and_two_companies_two_maybes():
+    from stocks.api.routes.import_statement.venue_lines import _suggested
+
+    solaria = [
+        _option("SLR.MC", "Solaria Energía y Medio Ambiente, S.A.", True, "high"),
+        _option("AOR.DE", "Solaria Energia Y Medio Ambi. A", True, "high"),
+    ]
+    assert [(o.symbol, o.confidence) for o in _suggested(solaria)] == [
+        ("SLR.MC", "high")
+    ]
+    both = _suggested([*solaria, _option("X.MC", "Xerta Holding SA", True, "high")])
+    assert [(o.symbol, o.confidence) for o in both] == [
+        ("SLR.MC", "possible"),
+        ("X.MC", "possible"),
+    ]
+    # Nothing fits: only what could not be priced is worth showing.
+    left = _suggested([_option("A", "A", False), _option("B", "B", None)])
+    assert [o.symbol for o in left] == ["B"]
+
+
+def test_a_printed_name_is_offered_the_companies_it_is_like(
+    account, signed_in, monkeypatch
+):
+    from stocks.data import symbols
+
+    monkeypatch.setattr(
+        symbols,
+        "lines_named",
+        lambda name, currency: [
+            ("AAPL", "Apple Inc.", "NMS", 1.0),
+            ("APLE", "Apple Hospitality REIT, Inc.", "NYQ", 0.8),
+            ("FIG", "Figma, Inc.", "NYQ", 0.3),
+        ],
+    )
+    response = signed_in.get("/v1/import/like", params={"name": "APPLE INC"})
+    assert response.status_code == 200
+    assert [(o["symbol"], o["confidence"]) for o in response.json()["options"]] == [
+        ("AAPL", "high"),
+        ("APLE", "possible"),
+    ]
+
+
+def test_the_reading_says_which_step_it_is_on(account, signed_in, monkeypatch):
+    """What the page polls while the preview is out: every step in order, what
+    the file turned out to hold, and nothing once it has answered."""
+    from stocks import progress
+    from stocks.api.routes.import_statement import statements
+
+    seen = []
+    moved = progress.step
+
+    def step(name, total=0):
+        moved(name, total)
+        seen.append(signed_in.get("/v1/import/progress").json())
+
+    monkeypatch.setattr(progress, "step", step)
+    real = statements._read
+    monkeypatch.setattr(
+        statements,
+        "_read",
+        lambda *a, **k: (
+            seen.append(signed_in.get("/v1/import/progress").json()), real(*a, **k)
+        )[1],
+    )
+    response = signed_in.post("/v1/import/preview", json=body())
+    assert response.status_code == 200
+    steps = [s["step"] for s in seen]
+    assert steps[0] == "read"
+    assert steps[-3:] == ["companies", "prices", "totals"]
+    assert seen[-1]["rows"] > 0
+    assert seen[steps.index("companies")]["total"] > 0
+    assert signed_in.get("/v1/import/progress").json()["step"] is None
 
 
 def test_a_line_that_closed_near_the_fills_becomes_the_codes_answer(
@@ -857,6 +977,23 @@ def test_a_line_that_closed_near_the_fills_becomes_the_codes_answer(
     assert fetch.resolve("MEQA") == "MRL.MC"
     assert json.loads(symbols.CODE_CACHE.read_text()) == {"MEQA": "MRL.MC"}
     assert not fetch.unlisted({"MEQA"})  # the download asks MRL.MC next
+
+
+def test_a_code_just_placed_is_called_what_it_is(account, signed_in, picker):
+    """Asked for before the pick, its bare face is not kept for the day."""
+    from stocks.data import fetch
+
+    def face():
+        found = signed_in.get("/v1/market/profiles?tickers=MEQA").json()["profiles"][0]
+        return found["symbol"], found["name"]
+
+    fetch.mark_unlisted("MEQA")
+    assert face() == ("MEQA", "")
+    options = signed_in.post("/v1/import/venues", json=merlin(query="merlin")).json()
+    called = {o["symbol"]: o["name"] for o in options["options"]}["MRL.MC"]
+    signed_in.post("/v1/import/venue", json=merlin(symbol="MRL.MC"))
+    assert called
+    assert face() == ("MRL.MC", called)
 
 
 @pytest.mark.parametrize(

@@ -46,9 +46,12 @@ export function Edit({
   const t = useT();
   const vocab = useVocabulary();
   const base = useCurrency();
+  // A company the statement only named ("TELEFONICA SA") is no listing: the
+  // name is searched for, and the reader picks.
+  const [printed] = useState(() => (row && /\s/.test(row.ticker) ? row.ticker : ""));
   const [draft, setDraft] = useState<Draft>(() =>
     row
-      ? draftOf(row, vocab.mark)
+      ? { ...draftOf(row, vocab.mark), ...(printed ? { ticker: "" } : {}) }
       : {
           ticker: "",
           action: "buy",
@@ -87,6 +90,7 @@ export function Edit({
         <div className="ims-full">
           <Company
             disabled={busy}
+            hint={printed}
             onChange={(ticker) =>
               change({
                 ticker,
