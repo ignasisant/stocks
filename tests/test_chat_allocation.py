@@ -107,3 +107,29 @@ def test_an_unclassified_slice_names_the_holdings_it_comes_from():
     assert mix.unknown["country"] == (("VWCE", pytest.approx(0.1)),)
     assert "Unknown by country" in mix.line() and "VWCE 10.0%" in mix.line()
     assert "sector" not in mix.unknown
+
+
+def test_what_has_no_price_today_is_still_part_of_the_book():
+    """Half the book unpriced and held at cost: the Home page says 25% each
+    for the two that priced, and the chat said 50%."""
+    from stocks.analysis.portfolio import value_weights
+
+    frame = pd.DataFrame(
+        {"cost": [500.0, 500.0, 1000.0], "value": [500.0, 500.0, float("nan")]},
+        index=["NVDA", "SAN", "VWCE"])
+    frame["weight"] = value_weights(frame)
+    mix = allocation.build(frame, meta={})
+    assert dict(mix.groups["position"]) == {"NVDA": 0.25, "SAN": 0.25}
+    assert mix.largest_weight == pytest.approx(0.25)
+    assert mix.top5 == pytest.approx(0.5)
+    assert mix.unpriced == pytest.approx(0.5)
+    assert mix.total == pytest.approx(2000.0)
+    line = mix.line()
+    assert "NVDA 25.0% (500 EUR)" in line
+    assert "50.0% of the book has no price today" in line
+
+
+def test_a_fully_priced_book_says_nothing_about_prices(tbl):
+    mix = allocation.build(tbl, meta=META)
+    assert mix.unpriced == 0.0
+    assert "no price today" not in mix.line()
