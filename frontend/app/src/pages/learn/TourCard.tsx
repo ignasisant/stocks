@@ -54,6 +54,13 @@ export function TourCard() {
         <button type="button" className="pr-btn pr-btn-p pr-selfstart" onClick={start}>
           {t("tour.launch_start")}
         </button>
+        {onboarding.state === "loading" ? (
+          // The row's room while the count is on its way.
+          <div className="pr-prog pr-prog-wait" aria-hidden="true">
+            <div className="pr-prog-track" />
+            <span className="pr-prog-n">&nbsp;</span>
+          </div>
+        ) : null}
         {counted && (
           <div
             className="pr-prog"

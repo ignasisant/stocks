@@ -1499,3 +1499,22 @@ def test_a_fund_has_no_reaction(client, monkeypatch):
     patch_loaders(monkeypatch, "earnings", lambda t: pytest.fail("asked"))
     monkeypatch.setattr("stocks.api.routes.ticker.is_fund", lambda t: True)
     assert client.get("/v1/ticker/SPY/reaction", headers=AUTH).json()["rows"] == []
+
+
+def test_a_london_yield_is_pounds_over_pounds(client, monkeypatch):
+    """The price is quoted in pence and the payments are kept in pounds: 14.8p
+    a year on a 530p share yields 2.79%, not 0.03% and not nothing."""
+    from types import SimpleNamespace
+
+    from stocks.data.dividends import DividendHistory
+
+    last = date.today().replace(day=1).isoformat()
+    history = DividendHistory("TSCO.L", ((last, 0.148),), "GBP")
+    patch_loaders(monkeypatch, "dividend_histories", lambda t: {"TSCO.L": history})
+    patch_loaders(
+        monkeypatch, "fundamentals",
+        lambda t: SimpleNamespace(info={"currentPrice": 530.0, "currency": "GBp"}),
+    )
+    body = client.get("/v1/ticker/TSCO.L/dividend", headers=AUTH).json()
+    assert body["currency"] == "GBP" and body["ttm"] == 0.148
+    assert body["yield_pct"] == pytest.approx(0.148 / 5.30 * 100)

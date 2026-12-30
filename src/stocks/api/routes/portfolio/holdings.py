@@ -399,7 +399,8 @@ def _cash_in(t, ccy: str) -> float | None:
     """The cash a row moved, in `ccy` at its trade date's rate, or None.
 
     A buy costs its shares plus the fee, a sale brings them in less the fee, a
-    dividend or a return of capital is its amount and a fee is itself.
+    dividend or a return of capital is its amount and a fee is itself
+    (wherever the row keeps it).
     A split or a transfer moves no cash, and a zero there would read as a free
     trade. The rate is the one the ledger replay above already prefetched, so
     this resolves from the on-disk FX cache; a date it cannot price is None,
@@ -412,7 +413,9 @@ def _cash_in(t, ccy: str) -> float | None:
         "sell": t.quantity * t.price - t.fee,
         "dividend": t.price,
         "capital": t.price,
-        "fee": t.fee,
+        # The amount rides `fee`; a row that put it in `price` is counted by
+        # the Fees tab too (`fees.by_broker`), and must not list as zero here.
+        "fee": t.fee or t.price,
     }.get(t.action)
     if amount is None:
         return None

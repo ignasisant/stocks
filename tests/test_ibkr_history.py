@@ -76,6 +76,62 @@ def test_history_is_claimed_by_the_ibkr_parser_without_the_model():
     assert len(found.result.transactions) == 4
 
 
+def test_a_history_the_parser_read_is_never_handed_to_the_model(monkeypatch):
+    """The conversions it drops and the report's own preamble are lines no row
+    or skip answers for, so the read never counted as complete: the model was
+    asked, booked each withholding as a fee of its own in the wrong currency,
+    and won on row count."""
+    from stocks.portfolio import llm_map
+    from stocks.portfolio.ledger import Transaction
+    from stocks.portfolio.statement import ParseResult
+
+    text = _history(
+        "2025-03-14,U***1,KO(US1912161007) Dividendo en efectivo USD 0.50 por "
+        "acción,Dividend,KO,-,-,-,4.60,-,4.60",
+        "2025-03-14,U***1,KO(US1912161007) Dividendo en efectivo USD 0.50 por "
+        "acción - US Impuestos,Foreign Tax Withholding,KO,-,-,-,-0.69,-,-0.69",
+        "2025-03-11,U***1,Forex: -250 EUR.USD,Forex Trade Component,EUR.USD,"
+        "-250,1.05,USD,-0.4,-,-0.4",
+        "2025-03-10,U***1,Transferencia,Deposit,-,-,-,-,300,-,300",
+    )
+    made_up = [
+        Transaction("2025-03-14", "KO", "dividend", 0, 4.6, "USD"),
+        Transaction("2025-03-14", "KO", "fee", 0, 0.69, "USD"),
+        Transaction("2025-03-11", "EUR.USD", "fee", 0, 0.4, "USD"),
+    ]
+    asked = []
+
+    def model(*args, **_):
+        asked.append(args)
+        return llm_map.Extraction(
+            ParseResult(transactions=made_up), kind=llm_map.KIND_TRADES)
+
+    monkeypatch.setattr(autodetect, "_model_read", model)
+    found = autodetect.read("history.csv", text.encode(), object(), "k")
+    assert found.platform == "ibkr"
+    assert asked == []
+    paid, = found.result.transactions
+    assert (paid.action, paid.price, paid.fee, paid.currency) == (
+        "dividend", 4.6, 0.69, "EUR")
+
+
+def test_a_history_with_nothing_to_book_is_not_handed_to_the_model(monkeypatch):
+    """Conversions and a deposit only: the answer is the deposit's own reason,
+    not whatever a free-form reader makes of the exchange rates."""
+    text = _history(
+        "2025-03-11,U***1,Forex: -250 EUR.USD,Forex Trade Component,EUR.USD,"
+        "-250,1.05,USD,-0.4,-,-0.4",
+        "2025-03-10,U***1,Transferencia,Deposit,-,-,-,-,300,-,300",
+    )
+    asked = []
+    monkeypatch.setattr(autodetect, "_model_read", lambda *a, **_: asked.append(a))
+    found = autodetect.read("history.csv", text.encode(), object(), "k")
+    assert found.platform == "ibkr"
+    assert asked == []
+    assert found.result.transactions == []
+    assert [s["type"] for s in found.result.skipped] == ["deposit"]
+
+
 def test_the_import_doc_sends_a_semicolon_file_back_to_ibkr():
     """Prod eval 2026-12-25: the answer had the reader replace every ";" by
     hand in a file Excel had already saved again. Its decimals may be commas
@@ -322,6 +378,17 @@ def test_a_negative_dividend_is_a_reversal_listed_not_booked():
     ))
     assert r.transactions == []
     assert len(r.skipped) == 1
+
+
+def test_a_reversal_cancels_the_payment_it_takes_back():
+    """Paid 2.00, taken back, paid again as 1.90: only the last one counts."""
+    r = ibkr.parse_csv(_history(
+        "2026-09-28,U***1,NVDA dividend,Dividend,NVDA,-,-,-,-,-,2.00,-,2.00",
+        "2026-10-01,U***1,NVDA reversal,Dividend,NVDA,-,-,-,-,-,-2.00,-,-2.00",
+        "2026-10-01,U***1,NVDA dividend,Dividend,NVDA,-,-,-,-,-,1.90,-,1.90",
+    ))
+    assert [(t.date, t.price) for t in r.transactions] == [("2026-10-01", 1.9)]
+    assert [s["reason"] for s in r.skipped] == [ibkr.REVERSAL_NETTED]
 
 
 def test_a_withholding_with_no_dividend_stays_listed_and_books_nothing():

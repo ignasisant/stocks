@@ -161,6 +161,27 @@ describe("a figure field's text", () => {
     expect(checkFigure("12abc", { max: 100 })).toEqual({ ok: false, error: "number" });
     expect(checkFigure("1e3", { max: 100 })).toEqual({ ok: false, error: "number" });
     expect(checkFigure("140", { max: 100 })).toEqual({ ok: false, error: "range" });
+    // Money groups thousands: "1.500" a month was saved as one and a half.
+    const money = { max: 1e12, above: true, money: true };
+    for (const [typed, value] of [
+      ["1.500", 1500],
+      ["1,500", 1500],
+      ["100.000", 100000],
+      ["1.500.000", 1500000],
+      ["1.500,50", 1500.5],
+      ["1,500.50", 1500.5],
+      ["1 500", 1500],
+      ["99,5", 99.5],
+      ["99.5", 99.5],
+      ["0,500", 0.5],
+      ["300", 300],
+    ] as const) {
+      expect(checkFigure(typed, money)).toEqual({ ok: true, value });
+    }
+    expect(checkFigure("12,,", money)).toEqual({ ok: false, error: "number" });
+    expect(checkFigure("1.50,000", money)).toEqual({ ok: false, error: "number" });
+    // A percentage field keeps reading one separator as the decimal.
+    expect(checkFigure("1.500", { max: 100 })).toEqual({ ok: true, value: 1.5 });
     expect(checkFigure("-3", { max: 100 })).toEqual({ ok: false, error: "range" });
   });
 

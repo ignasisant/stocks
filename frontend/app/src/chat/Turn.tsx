@@ -1203,7 +1203,7 @@ function Failed({
               <button
                 key={act.key}
                 type="button"
-                className={i === 0 ? "ag-chat-btn ag-chat-btn-on" : "ag-chat-btn"}
+                className={i === 0 ? "ag-chat-btn ag-chat-btn-cta" : "ag-chat-btn"}
                 onClick={act.run}
               >
                 {act.label}
@@ -1310,6 +1310,14 @@ export function Turn({
   const [rewording, setRewording] = useState(false);
   // Offered while the question is the thread's last; gone, the field goes too.
   const editing = rewording && mine && !!onEdit;
+  const asking =
+    !turn.pending &&
+    !!onDecide &&
+    (turn.tool_calls ?? []).some(
+      (call) =>
+        call.name === "confirm_action" &&
+        !["done", "undone", "cancelled"].includes(call.state ?? ""),
+    );
   const lens = turn.skills.length
     ? t("chat.lens", {
         skills: turn.skills
@@ -1375,7 +1383,14 @@ export function Turn({
         .filter(Boolean)
         .join(" ")}
     >
-      {lens && <span className="ag-chat-lens">{lens}</span>}
+      {(lens || (!mine && (turn.recalled?.length ?? 0) > 0)) && (
+        <div className="ag-chat-from">
+          {lens && <span className="ag-chat-lens">{lens}</span>}
+          {!mine && (turn.recalled?.length ?? 0) > 0 && (
+            <Recalled recalled={turn.recalled ?? []} onOpen={onOpenThread} />
+          )}
+        </div>
+      )}
       {/* A transcript is the reader's own words at one remove: Whisper
           mishears a ticker now and then, and a question that reads oddly
           should say why before its author blames the answer. */}
@@ -1383,87 +1398,94 @@ export function Turn({
       {/* An answer that breaks off mid-sentence reads as the model losing the
           thread. Said plainly, it reads as what it was. */}
       {turn.stopped && <Badge>{t("chat.stopped_badge")}</Badge>}
-      {!mine && (turn.recalled?.length ?? 0) > 0 && (
-        <Recalled recalled={turn.recalled ?? []} onOpen={onOpenThread} />
-      )}
       {!mine && (turn.arguing?.length || turn.debate?.length) ? (
         <Debate sides={turn.pending ? (turn.arguing ?? []) : (turn.debate ?? [])} />
       ) : null}
       {shots.length > 0 && <Pictures readings={shots} />}
       {docs.length > 0 && <DocNames docs={docs} />}
-      <div className="ag-chat-bubble">
-        {mine ? (
-          editing ? (
-            <Reword
-              text={turn.content}
-              onSend={(text) => {
-                setRewording(false);
-                onEdit?.(text);
-              }}
-              onCancel={() => setRewording(false)}
-            />
-          ) : turn.content ? (
-            <Folded text={turn.content} />
-          ) : null
-        ) : (
-          // An answer announced once, when it is finished. `aria-busy` holds
-          // the region quiet while the tokens land — a polite region that
-          // fired on every animation frame of a stream would read the answer
-          // to itself, word by word, and never reach the end of it.
-          <div aria-live="polite" aria-busy={!!turn.pending}>
-            {turn.content ? (
-              <Markdown text={turn.guide ? unshortcode(turn.content) : turn.content} />
-            ) : turn.stopped ? (
-              // Stopped before a single word arrived. The thread on disk holds
-              // neither the question nor the silence, so this line is all
-              // there is to show for it — and it is truer than an empty
-              // bubble.
-              <p className="ag-chat-p">{t("chat.stopped_note")}</p>
-            ) : null}
-          </div>
-        )}
-        {turn.pending && !turn.content && <Working phase={turn.phase} />}
-        {turn.pending && (turn.plan?.length ?? 0) > 0 && (
-          <Plan steps={turn.plan ?? []} />
-        )}
-        {turn.pending && (turn.live?.length ?? 0) > 0 && (
-          <Live steps={turn.live ?? []} />
-        )}
-      </div>
-      {fallback && <p className="ag-chat-hint">{fallback}</p>}
-      {!turn.pending && <Changes turn={turn} onMemory={onMemory} />}
-      {!turn.pending && (turn.activities?.length ?? 0) > 0 && (
-        <NumbersIn lang={figuresIn(turn.content, lang)}>
-          <Surfaces activities={turn.activities ?? []} onPress={onPress} />
-        </NumbersIn>
-      )}
-      {!turn.pending &&
-        (turn.tool_calls ?? []).map((call) => {
-          if (call.name === "confirm_action") {
-            const form = turn.activities?.find(
-              (shown) => shown.id === `form_${call.id}` && shown.type === "a2ui",
-            );
-            return (
-              <ActionCard
-                key={call.id}
-                call={call}
-                form={form?.content.messages}
-                onDecide={onDecide}
-                onUndo={onUndo}
+      {/* A proposal waiting for its answer is one card: the question, what it
+          would write and the buttons that settle it. */}
+      <div className={asking ? "ag-chat-ask" : undefined}>
+        <div className="ag-chat-bubble">
+          {mine ? (
+            editing ? (
+              <Reword
+                text={turn.content}
+                onSend={(text) => {
+                  setRewording(false);
+                  onEdit?.(text);
+                }}
+                onCancel={() => setRewording(false)}
               />
-            );
-          }
-          if (call.name !== "navigate") return null;
-          if (typeof call.args.step === "string") {
-            const step = walk?.state.steps.find((s) => s.id === call.args.step);
-            return step && walk ? (
-              <Jump key={call.id} step={step} onLeave={walk.onLeave} />
+            ) : turn.content ? (
+              <Folded text={turn.content} />
+            ) : null
+          ) : (
+            // An answer announced once, when it is finished. `aria-busy` holds
+            // the region quiet while the tokens land — a polite region that
+            // fired on every animation frame of a stream would read the answer
+            // to itself, word by word, and never reach the end of it.
+            <div aria-live="polite" aria-busy={!!turn.pending}>
+              {turn.content ? (
+                <Markdown
+                  text={turn.guide ? unshortcode(turn.content) : turn.content}
+                />
+              ) : turn.stopped ? (
+                // Stopped before a single word arrived. The thread on disk holds
+                // neither the question nor the silence, so this line is all
+                // there is to show for it — and it is truer than an empty
+                // bubble.
+                <p className="ag-chat-p">{t("chat.stopped_note")}</p>
+              ) : null}
+            </div>
+          )}
+          {turn.pending && !turn.content && <Working phase={turn.phase} />}
+          {turn.pending && (turn.plan?.length ?? 0) > 0 && (
+            <Plan steps={turn.plan ?? []} />
+          )}
+          {turn.pending && (turn.live?.length ?? 0) > 0 && (
+            <Live steps={turn.live ?? []} />
+          )}
+        </div>
+        {fallback && <p className="ag-chat-hint">{fallback}</p>}
+        {!turn.pending && <Changes turn={turn} onMemory={onMemory} />}
+        {!turn.pending && (turn.activities?.length ?? 0) > 0 && (
+          <NumbersIn lang={figuresIn(turn.content, lang)}>
+            <Surfaces activities={turn.activities ?? []} onPress={onPress} />
+          </NumbersIn>
+        )}
+        {!turn.pending &&
+          (turn.tool_calls ?? []).map((call) => {
+            if (call.name === "confirm_action") {
+              const form = turn.activities?.find(
+                (shown) => shown.id === `form_${call.id}` && shown.type === "a2ui",
+              );
+              return (
+                <ActionCard
+                  key={call.id}
+                  call={call}
+                  form={form?.content.messages}
+                  onDecide={onDecide}
+                  onUndo={onUndo}
+                />
+              );
+            }
+            if (call.name !== "navigate") return null;
+            if (typeof call.args.step === "string") {
+              const step = walk?.state.steps.find((s) => s.id === call.args.step);
+              return step && walk ? (
+                <Jump key={call.id} step={step} onLeave={walk.onLeave} />
+              ) : null;
+            }
+            return typeof call.args.page === "string" ? (
+              <PageLink
+                key={call.id}
+                args={call.args}
+                onLeave={onLeave ?? (() => {})}
+              />
             ) : null;
-          }
-          return typeof call.args.page === "string" ? (
-            <PageLink key={call.id} args={call.args} onLeave={onLeave ?? (() => {})} />
-          ) : null;
-        })}
+          })}
+      </div>
       {walk &&
         turn.guide &&
         !turn.guide.state &&

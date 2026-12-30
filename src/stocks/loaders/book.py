@@ -15,7 +15,13 @@ from stocks.analysis.portfolio import (
 )
 from stocks.cache import ttl_cache
 from stocks.frames import naive_dates
-from stocks.loaders.closes import _close_series, _held, _on_download, _stored_base
+from stocks.loaders.closes import (
+    _close_series,
+    _held,
+    _on_download,
+    _stored_base,
+    held_factors,
+)
 from stocks.loaders.keys import (
     _HELD_QUIET,
     _HELD_STALE,
@@ -208,7 +214,12 @@ def replay(db: str, mtime: float, base: str, closes):
     is kept, enough for the Portfolio page to replay once for both, and
     `history` keeps the rest without them.
     """
-    return book_history(all_transactions(Path(db)), base=base, closes=closes)
+    return book_history(
+        all_transactions(Path(db)),
+        base=base,
+        closes=closes,
+        factors=held_factors(db, mtime),
+    )
 
 
 def _without_legs(obj):

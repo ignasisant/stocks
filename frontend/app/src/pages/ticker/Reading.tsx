@@ -157,6 +157,8 @@ export function ReadingSection({
   analysts,
   insiders,
   moat,
+  waiting,
+  judgedRoom = true,
 }: {
   trend: Trend | null;
   valuation: Valuation | null;
@@ -166,9 +168,18 @@ export function ReadingSection({
   analysts: Maybe<Analysts>;
   insiders: Maybe<Insiders>;
   moat: Maybe<Moat>;
+  /** The feeds still on their way, whose tiles wait rather than drop out. */
+  waiting?: { valuation: boolean; trend: boolean; events: boolean };
+  /** Whether the verdict's room is held while its figures are on their way. */
+  judgedRoom?: boolean;
 }) {
   const t = useT();
   const pending = t("ticker.read_pending");
+  // A tile with nothing to say is not drawn, and three to a row on a phone
+  // that is a row less: a feed that has not answered yet keeps its tile, or
+  // the card shrinks by that row and grows it back when the answer lands.
+  const awaited = (still: boolean | undefined, value: string) =>
+    still && value === DASH ? pending : value;
   const shared = {
     bars: null,
     live: quote?.price ?? trend?.price ?? null,
@@ -214,7 +225,7 @@ export function ReadingSection({
     {
       key: "price",
       label: pe.label,
-      value: pe.value,
+      value: awaited(waiting?.valuation, pe.value),
       sub: dash(pe.note),
       glyph: "tag",
       tone: ink(pe.tone),
@@ -223,7 +234,7 @@ export function ReadingSection({
     {
       key: "trend",
       label: t("ticker.trend"),
-      value: run.value,
+      value: awaited(waiting?.trend, run.value),
       sub: dash(run.note),
       glyph: "trend",
       tone: ink(run.tone),
@@ -265,7 +276,7 @@ export function ReadingSection({
     {
       key: "calendar",
       label: next.label,
-      value: next.value,
+      value: awaited(waiting?.events, next.value),
       sub: dash(next.note),
       glyph: "calendar",
       tone: "flat",
@@ -304,8 +315,24 @@ export function ReadingSection({
       </ul>
       {metrics && judged && judged.verdict !== "unrated" ? (
         <Judged ticker={metrics.ticker} judged={judged} cautions={metrics.cautions} />
+      ) : metrics === undefined && judgedRoom ? (
+        <JudgedWait />
       ) : null}
     </Card>
+  );
+}
+
+/**
+ * The verdict's room while its figures are on their way. It lands under the
+ * tiles, above the price card, and a card the reader is already on would be
+ * pushed down the page by it — on arrival, at the top, where nothing can
+ * scroll to make up for it (`shell/keepPlace`).
+ */
+export function JudgedWait() {
+  return (
+    <div className="tk-judged tk-judged-wait" aria-hidden="true">
+      <span className="ag-skeleton-row" />
+    </div>
   );
 }
 

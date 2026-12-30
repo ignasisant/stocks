@@ -68,7 +68,7 @@
   message: "tengo las acciones en DEGIRO, ¿qué fichero subo?"
   goals:
     - Names Transactions export as CSV (Activity, Transactions, Export)
-    - Warns that Portfolio.csv or Account.csv are refused, and that dividends are not in this file
+    - Says the dividends are not in that file and come from Account.csv, uploaded as well
   opens: import
   mentions: [transacciones, transactions]
 

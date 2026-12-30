@@ -112,7 +112,13 @@ def tax_(account: Account) -> TaxReport:
             # would read as twelve allowances.
             year_label=jurisdiction.year_label(year) if year is not None else "",
             notes=[
-                TaxNote(key=n.key, kwargs={k: str(v) for k, v in n.kwargs.items()})
+                TaxNote(
+                    key=n.key,
+                    kwargs={k: v for k, v in n.kwargs.items() if isinstance(v, str)},
+                    amounts={
+                        k: v for k, v in n.kwargs.items() if not isinstance(v, str)
+                    },
+                )
                 for n in value.notes()
             ]
             if year is not None
@@ -123,10 +129,7 @@ def tax_(account: Account) -> TaxReport:
     dates = [s.sell_date for s in realized] + [p.date for p in paid]
     years = sorted({jurisdiction.tax_year_of(day) for day in dates})
     months = sorted({day[:7] for day in dates})
-    periods = [
-        jurisdiction.fiscal_year(realized, year, buy_dates, settings, paid)
-        for year in years
-    ]
+    periods = jurisdiction.fiscal_years(realized, years, buy_dates, settings, paid)
     report.years = [
         period(value, year) for value, year in zip(periods, years, strict=True)
     ]
@@ -187,8 +190,10 @@ def tax_(account: Account) -> TaxReport:
 
 
 @ttl_cache(3600.0, max_entries=8)
-def _tax_csv(db: str, mtime: float, code: str, year: int | None) -> bytes:
-    """The tax file, memoized on (db, ledger mtime, jurisdiction, year).
+def _tax_csv(
+    db: str, mtime: float, code: str, year: int | None, funds: frozenset[str] | None
+) -> bytes:
+    """The tax file, memoized on (db, ledger mtime, jurisdiction, year, funds).
 
     The jurisdiction is in the key because it picks the replay — currency and
     share-matching both — and a residence changed on the Profile page has to
@@ -207,6 +212,9 @@ def _tax_csv(db: str, mtime: float, code: str, year: int | None) -> bytes:
         currency=jurisdiction.currency,
         tax_year_of=jurisdiction.tax_year_of,
         year=year,
+        deferrals=jurisdiction.deferrals(
+            realized, tax.buy_dates(txs), tax.TaxSettings(fund_tickers=funds)
+        ),
     )
 
 
@@ -236,7 +244,8 @@ def tax_file(
     """The Realized & tax tab as a file for the return.
 
     One row per matched lot sold — acquisition and sale dates, quantity, cost,
-    proceeds, gain — and one per dividend, gross and withheld, all in the
+    proceeds, gain, and what a repurchase rule defers of a loss or lets back
+    in — and one per dividend, gross and withheld, all in the
     jurisdiction's currency at each date's own rate. The rows follow `/tax`:
     the same replay, the same currency, the same share-matching, so the file
     reconciles against the tab line by line. Dividends are listed whether or
@@ -249,7 +258,15 @@ def tax_file(
     prefs = tax_prefs.load(account.prefs)
     code, _ = tax_prefs.resolve(prefs)
     db = str(account.db)
-    body = _tax_csv(db, loaders.db_mtime(db), code, year)
+    mtime = loaders.db_mtime(db)
+    jurisdiction = tax.get(code)
+    txs, _, _ = loaders.ledger_state(
+        db, mtime, jurisdiction.currency, jurisdiction.matching,
+        jurisdiction.defers_fund_switches,
+    )
+    # Ireland's rule leaves funds out, so what is known to be one matters.
+    funds = tax_prefs.with_funds(tax_prefs.settings(prefs), tax.labels(txs)).fund_tickers
+    body = _tax_csv(db, mtime, code, year, funds)
     if not body:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

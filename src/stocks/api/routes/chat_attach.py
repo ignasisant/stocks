@@ -495,7 +495,8 @@ def attach(
     # The same anonymised record the Import page files, tagged with the surface
     # it came through, so the two are told apart.
     fp = diagnostics.report(
-        found.platform, body.filename, raw, found.result, checked, surface="chat"
+        found.platform, body.filename, raw, found.result, checked,
+        surface="chat", holdings=len(found.holdings),
     )
     page.watch_preview(fp, found, checked, len(checked.fresh), digest)
 

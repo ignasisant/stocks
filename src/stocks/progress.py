@@ -21,7 +21,7 @@ from __future__ import annotations
 import contextvars
 import threading
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
@@ -37,6 +37,8 @@ class Job:
     started: float = field(default_factory=time.monotonic)
     step_started: float = field(default_factory=time.monotonic)
     expected_s: float | None = None
+    # What the work has found out so far, for whoever waits on it (`note`).
+    facts: dict[str, str | int] = field(default_factory=dict)
 
 
 _lock = threading.Lock()
@@ -118,6 +120,34 @@ def tick(n: int = 1) -> None:
         entry.done = min(entry.total or entry.done + n, entry.done + n)
 
 
+def counter() -> Callable[[str], None]:
+    """A function that ticks the current step once per name, from any thread.
+
+    `tick` finds its job through the context, which a pool's workers do not
+    carry. A name that comes in after the step has moved on is not counted.
+    """
+    entry = _current.get()
+    if entry is None:
+        return lambda name: None
+    at, seen = entry.step, set[str]()
+
+    def done(name: str) -> None:
+        with _lock:
+            if entry.step == at and name not in seen:
+                seen.add(name)
+                entry.done = min(entry.total or entry.done + 1, entry.done + 1)
+
+    return done
+
+
+def note(**facts: str | int) -> None:
+    """Tell the reader something the work has found. A no-op outside a job."""
+    entry = _current.get()
+    if entry is not None:
+        with _lock:
+            entry.facts.update(facts)
+
+
 def snapshot(key: str) -> dict | None:
     """The job running for `key`, as the banner reads it, or None when idle."""
     with _lock:
@@ -132,6 +162,7 @@ def snapshot(key: str) -> dict | None:
             "elapsed_s": round(now - entry.started, 1),
             "step_elapsed_s": round(now - entry.step_started, 1),
             "expected_s": round(entry.expected_s, 1) if entry.expected_s else None,
+            "facts": dict(entry.facts),
         }
 
 

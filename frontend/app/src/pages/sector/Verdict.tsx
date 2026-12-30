@@ -41,19 +41,26 @@ export function Verdict({
   const lang = useLang();
   const [read, setRead] = useState<Read | null>(null);
   const [writing, setWriting] = useState(false);
+  // The stored read is being asked for: not the same as there being none, and
+  // its lines keep their room meanwhile, so the three under them are not
+  // pushed down when it lands.
+  const [asking, setAsking] = useState(written);
 
   useEffect(() => {
     if (!written) {
       setRead(null);
+      setAsking(false);
       return;
     }
     let alive = true;
     const at = `/sectors/${encodeURIComponent(sector)}/verdict`;
     setRead(null);
+    setAsking(true);
     (async () => {
       try {
         const stored = await get<Read>(at, { lang });
         if (!alive) return;
+        setAsking(false);
         if (stored.written) {
           setRead(stored);
           return;
@@ -73,7 +80,10 @@ export function Verdict({
       } catch {
         if (alive) setRead(null);
       } finally {
-        if (alive) setWriting(false);
+        if (alive) {
+          setWriting(false);
+          setAsking(false);
+        }
       }
     })();
     return () => {
@@ -81,11 +91,13 @@ export function Verdict({
     };
   }, [sector, lang, written]);
 
-  if (!read && !writing && !children) return null;
+  if (!read && !writing && !asking && !children) return null;
   return (
     <section className="ag-sec-card ag-sec-verdict">
       <h2 className="ag-sec-h2">{t("sector.verdict_title")}</h2>
-      {!read && !writing ? null : !read ? (
+      {!read && asking && !writing ? (
+        <Skeleton rows={3} />
+      ) : !read && !writing ? null : !read ? (
         <>
           <Skeleton rows={3} />
           <p className="ag-sec-caption">{t("sector.verdict_waiting")}</p>

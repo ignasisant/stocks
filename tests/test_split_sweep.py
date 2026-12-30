@@ -308,3 +308,18 @@ def test_what_is_held_reads_every_kind_of_book(book, monkeypatch):
     positions, *_ = build(rows)
     assert held == {p.ticker for p in positions if p.quantity > 1e-9}
     assert set(ours) <= set(lines)
+
+
+def test_the_warm_reads_a_london_close_in_the_ledgers_pounds(monkeypatch, tmp_path):
+    """Pounds on the ledger, pence from Yahoo: a hundred times off every
+    close, so the sweep never wrote a London split."""
+    path = tmp_path / "london.db"
+    add_many(
+        [Transaction("2025-01-10", "AAA.L", "buy", 100, 10.0, "GBP", 0.0, "ibkr")], path
+    )
+    monkeypatch.setattr("stocks.data.fetch.splits", lambda t: [("2025-06-01", 2.0)])
+    monkeypatch.setattr("stocks.data.fetch.close_on", lambda t, day: 500.0)
+    monkeypatch.setattr("stocks.data.fetch.range_on", lambda t, day: None)
+    monkeypatch.setattr("stocks.data.listing._lookup", lambda t: "GBp")
+    warm.repair_splits(str(path))
+    assert split_rows(path) == [("AAA.L", "2025-06-01", 2.0)]

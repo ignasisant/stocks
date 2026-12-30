@@ -85,11 +85,28 @@ function Hero({ up }: { up: NextUp }) {
 }
 
 /** One concept a day, with the lesson that teaches it. Quiet when the glossary
-    cannot be had: the paths below do not wait for it. */
+    cannot be had: the paths below do not wait for it, and while it is on its
+    way the card's room is held, so it does not land on top of them. */
 function TermOfDay() {
   const t = useT();
   const lang = useLang();
   const glossary = useApi(() => get<Glossary>("/learn/glossary", { lang }), [lang]);
+  if (glossary.state === "loading") {
+    return (
+      <div className="lr-day lr-day-wait" aria-hidden="true">
+        <p className="lr-eyebrow">{t("learn.day_title")}</p>
+        <h2 className="lr-day-term">
+          <span className="ag-skeleton-row" />
+          &nbsp;
+        </h2>
+        <p className="lr-day-desc" />
+        <div className="lr-acts">
+          <span className="ag-btn">{t("learn.day_lesson")}</span>
+          <span className="ag-btn">{t("learn.day_glossary")}</span>
+        </div>
+      </div>
+    );
+  }
   if (glossary.state !== "loaded") return null;
   const term = termOfDay(glossary.data.terms, new Date());
   if (!term?.lesson) return null;

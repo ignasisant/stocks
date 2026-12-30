@@ -509,6 +509,28 @@ def test_a_lookup_that_hangs_is_given_up_on(client, account, signed_in, monkeypa
     assert payload["unlisted"] == [], "could not check is not a verdict"
 
 
+def test_a_code_the_quotes_hear_disowned_is_asked_about(
+    client, account, signed_in, monkeypatch
+):
+    """On a slow Yahoo the lookup gives up with no verdict and the quote request
+    reaches it: the reader is asked which company it is all the same."""
+    from stocks.data import fetch
+
+    patch_import(monkeypatch, "_ticker_exists", lambda t: None)
+
+    def quotes(tickers):
+        fetch.mark_unlisted("ZZZQX")
+        return {}
+
+    patch_loaders(monkeypatch, "quotes", quotes)
+    unusual = (
+        "date,ticker,action,quantity,price,currency,fee,note\n"
+        "2024-01-02,ZZZQX,buy,10,100.00,EUR,1.00,revolut Something\n"
+    )
+    payload = signed_in.post("/v1/import/preview", json=body(unusual)).json()
+    assert payload["unlisted"] == ["ZZZQX"]
+
+
 def test_a_symbol_yahoo_says_it_does_not_list_is_named_in_the_preview(
     client, account, signed_in, monkeypatch
 ):
@@ -839,9 +861,107 @@ def test_a_code_is_offered_the_lines_its_name_finds_priced_on_its_fills(
     ]
 
 
-def test_with_no_name_the_code_itself_is_searched(account, signed_in, picker):
-    signed_in.post("/v1/import/venues", json=merlin())
-    assert picker == ["MEQA"]
+def test_with_no_name_the_code_suggests_what_it_could_be(account, signed_in, picker):
+    """The code finds a floor's line, and that line's name the issuer's own.
+    Only a line whose closes fit is offered: MEQA.F is ruled out."""
+    payload = signed_in.post("/v1/import/venues", json=merlin()).json()
+    assert picker == ["MEQA", "Merlin Properties"]
+    assert [(o["symbol"], o["confidence"]) for o in payload["options"]] == [
+        ("MRL.MC", "high")
+    ]
+
+
+def test_the_name_the_statement_prints_is_searched_first(account, signed_in, picker):
+    signed_in.post("/v1/import/venues", json=merlin(name="Merlin Properties SOCIMI SA"))
+    assert picker[0] == "Merlin Properties"
+
+
+def test_a_search_the_reader_makes_carries_no_confidence(account, signed_in, picker):
+    payload = signed_in.post("/v1/import/venues", json=merlin(query="Merlin")).json()
+    assert [o["confidence"] for o in payload["options"]] == [None, None]
+
+
+def _option(symbol, name, agrees, confidence=None):
+    from stocks.api.routes.import_statement.venue_lines import VenueOption
+
+    return VenueOption(
+        symbol=symbol, name=name, exchange="", close=1.0, agrees=agrees,
+        confidence=confidence,
+    )
+
+
+def test_two_lines_of_one_company_are_one_suggestion_and_two_companies_two_maybes():
+    from stocks.api.routes.import_statement.venue_lines import _suggested
+
+    solaria = [
+        _option("SLR.MC", "Solaria Energía y Medio Ambiente, S.A.", True, "high"),
+        _option("AOR.DE", "Solaria Energia Y Medio Ambi. A", True, "high"),
+    ]
+    assert [(o.symbol, o.confidence) for o in _suggested(solaria)] == [
+        ("SLR.MC", "high")
+    ]
+    both = _suggested([*solaria, _option("X.MC", "Xerta Holding SA", True, "high")])
+    assert [(o.symbol, o.confidence) for o in both] == [
+        ("SLR.MC", "possible"),
+        ("X.MC", "possible"),
+    ]
+    # Nothing fits: only what could not be priced is worth showing.
+    left = _suggested([_option("A", "A", False), _option("B", "B", None)])
+    assert [o.symbol for o in left] == ["B"]
+
+
+def test_a_printed_name_is_offered_the_companies_it_is_like(
+    account, signed_in, monkeypatch
+):
+    from stocks.data import symbols
+
+    monkeypatch.setattr(
+        symbols,
+        "lines_named",
+        lambda name, currency: [
+            ("AAPL", "Apple Inc.", "NMS", 1.0),
+            ("APLE", "Apple Hospitality REIT, Inc.", "NYQ", 0.8),
+            ("FIG", "Figma, Inc.", "NYQ", 0.3),
+        ],
+    )
+    response = signed_in.get("/v1/import/like", params={"name": "APPLE INC"})
+    assert response.status_code == 200
+    assert [(o["symbol"], o["confidence"]) for o in response.json()["options"]] == [
+        ("AAPL", "high"),
+        ("APLE", "possible"),
+    ]
+
+
+def test_the_reading_says_which_step_it_is_on(account, signed_in, monkeypatch):
+    """What the page polls while the preview is out: every step in order, what
+    the file turned out to hold, and nothing once it has answered."""
+    from stocks import progress
+    from stocks.api.routes.import_statement import statements
+
+    seen = []
+    moved = progress.step
+
+    def step(name, total=0):
+        moved(name, total)
+        seen.append(signed_in.get("/v1/import/progress").json())
+
+    monkeypatch.setattr(progress, "step", step)
+    real = statements._read
+    monkeypatch.setattr(
+        statements,
+        "_read",
+        lambda *a, **k: (
+            seen.append(signed_in.get("/v1/import/progress").json()), real(*a, **k)
+        )[1],
+    )
+    response = signed_in.post("/v1/import/preview", json=body())
+    assert response.status_code == 200
+    steps = [s["step"] for s in seen]
+    assert steps[0] == "read"
+    assert steps[-3:] == ["companies", "prices", "totals"]
+    assert seen[-1]["rows"] > 0
+    assert seen[steps.index("companies")]["total"] > 0
+    assert signed_in.get("/v1/import/progress").json()["step"] is None
 
 
 def test_a_line_that_closed_near_the_fills_becomes_the_codes_answer(
@@ -857,6 +977,23 @@ def test_a_line_that_closed_near_the_fills_becomes_the_codes_answer(
     assert fetch.resolve("MEQA") == "MRL.MC"
     assert json.loads(symbols.CODE_CACHE.read_text()) == {"MEQA": "MRL.MC"}
     assert not fetch.unlisted({"MEQA"})  # the download asks MRL.MC next
+
+
+def test_a_code_just_placed_is_called_what_it_is(account, signed_in, picker):
+    """Asked for before the pick, its bare face is not kept for the day."""
+    from stocks.data import fetch
+
+    def face():
+        found = signed_in.get("/v1/market/profiles?tickers=MEQA").json()["profiles"][0]
+        return found["symbol"], found["name"]
+
+    fetch.mark_unlisted("MEQA")
+    assert face() == ("MEQA", "")
+    options = signed_in.post("/v1/import/venues", json=merlin(query="merlin")).json()
+    called = {o["symbol"]: o["name"] for o in options["options"]}["MRL.MC"]
+    signed_in.post("/v1/import/venue", json=merlin(symbol="MRL.MC"))
+    assert called
+    assert face() == ("MRL.MC", called)
 
 
 @pytest.mark.parametrize(
@@ -1334,6 +1471,14 @@ def rows_of(preview: dict) -> list[dict]:
             if not row["duplicate"]]
 
 
+def held_of(preview: dict) -> list[dict]:
+    """The commit's `held`: the booked rows a client sends beside the new."""
+    keep = ("date", "ticker", "action", "quantity", "price", "currency", "fee", "note",
+            "line", "ref")
+    return [{k: row[k] for k in keep} for row in preview["importable"]
+            if row["duplicate"] and (row["ref"] or row["line"])]
+
+
 # Two fills of one order, at two prices; and two equal ones that only the
 # broker's own numbers tell apart.
 TWO_PRICES = """date,ticker,action,quantity,price,currency,fee,note
@@ -1348,8 +1493,45 @@ TWO_NUMBERS = (
 )
 
 
+# Two orders of one share each, told apart by the moment Revolut prints.
+TWO_MOMENTS = (
+    "Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate\n"
+    "2024-05-06T14:31:02.113Z,AAPL,BUY - MARKET,2,$100.00,$200.00,USD,1.05\n"
+    "2024-05-06T16:02:45.907Z,AAPL,BUY - MARKET,2,$100.00,$200.00,USD,1.05\n"
+)
+# Two DEGIRO orders, by their id and the minute each filled.
+_DEGIRO_HEAD = (
+    "Date,Time,Product,ISIN,Exchange,Venue,Quantity,Price,,Local value,,"
+    "Value,,Exchange rate,Transaction costs,,Total,,Order ID\n"
+)
+
+
+def _degiro_buy(time: str, order: str) -> str:
+    return (f"06-05-2024,{time},APPLE INC,US0378331005,NDQ,XNAS,2,100.00,USD,"
+            f"-200.00,USD,-200.00,USD,,-1.00,USD,-201.00,USD,{order}\n")
+
+
+TWO_ORDERS = _DEGIRO_HEAD + _degiro_buy("10:01", "o1") + _degiro_buy("15:42", "o2")
+# Two Trade Republic bookings, each under its own transaction id.
+_TR_HEAD = (
+    "datetime,date,account_type,category,type,asset_class,name,symbol,shares,"
+    "price,amount,fee,tax,currency,description,transaction_id\n"
+)
+
+
+def _tr_buy(hour: str, number: str) -> str:
+    return (f'"2024-05-06T{hour}:00:00Z","2024-05-06","DEFAULT","TRADING","BUY",'
+            f'"STOCK","Apple","US0378331005","2","100.00","-200.00","1","0","EUR",'
+            f'"","{number}"\n')
+
+
+TWO_BOOKINGS = _TR_HEAD + _tr_buy("07", "id1") + _tr_buy("13", "id2")
+
+
 @pytest.mark.parametrize(("platform", "text"), [
-    ("generic", TWO_PRICES), ("trading212", TWO_NUMBERS)])
+    ("generic", TWO_PRICES), ("trading212", TWO_NUMBERS),
+    ("revolut", TWO_MOMENTS), ("degiro", TWO_ORDERS),
+    ("trade_republic", TWO_BOOKINGS)])
 def test_two_fills_of_one_day_reach_the_ledger(
     client, account, signed_in, platform, text
 ):
@@ -1366,6 +1548,65 @@ def test_two_fills_of_one_day_reach_the_ledger(
 
     again = signed_in.post("/v1/import/preview", json=sent).json()
     assert rows_of(again) == []
+
+
+@pytest.mark.parametrize(("platform", "text"), [
+    ("revolut", TWO_MOMENTS), ("degiro", TWO_ORDERS),
+    ("trade_republic", TWO_BOOKINGS)])
+def test_a_book_that_holds_one_of_two_equal_fills_is_shown_the_other(
+    client, account, signed_in, platform, text
+):
+    """By count, as the ledger keeps no numbers: of two equal fills in the
+    file, one booked, one is new."""
+    sent = body(text, platform=platform)
+    first = rows_of(signed_in.post("/v1/import/preview", json=sent).json())[:1]
+    done = signed_in.post(
+        "/v1/import/commit",
+        json={"filename": "ledger.csv", "rows": first, "platform": platform},
+    ).json()
+    assert done["imported"] == 1
+    again = signed_in.post("/v1/import/preview", json=sent).json()
+    assert len(rows_of(again)) == 1 and again["duplicates"] == 1
+
+    # The booked twin goes back beside the new row, and only the new one is
+    # written: sent alone, it would be taken for the one the book holds.
+    payload = signed_in.post(
+        "/v1/import/commit",
+        json={"filename": "ledger.csv", "rows": rows_of(again),
+              "held": held_of(again), "platform": platform},
+    ).json()
+    assert payload["imported"] == 1
+    assert sum(t.quantity for t in all_transactions(account.db)) == 4
+    assert rows_of(signed_in.post("/v1/import/preview", json=sent).json()) == []
+
+
+def test_the_rows_the_book_holds_are_never_written(client, account, signed_in):
+    """`held` only counts. A row sent there that the book turns out not to
+    hold is still not this commit's to write."""
+    preview = signed_in.post(
+        "/v1/import/preview", json=body(TWO_NUMBERS, platform="trading212")
+    ).json()
+    first, second = rows_of(preview)
+    payload = signed_in.post(
+        "/v1/import/commit",
+        json={"filename": "ledger.csv", "rows": [second], "held": [first],
+              "platform": "trading212"},
+    ).json()
+    assert payload["imported"] == 1
+    assert sum(t.quantity for t in all_transactions(account.db)) == 2
+
+
+def test_two_degiro_parts_in_one_minute_are_still_one_trade(
+    client, account, signed_in
+):
+    """One order filled twice in the same minute prints two lines the file
+    gives nothing to tell apart, so they stay with the ordinary check: the
+    reader keeps both with "keep duplicates"."""
+    text = _DEGIRO_HEAD + _degiro_buy("10:01", "o1") * 2
+    preview = signed_in.post(
+        "/v1/import/preview", json=body(text, platform="degiro")
+    ).json()
+    assert len(rows_of(preview)) == 1
 
 
 def test_the_previewed_rows_are_written_without_the_file(client, account, signed_in):
@@ -2351,3 +2592,67 @@ def test_no_sender_means_no_reminder(signed_in, account, monkeypatch):
     monkeypatch.setattr(mail, "configured", lambda: False)
     assert signed_in.get("/v1/import/platforms").json()["can_mail"] is False
     assert signed_in.post("/v1/import/reminder").json() == {"sent": False}
+
+
+# ------------------------------------------------ a payment the broker took back
+
+_IBKR_DIVIDENDS = "Dividends,Header,Currency,Date,Description,Amount\n"
+
+
+def _ibkr_paid(day: str, amount: str, what: str = "(Ordinary Dividend)") -> str:
+    return (
+        f"Dividends,Data,USD,{day},AAPL(US0378331005) Cash Dividend USD 0.26 "
+        f"per Share {what},{amount}\n"
+    )
+
+
+_IBKR_RESTATED = (
+    _IBKR_DIVIDENDS + _ibkr_paid("2025-05-15", "2.6")
+    + _ibkr_paid("2025-05-20", "-2.6", "- Reversal (Ordinary Dividend)")
+    + _ibkr_paid("2025-05-20", "2.5")
+)
+
+
+def _reversal(payload: dict) -> dict:
+    (found,) = [s for s in payload["skipped"] if s["type"] == "dividend reversal"]
+    return found
+
+
+def test_a_book_that_kept_a_cancelled_dividend_is_told_to_delete_it(
+    client, account, signed_in
+):
+    """Imported before reversals were read, the book holds the payment the
+    broker took back beside the one that replaced it. The statement, read
+    again, is the only thing that knows which is which."""
+    from stocks.portfolio import ibkr
+
+    old = ibkr.parse_csv(
+        _IBKR_DIVIDENDS + _ibkr_paid("2025-05-15", "2.6")
+        + _ibkr_paid("2025-05-20", "2.5")
+    ).transactions
+    ids = ledger.add_many(old, account.db)
+    send = {"platform": "ibkr", "filename": "activity.csv",
+            "content": upload(_IBKR_RESTATED)}
+
+    said = _reversal(signed_in.post("/v1/import/preview", json=send).json())
+    assert said["reason_key"] == "import.skip_reversal_booked"
+    assert said["manual"] is True
+    assert (said["date"], said["amount"]) == ("2025-05-15", 2.6)
+    assert len(ledger.all_transactions(account.db)) == 2  # a preview writes nothing
+
+    # Once the reader deletes it, the same statement has nothing left to say.
+    gone = next(i for i, t in zip(ids, old, strict=True) if t.price == 2.6)
+    ledger.delete_many([gone], account.db)
+    said = _reversal(signed_in.post("/v1/import/preview", json=send).json())
+    assert said["reason_key"] == "import.skip_reversal"
+    assert said["manual"] is False
+
+
+def test_a_new_book_is_not_told_to_delete_anything(client, account, signed_in):
+    payload = signed_in.post(
+        "/v1/import/preview",
+        json={"platform": "ibkr", "filename": "activity.csv",
+              "content": upload(_IBKR_RESTATED)},
+    ).json()
+    assert _reversal(payload)["reason_key"] == "import.skip_reversal"
+    assert [r["price"] for r in payload["importable"]] == [2.5]

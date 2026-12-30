@@ -125,6 +125,15 @@ class Commit(Upload):
             "was shown and what is written."
         ),
     )
+    held: list[StatementRow] = Field(
+        default_factory=list,
+        max_length=MAX_ROWS,
+        description=(
+            "The preview's rows the book already holds, for the ones that "
+            "carry a `ref` or a `line`. Never written: of two equal fills "
+            "with one booked, they are how the other is still counted as new."
+        ),
+    )
     keep_duplicates: bool = Field(
         default=False,
         description=(

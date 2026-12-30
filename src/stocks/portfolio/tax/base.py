@@ -86,10 +86,14 @@ class Kpi:
 
 @dataclass(frozen=True)
 class Note:
-    """A localized sentence the UI appends under the KPIs."""
+    """A localized sentence the UI appends under the KPIs.
+
+    A slot holding money is a number, for the reader's own separators and
+    currency mark; anything else (a year, a rate) is text.
+    """
 
     key: str
-    kwargs: dict[str, str] = field(default_factory=dict)
+    kwargs: Mapping[str, str | float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -124,6 +128,43 @@ class Payment:
     cost: float = 0.0
 
 
+# (year a loss was booked, what is left of it), oldest first.
+Carried = tuple[tuple[int, float], ...]
+# Below this a balance is rounding, not a loss.
+CENT = 0.005
+
+
+def set_off(
+    carried: Carried, room: float, year: int, keep: int | None = None
+) -> tuple[float, Carried]:
+    """Take earlier years' losses off `room`, oldest first: (used, left).
+
+    `keep` is how many years after its own a loss is good for, None for as
+    long as it takes. One past that is gone and relieves nothing here.
+    """
+    used, left = 0.0, []
+    for booked, loss in carried:
+        if keep is not None and year > booked + keep:
+            continue
+        take = min(loss, max(0.0, room - used))
+        used += take
+        if loss - take > CENT:
+            left.append((booked, loss - take))
+    return used, tuple(left)
+
+
+def carry_on(
+    left: Carried, year: int, loss: float, keep: int | None = None
+) -> Carried:
+    """What `year` hands the next: the balances still in time, and its own."""
+    alive = tuple((y, x) for y, x in left if keep is None or year < y + keep)
+    return (*alive, (year, loss)) if loss > CENT else alive
+
+
+def total(carried: Carried) -> float:
+    return sum(loss for _, loss in carried)
+
+
 @dataclass
 class TaxPeriod:
     """One period's realized result. Subclassed per jurisdiction.
@@ -147,6 +188,10 @@ class TaxPeriod:
     # this same base (`Jurisdiction.dividends_in_base`) — 0 everywhere else,
     # and then nothing below moves. Only a country module reads it.
     dividends: float = 0.0
+    # Losses still open from earlier years, by pool, as they reach this one
+    # (`Jurisdiction.fiscal_period` replays them). Empty on a month, which is
+    # a breakdown and not a base, and where nothing carries by itself.
+    brought: dict[str, Carried] = field(default_factory=dict)
 
     # Whether `carryforward_loss` is the balance still open at the year's end,
     # earlier years' losses included, rather than what this year alone lost.
@@ -158,13 +203,24 @@ class TaxPeriod:
 
     # ---------------------------------------------------------- common maths
     @property
+    def is_month(self) -> bool:
+        """A slice of the year. Allowances are the year's: taken off every
+        month, one allowance would count twelve times."""
+        return len(self.period) > 4
+
+    @property
+    def result(self) -> float:
+        """Gains less the losses that count, before anything annual."""
+        return self.realized_gain - self.deductible_loss - self.recovered_loss
+
+    @property
     def deductible_loss(self) -> float:
         return self.realized_loss - self.disallowed_loss
 
     @property
     def net_taxable(self) -> float:
         """Net taxable result (may be negative -> carryforward)."""
-        return self.realized_gain - self.deductible_loss - self.recovered_loss
+        return self.result
 
     @property
     def open_gains(self) -> float:
@@ -179,6 +235,22 @@ class TaxPeriod:
     def carryforward_loss(self) -> float:
         """Unused net loss carried to later periods. 0 when the net is a gain."""
         return max(0.0, -self.net_taxable)
+
+    @property
+    def left_over(self) -> dict[str, Carried]:
+        """What this year hands the next, by pool: `brought` one year on."""
+        return {}
+
+    @property
+    def brought_forward(self) -> float:
+        """Earlier years' losses set off in this one."""
+        return 0.0
+
+    def brought_notes(self) -> list[Note]:
+        """The earlier years' losses, where any came off this year's base."""
+        if self.brought_forward < 0.5:
+            return []
+        return [Note("brought_note", {"brought": round(self.brought_forward)})]
 
     # ------------------------------------------------------------ UI surface
     # Chart series are shared: gains up, deductible losses and recovered
@@ -481,6 +553,8 @@ class Repurchases:
     blocked: dict[int, float] = field(default_factory=dict)
     # (blocked sale, sell date of the replacement that freed it, loss freed).
     freed: list[tuple[RealizedSale, str, float]] = field(default_factory=list)
+    # id(replacement sale) -> the earlier losses that selling it unlocked.
+    unlocked: dict[int, float] = field(default_factory=dict)
 
     def disallowed(self, sale: RealizedSale) -> float:
         """The part of this sale's loss the repurchase rule blocks."""
@@ -665,7 +739,9 @@ def _match(
             freed = min(blk.left, budget)
             blk.left -= freed
             budget -= freed
-            out.freed.append((blk.sale, r.sell_date, freed / blk.units * -blk.sale.gain))
+            back = freed / blk.units * -blk.sale.gain
+            out.freed.append((blk.sale, r.sell_date, back))
+            out.unlocked[id(r)] = out.unlocked.get(id(r), 0.0) + back
 
 
 def flag(

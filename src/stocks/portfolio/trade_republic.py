@@ -158,12 +158,17 @@ def _skip_reason(rtype: str) -> str:
 
 def _audit(row: Row) -> dict:
     """The fields validate.resolve_splits and the preview read off a skip."""
+    shares = _num(row.text("shares"))
     return {
         "date": _date(row),
         "ticker": row.upper("symbol"),
-        "quantity": abs(_num(row.text("shares"))),
+        # Share counts are signed as the position moves (a SELL is -1). On a
+        # split the sign is the answer: -50 on 100 held is a 1:2 reverse
+        # split, and read as 50 added it booked a 3:2 forward one.
+        "quantity": shares if row.upper("type") == "SPLIT" else abs(shares),
         "amount": _num(row.text("amount")),
         "currency": row.upper("currency"),
+        "broker": "trade_republic",
     }
 
 
@@ -200,6 +205,7 @@ def _trade(row: Row, action: str) -> Transaction:
         date=_date(row), ticker=ticker, action=action, quantity=qty,
         price=price, currency=row.upper("currency") or "EUR",
         fee=abs(_num(row.text("fee"))), note=_note(row),
+        ref=row.text("id"),
     )
 
 
@@ -215,6 +221,7 @@ def _income(row: Row) -> Transaction:
         date=_date(row), ticker=ticker, action="dividend", price=amount,
         currency=row.upper("currency") or "EUR",
         fee=-tax if tax < 0 else 0.0, note=_note(row),
+        ref=row.text("id"),
     )
 
 
@@ -229,6 +236,7 @@ def _maturity(row: Row) -> Transaction:
         date=_date(row), ticker=ticker, action="sell", quantity=qty,
         price=amount / qty, currency=row.upper("currency") or "EUR",
         fee=abs(_num(row.text("fee"))), note=_note(row),
+        ref=row.text("id"),
     )
 
 

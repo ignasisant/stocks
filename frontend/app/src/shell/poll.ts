@@ -12,6 +12,8 @@ export const POLL_MS = {
   card: 1500,
   /** The corner banner reading the server's job progress. */
   progress: 2000,
+  /** The steps of a statement being read: most take a second or two. */
+  reading: 700,
   /** A sector rescan: tens of seconds of Yahoo, so a patient ask. */
   scan: 3000,
   /** The thread list while another thread is answering. */

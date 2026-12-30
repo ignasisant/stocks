@@ -1,4 +1,4 @@
-"""Ireland — 33% CGT on shares, 41% exit tax on funds. Pure, no network."""
+"""Ireland — CGT on shares, exit tax on funds. Pure, no network."""
 
 import pytest
 
@@ -7,8 +7,8 @@ from stocks.portfolio.positions import RealizedSale
 from stocks.portfolio.tax import TaxSettings
 from stocks.portfolio.tax.ie import (
     CGT_RATE,
-    EXIT_TAX_RATE,
     PERSONAL_EXEMPTION,
+    exit_tax_rate,
     fiscal_period,
     reporting_flags,
 )
@@ -109,7 +109,8 @@ def test_a_fund_gain_pays_41_percent_outside_the_exemption():
     )
     assert ty.fund_net == pytest.approx(5_000)
     assert ty.exemption == 0.0  # the exemption is for CGT assets only
-    assert ty.estimated_tax == pytest.approx(5_000 * EXIT_TAX_RATE)
+    assert ty.estimated_tax == pytest.approx(5_000 * 0.41)
+    assert (exit_tax_rate(2025), exit_tax_rate(2026)) == (0.41, 0.38)
     assert "fund_note" in keys(ty)
 
 

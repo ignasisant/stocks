@@ -77,6 +77,18 @@ export function seed(profiles: Profile[]): void {
   announce();
 }
 
+/**
+ * Ask for a ticker again: what it stands for has just changed (an import's code
+ * was given its line), and the answer on file is from before.
+ */
+export function renew(ticker: string): void {
+  const key = ticker.trim().toUpperCase();
+  cache.delete(key);
+  nameless.delete(key);
+  answered.delete(key);
+  request(key);
+}
+
 /** One batch's round trip; the cells it answers redraw as soon as it lands. */
 async function ask(batch: string[]) {
   try {

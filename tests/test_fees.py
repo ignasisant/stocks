@@ -167,3 +167,120 @@ def test_fill_far_outside_the_day_is_skipped_not_measured():
     s = spread_by_broker(txs, bars, to_base=_eur)["revolut"]
     assert (s.measured, s.skipped) == (1, 1)
     assert abs(s.spread) < 1e-9 and s.outside_range == 0.0
+
+
+def test_a_year_of_fills_is_measured_on_a_later_splits_scale():
+    # A 2023 fill at 300; a 10:1 split in 2024 left the 2023 bar at 29-31.
+    txs = [
+        Transaction("2023-05-02", "A", "buy", quantity=10, price=300.0,
+                    currency="EUR", note="degiro"),
+        Transaction("2024-06-10", "A", "split", quantity=10),
+        Transaction("2024-07-01", "A", "buy", quantity=5, price=30.0,
+                    currency="EUR", note="degiro"),
+    ]
+    bars = {"A": _bars(["2023-05-02", "2024-07-01"], [31, 31], [29, 29])}
+    s = spread_by_broker(txs, bars, to_base=_eur, year=2023)["degiro"]
+    assert (s.measured, s.skipped) == (1, 0)
+    assert abs(s.spread) < 1e-9
+    assert abs(s.measured_volume - 3000.0) < 1e-9  # the 2024 fill is not 2023's
+
+
+def test_one_year_of_commissions_leaves_the_other_years_out():
+    txs = [
+        Transaction("2023-05-02", "A", "buy", quantity=10, price=10.0,
+                    currency="EUR", fee=2, note="degiro"),
+        Transaction("2024-07-01", "A", "buy", quantity=5, price=10.0,
+                    currency="EUR", fee=1, note="degiro"),
+        Transaction("2024-08-01", "A", "fee", currency="EUR", fee=3, note="degiro"),
+    ]
+    one = by_broker(txs, to_base=_eur, year=2023)["degiro"]
+    assert (one.trades, one.volume, one.explicit) == (1, 100.0, 2.0)
+    assert by_broker(txs, to_base=_eur, year=2022) == {}
+
+
+def _reward(day: str, coin: str, qty: float, price: float, note: str):
+    """The pair both crypto importers book for coins received as income."""
+    return [
+        Transaction(day, coin, "buy", quantity=qty, price=price,
+                    currency="EUR", note=note),
+        Transaction(day, coin, "dividend", quantity=0.0, price=qty * price,
+                    currency="EUR", note=note),
+    ]
+
+
+def test_coins_received_as_a_reward_are_not_a_purchase():
+    txs = [
+        Transaction("2024-01-01", "BTC-EUR", "buy", quantity=0.01, price=40000.0,
+                    currency="EUR", fee=2, note="revolut crypto BTC"),
+        *_reward("2024-02-01", "ETH-EUR", 1.0, 2000.0, "revolut crypto ETH reward"),
+        *_reward("2024-02-02", "ETH-EUR", 0.5, 2100.0, "kraken reward staking"),
+    ]
+    rev = by_broker(txs, to_base=_eur)["revolut"]
+    assert (rev.trades, rev.volume) == (1, 400.0)
+    assert abs(rev.explicit / rev.volume - 0.005) < 1e-12
+    assert "kraken" not in by_broker(txs, to_base=_eur)
+
+    bars = {"ETH-EUR": _bars(["2024-02-01", "2024-02-02"], [2100, 2200], [1900, 2000])}
+    assert spread_by_broker(txs, bars, to_base=_eur).get("kraken") is None
+
+
+def test_a_purchase_on_a_dividend_day_is_still_a_purchase():
+    # A cash dividend beside a buy of another amount, and a reward's pair
+    # that answers for one buy only: the second equal buy was paid for.
+    txs = [
+        Transaction("2024-03-01", "A", "buy", quantity=10, price=10.0,
+                    currency="EUR", fee=1, note="degiro"),
+        Transaction("2024-03-01", "A", "dividend", quantity=0.0, price=7.0,
+                    currency="EUR", note="degiro"),
+        *_reward("2024-04-01", "ETH-EUR", 1.0, 2000.0, "kraken reward"),
+        Transaction("2024-04-01", "ETH-EUR", "buy", quantity=1.0, price=2000.0,
+                    currency="EUR", fee=4, note="kraken reward"),
+    ]
+    out = by_broker(txs, to_base=_eur)
+    assert (out["degiro"].trades, out["degiro"].volume) == (1, 100.0)
+    assert (out["kraken"].trades, out["kraken"].volume) == (1, 2000.0)
+
+
+def test_rewards_read_back_from_the_ledger_are_not_purchases(tmp_path, monkeypatch):
+    """Through both importers and the ledger's own storage: a reward priced
+    by the statement, one worth cents on a coin of many decimals, and one
+    the generic crypto reader books."""
+    from stocks.portfolio import autodetect, crypto_map, ledger, revolut_crypto
+
+    class _Closes:
+        def prefetch(self, *args, **kwargs):
+            return None
+
+        def coin(self, coin, fiat, day):
+            return {"BTC": 40000.0, "ETH": 2500.0}.get(coin)
+
+        def fiat(self, src, dst, day):
+            return 1.0
+
+    revolut = revolut_crypto.parse_csv(
+        "Symbol,Type,Quantity,Price,Value,Fees,Date\n"
+        "BTC,Buy,0.01,€40000.00,€400.00,€2.00,2025-01-09T00:00:00.000Z\n"
+        "DOT,Staking Reward,0.5,€4.00,€2.00,€0.00,2025-01-10T00:00:00.000Z\n"
+        "SHIB,Learn Reward,123456.789,€0.000003,€0.37,€0.00,2025-01-11T00:00:00.000Z\n",
+        _Closes(),
+    )
+    monkeypatch.setattr(crypto_map, "Valuer", _Closes)
+    autodetect.forget()
+    generic = autodetect.read(
+        "statement.csv",
+        b"User_ID,UTC_Time,Account,Operation,Coin,Change,Remark\n"
+        b"1,2024-04-01 10:00:00,Spot,Buy,BTC,0.01,\n"
+        b"1,2024-04-01 10:00:00,Spot,Buy,EUR,-400,\n"
+        b"1,2024-04-05 10:00:00,Earn,Simple Earn Flexible Interest,ETH,0.001,\n",
+        None, fiat="EUR",
+    )
+    db = tmp_path / "book.db"
+    ledger.add_many([*revolut.transactions, *generic.result.transactions], db)
+    book = ledger.all_transactions(db)
+    assert sum(t.action == "dividend" for t in book) == 3  # every reward landed
+
+    out = by_broker(book, to_base=_eur)
+    # One paid trade each; Revolut's is its 400.00 less the 2.00 fee it nets.
+    assert {name: (b.trades, round(b.volume, 6)) for name, b in out.items()} == {
+        "revolut": (1, 398.0), "binance": (1, 400.0),
+    }

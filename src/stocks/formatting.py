@@ -74,6 +74,10 @@ def fmt_num(value: float, digits: int = 2, lang: str = "en", signed: bool = Fals
     will quote goes through this, so the answer repeats numbers the way the
     screens print them.
     """
+    if round(value, digits) == 0:
+        # Nought has no direction: never "-0" for a loss too small to print,
+        # and no "+0" beside it for the gain of the same size.
+        value, signed = 0.0, False
     text = f"{value:{'+' if signed else ''},.{digits}f}"
     if (lang or "en").split("-")[0].lower() in DECIMAL_COMMA:
         text = text.translate({ord(","): ".", ord("."): ","})

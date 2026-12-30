@@ -5,11 +5,11 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from stocks import obs
-from stocks.api.deps import Writer
+from stocks import loaders, obs
+from stocks.api.deps import Account, Writer
 from stocks.api.routes.import_statement.lookups import (
     _UNANSWERED,
     LOOKUP_BUDGET_S,
@@ -63,7 +63,15 @@ class VenueAsk(BaseModel):
     query: str = Field(
         default="",
         max_length=80,
-        description="The security's name as the reader puts it; the code when empty.",
+        description=(
+            "The security's name as the reader puts it. Empty asks what the code "
+            "could be: only lines the fills do not rule out come back."
+        ),
+    )
+    name: str = Field(
+        default="",
+        max_length=120,
+        description="The name the statement prints beside the code, if it does.",
     )
 
 
@@ -79,6 +87,13 @@ class VenueOption(BaseModel):
             "Closed near the fills on every sampled day; null when no sampled day "
             "has a close. Only a true one can be picked."
         )
+    )
+    confidence: Literal["high", "possible"] | None = Field(
+        default=None,
+        description=(
+            "How sure a suggestion is: `high` when it is the only company whose "
+            "closes fit and they fit well. Null on a search the reader made."
+        ),
     )
 
 
@@ -96,6 +111,10 @@ class VenueOptions(BaseModel):
 
 class VenuePick(VenueAsk):
     symbol: str = Field(min_length=1, max_length=32)
+    source: Literal["suggested", "typed"] = Field(
+        default="typed",
+        description="Whether the line was offered or the reader searched for it.",
+    )
 
 
 class VenuePicked(BaseModel):
@@ -133,6 +152,35 @@ def _venue_key(code: str) -> str:
     return code.strip().upper()
 
 
+# A fill this near the close on the one day there is to compare is as good as
+# two days within `venue.TOLERANCE`.
+_CLOSE_GAP = 0.03
+
+
+def _suggestion(line: tuple[str, str, str], sampled, currency: str) -> VenueOption:
+    """`_option`, and how well the line fits when it does."""
+    option = _option(line, sampled, currency)
+    if option.agrees:
+        gaps = list(venue.gaps(option.symbol, sampled, currency, _close))
+        sure = len(gaps) > 1 or max(gaps, default=1.0) <= _CLOSE_GAP
+        option.confidence = "high" if sure else "possible"
+    return option
+
+
+def _suggested(options: list[VenueOption]) -> list[VenueOption]:
+    """The options worth offering unasked: one line per company, the first (its
+    own exchange's), and none whose closes rule it out. Two companies that fit
+    are two maybes. With nothing that fits, those Yahoo could not price."""
+    fits: dict[str, VenueOption] = {}
+    for option in options:
+        if option.agrees:
+            fits.setdefault(symbols.issuer_key(option.name) or option.symbol, option)
+    if len(fits) > 1:
+        for option in fits.values():
+            option.confidence = "possible"
+    return list(fits.values()) or [o for o in options if o.agrees is None]
+
+
 def _option(line: tuple[str, str, str], sampled, currency: str) -> VenueOption:
     symbol, name, exchange = line
     return VenueOption(
@@ -147,7 +195,8 @@ def _option(line: tuple[str, str, str], sampled, currency: str) -> VenueOption:
 @router.post("/venues", response_model=VenueOptions, summary="Lines a code could be")
 def venues(account: Writer, body: Annotated[VenueAsk, ...]) -> VenueOptions:
     """The lines `query` finds on the code's currency's venues, each priced on
-    the days the code was traded.
+    the days the code was traded; with no `query`, the lines the code and its
+    printed name suggest (`symbols.guesses`), those that fit (`_suggested`).
 
     A POST because the fills travel in the body; it writes nothing. Every
     option's closes are asked at once within `VENUES_BUDGET_S`, and one still
@@ -156,12 +205,22 @@ def venues(account: Writer, body: Annotated[VenueAsk, ...]) -> VenueOptions:
     del account  # a session, like every other non-GET here
     sampled = venue.latest((fill.date, fill.price) for fill in body.fills)
     currency = body.currency.strip().upper()
-    lines = symbols.lines_for(body.query.strip() or body.code, currency)
+    query = body.query.strip()
+    if query:
+        lines = symbols.lines_for(query, currency)
+    else:
+        lines = [
+            (guess.symbol, guess.name, guess.exchange)
+            for guess in symbols.guesses(body.code, currency, name=body.name)
+        ]
+    price = _option if query else _suggestion
+    # What the pick is then called wherever the code is drawn.
+    loaders.learn_names({symbol: name for symbol, name, _ in lines})
     options: list[VenueOption] = []
     if lines:
         pool = ThreadPoolExecutor(max_workers=min(len(lines), _VENUE_WORKERS))
         try:
-            asked = [pool.submit(_option, line, sampled, currency) for line in lines]
+            asked = [pool.submit(price, line, sampled, currency) for line in lines]
             wait(asked, timeout=VENUES_BUDGET_S)
             for line, future in zip(lines, asked, strict=True):
                 done = future.done() and not future.exception()
@@ -178,6 +237,14 @@ def venues(account: Writer, body: Annotated[VenueAsk, ...]) -> VenueOptions:
                 )
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
+    if not query:
+        options = _suggested(options)
+        obs.event(
+            "import.venue_suggested",
+            code=_venue_key(body.code),
+            symbols=[option.symbol for option in options],
+            confidence=options[0].confidence if options else None,
+        )
     return VenueOptions(
         code=_venue_key(body.code),
         currency=currency,
@@ -235,7 +302,8 @@ def venue_pick(account: Writer, body: Annotated[VenuePick, ...]) -> VenuePicked:
         raise refuse(f"{symbol} did not close near {code}'s fills")
     symbols.remember_code(code, symbol)
     fetch.relisted(code)
-    obs.event("import.venue_picked", code=code, symbol=symbol)
+    loaders.relabelled()
+    obs.event("import.venue_picked", code=code, symbol=symbol, source=body.source)
     return VenuePicked(code=code, symbol=symbol)
 
 
@@ -281,3 +349,55 @@ def ticker_answer(account: Writer, body: Annotated[TickerAnswer, ...]) -> Ticker
         "import.ticker_answer", code=code, symbol=symbol, answer="fixed", why=body.why
     )
     return TickerAnswered(code=code, symbol=symbol, answer="fixed")
+
+
+# --- a holding printed by name alone ----------------------------------------
+
+# Likeness of a found name to the printed one: below the first it is noise.
+_LIKE_POSSIBLE = 0.6
+_LIKE_HIGH = 0.9
+
+
+class NameOption(BaseModel):
+    symbol: str
+    name: str
+    exchange: str
+    confidence: Literal["high", "possible"]
+
+
+class NameOptions(BaseModel):
+    name: str
+    options: list[NameOption] = Field(default_factory=list)
+
+
+@router.get("/like", response_model=NameOptions, summary="What a printed name could be")
+def like(
+    account: Account,
+    name: Annotated[str, Query(min_length=2, max_length=120)],
+    currency: Annotated[str, Query(max_length=4)] = "",
+) -> NameOptions:
+    """The securities a holding printed by name alone could be, likeliest first.
+
+    Names only: such a report has no fills to hold a line to, so the reader
+    decides, and nothing below `_LIKE_POSSIBLE` is offered.
+    """
+    del account
+    found = [
+        line
+        for line in symbols.lines_named(name, currency)
+        if line[3] >= _LIKE_POSSIBLE
+    ]
+    # Two names that both fit are two maybes.
+    sure = sum(line[3] >= _LIKE_HIGH for line in found) == 1
+    return NameOptions(
+        name=name,
+        options=[
+            NameOption(
+                symbol=symbol,
+                name=label,
+                exchange=exchange,
+                confidence="high" if sure and likeness >= _LIKE_HIGH else "possible",
+            )
+            for symbol, label, exchange, likeness in found
+        ],
+    )

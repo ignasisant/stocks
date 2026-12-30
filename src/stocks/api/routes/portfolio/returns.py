@@ -16,12 +16,14 @@ from stocks.analysis.monthly import window as book_window
 from stocks.analysis.portfolio import (
     annualized_return,
     annualized_volatility,
+    cash_flows,
     cumulative_returns,
     drawdown_span,
     flow_series,
     historical_var,
     max_drawdown,
     money_weighted_return,
+    session_returns,
 )
 from stocks.analysis.return_attribution import attribution as decompose
 from stocks.api.deps import Account, Base, reporting_currency
@@ -125,7 +127,9 @@ def performance(
     # money-weighted and time-weighted read what they made over the span.
     spanned = pd.Timestamp(shown.index[-1]) - pd.Timestamp(shown.index[0])
     annual = spanned >= _YEAR
-    irr = money_weighted_return(hist["value"], flows, start=start, annual=annual)
+    irr = money_weighted_return(
+        hist["value"], cash_flows(flows, hist), start=start, annual=annual
+    )
     if not annual and not twr.empty:
         annualised = cumulative
     # The window's buy-in, exactly as the IRR above takes it: the book's value
@@ -160,7 +164,9 @@ def performance(
         # every time money is added, and a deposit is not a return.
         twr_volatility=_num(annualized_volatility(twr)),
         twr_max_drawdown=_num(max_drawdown(path)),
-        twr_var_95=_num(historical_var(twr)),
+        twr_var_95=_num(
+            historical_var(session_returns(twr, {t.ticker for t in txs}))
+        ),
         twr_drawdown_peak=str(span[0].date()) if span else None,
         twr_drawdown_trough=str(span[1].date()) if span else None,
         twr_drawdown_peak_value=(_num(hist["value"].get(span[0])) if span else None),
@@ -213,7 +219,7 @@ def attribution(
     if parts is None:
         return Attribution(base=ccy, window=window, missing=missing)
     ranked = sorted(parts.movers.items(), key=lambda kv: kv[1])
-    result = parts.end_value - parts.start_value - parts.contributions
+    result = parts.result
 
     def mover(ticker: str, amount: float) -> AttributionMover:
         return AttributionMover(
@@ -234,6 +240,7 @@ def attribution(
         dividends=_num(parts.dividends) or 0.0,
         fees=_num(parts.fees) or 0.0,
         other=_num(parts.other) or 0.0,
+        paid_out=_num(parts.paid_out) or 0.0,
         end_value=_num(parts.end_value),
         result=_num(result),
         contributors=[mover(t, a) for t, a in reversed(ranked[-3:]) if a > 0],
@@ -332,7 +339,7 @@ def _in_index(hist: pd.DataFrame, base: str) -> dict[str, float]:
     account and cached. Best-effort — the line is an overlay, and a failed
     download must not take the chart under it down too.
     """
-    from stocks.analysis.portfolio import same_money
+    from stocks.analysis.portfolio import paid_out, same_money
     from stocks.chat import daily_book
     from stocks.frames import naive_dates
     from stocks.views import briefing
@@ -353,6 +360,7 @@ def _in_index(hist: pd.DataFrame, base: str) -> dict[str, float]:
         {
             "value": hist["value"].to_numpy(),
             "injected": hist["injected"].ffill().to_numpy(),
+            "paid": paid_out(hist).to_numpy(),
         },
         index=days,
     )

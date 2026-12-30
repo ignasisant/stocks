@@ -21,7 +21,10 @@ from stocks.analysis.portfolio import (
     flow_series,
     historical_var,
     money_weighted_return,
+    paid_on,
+    paid_out,
     risk_shares,
+    session_returns,
     top_n_weight,
 )
 from stocks.api.deps import Account, Base, reporting_currency
@@ -180,7 +183,9 @@ def risk(
         period=period,
         volatility=_num(report.volatility),
         max_drawdown=_num(report.max_drawdown),
-        var_95=_num(historical_var(report.port_returns)),
+        var_95=_num(
+            historical_var(session_returns(report.port_returns, report.weights))
+        ),
         effective_names=_num(effective_positions(report.weights)),
         top5_weight=_num(top_n_weight(report.weights, 5)),
         betas={
@@ -266,6 +271,7 @@ def _curves(report, hist: pd.DataFrame, flows: pd.Series) -> RiskCurves | None:
             "basket": report.port_returns,
             **{f"bench:{name}": series for name, series in report.bench_returns.items()},
         },
+        paid_out(hist) if "value" in hist else None,
     )
     return RiskCurves(
         dates=[str(day.date()) for day in book.index],
@@ -304,6 +310,7 @@ def _index_window(
     flows: pd.Series,
     twr: pd.Series,
     report,
+    paid: pd.Series | None = None,
 ) -> IndexWindow | None:
     """One window of the table: the book and each index on the book's money.
 
@@ -326,7 +333,12 @@ def _index_window(
         flows,
         axis,
         {f"bench:{name}": report.bench_returns[name] for name in names},
+        paid,
     )
+    # The lines count the dividends banked so far; the money in the account,
+    # and the cash that left it, do not.
+    cash = paid_on(paid, axis)
+    banked = cash.cumsum()
     live = invested.dropna()
     live = live[live > 1e-9]
     if live.empty:
@@ -346,7 +358,7 @@ def _index_window(
         return IndexResult(
             bench=bench,
             gain=_num(float(path.dropna().iloc[-1]) - stake),
-            irr=_num(money_weighted_return(path, flows, annual=annual)),
+            irr=_num(money_weighted_return(path - banked, moved, annual=annual)),
             twr=_num(annualized_return(rets) if annual else growth - 1),
         )
 
@@ -357,6 +369,8 @@ def _index_window(
     own = own[own.index > axis[0]]
     flows = flows.copy()
     flows.index = naive_dates(flows.index)
+    cash = cash[cash != 0]
+    moved = flows if cash.empty else flows.sub(cash, fill_value=0.0)
     return IndexWindow(
         window=window,
         start=f"{axis[0]:%Y-%m-%d}",
@@ -393,6 +407,9 @@ def indices(account: Account, base: Base = None) -> Indices:
     windows = [
         built
         for name, days in _INDEX_WINDOWS.items()
-        if (built := _index_window(name, days, value, flows, twr, report)) is not None
+        if (built := 
+            _index_window(name, days, value, flows, twr, report, paid_out(hist))
+        )
+        is not None
     ]
     return Indices(base=ccy, windows=windows, missing=missing)

@@ -32,6 +32,7 @@
 import { useRef, useState } from "react";
 import { useT } from "../shell/i18n";
 import { Badge } from "../ui/Badge";
+import { soldAll } from "../ui/dust";
 import { Status } from "../ui/Status";
 import { toast } from "../ui/toast";
 import { Surface, typedUnits, type A2uiMessage } from "./a2ui";
@@ -54,7 +55,7 @@ export function tradeReady(
   // so Review waits (the figures row already says how many are held).
   if (lots && form.trade === "sell") {
     const held = lots.reduce((sum, [quantity]) => sum + quantity, 0);
-    if (units - held > 1e-9) return false;
+    if (units - held > 1e-9 && !soldAll(units, held, figure(form.price))) return false;
   }
   return (
     (form.trade === "buy" || form.trade === "sell") &&
@@ -157,7 +158,7 @@ export function ActionCard({
           <div className="ag-guide-acts">
             <button
               type="button"
-              className="ag-chat-btn ag-chat-btn-on"
+              className="ag-chat-btn ag-chat-btn-cta"
               disabled={filling && !ready}
               onClick={() => void answer(true)}
             >

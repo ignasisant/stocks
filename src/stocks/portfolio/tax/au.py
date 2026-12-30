@@ -34,18 +34,23 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+from typing import ClassVar
 
 from stocks.portfolio.positions import RealizedSale
 from stocks.portfolio.tax.base import (
     Acquisitions,
+    Carried,
     Kpi,
     Note,
     ReportingFlag,
     TaxPeriod,
     TaxSettings,
+    carry_on,
     open_period,
     progressive_tax,
     sales_in,
+    set_off,
+    total,
 )
 
 CODE = "AU"
@@ -120,18 +125,43 @@ def _is_long(sale: RealizedSale) -> bool:
 class AuTaxPeriod(TaxPeriod):
     """One income year (1 July – 30 June) of CGT events."""
 
+    carries_balance: ClassVar[bool] = True
+
     discount_gain: float = 0.0  # gross gains on assets held > 12 months
     other_gain: float = 0.0  # gross gains on the rest
     settings: TaxSettings = field(default_factory=TaxSettings)
 
     # ------------------------------------------------------------- netting
+    @property
+    def _net(self) -> float:
+        """Gross gains less the year's own losses, before any discount."""
+        return self.other_gain + self.discount_gain - self._own_losses
+
+    @property
+    def _own_losses(self) -> float:
+        return self.deductible_loss + self.recovered_loss
+
+    @property
+    def _set_off(self) -> tuple[float, Carried]:
+        """Earlier years' losses, off what the year's own ones left."""
+        return set_off(self.brought.get("losses", ()), self._net, self.year)
+
+    @property
+    def brought_forward(self) -> float:
+        return self._set_off[0]
+
+    @property
+    def left_over(self) -> dict[str, Carried]:
+        return {"losses": carry_on(self._set_off[1], self.year, -self._net)}
+
     def _after_losses(self) -> tuple[float, float]:
-        """(non-discounted, discountable) gains left after this year's losses.
+        """(non-discounted, discountable) gains left after losses, the
+        earlier years' included: both come off before the discount.
 
         Losses hit the non-discounted gains first: a dollar of loss saves a
         whole dollar there and only half a dollar against a discounted gain.
         """
-        losses = self.deductible_loss + self.recovered_loss
+        losses = self._own_losses + self.brought_forward
         other = self.other_gain
         used = min(losses, other)
         other -= used
@@ -153,11 +183,7 @@ class AuTaxPeriod(TaxPeriod):
     @property
     def carryforward_loss(self) -> float:
         """Unapplied capital losses. Indefinite, capital gains only."""
-        return max(
-            0.0,
-            (self.deductible_loss + self.recovered_loss)
-            - (self.other_gain + self.discount_gain),
-        )
+        return total(self.left_over["losses"])
 
     @property
     def marginal_tax(self) -> float:
@@ -188,7 +214,8 @@ class AuTaxPeriod(TaxPeriod):
     def notes(self) -> list[Note]:
         out: list[Note] = []
         if self.discount:
-            out.append(Note("discount_note", {"discount": f"{self.discount:,.0f}"}))
+            out.append(Note("discount_note", {"discount": round(self.discount)}))
+        out += self.brought_notes()
         if self.deductible_loss and self.discount_gain:
             out.append(Note("loss_order_note"))
         out.append(Note("medicare_note"))

@@ -432,6 +432,16 @@ export const written = (preview: Preview, keep: boolean): Row[] =>
   keep ? preview.importable : preview.importable.filter((row) => !row.duplicate);
 
 /**
+ * The rows the book already holds that the file can tell apart. They go back
+ * beside the new ones and are never written: of two equal fills with one
+ * booked, the other is new only by count, and alone it reads as the booked one.
+ */
+export const held = (preview: Preview, keep: boolean): Row[] =>
+  keep
+    ? []
+    : preview.importable.filter((row) => row.duplicate && (row.ref || row.line));
+
+/**
  * Write the rows the preview showed.
  *
  * The rows go back, not the file: a model's reading of the same bytes can
@@ -454,6 +464,7 @@ export const commit = (
       filename: file.filename,
       expect: preview.digest,
       rows: written(preview, keep).map(plain),
+      held: held(preview, keep).map(plain),
       surface: file.surface ?? "import",
       // Said as well as left out of `rows`: the server validates again against
       // the book as it is now, and drops what it holds unless told not to.
@@ -704,18 +715,36 @@ export type VenueOption = {
   /** Closed near the fills on every sampled day; null when no day had a
    *  close. Only a true one can be picked. */
   agrees: boolean | null;
+  /** How sure a suggestion is; null on a search the reader made. */
+  confidence?: "high" | "possible" | null;
 };
 
 /**
  * The lines `query` finds on the venues of `currency`, each priced on the
- * days the code was traded — the code itself when `query` is empty.
+ * days the code was traded. With no `query`, the companies the code and the
+ * `name` the statement prints beside it suggest, those whose closes fit.
  */
 export const venueOptions = (
   code: string,
   currency: string,
   fills: VenueFill[],
   query: string,
-) => send("POST", "/import/venues", { code, currency, fills, query });
+  name = "",
+) =>
+  send("POST", "/import/venues", {
+    code,
+    currency,
+    fills,
+    query,
+    name: name.slice(0, 120),
+  });
+
+/** Whether the reader took a line offered to them or searched for it. */
+export type PickSource = "suggested" | "typed";
+
+/** The companies a holding printed by name alone could be. */
+export const like = (name: string, currency: string) =>
+  get("/import/like", { name: name.slice(0, 120), currency: currency || undefined });
 
 /**
  * Price `code` as `symbol` from now on, for every account: the code map is
@@ -728,12 +757,14 @@ export const pickVenue = (
   currency: string,
   fills: VenueFill[],
   symbol: string,
+  source: PickSource,
 ) =>
   send("POST", "/import/venue", {
     code,
     currency,
     fills,
     symbol,
+    source,
   });
 
 /** `doubt` when the preview asked, `reader` when the reader spoke unasked. */

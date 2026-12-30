@@ -30,7 +30,9 @@ from typing import ClassVar
 
 from stocks.portfolio.positions import RealizedSale
 from stocks.portfolio.tax.base import (
+    CENT,
     Acquisitions,
+    Carried,
     Kpi,
     Note,
     Payment,
@@ -98,10 +100,6 @@ def tax_on_savings_base(base: float, year: int) -> float:
     return progressive_tax(base, brackets_for(year))
 
 
-# (year a loss was booked, what is left of it), oldest first.
-Carried = tuple[tuple[int, float], ...]
-
-
 @dataclass(frozen=True)
 class Settlement:
     """One ejercicio's savings base once every loss has been set off."""
@@ -164,9 +162,9 @@ def settle_year(
         for y, loss in losses:
             rest = across(loss, 1 - own)
             brought += loss - rest
-            if rest > _CENT and year < y + CARRYFORWARD_YEARS:
+            if rest > CENT and year < y + CARRYFORWARD_YEARS:
                 kept[own].append((y, rest))
-        if fresh[own] > _CENT:
+        if fresh[own] > CENT:
             kept[own].append((year, fresh[own]))
     return Settlement(
         gains_base=left[0],
@@ -176,10 +174,6 @@ def settle_year(
         gains_left=tuple(kept[0]),
         income_left=tuple(kept[1]),
     )
-
-
-# Below this a balance is rounding, not a loss.
-_CENT = 0.005
 
 
 @dataclass
@@ -289,25 +283,25 @@ class EsTaxPeriod(TaxPeriod):
         out: list[Note] = []
         if self.disallowed_loss:
             out.append(
-                Note("deferred_note", {"deferred": f"{self.disallowed_loss:,.0f}"})
+                Note("deferred_note", {"deferred": round(self.disallowed_loss)})
             )
         if self.recovered_loss:
             out.append(
-                Note("recovered_note", {"recovered": f"{self.recovered_loss:,.0f}"})
+                Note("recovered_note", {"recovered": round(self.recovered_loss)})
             )
         if self.dividends:
             out.append(
-                Note("dividends_note", {"dividends": f"{self.dividends:,.0f}"})
+                Note("dividends_note", {"dividends": round(self.dividends)})
             )
         if self.custody_costs:
-            out.append(Note("custody_note", {"costs": f"{self.custody_costs:,.2f}"}))
+            out.append(Note("custody_note", {"costs": round(self.custody_costs, 2)}))
         if self.brought_forward:
             out.append(
-                Note("brought_note", {"brought": f"{self.brought_forward:,.0f}"})
+                Note("brought_note", {"brought": round(self.brought_forward)})
             )
         if self.cross_offset:
             out.append(
-                Note("cross_offset_note", {"offset": f"{self.cross_offset:,.0f}"})
+                Note("cross_offset_note", {"offset": round(self.cross_offset)})
             )
         return out
 

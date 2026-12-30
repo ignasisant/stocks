@@ -13,14 +13,14 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from stocks.analysis.portfolio import injected_vs_value
+from stocks.analysis.portfolio import injected_vs_value, printed_factors
 from stocks.analysis.return_attribution import attribution
 from stocks.portfolio.ledger import Transaction
 
 D = pd.to_datetime
 
 
-def _hist(txs, closes, rates=None, to_base=None, units=None):
+def _hist(txs, closes, rates=None, to_base=None, units=None, factors=None):
     """A replay with each ISO currency converting at its own daily rate."""
     fx = {c: pd.Series(r) for c, r in (rates or {}).items()}
 
@@ -30,7 +30,10 @@ def _hist(txs, closes, rates=None, to_base=None, units=None):
         series = fx[ccy]
         return amount * float(series[series.index <= day].iloc[-1])
 
-    return injected_vs_value(txs, closes, fx, to_base=to_base or conv, units=units), conv
+    hist = injected_vs_value(
+        txs, closes, fx, to_base=to_base or conv, units=units, factors=factors
+    )
+    return hist, conv
 
 
 def _bars(a):
@@ -42,6 +45,7 @@ def _bars(a):
         "div": a.dividends,
         "fees": a.fees,
         "other": a.other,
+        "paid_out": a.paid_out,
         "end": a.end_value,
     }
 
@@ -77,21 +81,25 @@ def test_a_price_move_in_a_foreign_currency_is_priced_at_the_rate_it_happened():
 
 
 def test_a_dividend_alone_is_income_and_not_price():
-    """The adjusted close carries the payment as a rise; the bar takes it back out."""
+    """The price falls by the payment on its ex-date: nothing made, nothing lost
+    but the 5 that arrived as cash. The ledger's own row, net or late, is not read."""
     txs = [
         Transaction("2024-01-02", "KO", "buy", 10, 100.0, "EUR"),
-        Transaction("2024-01-04", "KO", "dividend", 0, 5.0, "EUR", 1.0),
+        Transaction("2024-01-20", "KO", "dividend", 0, 4.0, "EUR", 1.0),
     ]
     days = D(["2024-01-02", "2024-01-03", "2024-01-04"])
-    closes = {"KO": pd.Series([100.0, 100.0, 100.5], index=days)}
-    hist, conv = _hist(txs, closes)
+    printed = {"KO": pd.Series([100.0, 100.0, 99.5], index=days)}
+    adjusted = {"KO": pd.Series([99.5, 99.5, 99.5], index=days)}
+    hist, conv = _hist(txs, adjusted, factors=printed_factors(printed, adjusted))
     a = attribution(hist, txs, to_base=conv)
     assert a is not None
     assert a.dividends == pytest.approx(5.0)
-    assert a.price == pytest.approx(0.0, abs=1e-9)
+    assert a.price == pytest.approx(-5.0)
+    assert a.paid_out == pytest.approx(-5.0)
+    assert a.result == pytest.approx(0.0, abs=1e-9)
     assert a.fx == 0
     assert a.contributions == pytest.approx(1000.0)
-    assert a.end_value == pytest.approx(1005.0)
+    assert a.end_value == pytest.approx(995.0)
     assert a.residual == pytest.approx(0.0, abs=1e-9)
 
 

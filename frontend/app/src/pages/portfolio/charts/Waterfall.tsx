@@ -37,8 +37,9 @@ export type WaterfallBar = {
  * before ended, so the last float lands exactly on the closing total — the
  * chart is the sum, drawn.
  *
- * Colours: totals in the info blue, money the owner put in in the brand
- * accent (it is not a result), and every other step green or red by sign.
+ * Colours: totals in the info blue, money the owner put in or was
+ * paid out in the brand accent (it is not a result), and every other step
+ * green or red by sign.
  * A pointer or a finger on a slot reads that bar in a hover box, as the other
  * Portfolio charts do; arrow keys walk the bars.
  *
@@ -129,7 +130,7 @@ function WaterfallPlot({
   const colour = (b: WaterfallBar) =>
     b.kind === "total"
       ? total
-      : b.key === "contributions"
+      : b.key === "contributions" || b.key === "paid_out"
         ? put
         : b.amount >= 0
           ? up

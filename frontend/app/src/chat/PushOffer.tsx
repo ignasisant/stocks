@@ -115,7 +115,7 @@ export function PushOffer({ busy }: { busy: boolean }) {
       <div className="ag-guide-acts">
         <button
           type="button"
-          className="ag-chat-btn ag-chat-btn-on"
+          className="ag-chat-btn ag-chat-btn-cta"
           disabled={phase === "asking"}
           onClick={() => void accept()}
         >

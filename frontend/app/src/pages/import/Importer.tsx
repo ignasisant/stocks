@@ -20,7 +20,6 @@ import { reportProblem } from "../../shell/report";
 import { useRoute } from "../../shell/router";
 import { useSession } from "../../shell/session";
 import { useApi } from "../../shell/useApi";
-import { Status } from "../../ui/Status";
 import {
   MAX_BYTES,
   asBase64,
@@ -48,6 +47,7 @@ import { Ledger } from "./Ledger";
 import { Manual } from "./Manual";
 import { pastedFile } from "./paste";
 import { ReadAs } from "./ReadAs";
+import { Reading } from "./Reading";
 import { Repairs } from "./RepairCard";
 import { Review } from "./Review";
 import { Rich } from "./Rich";
@@ -486,15 +486,7 @@ export function Importer({
         read(preview.data.value)
       ) : (
         <Step key="reading" onDiscard={discard} title={t("import.rv_reading")}>
-          <Loaded
-            query={preview}
-            skeleton={
-              <>
-                <Status label={t("import.work_reading")} />
-                <Skeleton rows={5} />
-              </>
-            }
-          >
+          <Loaded query={preview} skeleton={<Reading />}>
             {() => null}
           </Loaded>
         </Step>

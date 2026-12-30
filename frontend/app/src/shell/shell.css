@@ -89,8 +89,52 @@
 
 /* The parked tour: one line above the page body, on every page. Not a modal —
    the point of "take me there" is that the reader is looking at the page. */
-/* The "figures are from <when>" line (shell/Layout.tsx StaleNotice): muted,
-   inside the page column, gone the moment the source answers again. */
+/* The status corner (shell/Loading.tsx): the work banner and, over it, the
+   line about how old the figures are. Fixed over the page, so neither moves
+   what is being read when it comes or goes. Over the assistant's launcher (or
+   the phone's tab bar, `--dock`) and beside an open chat drawer, as the
+   toasts are (`--toast-right`). The stack lets presses through; its cards
+   take them. */
+.ag-status {
+  position: fixed;
+  right: var(--toast-right, max(16px, env(safe-area-inset-right)));
+  bottom: calc(var(--dock, 0px) + max(20px, env(safe-area-inset-bottom)) + 68px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: min(280px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.ag-status > * {
+  pointer-events: auto;
+}
+
+.ag-status > .ag-activity {
+  position: static;
+  order: 2;
+  width: auto;
+}
+
+.ag-status > .ag-stale {
+  order: 1;
+  max-width: none;
+  margin: 0;
+  background: var(--ag-surface-card);
+  box-shadow: 0 6px 24px var(--ag-shadow-color);
+}
+
+/* One sentence behind its glyph reads as a line of text: as flex items the
+   glyph kept a row to itself at this width. */
+.ag-status > .ag-stale:is([data-mode="kept"], [data-mode="fresh"]) {
+  display: block;
+}
+
+/* The "figures are from <when>" line (shell/Loading.tsx StaleNotice): muted,
+   gone the moment the source answers again. In the page column only where no
+   status corner is mounted. */
 .ag-stale {
   display: flex;
   flex-wrap: wrap;

@@ -563,12 +563,14 @@ def test_a_ledger_tool_that_needs_a_company_refuses_a_reply_without_one():
 
 
 # Revolut booked the fee inside the coins bought, so a sale of everything
-# left 1% behind — the CAT-EUR leftover a reader asked the chat to remove.
+# left 1% behind — the CAT-EUR leftover a reader asked the chat to remove. Sold
+# at a price that makes it five euros: one worth cents closes by itself
+# (`portfolio.dust`), and there is nothing to ask for.
 DUST = [
     Transaction("2025-05-10", "CAT-EUR", "buy", 44471331.2889, 1.1243198382163106e-05,
                 "EUR", 4.95, "revolut crypto CAT"),
     Transaction("2026-06-18", "CAT-EUR", "sell", 44031065.1091,
-                1.1326094400949036e-06, "EUR", 0.0, "revolut crypto CAT"),
+                1.1326094400949036e-05, "EUR", 0.0, "revolut crypto CAT"),
 ]
 
 
@@ -593,6 +595,17 @@ def test_closing_a_revolut_leftover_takes_the_fee_coins_off_the_buy(tmp_path):
     impact = drafted.book["impact"]
     assert impact["positions"] == [1, 0]
     assert impact["held"][0]["after"] == 0
+
+
+def test_a_leftover_worth_cents_is_already_closed(tmp_path):
+    # The same coins at the price they were really sold at: 0.50 € left.
+    db = tmp_path / "book.db"
+    cents = [DUST[0], replace(DUST[1], price=DUST[1].price / 10)]
+    add_many([replace(t, note="kraken CAT") for t in cents], db)
+    drafted = book.draft(Action("close_position", "CAT-EUR", {}), db=db,
+                         translate=_translate, resolve=lambda s: s)
+    assert drafted.book is None
+    assert drafted.text == "The book holds no CAT-EUR any more — nothing to close."
 
 
 CHILL = [replace(t, ticker="CHILLGUY-EUR", note="revolut crypto CHILLGUY")

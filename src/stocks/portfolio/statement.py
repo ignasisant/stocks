@@ -47,6 +47,9 @@ class ParseResult:
 
     transactions: list[Transaction] = field(default_factory=list)
     skipped: list[dict] = field(default_factory=list)  # {row, type, reason}
+    # (the skipped reversal, the payment of this file it took out): what the
+    # statement says was never paid, for a book that already holds it.
+    cancelled: list[tuple[dict, Transaction]] = field(default_factory=list)
     # code -> ISIN, where the statement prints both on one line (a holdings
     # table). Not the rows' own: the ISIN names the security a broker code
     # stands for, which is how its home listing is found (symbols.symbol_for_code).

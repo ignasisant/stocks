@@ -28,7 +28,9 @@ export function Sources({ web, onLeave }: { web: Source[]; onLeave: () => void }
         onClick={() => setOpen((was) => !was)}
       >
         <Glyph name="link" size={12} />
-        {t("chat.sources_n", { n: web.length })}
+        {web.length === 1
+          ? t("chat.sources_one")
+          : t("chat.sources_n", { n: web.length })}
       </button>
       <ul className="ag-chat-sources" id={listId} hidden={!open}>
         {web.map((source, i) => (

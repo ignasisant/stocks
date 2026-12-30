@@ -165,3 +165,30 @@ def test_autodetect_picks_trade_republic_without_the_model():
     assert found.platform == "trade_republic" and found.label == "Trade Republic"
     assert len(found.result.transactions) == 1
     assert provider.calls == []
+
+
+def test_a_reverse_split_keeps_its_sign_and_its_broker():
+    """Share counts are signed: -50 on 100 held is one for two, and the split
+    it becomes is Trade Republic's, not another broker's."""
+    from datetime import date
+
+    from stocks.portfolio import validate
+
+    result = trade_republic.parse_csv(_csv(
+        _row("TRADING", "BUY", **APPLE, shares="100", price="10.00",
+             amount="-1000.00", fee="-1.00", day="2025-01-02", tid="a"),
+        _row("CORPORATE_ACTION", "SPLIT", **APPLE, shares="-50", day="2025-06-02",
+             tid="b"),
+        _row("CORPORATE_ACTION", "REDEMPTION", **APPLE, shares="-3", day="2025-07-01",
+             tid="c"),
+    ))
+    by_type = {s["type"]: s for s in result.skipped}
+    assert by_type["CORPORATE_ACTION SPLIT"]["quantity"] == -50.0
+    assert by_type["CORPORATE_ACTION REDEMPTION"]["quantity"] == 3.0  # a magnitude
+
+    checked = validate.validate(
+        result, [], known={"US0378331005"}, today=date(2026, 1, 1)
+    ).checked
+    split = next(c.tx for c in checked if c.tx.action == "split")
+    assert split.quantity == 0.5
+    assert split.note.startswith("trade_republic split")

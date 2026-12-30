@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextvars
+from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, status
@@ -10,7 +12,7 @@ from pydantic import BaseModel, Field
 from stocks import obs
 from stocks.api.deps import Account, Writer
 from stocks.api.routes.import_statement.validation import _real_rows
-from stocks.data import fetch
+from stocks.data import fetch, listing
 from stocks.jsonsafe import num as _num
 from stocks.portfolio import (
     corporate,
@@ -125,12 +127,31 @@ def gap_view(gap: corporate.MissingSplit) -> SplitGap:
     )
 
 
+# Names asked for their splits at once. One after another a thirty-name book
+# took 4 to 32 s right after its import (prod 2026-12-23 → 12-30). A few, not
+# all: Yahoo throttles this host's address, and the price download that
+# follows an import asks it too.
+SPLIT_WORKERS = 4
+
+
 def _missing_splits(account) -> list[corporate.MissingSplit]:
     rows = _real_rows(account)
     if not rows:
         return []
+    names = {t.ticker.upper() for t in rows if t.action in ("buy", "sell")}
+    with ThreadPoolExecutor(SPLIT_WORKERS, thread_name_prefix="splits") as pool:
+        asked = {name: pool.submit(contextvars.copy_context().run, fetch.splits, name)
+                 for name in sorted(names)}
+
+    def splits(ticker: str) -> list[tuple[str, float]]:
+        # A lookup that failed raises here, where the scan passes over the name.
+        # One the merger pairing renamed was not asked for above.
+        got = asked.get(ticker)
+        return got.result() if got is not None else fetch.splits(ticker)
+
     return corporate.missing_splits(
-        rows, splits=fetch.splits, close_on=fetch.close_on, range_on=fetch.range_on
+        rows, splits=splits, close_on=fetch.close_on, range_on=fetch.range_on,
+        scale=listing.major_per_quote,
     )
 
 

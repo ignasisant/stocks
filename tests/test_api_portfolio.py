@@ -150,6 +150,32 @@ def test_fees_report_commission_and_spread_apart(client, book, monkeypatch):
     assert broker["measured"] == 3 and broker["skipped"] == 0
 
 
+def test_one_year_of_fees_is_measured_past_a_later_split(client, book, monkeypatch):
+    """`?year=` keeps that year's fills, on the scale a later split left the
+    bars on: a 2023 fill at 300 against a 2023 bar the 2024 split shows at 30."""
+    import pandas as pd
+
+    book(
+        [
+            Transaction("2023-05-02", "NVDA", "buy", 10, 300.0, "EUR", 2.0,
+                        note="degiro"),
+            Transaction("2024-06-10", "NVDA", "split", 10, 0.0, "EUR", 0.0),
+        ]
+    )
+    day = pd.DataFrame(
+        {"High": [31.0], "Low": [29.0]}, index=pd.to_datetime(["2023-05-02"])
+    )
+    patch_loaders(monkeypatch, "trade_bars", lambda db, mtime: {"NVDA": day})
+
+    payload = client.get(
+        "/v1/portfolio/fees", params={"account": EMAIL, "year": 2023}, headers=AUTH
+    ).json()
+    broker = payload["brokers"][0]
+    assert (broker["measured"], broker["skipped"]) == (1, 0)
+    assert payload["spread"] == pytest.approx(0.0)
+    assert payload["explicit"] == pytest.approx(2.0)
+
+
 def test_a_spread_that_beat_the_mid_never_lowers_the_cost(client, book, monkeypatch):
     """Fills better than the day's mid are reported, not netted off commission."""
     from stocks.portfolio import fees
@@ -160,7 +186,7 @@ def test_a_spread_that_beat_the_mid_never_lowers_the_cost(client, book, monkeypa
         "revolut", measured=3, measured_volume=1000.0, spread=-99.66
     )
     monkeypatch.setattr(
-        fees, "spread_by_broker", lambda txs, bars, base: {"revolut": beat}
+        fees, "spread_by_broker", lambda txs, bars, base, year: {"revolut": beat}
     )
 
     payload = client.get(
@@ -873,7 +899,7 @@ def test_tax_years_carry_their_label_and_their_notes(client, book):
         "/v1/portfolio/tax", params={"account": EMAIL}, headers=AUTH
     ).json()["years"][0]
     assert year["year_label"] == "2024/25"
-    assert all(set(n) == {"key", "kwargs"} for n in year["notes"])
+    assert all(set(n) == {"key", "kwargs", "amounts"} for n in year["notes"])
 
 
 def test_a_loss_bought_back_inside_two_months_comes_with_its_note(client, book):
@@ -890,7 +916,7 @@ def test_a_loss_bought_back_inside_two_months_comes_with_its_note(client, book):
     ).json()
     notes = payload["years"][0]["notes"]
     assert notes[0]["key"] == "deferred_note"
-    assert notes[0]["kwargs"] == {"deferred": "100"}
+    assert notes[0]["amounts"] == {"deferred": 100} and notes[0]["kwargs"] == {}
     # A month is a breakdown, not a year: no notes of its own.
     assert all(m["notes"] == [] and m["year_label"] == "" for m in payload["months"])
     # Spain taxes both holding periods alike, so no term on a sale.
@@ -1319,6 +1345,34 @@ def test_positions_carry_week_and_month_moves(client, book, monkeypatch):
     assert row["month_pct"] == pytest.approx(0.2)
 
 
+def test_the_suggested_saving_leaves_out_shares_that_only_moved_in(
+    client, book, monkeypatch
+):
+    """An opening balance or a transfer from another broker is not money the
+    reader saved this year: 50,000 of it suggested 4,170 a month."""
+    today = pd.Timestamp(date.today())
+    recent = str((today - pd.Timedelta(days=40)).date())
+    book([
+        Transaction(recent, "AAPL", "buy", 12, 100.0, "EUR"),
+        Transaction(recent, "MSFT", "transfer_in", 500, 100.0, "EUR",
+                    note="ibkr snapshot"),
+    ])
+    index = pd.date_range(end=today, periods=3, freq="D")
+    hist = pd.DataFrame({"value": [51200.0] * 3, "injected": [51200.0] * 3},
+                        index=index)
+    empty = pd.Series(dtype=float)
+    patch_loaders(
+        monkeypatch, "history", lambda db, mtime, base="EUR": (hist, empty, [])
+    )
+    patch_loaders(
+        monkeypatch, "basket_report", lambda db, mtime, base, period: report()
+    )
+    payload = client.get(
+        "/v1/portfolio/projection", params={"account": EMAIL}, headers=AUTH
+    ).json()
+    assert payload["monthly_suggested"] == 100
+
+
 def test_projection_fans_out_from_todays_value(client, book, monkeypatch):
     """Today's value, the stock sleeve's own volatility, the default 8% median
     growth unless told otherwise, the contribution asked for, and the share of
@@ -1650,6 +1704,32 @@ def test_the_tax_file_reconciles_with_the_tab(client, book):
     }
 
 
+def test_the_tax_file_prints_a_split_lot_without_a_binary_tail():
+    """A sale matched across lots leaves 0.3 - 0.1 behind: the file says 0.2."""
+    from stocks.portfolio.positions import build
+    from stocks.web.exports import tax_csv
+
+    rows = [
+        Transaction("2025-01-10", "BTC-EUR", "buy", 0.1, 30000.0, "EUR", 0.0),
+        Transaction("2025-02-10", "BTC-EUR", "buy", 0.2, 32000.0, "EUR", 0.0),
+        Transaction("2025-06-10", "BTC-EUR", "sell", 0.3, 40000.0, "EUR", 0.0),
+        Transaction("2025-07-01", "SHIB-EUR", "buy", 123456789.123, 0.00001, "EUR", 0.0),
+        Transaction("2025-07-02", "SHIB-EUR", "sell", 123456789.123, 0.00002, "EUR", 0.0),
+    ]
+    _, realized = build(rows, to_base=lambda amount, ccy, day: amount, base="EUR")
+    out = tax_csv(realized, rows, currency="EUR", tax_year_of=lambda d: int(d[:4]))
+    sold = [row["quantity"] for row in _rows(out.decode())]
+    assert sold == ["0.1", "0.2", "123456789.123"]
+
+    many = [
+        Transaction("2025-01-10", "X-EUR", "buy", 15234.56789012, 1.0, "EUR", 0.0),
+        Transaction("2025-06-10", "X-EUR", "sell", 15234.56789012, 2.0, "EUR", 0.0),
+    ]
+    _, realized = build(many, to_base=lambda amount, ccy, day: amount, base="EUR")
+    out = tax_csv(realized, many, currency="EUR", tax_year_of=lambda d: int(d[:4]))
+    assert _rows(out.decode())[0]["quantity"] == "15234.56789012"
+
+
 def test_the_tax_file_keeps_one_year_by_the_jurisdictions_own_calendar(client, book):
     """`?year=` is a tax year, not a calendar year: a UK disposal on 2 May 2024
     files under 2024/25 and one on 15 March 2024 under 2023/24."""
@@ -1673,6 +1753,32 @@ def test_the_tax_file_keeps_one_year_by_the_jurisdictions_own_calendar(client, b
         [row] = _rows(response.text)
         assert (row["date"], row["tax_year"], row["currency"]) == (sold_on, year, "GBP")
         assert row["matched"] in {"s104", "pool", "average"}
+
+
+@pytest.mark.parametrize("residence", ["ES", "US", "IE", "CA"])
+def test_the_tax_file_marks_what_a_buy_back_defers(client, book, residence):
+    """Gain, less what is deferred, plus what comes back: the tab's years."""
+    ccy = {"US": "USD", "CA": "CAD"}.get(residence, "EUR")
+    book(
+        [
+            Transaction("2024-01-02", "AAPL", "buy", 10, 20.0, ccy, 0.0),
+            Transaction("2024-12-02", "AAPL", "sell", 10, 10.0, ccy, 0.0),
+            Transaction("2024-12-10", "AAPL", "buy", 4, 11.0, ccy, 0.0),
+            Transaction("2025-06-02", "AAPL", "sell", 4, 15.0, ccy, 0.0),
+        ],
+        prefs={"currency": ccy, "tax_residence": residence},
+    )
+    who = {"account": EMAIL}
+    tab = client.get("/v1/portfolio/tax", params=who, headers=AUTH).json()
+    first, second = _rows(
+        client.get("/v1/portfolio/tax.csv", params=who, headers=AUTH).text
+    )
+    # Four of the ten shares were bought back: 40 of the 100 lost waits.
+    assert (float(first["loss_deferred"]), first["loss_recovered"]) == (40, "")
+    assert (second["loss_deferred"], float(second["loss_recovered"])) == ("", 40)
+    years = {y["period"]: y for y in tab["years"]}
+    assert years["2024"]["disallowed_loss"] == pytest.approx(40)
+    assert years["2025"]["recovered_loss"] == pytest.approx(40)
 
 
 def test_a_year_with_nothing_taxable_has_no_file(client, book):

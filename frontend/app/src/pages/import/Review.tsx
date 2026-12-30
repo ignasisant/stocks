@@ -787,22 +787,18 @@ function Question({
 
   if (doubt.kind === "unlisted")
     return frame(
-      t("import.rv_unlisted_q"),
-      null,
-      <>
-        <Unlisted
-          codes={doubt.codes}
-          onPicked={() => void onAnswer.change(rowsOf(batch))}
-          rows={batch.importable}
-        />
-        <button
-          className="ims-go"
-          onClick={() => onAnswer.settle({ ...state, placed: true })}
-          type="button"
-        >
-          {t("import.rv_go_on")}
-        </button>
-      </>,
+      vocab.tn("import.rv_unlisted_q", doubt.codes.length, { code: doubt.codes[0]! }),
+      t("import.rv_unlisted_lede"),
+      <Unlisted
+        codes={doubt.codes}
+        onDone={(placed) => {
+          const next = { ...state, placed: true };
+          // The rows are read again under their new prices.
+          if (placed) void onAnswer.change(rowsOf(batch), next);
+          else onAnswer.settle(next);
+        }}
+        rows={batch.importable}
+      />,
     );
 
   return frame(

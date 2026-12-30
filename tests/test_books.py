@@ -74,6 +74,8 @@ LEFT_OUT = {
     "/v1/earnings/feed/{token}/calendar.ics": "a calendar link's secret token",
     "/v1/import/sample": "a platform's sample file, not the book",
     "/v1/import/buy-dates": "one name and one price, asked by the import form",
+    "/v1/import/like": "one printed name, asked by the import form",
+    "/v1/import/progress": "a dict read; null unless a preview is running",
     "/v1/ticker/{symbol}/price-check": "one trade's day and price",
     "/v1/comparables": "market data for named tickers",
     "/v1/market/profiles": "market data for named tickers",

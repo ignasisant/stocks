@@ -90,6 +90,32 @@ def test_a_nonsense_hop_count_does_not_break_the_read(monkeypatch):
     assert server.client_ip(r) == "203.0.113.7"
 
 
+def test_behind_cloudflare_the_client_is_the_visitor_it_names(monkeypatch):
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", "1")
+    for edge in ("172.68.10.20", "2400:cb00:12::1"):
+        for visitor in ("203.0.113.7", "2001:db8::7"):
+            r = _request({"x-forwarded-for": f"{visitor}, {edge}",
+                          "cf-connecting-ip": visitor})
+            assert server.client_ip(r) == visitor
+
+
+def test_a_cloudflare_header_from_anywhere_else_is_ignored(monkeypatch):
+    # The run.app URL answers without Cloudflare, so anyone can type both the
+    # header and an edge address in front of the entry the frontend appends.
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", "1")
+    r = _request({"x-forwarded-for": "172.68.10.20, 203.0.113.7",
+                  "cf-connecting-ip": "198.51.100.1"})
+    assert server.client_ip(r) == "203.0.113.7"
+
+
+def test_an_edge_that_names_nobody_is_counted_as_itself(monkeypatch):
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", "1")
+    edge = "172.68.10.20"
+    for headers in ({}, {"cf-connecting-ip": ""}, {"cf-connecting-ip": "junk"}):
+        r = _request({"x-forwarded-for": edge, **headers})
+        assert server.client_ip(r) == edge
+
+
 # ---------------------------------------------------------------- throttling
 
 
@@ -135,3 +161,15 @@ def test_a_broken_limiter_lets_traffic_through(client, monkeypatch):
     monkeypatch.setattr(ratelimit, "allow",
                         lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("boom")))
     assert _get(client).status_code == 200
+
+
+def test_visitors_sharing_a_cloudflare_edge_do_not_share_a_budget(client):
+    def visit(visitor):
+        return client.get("/", headers={
+            "x-forwarded-for": f"{visitor}, 172.68.10.20",
+            "cf-connecting-ip": visitor})
+
+    for _ in range(server.CLIENT_MAX_DOCS):
+        visit("203.0.113.7")
+    assert visit("203.0.113.7").status_code == 429
+    assert visit("203.0.113.8").status_code == 200

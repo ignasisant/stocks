@@ -88,9 +88,13 @@ class Income:
                    + (f" ({p(y.withheld / y.gross, 1)})" if y.gross else "")
                    + f", net received {money(y.net)}")
             if self.spanish:
-                row += (f"; double-taxation credit (art. 80 LIRPF, capped at the "
-                        f"15% treaty rate) {money(y.creditable)}, refundable "
-                        f"only from the source country {money(y.reclaimable)}")
+                row += (f"; double-taxation credit (art. 80 LIRPF, capped at "
+                        f"each country's treaty rate) {money(y.creditable)}, "
+                        "refundable only from the source country "
+                        f"{money(y.reclaimable)}")
+                if (home := y.withheld - y.creditable - y.reclaimable) > 0.005:
+                    row += (f"; {money(home)} of the withholding is Spain's own, a "
+                            "payment on account of the IRPF, not a foreign tax")
             if y.payers and n_th < YEARS:
                 row += "; largest payers " + ", ".join(
                     f"{t} {money(g)}" for t, g in y.payers)
@@ -113,9 +117,10 @@ class Income:
             "\n\n---\nThe reader's own dividends, from the payments in their "
             "ledger (the figures of Portfolio's Dividends tab, "
             f"portfolio/dividends), in {self.currency} at each pay "
-            "date's rate. The ledger records the tax withheld abroad; any "
-            "withholding their own country takes on top is not in it. A year not "
-            "listed has none booked. Asked how many or how much in dividends "
+            "date's rate. The ledger records the tax withheld at source; any "
+            "withholding their own country takes on top of a foreign one is "
+            "not in it. A year not listed has none booked. Asked how many or "
+            "how much in dividends "
             "(\"cuántos dividendos he cobrado\"), the answer is the money, "
             "gross and net; the number of payments only goes beside it. Answer "
             "from these figures, and say they come from what was imported:\n"

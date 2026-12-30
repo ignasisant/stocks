@@ -9,9 +9,8 @@
  * be called wrong unasked (`Rename`).
  *
  * Either way the reader confirms the ticker or names the company it really
- * was and picks its line — the venue picker's search (`Lines`): each line
- * priced on the day of the latest fill, only one that closed near the fills
- * usable. The server checks the line again and records the answer; nothing is
+ * was: picked from the ones that fit (`Suggest`), or searched for by name
+ * (`Lines`), only a line that closed near the fills usable. The server checks the line again and records the answer; nothing is
  * written until the commit, which sends the rows as corrected (`fixes.ts`).
  */
 
@@ -25,7 +24,7 @@ import type { Fix } from "./fixes";
 import { tradedAs } from "./lines";
 import type { Traded } from "./lines";
 import { useVocabulary } from "./text";
-import { Lines } from "./Venues";
+import { Suggest } from "./Suggest";
 
 type Answer = (fix: Fix) => void;
 
@@ -89,9 +88,8 @@ function Search({
   const t = useT();
   const { currency, fills } = traded;
   return (
-    <Lines
+    <Suggest
       code={code}
-      first={null}
       label={t("import.ticker_query", { code })}
       onUse={async (symbol) => {
         await answerTicker(code, currency, fills, symbol, why);

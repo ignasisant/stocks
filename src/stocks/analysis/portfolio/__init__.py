@@ -37,6 +37,7 @@ from stocks.analysis.portfolio.flows import (
     Mismatch,
     Sleeve,
     ToBaseFn,
+    cash_flows,
     complete_download,
     flow_matched_curves,
     flow_series,
@@ -44,7 +45,10 @@ from stocks.analysis.portfolio.flows import (
     injected_vs_value,
     mismatches,
     money_weighted_return,
+    paid_on,
+    paid_out,
     plausible_closes,
+    printed_factors,
     project_sleeves,
     shares_frame,
     sleeve_stats,
@@ -73,6 +77,7 @@ from stocks.analysis.portfolio.stats import (
     returns_frame,
     risk_shares,
     samples_per_year,
+    session_returns,
     top_n_weight,
     weights_from_holdings,
 )
@@ -108,6 +113,7 @@ __all__ = [
     "benchmark_changes",
     "beta",
     "book_history",
+    "cash_flows",
     "complete_download",
     "correlation_matrix",
     "cumulative_returns",
@@ -122,6 +128,7 @@ __all__ = [
     "fx_share",
     "hhi",
     "historical_var",
+    "session_returns",
     "holdings_from_positions",
     "index_change",
     "injected_series",
@@ -138,7 +145,11 @@ __all__ = [
     "mismatches",
     "money_change",
     "money_weighted_return",
+    "paid_on",
+    "paid_out",
     "plausible_closes",
+    "price_only",
+    "printed_factors",
     "portfolio_returns",
     "position_table",
     "position_value_frames",
@@ -253,10 +264,32 @@ def load_closes(
 HELD_ACTIONS = ("buy", "sell", *transfers.TRANSFERS, MERGER_IN, MERGER_OUT)
 
 
+def _load_both(
+    tickers: list[str], period: str, currencies: dict[str, str]
+) -> tuple[dict[str, pd.Series], dict[str, pd.Series]]:
+    """(adjusted closes, `printed_factors`) from one unadjusted download."""
+    from stocks.data.fetch import fetch_many
+
+    frames = fetch_many(
+        tickers, period=period, auto_adjust=False, currencies=currencies
+    )
+    printed: dict[str, pd.Series] = {}
+    adjusted: dict[str, pd.Series] = {}
+    for ticker, df in frames.items():
+        raw = df["Close"].dropna() if "Close" in df else pd.Series(dtype=float)
+        if raw.empty:
+            continue
+        printed[ticker] = raw.rename(ticker)
+        adj = df["Adj Close"].dropna() if "Adj Close" in df else raw
+        adjusted[ticker] = (adj if not adj.empty else raw).rename(ticker)
+    return adjusted, printed_factors(printed, adjusted)
+
+
 def book_history(
     transactions,
     base: str = "EUR",
     closes: dict[str, pd.Series] | None = None,
+    factors: dict[str, pd.Series] | None = None,
 ) -> tuple[pd.DataFrame, pd.Series, list[str]]:
     """Full-span daily history of one book: injected vs value, TWR, unpriced.
 
@@ -268,13 +301,16 @@ def book_history(
 
     `closes` lets a caller hand in a price download it already holds — the web
     app shares one across the Home glance and the Portfolio page. Left out, the
-    prices are fetched here, keyed on the ledger's own span.
+    prices are fetched here, keyed on the ledger's own span. `factors` goes
+    with it (`printed_factors`): what turns those adjusted closes back into
+    the prices that traded and the dividends paid between them.
 
     Returns (frame, twr, missing):
 
-    * frame — columns injected/value/pnl_pct, indexed daily (injected_vs_value)
+    * frame — columns injected/value/pnl_pct/paid, indexed daily
+      (injected_vs_value)
     * twr — daily time-weighted returns, flow-adjusted, so deposits and
-      withdrawals do not read as performance
+      withdrawals do not read as performance, dividends included
     * missing — held names with no usable price series, carried at cost in the
       value path. The caller has to disclose them: a total that quietly drops
       part of the book is a lie in smaller print.
@@ -296,7 +332,7 @@ def book_history(
     if closes is None:
         months = max(1, (pd.Timestamp.today() - pd.Timestamp(first)).days // 30 + 1)
         traded_in = transfers.traded_in(held, ("buy", "sell", MERGER_IN))
-        closes = load_closes(tickers, period=f"{months}mo", currencies=traded_in)
+        closes, factors = _load_both(tickers, f"{months}mo", traded_in)
     closes = {t: s for t, s in closes.items() if t in set(tickers)}
     # The closes convert at their listing's rate, the cash at the trade's —
     # so the FX paths are the union of both (stocks.data.listing).
@@ -306,13 +342,16 @@ def book_history(
         for ccy in {t.currency for t in held} | {u[0] for u in units.values()}
         if ccy != base
     }
-    hist = injected_vs_value(ledger, closes, fx, base=base, units=units)
+    hist = injected_vs_value(
+        ledger, closes, fx, base=base, units=units, factors=factors
+    )
     if hist.empty:
         twr = pd.Series(dtype=float)
     else:
         # No ticker filter on the flows: unpriced names are carried at cost in
         # the value path, so their buys and sells must offset those value jumps.
-        twr = time_weighted_returns(hist["value"], flow_series(ledger, base=base))
+        flows = cash_flows(flow_series(ledger, base=base), hist)
+        twr = time_weighted_returns(hist["value"], flows)
         _audit_twr(twr)
     unpriced = sorted({t for t in tickers if t not in closes})
     if unpriced:
@@ -725,13 +764,24 @@ def value_weights(tbl: pd.DataFrame) -> pd.Series:
     """
     if tbl.empty or "value" not in tbl:
         return pd.Series(dtype=float, index=tbl.index)
-    priced = tbl["value"].notna()
-    total = float(tbl.loc[priced, "value"].sum())
-    if "cost" in tbl:
-        total += float(tbl.loc[~priced, "cost"].sum())
+    total = book_total(tbl)
     if not total:
         return pd.Series(float("nan"), index=tbl.index)
     return tbl["value"] / total
+
+
+def book_total(tbl: pd.DataFrame) -> float:
+    """What `value_weights` divides by: the priced rows' market value plus the
+    unpriced rows' cost. Anything that sizes a position against the book
+    divides by this, or it disagrees with the weight the Home page shows."""
+    if tbl.empty or "value" not in tbl:
+        return 0.0
+    value = pd.to_numeric(tbl["value"], errors="coerce")
+    total = float(value.sum())
+    if "cost" in tbl:
+        cost = pd.to_numeric(tbl["cost"], errors="coerce")
+        total += float(cost[value.isna()].sum())
+    return total
 
 
 def fx_frame(currencies, index: pd.Index, base: str = "EUR") -> dict[str, pd.Series]:
@@ -1032,11 +1082,11 @@ def money_change(hist: pd.DataFrame | None, days: int) -> tuple[float, float] | 
     """(gain, pct) of the book over ~`days` calendar days, on its own money.
 
     The gain is the value's move less the money put in or taken out over the
-    window; the pct is that gain over the money at stake (`_at_stake`). How
-    much was in the book, and when, is the whole point: a good month on
-    5,000 € is not a good month on 100,000 €. `index_change` reads an index on
-    exactly this money, so the two are comparable. Anchored as
-    `basket_change`; None when `hist` does not cover the window.
+    window, plus the dividends paid in it; the pct is that gain over the money
+    at stake (`_at_stake`). How much was in the book, and when, is the whole
+    point: a good month on 5,000 € is not a good month on 100,000 €.
+    `index_change` reads an index on exactly this money, so the two are
+    comparable. Anchored as `basket_change`; None when `hist` does not cover the window.
     """
     if hist is None or len(hist) < 2:
         return None
@@ -1051,12 +1101,28 @@ def money_change(hist: pd.DataFrame | None, days: int) -> tuple[float, float] | 
     flows = injected.diff().fillna(0.0)
     put_in = injected.loc[end] - injected.loc[start]
     gain = float(value.loc[end] - value.loc[start] - put_in)
+    gain += _paid_between(hist, start, end)
     stake = _at_stake(value, flows, start, end)
     return gain, gain / stake if stake else 0.0
 
 
+def _paid_between(hist: pd.DataFrame, start, end) -> float:
+    paid = _naive_index(paid_out(hist))
+    return float(paid[(paid.index > start) & (paid.index <= end)].sum())
+
+
+def price_only(symbol: str) -> bool:
+    """Whether `symbol` is an index level (`^IBEX`), which leaves its companies'
+    dividends out, rather than a fund whose adjusted closes carry them."""
+    return symbol.startswith("^")
+
+
 def same_money(
-    hist: pd.DataFrame | None, closes: pd.Series | None, start=None
+    hist: pd.DataFrame | None,
+    closes: pd.Series | None,
+    start=None,
+    *,
+    dividends: bool = True,
 ) -> pd.Series | None:
     """What the book's own money would be worth in an index, day by day.
 
@@ -1068,6 +1134,11 @@ def same_money(
     market, and a time-weighted return ignores how much money was in at each
     moment. `closes` in the book's currency. None when the index does not
     cover the window.
+
+    The dividends the book was paid are cash out of both on the same days:
+    the book's value fell by them, and `closes` are a total return. Pass
+    `dividends=False` for an index that is a bare price level (`price_only`):
+    it is then read price against price.
     """
     if hist is None or hist.empty or closes is None or closes.dropna().empty:
         return None
@@ -1082,6 +1153,8 @@ def same_money(
     if price.isna().any() or not (price > 0).all():
         return None
     flows = injected.reindex(days).diff()
+    if dividends:
+        flows = flows - _naive_index(paid_out(hist)).reindex(days).fillna(0.0)
     flows.iloc[0] = value.loc[days[0]]
     units = (flows / price).cumsum()
     return units * price
@@ -1106,6 +1179,7 @@ def index_change(
         return None
     put = injected.loc[end] - injected.loc[start]
     gain = float(shadow.iloc[-1] - shadow.iloc[0] - put)
+    gain += _paid_between(hist, start, end)
     stake = _at_stake(value, injected.diff().fillna(0.0), start, end)
     return gain, gain / stake if stake else 0.0
 
@@ -1223,11 +1297,17 @@ def analyze(
     holdings = holdings if holdings is not None else load_watchlist()
     tickers = [h.ticker for h in holdings]
     # Watchlist + benchmarks in one bulk download.
-    all_closes = load_closes([*tickers, *benchmarks], period=period)
+    # One clock for every series: histories arrive stamped in their exchange's
+    # zone or in none, and a closed day is only told from a traded one, and a
+    # benchmark only lined up with the book, once they share their dates.
+    all_closes = {
+        t: _naive_index(s)
+        for t, s in load_closes([*tickers, *benchmarks], period=period).items()
+    }
     closes = {t: s for t, s in all_closes.items() if t in set(tickers)}
     latest = {t: float(s.iloc[-1]) for t, s in closes.items()}
     weights = weights_from_holdings(holdings, latest)
-    returns = returns_frame(closes)
+    returns = returns_frame(closes, closed_days=True)
     port = portfolio_returns(returns, weights)
     bench_returns = {
         b: all_closes[b].pct_change().iloc[1:] for b in benchmarks if b in all_closes

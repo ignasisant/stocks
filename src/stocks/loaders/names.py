@@ -161,9 +161,7 @@ def listing_names(symbols: list[str]) -> dict[str, str]:
             cold.append(symbol)
     if cold:
         found = names(cold)
-        if len(_LISTING_NAMES) + len(found) > _LISTING_NAMES_CAP:
-            _LISTING_NAMES.clear()
-        _LISTING_NAMES.update(found)
+        learn_names(found)
         out.update(found)
     return out
 
@@ -171,6 +169,25 @@ def listing_names(symbols: list[str]) -> dict[str, str]:
 def learned_name(symbol: str) -> str | None:
     """A name `listing_names` already found, without asking anybody."""
     return _LISTING_NAMES.get(symbol)
+
+
+def learn_names(found: dict[str, str]) -> None:
+    """Keep the names a search has just printed beside their symbols."""
+    if len(_LISTING_NAMES) + len(found) > _LISTING_NAMES_CAP:
+        _LISTING_NAMES.clear()
+    _LISTING_NAMES.update({symbol: name for symbol, name in found.items() if name})
+
+
+def relabelled() -> None:
+    """A code has just been given its line: what every label resolves to, is
+    called and is drawn with is asked again.
+
+    Without it the code keeps the bare face it had before the pick for the
+    rest of the day. Rare and cheap (each is dict reads and a stat), so all of
+    it goes rather than one key.
+    """
+    for memo in (display_symbol, _company_name, logo):
+        memo.cache_clear()  # ty: ignore[missing-attribute]
 
 
 @ttl_cache(_IDENTITY_TTL, max_entries=512)

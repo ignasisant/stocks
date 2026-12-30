@@ -117,6 +117,7 @@ class Result:
     # When the move asked about began (`market.move_since`), set by
     # `for_the_day`; "" when no quote said.
     since: str = ""
+    calendar: bool = False  # the app's own copy of a bank's meeting dates
 
     @property
     def dated(self) -> str:
@@ -126,6 +127,8 @@ class Result:
         "published 2026-11-17" and a rule, a small model still named an
         undated page as the cause of the day's move (repro 2026-12-03). A page
         from before the move began is labelled background outright."""
+        if self.calendar:
+            return "official calendar, current; never the cause of a move"
         if not self.published:
             return "no date found: background only"
         if self.before_move:
@@ -180,7 +183,8 @@ class Result:
     def background(self) -> bool:
         """Undated, from before the move began, or an opinion piece: never
         the move's cause."""
-        return not self.published or self.before_move or self.outlook
+        return (self.calendar or not self.published or self.before_move
+                or self.outlook)
 
     @property
     def body(self) -> str:
@@ -427,6 +431,63 @@ _READ: _Kept[str] = _Kept(ttl_s=60 * 60, size=128)
 _DAY: _Kept[str] = _Kept(ttl_s=60 * 60, size=128)  # url -> published day
 
 
+# Which bank a query names, and whether it asks about its meetings. The app
+# holds both calendars (`data/macro_calendar.py`); left to the web, "¿cuándo es
+# la próxima reunión de la Fed?" got three different wrong dates in the prod
+# evals of 2026-10-29 to 11-03, and no date at all on 12-29 with the search
+# throttled.
+_BANK_RES = {
+    "fed": re.compile(r"\bfed\b|\bfomc\b|\bfederal reserve\b|"
+                      r"\breserva federal\b", re.IGNORECASE),
+    "ecb": re.compile(r"\becb\b|\bbce\b|\beuropean central bank\b|"
+                      r"\bbanco central europeo\b|\bbanca centrale europea\b",
+                      re.IGNORECASE),
+}
+_MEETING_RE = re.compile(
+    r"\bmeet(?:s|ings?)?\b|\bcalendar|\bschedule|\breuni[oó]n|\breuniones\b|"
+    r"\bse re[uú]nen?\b|\briunion[ei]\b|\b(?:next|upcoming) (?:rate )?decision|"
+    r"\bpr[oó]xima decisi[oó]n|\bprossima decisione", re.IGNORECASE)
+# BCE is also a listed company (BCE Inc.), with dates of its own.
+_COMPANY_DATE_RE = re.compile(
+    r"dividend|earnings|resultados|\bstock\b|\bshares?\b|\bacci[oó]n|\bbce inc",
+    re.IGNORECASE)
+_BANK_NAMES = {"fed": "Federal Reserve (FOMC)", "ecb": "European Central Bank"}
+
+
+def bank_calendars(queries: list[str]) -> list[Result]:
+    """The meeting calendar of each central bank a query asks the dates of,
+    as a page already read. Empty once a calendar has run out."""
+    from datetime import timedelta
+
+    from stocks.chat import clock
+    from stocks.data import macro_calendar as cal
+
+    out: list[Result] = []
+    for bank, named in _BANK_RES.items():
+        if not any(named.search(q) and _MEETING_RE.search(q)
+                   and not _COMPANY_DATE_RE.search(q) for q in queries):
+            continue
+        day = clock.today()
+        following = cal.next_decision(bank, day)
+        if following is None:
+            continue
+        lines = ["The official calendar, as the app keeps it: for the meeting "
+                 "dates, these over any other page's. It says when each decision "
+                 "is, not what was decided.",
+                 f"- next decision: {following.isoformat()} (the second day of a "
+                 "two-day meeting that opens on "
+                 f"{(following - timedelta(days=1)).isoformat()})"]
+        after = [d.isoformat() for d in cal.DECISIONS[bank] if d > following][:3]
+        if after:
+            lines.append(f"- then: {', '.join(after)}")
+        if last := cal.last_decision(bank, day):
+            lines.append(f"- last decision: {last.isoformat()}")
+        out.append(Result(f"{_BANK_NAMES[bank]}: meeting calendar",
+                          cal.SOURCES[bank], "", text="\n".join(lines),
+                          published=cal.READ_ON, calendar=True))
+    return out
+
+
 def _query_key(q: str) -> str:
     return " ".join(q.lower().split())
 
@@ -437,11 +498,15 @@ def search(queries: list[str], read_limit: int = READ_PAGES) -> list[Result]:
     Per-query failures are skipped (DDG throttles cloud IPs now and then, like
     Yahoo does); a dead ddgs install or a total failure returns []. With
     `read_limit`, that many top hits are also opened and their article text
-    kept, so the model quotes the page rather than the search snippet."""
+    kept, so the model quotes the page rather than the search snippet.
+
+    A central bank's meeting dates come first, from the app's own calendar
+    (`bank_calendars`), whether or not DuckDuckGo answered."""
     if not queries or not available():
         return []
+    known = bank_calendars(queries)
     out: list[Result] = []
-    seen: set[str] = set()
+    seen: set[str] = {r.url for r in known}
     try:
         from ddgs import DDGS
 
@@ -476,8 +541,8 @@ def search(queries: list[str], read_limit: int = READ_PAGES) -> list[Result]:
     if doors:
         obs.event("chat.web.front_doors_dropped", n=len(doors))
         out = [r for r in out if r not in doors]
-    out = relevant(out, queries)[:MAX_RESULTS]
-    return read_pages(out, read_limit) if read_limit > 0 else out
+    out = relevant(out, queries)[:MAX_RESULTS - len(known)]
+    return known + (read_pages(out, read_limit) if read_limit > 0 else out)
 
 
 # --------------------------------------------------------- relevance
@@ -486,7 +551,12 @@ def search(queries: list[str], read_limit: int = READ_PAGES) -> list[Result]:
 _FILLER = frozenset(
     "stock stocks share shares price prices news today why what how the and "
     "for with from this that stock's sube baja hoy porque por qué que como "
-    "cotización acciones accion acción noticias analysis análisis".split()
+    "cotización acciones accion acción noticias analysis análisis "
+    # Small words a follow-up is made of. "Quality against price this one",
+    # asked about ADBE, let two Dragon Ball pages in (prod 2026-12-29).
+    "one ones against versus than its are was "
+    "esta este esto esa ese eso contra sobre para con una uno unos unas los "
+    "las del questa questo contro per una uno".split()
 )
 _WORD = re.compile(r"[^\W_]{3,}")
 

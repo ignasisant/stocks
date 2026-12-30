@@ -9,7 +9,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Surface, numeric, tradeImpact, typedPrice, type A2uiMessage } from "./a2ui";
+import { numeric } from "../shell/numbers";
+import { Surface, tradeImpact, typedPrice, type A2uiMessage } from "./a2ui";
 
 beforeEach(() => {
   vi.stubGlobal("window", {

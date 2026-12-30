@@ -46,7 +46,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from stocks import obs
+from stocks import llm, obs
 from stocks.data import crypto, named_funds
 from stocks.llm import structured
 from stocks.portfolio import instruments, lexicon, platforms, upload_guard
@@ -120,6 +120,8 @@ def _ask(provider: Provider, api_key: str, fn: str, system: str,
 
 def _send(provider: Provider, api_key: str, system: str, content: str) -> str:
     """One call with a prompt that is already complete."""
+    if llm.time_left() <= 0:  # a long file's next page, after the reader left
+        raise ProviderUnavailable("the time given to this read ran out")
     try:
         return provider.complete(
             api_key, _model(provider), system,
@@ -602,6 +604,12 @@ _HEADER_SCAN = 60
 # European and US number shapes, told apart by which separator comes last.
 _EU_NUMBER = re.compile(r"^\d{1,3}(\.\d{3})*,\d+$")
 _US_NUMBER = re.compile(r"^\d{1,3}(,\d{3})*\.\d+$")
+# One separator and exactly three digits after it: "1.000" is a thousand in
+# Madrid and one in New York, so the cell says nothing about the file.
+_EITHER_NUMBER = re.compile(r"^[1-9]\d{0,2}[.,]\d{3}$")
+# The same separator twice can only be grouping ("1.234.567", "1,234,567").
+_EU_GROUPED = re.compile(r"^\d{1,3}(\.\d{3}){2,}$")
+_US_GROUPED = re.compile(r"^\d{1,3}(,\d{3}){2,}$")
 
 # A symbol column's cells: short, no spaces, not a number. Loose on purpose —
 # it only has to beat the other columns of the same file.
@@ -694,15 +702,28 @@ def _sniff_separators(
     columns sniffed stays the set the mapping named.
     """
     european = american = 0
+    comma = dot = 0  # cells that read either way, by the separator they use
     for row in rows:
         for i in indexes:
             if i is None or i >= len(row):
                 continue
             cell = _MONEY_JUNK.sub("", row[i]).strip("()+-")
-            if _EU_NUMBER.match(cell):
+            if _EITHER_NUMBER.match(cell):
+                # Counted with the rest, it tied a Spanish file ("1.000" shares
+                # at "4,5") and the tie read it as American: one share at no
+                # price. It speaks only when nothing surer does, below.
+                if "," in cell:
+                    comma += 1
+                else:
+                    dot += 1
+            elif _EU_NUMBER.match(cell) or _EU_GROUPED.match(cell):
                 european += 1
-            elif _US_NUMBER.match(cell):
+            elif _US_NUMBER.match(cell) or _US_GROUPED.match(cell):
                 american += 1
+    if european == american == 0:
+        # Nothing but "4,125" or "1.234": the separator is taken as the
+        # decimal, as it always was (a price or a coin count to three places).
+        european, american = comma, dot
     if european > american:
         return ",", "."
     if american > european:
@@ -2190,6 +2211,10 @@ def _resolve_symbols(result: ParseResult, provider: Provider,
         return
     for tx in result.transactions:
         if ticker := mapping.get(tx.ticker):
+            if " " in tx.ticker.strip():
+                # The company's own words: what the right line is searched by
+                # when the prices say the model named another one.
+                result.names.setdefault(ticker, tx.ticker)
             tx.ticker = ticker
 
 

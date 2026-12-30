@@ -494,10 +494,12 @@ _LATE = pd.Timedelta(days=7)
 class Book:
     """The reader's book as `build` races it, in its own currency: what it was
     worth each day (`loaders.history`) and the cash that went in or out
-    (`flow_series`), the two Asignación's curves are read off."""
+    (`flow_series`), the two Asignación's curves are read off; `paid`, the
+    dividends it was paid each day."""
 
     value: pd.Series
     flows: pd.Series
+    paid: pd.Series | None = None
 
 
 def book_days(value: pd.Series, window: str,
@@ -531,7 +533,7 @@ def book_for(db, base: str) -> Callable[[], Book | None]:
 
     def fetch() -> Book | None:
         from stocks import loaders
-        from stocks.analysis.portfolio import flow_series
+        from stocks.analysis.portfolio import flow_series, paid_out
 
         path = str(db)
         if not Path(path).exists():
@@ -541,7 +543,7 @@ def book_for(db, base: str) -> Callable[[], Book | None]:
         if hist is None or "value" not in hist:
             return None
         flows = flow_series(loaders.ledger_state(path, mtime, base).txs, base=base)
-        return Book(hist["value"], flows)
+        return Book(hist["value"], flows, paid_out(hist))
 
     return fetch
 
@@ -554,13 +556,13 @@ def race(book: Book, axis: pd.DatetimeIndex,
     whose closes open more than `_LATE` after the book's first day races from
     its own first day instead; one with no close on the axis is left out.
     Days with nothing in are dropped."""
-    from stocks.analysis.portfolio import flow_matched_curves
+    from stocks.analysis.portfolio import flow_matched_curves, price_only
     from stocks.frames import naive_dates
 
     def level(path: pd.Series) -> pd.Series:
         return (100 * (1 + path)).dropna()
 
-    _invested, mine, _ = flow_matched_curves(book.value, book.flows, axis, {})
+    _invested, mine, _ = flow_matched_curves(book.value, book.flows, axis, {}, book.paid)
     out: dict[str, pd.Series] = {}
     for symbol, series in closes.items():
         series = series.dropna()
@@ -574,7 +576,8 @@ def race(book: Book, axis: pd.DatetimeIndex,
             continue
         on = series.reindex(series.index.union(lane)).ffill().reindex(lane).bfill()
         _inv, _book, shadows = flow_matched_curves(
-            book.value, book.flows, lane, {symbol: on / on.shift() - 1})
+            book.value, book.flows, lane, {symbol: on / on.shift() - 1},
+            None if price_only(symbol) else book.paid)
         drawn = level(shadows[symbol])
         if len(drawn) >= 2:
             out[symbol] = drawn
