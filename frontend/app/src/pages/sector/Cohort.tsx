@@ -13,6 +13,7 @@
  * ranking opens on the most expensive company in the sector.
  */
 
+import { NumberInput } from "../../ui/NumPad";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { useT } from "../../shell/i18n";
 import { Link } from "../../shell/router";
@@ -445,7 +446,7 @@ export function Cohort({
 
         <p className="ag-sec-label">{t("sector.filters_caption")}</p>
         {/* Typing a threshold switches its screen on. */}
-        <div className="ag-sec-line">
+        <div className="ag-sec-line" data-pad-form="">
           {offered.map((screen) => (
             <label
               className={
@@ -457,9 +458,7 @@ export function Cohort({
               <span>
                 {labels.metric(screen.metric)} {screen.kind === "max" ? "≤" : "≥"}
               </span>
-              <input
-                type="text"
-                inputMode="decimal"
+              <NumberInput
                 value={thresholds[screen.metric] ?? screen.value}
                 aria-label={`${labels.metric(screen.metric)}${isPercent(screen.metric) ? " (%)" : ""}`}
                 onChange={(event) => {

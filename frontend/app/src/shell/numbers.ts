@@ -46,3 +46,45 @@ export function num(value: number, digits = 2, lang = current): string {
     maximumFractionDigits: digits,
   }).format(value);
 }
+
+/**
+ * Whether `text` may stand in a number field while it is typed: digits and one
+ * decimal mark, comma or point ("26,51" as a Spanish reader writes it). A
+ * letter never gets as far as the draft.
+ */
+export const numeric = (text: string) => /^\d*(?:[.,]\d*)?$/.test(text);
+
+/** A typed amount as a number, comma or point as the decimal mark; NaN if not one. */
+export function amount(text: string): number {
+  const clean = text.trim().replace(",", ".");
+  return clean === "" || clean === "." || !numeric(clean) ? Number.NaN : Number(clean);
+}
+
+/** The language's own decimal mark: "," in Spanish and Italian, "." in English. */
+export function decimalMark(lang = current): string {
+  return (
+    formatter(lang, { minimumFractionDigits: 1 })
+      .formatToParts(1.5)
+      .find((part) => part.type === "decimal")?.value ?? "."
+  );
+}
+
+/**
+ * `value` as a reader would type it: no grouping, their mark, and never an
+ * exponent. Ten decimals, the most a ledger row keeps: a sale of "all" rounded
+ * any shorter can be more than is held, and is refused.
+ */
+export function typed(value: number, digits = 10, lang = current): string {
+  // `toFixed` spells out the binary error of a large one: 1234567.8899999999.
+  const short = String(value);
+  const fits = /^\d+(?:\.(\d+))?$/.exec(short);
+  const plain =
+    fits && (fits[1] ?? "").length <= digits ? short : value.toFixed(digits);
+  const [whole, part = ""] = plain.split(".");
+  const kept = part.replace(/0+$/, "");
+  return kept ? whole + decimalMark(lang) + kept : whole!;
+}
+
+/** A price to type: cents, or four figures of one under a unit of money. */
+export const typedPrice = (value: number) =>
+  value < 1 ? typed(Number(value.toPrecision(4))) : typed(value, 2);

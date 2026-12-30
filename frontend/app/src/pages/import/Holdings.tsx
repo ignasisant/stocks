@@ -13,6 +13,7 @@
  * statement's, handed the dated lines as its rows.
  */
 
+import { NumberInput } from "../../ui/NumPad";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { ApiError } from "../../shell/api";
@@ -180,7 +181,7 @@ function HoldingLine({
         />
       )}
 
-      <div className="im-hold-fields">
+      <div className="im-hold-fields" data-pad-form="">
         {unnamed && (
           <label className="im-hold-field im-hold-coded">
             <span className="im-fine">{t("import.hold_code")}</span>
@@ -205,12 +206,10 @@ function HoldingLine({
         <label className="im-hold-field">
           <span className="im-fine">{t("import.hold_price")}</span>
           <span className="im-hold-money">
-            <input
+            <NumberInput
               aria-describedby={`${id}-money-error ${id}-days`}
               aria-invalid={wrong.price !== null}
-              autoComplete="off"
               className="im-input im-hold-price"
-              inputMode="decimal"
               onChange={(event) => {
                 onChange({ price: event.target.value });
                 setAsked({ state: "idle" });
@@ -243,6 +242,7 @@ function HoldingLine({
         </label>
         <button
           className="im-btn im-btn-outline"
+          data-pad-submit=""
           disabled={
             price === null ||
             uncoded ||

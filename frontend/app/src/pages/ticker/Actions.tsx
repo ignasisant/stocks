@@ -27,6 +27,7 @@ import {
 import { createPortal } from "react-dom";
 import { Glyph } from "../../ui/Glyph";
 import { useLang, useT } from "../../shell/i18n";
+import { amount, numeric, typed as asTyped, typedPrice } from "../../shell/numbers";
 import { useMobile } from "../../shell/useMobile";
 import { usePresence, useSwipeDismiss } from "../../shell/useSheet";
 import {
@@ -34,9 +35,19 @@ import {
   type ChecklistLine,
   type JournalEntry,
 } from "../../ui/Journal";
+import { NumberInput } from "../../ui/NumPad";
 import type { RuleQuote } from "../../ui/ruleReading";
 import { checklistLines } from "../../ui/holdingReads";
-import { complete, draft, duplicateAt, payload, summary } from "./alerts";
+import {
+  complete,
+  draft,
+  duplicateAt,
+  payload,
+  quickValues,
+  quickWindows,
+  reading,
+  summary,
+} from "./alerts";
 import {
   follow,
   getAlertTypes,
@@ -128,20 +139,37 @@ function TagEditor({
   );
 }
 
+type Typed = { value: string; window: string };
+const BLANK: Typed = { value: "", window: "" };
+
+/** The form's own defaults as text; a price has none, so its field opens empty. */
+function prefill(form: AlertForm): Typed {
+  const rule = draft(form);
+  const value = form.field ? rule[form.field] : null;
+  return {
+    value: value ? asTyped(value) : "",
+    window: rule.window ? String(rule.window) : "",
+  };
+}
+
 function AlertEditor({
   ticker,
+  price = null,
   rules,
   forms,
   onRules,
 }: {
   ticker: string;
+  /** The live price, in the unit the alert is checked in; null before a quote. */
+  price?: number | null;
   rules: AlertRule[];
   forms: AlertForm[];
   onRules: (next: AlertRule[]) => void;
 }) {
   const t = useT();
   const [type, setType] = useState("");
-  const [drafted, setDrafted] = useState<AlertRule | null>(null);
+  // The figures as typed, not as numbers: "12," on its way to 12,5 is neither.
+  const [typed, setTyped] = useState<Typed>(BLANK);
   // Set by "Add" and cleared by the next edit: the draft then equals the rule
   // it just made, and the line under the button says "added", not "repeat".
   const [added, setAdded] = useState(false);
@@ -151,15 +179,20 @@ function AlertEditor({
     const first = forms[0];
     if (type || !first) return;
     setType(first.type);
-    setDrafted(draft(first));
+    setTyped(prefill(first));
   }, [forms, type]);
 
   const form = forms.find((one) => one.type === type);
-  const rule = drafted ?? (form ? draft(form) : null);
-
-  const set = (field: "price" | "pct" | "level" | "window", value: number) => {
-    if (!rule) return;
-    setDrafted({ ...rule, [field]: value });
+  const rule: AlertRule | null = form
+    ? {
+        type: form.type,
+        ...(form.field ? { [form.field]: amount(typed.value) } : {}),
+        ...(form.window !== null ? { window: amount(typed.window) } : {}),
+      }
+    : null;
+  const enter = (field: keyof Typed, text: string) => {
+    if (!numeric(text)) return;
+    setTyped({ ...typed, [field]: text });
     setAdded(false);
   };
 
@@ -215,7 +248,7 @@ function AlertEditor({
           setAdded(false);
           // A fresh draft per type: carrying the last one over would send a
           // price on a rule that reads a percentage.
-          setDrafted(next ? draft(next) : null);
+          setTyped(next ? prefill(next) : BLANK);
         }}
       >
         {forms.map((one) => (
@@ -228,37 +261,46 @@ function AlertEditor({
       {form?.field && rule ? (
         <>
           <p className="tk-editor-label">{t(`widgets.alert_${form.field}`)}</p>
-          <input
+          <NumberInput
             className="tk-field"
-            type="number"
-            inputMode="decimal"
             enterKeyHint="done"
             aria-label={t(`widgets.alert_${form.field}`)}
-            aria-describedby="tk-alert-status"
-            min={0}
-            max={form.field === "level" ? 100 : undefined}
-            value={rule[form.field] ?? 0}
-            onChange={(event) => set(form.field!, Number(event.target.value))}
+            aria-describedby="tk-alert-reading tk-alert-status"
+            placeholder={
+              form.field === "price" && price ? typedPrice(price) : undefined
+            }
+            step={1}
+            quick={quickValues(form, price, t)}
+            value={typed.value}
+            onChange={(event) => enter("value", event.target.value)}
           />
+          <p id="tk-alert-reading" className="tk-editor-help tk-alert-reading">
+            {reading(rule, price, t)}
+          </p>
         </>
       ) : null}
       {form && form.window !== null && rule ? (
         <>
           <p className="tk-editor-label">{t("widgets.alert_window")}</p>
-          <input
+          <NumberInput
             className="tk-field"
-            type="number"
-            inputMode="numeric"
             enterKeyHint="done"
+            whole
+            step={1}
             aria-label={t("widgets.alert_window")}
-            min={2}
-            value={rule.window ?? form.window}
-            onChange={(event) => set("window", Math.trunc(Number(event.target.value)))}
+            quick={quickWindows(form)}
+            value={typed.window}
+            onChange={(event) => enter("window", event.target.value)}
           />
         </>
       ) : null}
 
-      <button type="submit" className="tk-add" disabled={!ready}>
+      <button
+        type="submit"
+        className="tk-add"
+        data-pad-label={t("widgets.alert_add_short")}
+        disabled={!ready}
+      >
         {t("widgets.alert_add")}
       </button>
       {/* Why the button is off, or that it worked: said in place, never as
@@ -436,6 +478,7 @@ function MoreMenu({
       className={sheet ? "tk-more-sheet" : "tk-more-panel"}
       data-leaving={presence.leaving ? "" : undefined}
       data-view={showing}
+      data-pad-host=""
       onKeyDown={walk}
     >
       {sheet ? <span className="tk-grabber tk-more-drag" aria-hidden="true" /> : null}
@@ -699,6 +742,7 @@ export function Actions({
           which === "alerts" ? (
             <AlertEditor
               ticker={ticker}
+              price={quote?.price}
               rules={rules}
               forms={forms}
               onRules={writeAlerts}

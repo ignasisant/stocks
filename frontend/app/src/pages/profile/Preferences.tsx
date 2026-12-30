@@ -8,6 +8,8 @@
  * a connected app is revoked, and none of them is a setting.
  */
 
+import { NumberInput } from "../../ui/NumPad";
+import { amount, numeric, typed } from "../../shell/numbers";
 import { useState } from "react";
 import { get } from "../../shell/api";
 import { useT } from "../../shell/i18n";
@@ -68,45 +70,41 @@ function NumberField({
   disabled?: boolean;
 }) {
   const key = `pref-number:${draftKey}`;
-  const [draft, setDraft] = useState(() => readDraft<string>(key) ?? String(value));
+  const [draft, setDraft] = useState(() => readDraft<string>(key) ?? typed(value));
   const [shown, setShown] = useState(value);
   // The stored value changed under us (a save came back, or was refused and
   // rolled back): show what is stored, not what was typed at it.
   if (shown !== value) {
     setShown(value);
-    setDraft(String(value));
+    setDraft(typed(value));
     dropDraft(key);
   }
 
   const commit = () => {
     dropDraft(key);
-    const parsed = Number(draft);
-    if (draft.trim() === "" || Number.isNaN(parsed)) {
-      setDraft(String(value));
+    const parsed = amount(draft);
+    if (Number.isNaN(parsed)) {
+      setDraft(typed(value));
       return;
     }
     // A figure outside the field's own bounds snaps to the nearest one rather
     // than reaching the server to be refused with no word of why.
     const bounded = Math.min(max ?? parsed, Math.max(min ?? parsed, parsed));
-    if (bounded !== parsed) setDraft(String(bounded));
+    if (bounded !== parsed) setDraft(typed(bounded));
     if (bounded !== value) onCommit(bounded);
   };
 
   return (
     <span className="pr-chips">
-      <input
+      <NumberInput
         className="pr-input"
-        type="number"
-        inputMode="decimal"
-        autoComplete="off"
         enterKeyHint="done"
         aria-label={label}
         value={draft}
-        min={min}
-        max={max}
         step={step}
         disabled={disabled}
         onChange={(event) => {
+          if (!numeric(event.target.value)) return;
           setDraft(event.target.value);
           writeDraft(key, event.target.value);
         }}

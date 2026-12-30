@@ -11,6 +11,7 @@
  * over the volatility's window) is one more option, never the default.
  */
 
+import { NumberInput } from "../../ui/NumPad";
 import { useState, type ReactNode } from "react";
 import { among, useKept } from "../../shell/viewMemory";
 import { get, send } from "../../shell/api";
@@ -684,9 +685,8 @@ function AmountField({
     <label className="pf-proj-field">
       <span className="pf-control-label">{label}</span>
       <span className="pf-proj-input-wrap">
-        <input
+        <NumberInput
           className="pf-proj-input"
-          inputMode="decimal"
           placeholder={placeholder}
           disabled={disabled}
           value={draft ?? shown}

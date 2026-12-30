@@ -11,15 +11,18 @@
 
 import { useState } from "react";
 import { useT } from "../../shell/i18n";
+import { amount, numeric, typed } from "../../shell/numbers";
+import { NumberInput } from "../../ui/NumPad";
 import { valuePerShare } from "./dcfmath";
 import { Card, Note, Scroll } from "./ui";
 import type { Dcf } from "./types";
 import { DASH, money, percent } from "../../shell/format";
 
-/** A percentage as the field shows it: 0.085 -> "8.5". */
-const asField = (rate: number) => String(Math.round(rate * 1000) / 10);
+/** A percentage as the field shows it: 0.085 -> "8.5", in the reader's mark. */
+const asField = (rate: number) => typed(rate * 100, 1);
 /** …and back; NaN for what is not a number yet. */
-const asRate = (field: string) => (field.trim() === "" ? NaN : Number(field) / 100);
+const asRate = (field: string) =>
+  (field.startsWith("-") ? -1 : 1) * (amount(field.replace(/^-/, "")) / 100);
 const same = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 
 export function DcfSection({ dcf }: { dcf: Dcf }) {
@@ -55,12 +58,12 @@ export function DcfSection({ dcf }: { dcf: Dcf }) {
     <label className="tk-dcf-field" key={key}>
       <span>{label}</span>
       <span className="tk-dcf-input">
-        <input
-          type="number"
-          inputMode="decimal"
+        <NumberInput
           step={0.5}
           value={val}
-          onChange={(e) => set(e.target.value)}
+          onChange={(e) => {
+            if (numeric(e.target.value.replace(/^-/, ""))) set(e.target.value);
+          }}
         />
         %
       </span>
@@ -87,7 +90,7 @@ export function DcfSection({ dcf }: { dcf: Dcf }) {
                 })}
           </span>
         </div>
-        <div className="tk-dcf-inputs">
+        <div className="tk-dcf-inputs" data-pad-form="">
           {field("g", t("ticker.dcf_growth"), growth, setGrowth)}
           {field("w", t("ticker.dcf_wacc"), wacc, setWacc)}
           {field("t", t("ticker.dcf_terminal"), terminal, setTerminal)}

@@ -631,6 +631,7 @@ export function Drawer() {
         <aside
           ref={panel}
           className="ag-chat-panel"
+          data-pad-host=""
           data-leaving={presence.leaving ? "" : undefined}
           role="dialog"
           aria-label={t("chat.title")}

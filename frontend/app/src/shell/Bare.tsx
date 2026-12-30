@@ -12,6 +12,7 @@ import { lazy, Suspense, useState } from "react";
 import type { ReactNode } from "react";
 import logoUrl from "../../../../src/stocks/web/assets/mybrainstock-icon.svg?url";
 import logoLightUrl from "../../../../src/stocks/web/assets/mybrainstock-icon-light.svg?url";
+import { NumPad } from "../ui/NumPad";
 import { Toaster } from "../ui/Toaster";
 import { AmbientLight } from "./ambient";
 import { BringBar, SharedBar } from "./Bring";
@@ -85,6 +86,7 @@ export function Bare({
       {shared && drawer}
       <ActivityBanner />
       <Toaster />
+      <NumPad />
     </div>
   );
 }

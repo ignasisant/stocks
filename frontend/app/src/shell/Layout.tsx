@@ -52,6 +52,7 @@ import { LITE, LITE_BOTTOM } from "./start";
 import type { Query } from "./useApi";
 import { ActivityBanner, Skeleton, StaleNotice, WaitingFor } from "./Loading";
 import { AmbientLight } from "./ambient";
+import { NumPad } from "../ui/NumPad";
 import { Toaster } from "../ui/Toaster";
 import { usePresence, useSwipeDismiss } from "./useSheet";
 import { PullRefresh } from "./PullRefresh";
@@ -533,6 +534,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <ActivityBanner />
       <PullRefresh />
       <Toaster />
+      <NumPad />
     </div>
   );
 }
