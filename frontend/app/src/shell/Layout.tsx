@@ -30,6 +30,7 @@ import logoLightUrl from "../../../../src/stocks/web/assets/mybrainstock-icon-li
 import { Drawer } from "../chat/Drawer";
 import type { Claim } from "../api.gen";
 import { shippedLang, useLang, useT } from "./i18n";
+import { useKeptPlace } from "./keepPlace";
 import { Feedback } from "./Feedback";
 import { openAssistant, useAssistantUnread, useAssistantWorking } from "./assistant";
 import { usePhone } from "./phone";
@@ -473,6 +474,9 @@ export function Layout({ children }: { children: ReactNode }) {
   const lite = useSession().prefs.start === "lite";
   const phone = usePhone();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // What the reader is on stays where it is while the page around it loads.
+  const main = useRef<HTMLElement>(null);
+  useKeptPlace(main);
   useDevice();
   return (
     <div className="ag-shell">
@@ -482,6 +486,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <AmbientLight />
       <Nav />
       <main
+        ref={main}
         className="ag-main"
         id={MAIN_ID}
         tabIndex={-1}
