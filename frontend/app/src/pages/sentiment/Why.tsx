@@ -40,11 +40,14 @@ const FLOOR = 4;
 export function Why({
   pulse,
   percentiles = [],
+  ranking = false,
   onRetry,
 }: {
   pulse: Pulse;
   /** Each input's place in its own history; absent until the request lands. */
   percentiles?: ComponentPercentile[];
+  /** That request is still out: each row keeps the line's room meanwhile. */
+  ranking?: boolean;
   onRetry?: () => void;
 }) {
   const t = useT();
@@ -158,7 +161,7 @@ export function Why({
                   that knows whether it is a percent, a ratio or a spread. */}
               <span className="sn-comp-v">
                 {comp?.text ?? NA}
-                {comp && <PercentLine rank={ranked.get(key)} />}
+                {comp && <PercentLine rank={ranked.get(key)} wait={ranking} />}
               </span>
             </div>
           );
@@ -189,8 +192,23 @@ export function Why({
  * less than the five years the rank is meant against ("· 3 years"). Nothing
  * at all when the server could not rank it: a missing percentile is not 0.
  */
-function PercentLine({ rank }: { rank: ComponentPercentile | undefined }) {
+function PercentLine({
+  rank,
+  wait,
+}: {
+  rank: ComponentPercentile | undefined;
+  wait: boolean;
+}) {
   const t = useT();
+  if (!rank && wait) {
+    // The line's room until the ranks land: eight rows growing a line each
+    // moved everything under them.
+    return (
+      <span className="sn-comp-pct" aria-hidden="true">
+        …
+      </span>
+    );
+  }
   if (!rank || rank.percentile === null) return null;
   const years = rank.years === null ? 5 : Math.round(rank.years);
   const text =

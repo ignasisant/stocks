@@ -184,6 +184,38 @@
   padding-left: 1.4rem;
 }
 
+/* While a half is still a skeleton it stands at least as tall as the shortest
+   it ever lands at, so what arrives grows it by little or nothing. A floor,
+   never a ceiling: it cannot leave the card taller than its content. */
+.sn-hero-l:has(> .ag-skeleton) {
+  min-height: 378px;
+}
+.sn-hero-r:has(> .ag-skeleton) {
+  min-height: 173px;
+}
+@container ag-main (max-width: 76rem) {
+  .sn-hero-l:has(> .ag-skeleton) {
+    min-height: 397px;
+  }
+}
+@container ag-main (max-width: 48rem) {
+  .sn-hero-l:has(> .ag-skeleton) {
+    min-height: 472px;
+  }
+}
+@container ag-main (max-width: 25rem) {
+  .sn-hero-l:has(> .ag-skeleton) {
+    min-height: 489px;
+  }
+  .sn-hero-r:has(> .ag-skeleton) {
+    min-height: 373px;
+  }
+}
+/* The same floor for the card of the eight inputs and the snapshot under them. */
+.sn-why-card:has(> .ag-skeleton) {
+  min-height: 654px;
+}
+
 .sn-pulse {
   display: flex;
   flex-direction: column;

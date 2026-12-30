@@ -16,7 +16,7 @@
  * there from the first month, when the annual lines wait for a year.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { isBoolean, useKept } from "../../shell/viewMemory";
 
 import { get } from "../../shell/api";
@@ -91,14 +91,27 @@ export default function Overview() {
           items={[
             {
               label: t("portfolio.overview_value"),
-              value: read(performance, (data) => money(data.value)),
+              // As wide as a figure while it is on its way, so the chip
+              // beside it wraps where it will once the figure is there.
+              value:
+                performance.state === "loading"
+                  ? `…${"\u2007".repeat(Math.max(0, (money(ROOM.value) ?? "").length - 1))}`
+                  : read(performance, (data) => money(data.value)),
               chip:
-                gain === null
-                  ? null
-                  : {
-                      text: t("portfolio.chip_vs_injected", { pct: pct(gain) ?? "" }),
-                      value: gain,
-                    },
+                performance.state === "loading"
+                  ? // The chip's room while the book is priced: on a phone it
+                    // is a row of its own, and the tiles under it moved.
+                    {
+                      text: t("portfolio.chip_vs_injected", { pct: "…" }),
+                      value: null,
+                      off: true,
+                    }
+                  : gain === null
+                    ? null
+                    : {
+                        text: t("portfolio.chip_vs_injected", { pct: pct(gain) ?? "" }),
+                        value: gain,
+                      },
             },
             {
               label: t("portfolio.series_injected"),
@@ -160,6 +173,21 @@ export default function Overview() {
   );
 }
 
+/** Figures of an ordinary book's length, for the room the answer holds while
+    its own are on their way. Never shown, never read out. */
+const ROOM = {
+  value: 100_000,
+  injected: 80_000,
+  irr: 0.1,
+  irr_annualised: true,
+  twr_annualised: 0.12,
+  twr_cumulative: 0.5,
+  twr_is_annual: true,
+  start: "2020-09-01",
+  sold: 12_345.67,
+  open: 23_456.78,
+};
+
 /**
  * The answer first: what the book is worth and what it has made on what was
  * put in, then the two returns side by side, each saying what it measures.
@@ -189,8 +217,27 @@ function Answer({
 }) {
   const t = useT();
   const lang = useLang();
-  if (performance.state !== "loaded" || performance.data.value === null) return null;
-  const data = performance.data;
+  // While the book is being priced the card holds its room: its own sentences,
+  // unseen, over figures of an ordinary length (`ROOM`), so the tiles under it
+  // are not pushed down when it lands. The line a young book does not have is
+  // held or not as the last visit found it.
+  const wait = performance.state === "loading";
+  const [gapRoom, setGapRoom] = useKept("portfolio.answer.gap", true, isBoolean);
+  const landed = performance.state === "loaded" ? performance.data : null;
+  const hasGap =
+    landed === null
+      ? null
+      : landed.irr_annualised &&
+        landed.twr_is_annual &&
+        landed.irr !== null &&
+        landed.twr_annualised !== null;
+  useEffect(() => {
+    if (hasGap !== null) setGapRoom(hasGap);
+  }, [hasGap, setGapRoom]);
+  if (!wait && (performance.state !== "loaded" || performance.data.value === null))
+    return null;
+  const data = performance.state === "loaded" ? performance.data : ROOM;
+  const ratio = wait ? ROOM.value / ROOM.injected - 1 : gain;
   const earned = data.injected ? data.value! - data.injected : null;
   const twr = data.twr_is_annual ? data.twr_annualised : data.twr_cumulative;
   // The two rates differ by what the dates of the deposits did, but only
@@ -199,6 +246,9 @@ function Answer({
     data.irr_annualised && data.twr_is_annual && data.irr !== null && twr !== null
       ? data.irr - twr
       : null;
+  // What was sold and what is still open ride on the summary: until it lands
+  // their sentence is there with the figures pending, not a line short.
+  const splitWait = wait || summary.state === "loading";
   const sold = summary.state === "loaded" ? summary.data.realized : null;
   const open = summary.state === "loaded" ? summary.data.pnl : null;
   const since = data.start
@@ -207,7 +257,15 @@ function Answer({
       )
     : null;
   return (
-    <section className="pf-card pf-answer">
+    <section
+      className={wait ? "pf-card pf-answer pf-answer-wait" : "pf-card pf-answer"}
+      aria-hidden={wait || undefined}
+    >
+      {wait ? (
+        <div className="pf-answer-bar">
+          <Skeleton rows={3} />
+        </div>
+      ) : null}
       <h2 className="pf-answer-h">
         {earned === null
           ? t("portfolio.answer_value", { value: money(data.value) ?? "" })
@@ -216,18 +274,29 @@ function Answer({
               gain: money(earned, { signed: true }) ?? "",
             })}
       </h2>
-      {data.injected && gain !== null ? (
-        <p className="pf-caption">
+      {data.injected && ratio !== null ? (
+        <p className="pf-caption pf-answer-sub">
           {t("portfolio.answer_sub", {
             injected: money(data.injected) ?? "",
             since: since ?? "—",
           })}
-          {sold !== null && open !== null
-            ? ` ${t("portfolio.answer_split", {
-                sold: money(sold, { signed: true }) ?? "",
-                open: money(open, { signed: true }) ?? "",
-              })}`
-            : ""}
+          {splitWait ? (
+            // Its room until the summary lands, over figures of an ordinary
+            // length: unseen, so no made-up number is ever read.
+            <span className="pf-unseen" aria-hidden="true">
+              {` ${t("portfolio.answer_split", {
+                sold: money(ROOM.sold, { signed: true }) ?? "",
+                open: money(ROOM.open, { signed: true }) ?? "",
+              })}`}
+            </span>
+          ) : sold !== null && open !== null ? (
+            ` ${t("portfolio.answer_split", {
+              sold: money(sold, { signed: true }) ?? "",
+              open: money(open, { signed: true }) ?? "",
+            })}`
+          ) : (
+            ""
+          )}
         </p>
       ) : null}
       <div className="pf-rets">
@@ -252,7 +321,7 @@ function Answer({
           </span>
         </div>
       </div>
-      {timing !== null ? (
+      {timing !== null && (!wait || gapRoom) ? (
         <p className="pf-caption">
           {t("portfolio.ret_gap", { pts: pct(timing) ?? "" })}{" "}
           {t(timing < 0 ? "portfolio.ret_gap_dear" : "portfolio.ret_gap_cheap")}

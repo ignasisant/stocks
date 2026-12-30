@@ -566,6 +566,10 @@
   gap: 8px;
 }
 
+.pr-prog-wait {
+  visibility: hidden;
+}
+
 .pr-prog-track {
   flex: 1;
   height: 4px;
