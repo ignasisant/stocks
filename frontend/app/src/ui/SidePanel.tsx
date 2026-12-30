@@ -67,6 +67,7 @@ export function SidePanel({
         role="dialog"
         aria-modal="true"
         aria-label={label}
+        data-pad-host=""
       >
         <div className="ag-panel-head">
           <div className="ag-panel-title">{head ?? <h2>{label}</h2>}</div>

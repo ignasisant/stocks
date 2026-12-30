@@ -22,6 +22,7 @@ import { useT } from "../shell/i18n";
 import { Icon } from "../shell/Icon";
 import { useRoute } from "../shell/router";
 import { useApi } from "../shell/useApi";
+import { Glyph } from "../ui/Glyph";
 import { phone } from "./GuideCard";
 import { CAP_PATHS, CapGlyph } from "./icons";
 import { Inline } from "./markdown";
@@ -208,7 +209,11 @@ export function Empty({
       ? TICKER[tickerFamily(kind?.asset, ticker, Boolean(kind?.is_crypto))]
       : undefined;
   const shown = startersFor(from, held ? BOOK : FRESH, own);
-  const recent = onOpen ? recentThreads(threads, activeId) : [];
+  const counting = account.state === "loading" || profile.state === "loading";
+  // The recent threads land with the questions above them, never before: how
+  // many questions there are, and which take two lines, is only known then,
+  // and a row about to be pressed must not move.
+  const recent = onOpen && !counting ? recentThreads(threads, activeId) : [];
   // No import of the reader's own — none at all, or only the example book:
   // the chat works either way, but what it is best at is the reader's book,
   // so the first row asks for it. A failed read asks for nothing.
@@ -220,7 +225,15 @@ export function Empty({
         <span className="ag-chat-empty-title">
           {t(bare ? "chat.empty_title_new" : "chat.empty_title")}
         </span>
-        {intro && <span className="ag-chat-empty-body">{intro}</span>}
+        {/* Its line is kept while the book is counted: what is under it does
+            not move when the count lands. */}
+        {account.state === "loading" ? (
+          <span className="ag-chat-empty-body" aria-hidden="true">
+            {"\u00a0"}
+          </span>
+        ) : (
+          intro && <span className="ag-chat-empty-body">{intro}</span>
+        )}
       </div>
       {bare ? (
         <button
@@ -248,41 +261,47 @@ export function Empty({
       </div>
       <div className="ag-chat-starters">
         <div className="ag-chat-group">{t("chat.start_with")}</div>
-        {account.state === "loading" || profile.state === "loading" ? (
+        {counting ? (
           <div className="ag-skeleton" aria-hidden="true">
             {BOOK.map((key) => (
               <div className="ag-skeleton-row" key={key} />
             ))}
           </div>
         ) : (
-          shown.map((key) => {
-            const prompt = t(key, { top, n, ticker });
-            return (
-              <button
-                type="button"
-                className="ag-chat-starter"
-                key={key}
-                onClick={() => onAsk(prompt)}
-              >
-                {prompt}
-              </button>
-            );
-          })
+          <div className="ag-chat-rows-card">
+            {shown.map((key) => {
+              const prompt = t(key, { top, n, ticker });
+              return (
+                <button
+                  type="button"
+                  className="ag-chat-starter"
+                  key={key}
+                  onClick={() => onAsk(prompt)}
+                >
+                  <span>{prompt}</span>
+                  <Glyph name="send" size={14} />
+                </button>
+              );
+            })}
+          </div>
         )}
       </div>
       {recent.length > 0 && onOpen ? (
         <div className="ag-chat-starters ag-chat-recent">
           <div className="ag-chat-group">{t("chat.recent")}</div>
-          {recent.map((c) => (
-            <button
-              type="button"
-              className="ag-chat-starter"
-              key={c.id}
-              onClick={() => onOpen(c.id)}
-            >
-              {(c.title || "").trim() || t("chat.untitled")}
-            </button>
-          ))}
+          <div className="ag-chat-rows-card">
+            {recent.map((c) => (
+              <button
+                type="button"
+                className="ag-chat-starter"
+                key={c.id}
+                onClick={() => onOpen(c.id)}
+              >
+                <span>{(c.title || "").trim() || t("chat.untitled")}</span>
+                <Glyph name="chevron_right" size={16} />
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
     </div>

@@ -12,7 +12,18 @@
 
 import { describe, expect, it } from "vitest";
 
-import { complete, draft, duplicateAt, num, payload, summary } from "./alerts";
+import { setNumberLang } from "../../shell/numbers";
+import {
+  complete,
+  draft,
+  duplicateAt,
+  num,
+  payload,
+  quickValues,
+  quickWindows,
+  reading,
+  summary,
+} from "./alerts";
 import { cycleLine, cycleTag, dividendLine, resultsLines, snap } from "./events";
 import {
   barGrowth,
@@ -368,5 +379,66 @@ describe("what is worth sending", () => {
       level: 25,
       window: 20,
     });
+  });
+});
+
+describe("an alert's threshold beside the price of now", () => {
+  const say = (key: string, vars?: Record<string, unknown>) =>
+    [key, vars?.pct, vars?.now].filter(Boolean).join(" ");
+  const above = { type: "above", field: "price", default: null, window: null } as const;
+  const below = { ...above, type: "below" } as const;
+  const rsi = { type: "rsi_below", field: "level", default: 30, window: 14 } as const;
+
+  it("says how far off it is, on the side it waits for", () => {
+    expect(reading({ type: "below", price: 90 }, 100, say)).toBe(
+      "widgets.alert_off_below 10.0% 100",
+    );
+    expect(reading({ type: "above", price: 125 }, 100, say)).toBe(
+      "widgets.alert_off_above 25.0% 100",
+    );
+  });
+  it("warns of one that is met already", () => {
+    expect(reading({ type: "below", price: 100 }, 100, say)).toBe(
+      "widgets.alert_met 100",
+    );
+    expect(reading({ type: "above", price: 80 }, 100, say)).toBe(
+      "widgets.alert_met 100",
+    );
+  });
+  it("gives the price while nothing is typed, and nothing without one", () => {
+    expect(reading({ type: "below", price: Number.NaN }, 100, say)).toBe(
+      "widgets.alert_now 100",
+    );
+    expect(reading({ type: "below", price: 90 }, null, say)).toBeNull();
+    expect(reading({ type: "drawdown", pct: 5 }, 100, say)).toBeNull();
+  });
+  it("offers steps on that side, typed in the reader's own mark", () => {
+    expect(quickValues(above, 167.82, say).map((q) => q.text)).toEqual([
+      "167.82",
+      "176.21",
+      "184.6",
+      "201.38",
+    ]);
+    setNumberLang("es");
+    expect(quickValues(below, 167.82, say).map((q) => q.text)).toEqual([
+      "167,82",
+      "159,43",
+      "151,04",
+      "134,26",
+    ]);
+    setNumberLang("en");
+    expect(quickValues(below, null, say)).toEqual([]);
+  });
+  it("offers the scale's round figures where there is no price", () => {
+    expect(quickValues(rsi, 100, say).map((q) => q.text)).toContain("30");
+    expect(quickWindows(rsi).map((q) => q.text)).toContain("14");
+  });
+  it("refuses a level off its scale and a window that is not whole days", () => {
+    const rule = { type: "rsi_below", level: 30, window: 14 };
+    expect(complete(rsi, rule)).toBe(true);
+    expect(complete(rsi, { ...rule, level: 130 })).toBe(false);
+    expect(complete(rsi, { ...rule, level: Number.NaN })).toBe(false);
+    expect(complete(rsi, { ...rule, window: 1 })).toBe(false);
+    expect(complete(rsi, { ...rule, window: Number.NaN })).toBe(false);
   });
 });

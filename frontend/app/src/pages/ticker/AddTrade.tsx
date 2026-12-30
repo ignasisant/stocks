@@ -19,8 +19,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EditPlan } from "../../api.gen";
 import { calendarDay } from "../../shell/dates";
-import { decimal, money } from "../../shell/format";
+import { decimal, money, percent } from "../../shell/format";
 import { useT } from "../../shell/i18n";
+import { amount, numeric, typed, typedPrice } from "../../shell/numbers";
+import { NumberInput, type Quick } from "../../ui/NumPad";
 import { Segmented } from "../../ui/Segmented";
 import { SidePanel } from "../../ui/SidePanel";
 import { Status } from "../../ui/Status";
@@ -39,7 +41,12 @@ export type Draft = {
 };
 
 /** What the form opens with: the holding's currency and today's price in it. */
-export type TradeDefaults = { currency: string; price: number | null };
+export type TradeDefaults = {
+  currency: string;
+  price: number | null;
+  /** Units held now, so a sale can be "half" or "all" of them; null with none. */
+  held?: number | null;
+};
 
 /**
  * Listings quoted in a minor unit, and the major one a ledger row is kept in.
@@ -78,15 +85,6 @@ export function count(n: number): string {
   const rounded = +n.toFixed(6);
   const places = String(rounded).split(".")[1]?.length ?? 0;
   return decimal(rounded, { digits: places });
-}
-
-/** Whether `text` may stand in a number field while typed: digits and one mark. */
-const numeric = (text: string) => /^\d*(?:[.,]\d*)?$/.test(text);
-
-/** A typed amount as a number, comma or point as the decimal mark; NaN if not one. */
-export function amount(text: string): number {
-  const clean = text.trim().replace(",", ".");
-  return clean === "" || !numeric(clean) ? Number.NaN : Number(clean);
 }
 
 /**
@@ -150,7 +148,10 @@ export function useTradeEntry(
       side: "buy",
       date: localDay(),
       quantity: "",
-      price: defaults.price === null ? "" : String(+defaults.price.toFixed(4)),
+      price:
+        defaults.price === null
+          ? ""
+          : typed(defaults.price, defaults.price < 1 ? 10 : 4),
       fee: "",
       currency: defaults.currency,
     });
@@ -222,6 +223,7 @@ export function useTradeEntry(
         {stage.state === "form" ? (
           <TradeForm
             draft={draft}
+            defaults={defaults}
             today={today}
             ready={row !== null}
             onDraft={setDraft}
@@ -272,6 +274,7 @@ export function useTradeEntry(
 
 export function TradeForm({
   draft,
+  defaults = null,
   today,
   ready,
   onDraft,
@@ -279,6 +282,8 @@ export function TradeForm({
   onCancel,
 }: {
   draft: Draft;
+  /** What the number pad can offer: the holding to sell, the price of now. */
+  defaults?: TradeDefaults | null;
   today: string;
   ready: boolean;
   onDraft: (next: Draft) => void;
@@ -288,13 +293,27 @@ export function TradeForm({
   const t = useT();
   const set = (field: keyof Draft, value: string) =>
     onDraft({ ...draft, [field]: value });
-  const typed = (field: "quantity" | "price" | "fee") => (value: string) => {
+  const enter = (field: "quantity" | "price" | "fee") => (value: string) => {
     if (numeric(value)) set(field, value);
   };
   const quantity = amount(draft.quantity);
   const price = amount(draft.price);
   const total = quantity > 0 && price >= 0 ? quantity * price : null;
   const currency = draft.currency.trim().toUpperCase();
+  const held = draft.side === "sell" ? (defaults?.held ?? 0) : 0;
+  const parts: Quick[] =
+    held > 0
+      ? [
+          { label: percent(0.25, { digits: 0 }), text: typed(held / 4) },
+          { label: t("ticker.trade_half"), text: typed(held / 2) },
+          { label: t("ticker.trade_all"), text: typed(held) },
+        ]
+      : [];
+  // Only on the day and in the currency the price of now belongs to.
+  const priced: Quick[] =
+    defaults?.price && draft.date === today && currency === defaults.currency
+      ? [{ label: t("ticker.trade_now"), text: typedPrice(defaults.price) }]
+      : [];
 
   return (
     <form
@@ -325,26 +344,24 @@ export function TradeForm({
       </label>
       <label className="tk-trade-field">
         <span>{t("ticker.trade_quantity")}</span>
-        <input
+        <NumberInput
           className="tk-field"
-          inputMode="decimal"
           enterKeyHint="next"
-          autoComplete="off"
+          quick={parts}
           value={draft.quantity}
-          onChange={(event) => typed("quantity")(event.target.value)}
+          onChange={(event) => enter("quantity")(event.target.value)}
         />
       </label>
       <div className="tk-trade-pair">
         <label className="tk-trade-field">
           <span>{t("ticker.trade_price")}</span>
-          <input
+          <NumberInput
             className="tk-field"
-            inputMode="decimal"
             enterKeyHint="next"
-            autoComplete="off"
+            quick={priced}
             aria-describedby="tk-trade-price-help"
             value={draft.price}
-            onChange={(event) => typed("price")(event.target.value)}
+            onChange={(event) => enter("price")(event.target.value)}
           />
         </label>
         <label className="tk-trade-field tk-trade-ccy">
@@ -366,14 +383,12 @@ export function TradeForm({
       </p>
       <label className="tk-trade-field">
         <span>{t("ticker.trade_fee")}</span>
-        <input
+        <NumberInput
           className="tk-field"
-          inputMode="decimal"
           enterKeyHint="done"
-          autoComplete="off"
           placeholder="0"
           value={draft.fee}
-          onChange={(event) => typed("fee")(event.target.value)}
+          onChange={(event) => enter("fee")(event.target.value)}
         />
       </label>
       {total !== null && /^[A-Z]{3}$/.test(currency) ? (

@@ -41,7 +41,7 @@ export function Setup({
         <>
           <button
             type="button"
-            className="ag-chat-btn ag-chat-btn-on"
+            className="ag-chat-btn ag-chat-btn-cta"
             onClick={() => onSave({ provider: free.id })}
           >
             <Glyph name="spark" size={14} />

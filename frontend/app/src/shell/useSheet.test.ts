@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { flung, rubberBand } from "./useSheet";
+import { flung, keyboardTakes, rubberBand } from "./useSheet";
 
 describe("flung", () => {
   it("dismisses a quick flick from a short drag", () => {
@@ -39,5 +39,24 @@ describe("rubberBand", () => {
     expect(Math.abs(far) - Math.abs(rubberBand(-200, 400))).toBeLessThan(
       Math.abs(rubberBand(-200, 400)),
     );
+  });
+});
+
+describe("keyboardTakes", () => {
+  it("sees a keyboard laid over a window that kept its height", () => {
+    expect(keyboardTakes(714, 384, 1, false)).toBe(true);
+  });
+
+  it("sees the strip iOS 27 lays out behind its bars while typing", () => {
+    expect(keyboardTakes(384, 286, 1, true)).toBe(true);
+  });
+
+  it("takes toolbars moving for toolbars", () => {
+    expect(keyboardTakes(714, 616, 1, false)).toBe(false);
+    expect(keyboardTakes(714, 714, 1, true)).toBe(false);
+  });
+
+  it("leaves a pinch-zoom alone", () => {
+    expect(keyboardTakes(714, 357, 2, true)).toBe(false);
   });
 });

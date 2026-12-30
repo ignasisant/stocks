@@ -36,11 +36,12 @@ import { Icon } from "../../shell/Icon";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useT } from "../../shell/i18n";
 import { oddsLabel, percent } from "../../shell/format";
-import { formatter, num, numberLang } from "../../shell/numbers";
+import { formatter, num, numberLang, typed } from "../../shell/numbers";
 import { Link } from "../../shell/router";
 import { useApi } from "../../shell/useApi";
 import { dropDraft, readDraft, writeDraft } from "../../shell/draft";
 import { MixBar } from "../../ui/MixBar";
+import { NumberInput } from "../../ui/NumPad";
 import { Card, describe, Failure, Inline, Row, Select } from "../../ui/Settings";
 import type { Projection } from "../portfolio/api";
 import { Notes } from "./Investor";
@@ -297,6 +298,7 @@ export function PlanForm({ stored }: { stored: InvestorPlan }) {
             id="plan-mix"
             title={t("profile.plan_mix_title")}
             sub={t("profile.plan_mix_sub")}
+            pad
           >
             {BUCKETS.map((bucket) => (
               <Row
@@ -1069,7 +1071,7 @@ function FigureField({
 } & FigureRules) {
   const t = useT();
   const id = useId();
-  const shown = value === null ? "" : String(value);
+  const shown = value === null ? "" : typed(value);
   // Typed but not yet left: kept per field so a reload does not lose it.
   const key = `plan-figure:${label}`;
   const [draft, setDraft] = useState(() => readDraft<string>(key) ?? shown);
@@ -1107,11 +1109,9 @@ function FigureField({
   return (
     <span className="pl-field">
       <span className="pr-chips">
-        <input
+        <NumberInput
           className="pr-input pl-num"
-          type="text"
-          inputMode={whole ? "numeric" : "decimal"}
-          autoComplete="off"
+          whole={whole}
           enterKeyHint="done"
           aria-label={label}
           aria-invalid={error ? true : undefined}

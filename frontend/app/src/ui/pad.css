@@ -1,0 +1,138 @@
+/* The number pad (`NumPad`): the foot of the sheet its field is in. The sheet
+   gives up its own bottom padding, so the keys reach its three edges, and its
+   form's row of buttons, since the last key is the form's own. */
+.ag-pad {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  flex: none;
+  order: 99;
+  display: grid;
+  gap: 8px;
+  margin: 12px calc(-1 * var(--pad-edge, 0px)) 0;
+  padding: 10px 10px calc(10px + var(--pad-inset, 0px));
+  border-top: 1px solid var(--ag-border);
+  background: var(--pad-ground, var(--ag-surface-raised));
+  /* A fast "00" is two presses, not a zoom. */
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  animation: ag-pad-in var(--ag-dur-move) var(--ag-ease-out);
+}
+
+/* On a page: where the tab bar was, over whatever the page puts there. The
+   shell counts it as its dock, so the last field can still be scrolled clear
+   of it and a toast comes up above it. */
+body > .ag-pad {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 96;
+  margin: 0;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
+}
+
+body[data-pad] .ag-shell {
+  --dock: var(--pad-height);
+}
+
+/* What else is pinned there would land on the field. Behind the system's
+   keyboard none of it showed either. */
+body[data-pad] :is([data-sonner-toaster], .ag-coach, .ag-activity, .ag-status) {
+  visibility: hidden;
+}
+
+body[data-pad] :is(.im-confirm, .ims-foot) {
+  position: static;
+}
+
+body[data-pad] .ag-wz-screen {
+  padding-bottom: var(--pad-height);
+}
+
+.ag-pad button {
+  margin: 0;
+  color: var(--ag-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ag-pad-quick {
+  display: flex;
+  gap: 6px;
+}
+
+.ag-pad-quick button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 1px solid var(--ag-border-focus);
+  border-radius: var(--ag-radius-pill);
+  background: var(--ag-accent-band);
+  font-size: var(--ag-fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* A phone's own grid, so the thumb finds each figure where it always is. */
+.ag-pad-keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 50px;
+}
+
+/* Flat: the figures are the pad, and a key shows its edges only when pressed. */
+.ag-pad .ag-pad-key {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ag-radius-md);
+  background: none;
+  font-size: 1.625rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 240ms var(--ag-ease-out);
+}
+
+/* At once on the way in, fading on the way out: a quick tap is seen too. */
+.ag-pad .ag-pad-key:active {
+  background: var(--ag-surface-hover);
+  transition-duration: 0s;
+}
+
+.ag-pad .ag-pad-go {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--ag-radius-pill);
+  background: var(--ag-purple-700);
+  color: var(--ag-on-brand);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.ag-pad .ag-pad-go[aria-disabled] {
+  background: var(--ag-surface-hover);
+  color: var(--ag-text-muted);
+}
+
+.ag-pad-quick button:active,
+.ag-pad-go:active {
+  opacity: 0.6;
+}
+
+@keyframes ag-pad-in {
+  from {
+    translate: 0 24px;
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ag-pad {
+    animation: none;
+  }
+}
