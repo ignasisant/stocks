@@ -143,6 +143,8 @@ def build(book: Replay | None, tbl: pd.DataFrame | None, ticker: str,
     """`ticker` taken to `target` percent (today's weight when None), from
     `tbl` (`engine.enriched_frame` in the book's currency) and replayed on
     `book`; None when it is not held or not priced."""
+    from stocks.analysis.portfolio import book_total
+
     if book is None or tbl is None or tbl.empty or "value" not in tbl:
         return None
     symbol = ticker.strip().upper()
@@ -151,7 +153,10 @@ def build(book: Replay | None, tbl: pd.DataFrame | None, ticker: str,
         return None
     row = tbl.loc[symbol]
     shares, value = float(row.get("shares") or 0), float(row.get("value") or 0)
-    total = float(pd.to_numeric(tbl["value"], errors="coerce").clip(lower=0).sum())
+    # The book the Home page's weight divides by, a row with no price today
+    # at its cost: sized against the priced rows alone, a 25% position read
+    # 50% and the trade to a target was worked out on half a book.
+    total = book_total(tbl)
     if shares <= 0 or value <= 0 or total <= 0:
         return None
     price = value / shares

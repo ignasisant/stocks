@@ -945,7 +945,9 @@ def _replay(
     # transfer out that has its arrival somewhere in the book moved the shares
     # rather than disposing of them, so neither leg changes what is held and
     # only an arrival nothing accounts for adds shares.
-    arriving = transfers.unmatched_arrivals([e[2] for e in events])
+    rows = [e[2] for e in events]
+    arriving = transfers.unmatched_arrivals(rows)
+    todays = dict(zip(map(id, rows), transfers.in_todays_shares(rows), strict=True))
     held: dict[str, float] = defaultdict(float)
     short: list[tuple[Checked, float]] = []
     for _, _, tx, c in sorted(events, key=lambda e: (e[0], e[1])):
@@ -966,9 +968,12 @@ def _replay(
             if departures and tx.quantity - q > 1e-6 and c is not None:
                 short.append((c, q))
         elif tx.action == transfers.TRANSFER_IN:
-            opens = min(tx.quantity, arriving.get(tx.ticker, 0.0))
+            # Netted in today's shares, added in the leg's own (a split
+            # between the legs: transfers.in_todays_shares).
+            factor = todays[id(tx)]
+            opens = min(tx.quantity * factor, arriving.get(tx.ticker, 0.0))
             arriving[tx.ticker] = arriving.get(tx.ticker, 0.0) - opens
-            held[tx.ticker] = q + opens
+            held[tx.ticker] = q + opens / factor
         elif tx.action == "split" and tx.quantity > 0:
             held[tx.ticker] = q * tx.quantity
         elif tx.action == ledger.MERGER_IN:

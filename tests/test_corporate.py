@@ -552,3 +552,60 @@ def test_a_held_split_with_no_evidence_says_why(caplog):
     assert found == []
     [said] = [r for r in caplog.records if r.getMessage() == "portfolio.split_unproven"]
     assert (said.ticker, said.split, said.why) == ("BYND", "2026-08-14", "no_close")
+
+
+# A London line: the ledger books pounds, Yahoo quotes pence. 100 shares bought
+# at £10.00, a 2:1 split after, and a split-adjusted close of 500p that day.
+_LONDON = [
+    Transaction(date="2025-01-10", ticker="AAA.L", action="buy", quantity=100,
+                price=10.0, currency="GBP"),
+]
+_LONDON_SPLITS = _splits([("2025-06-01", 2.0)])
+_PENCE = _closes({("AAA.L", "2025-01-10"): 500.0})
+
+
+def test_a_pence_close_is_read_on_the_ledgers_pounds(lines):
+    """Pounds over pence is a hundred times off every close, so no London
+    split was ever proposed and the fill read as a currency slip."""
+    found = missing_splits(
+        _LONDON, splits=_LONDON_SPLITS, close_on=_PENCE,
+        range_on=lambda ticker, day: (480.0, 520.0),
+        scale=lambda ticker: 0.01,
+    )
+    assert [(g.ticker, g.tx.date, g.ratio) for g in found] == [
+        ("AAA.L", "2025-06-01", 2.0)
+    ]
+    assert found[0].market_close == pytest.approx(5.0), "in the ledger's pounds"
+    assert found[0].priced_at == 10.0
+    kinds = [line.get("kind") for line in lines]
+    assert "currency_off" not in kinds and "price_off_market" not in kinds
+
+
+def test_a_london_buy_after_its_split_is_not_split_again():
+    after = [Transaction(date="2025-07-01", ticker="AAA.L", action="buy",
+                         quantity=100, price=5.0, currency="GBP")]
+    closes = _closes({("AAA.L", "2025-07-01"): 505.0})
+    assert missing_splits(
+        after, splits=_LONDON_SPLITS, close_on=closes, scale=lambda ticker: 0.01
+    ) == []
+
+
+def test_a_scale_that_cannot_answer_leaves_the_closes_as_they_are():
+    def down(ticker):
+        raise RuntimeError("no profile")
+
+    found = missing_splits(
+        RAW_LEDGER, splits=_splits(AMZN_SPLITS), close_on=RAW_CLOSES, scale=down
+    )
+    assert [g.ratio for g in found] == [20.0]
+
+
+def test_the_listing_says_what_a_quoted_unit_is(monkeypatch):
+    from stocks.data import listing
+
+    quoted = {"AAA.L": "GBp", "HIEM.L": "USD", "SAN.MC": "EUR"}
+    monkeypatch.setattr(listing, "_lookup", lambda ticker: quoted.get(ticker))
+    assert listing.major_per_quote("AAA.L") == 0.01
+    assert listing.major_per_quote("HIEM.L") == 1.0
+    assert listing.major_per_quote("SAN.MC") == 1.0
+    assert listing.major_per_quote("UNKNOWN") == 1.0
