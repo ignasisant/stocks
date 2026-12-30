@@ -337,3 +337,29 @@ def test_a_missing_rate_keeps_the_trade_currency(monkeypatch):
     assert restate.restate_position(pos, REVOLUT_ASML, "EUR") is pos
     rows = restate.restate_trades(REVOLUT_ASML, "ASML", "EUR")
     assert [r.currency for r in rows] == ["USD", "USD", "USD"]
+
+
+def test_a_merged_holding_keeps_the_cost_it_carried_when_restated(monkeypatch):
+    """Replayed without its source's rows, the arrival had no pair and the
+    cost it carried went with it: 80 shares at 5.50 where they cost 33."""
+    from stocks.portfolio.positions import build
+
+    monkeypatch.setattr(
+        "stocks.data.fx.rate_on",
+        lambda day, a, b: 1.10 if (a, b) == ("EUR", "USD") else 1.0,
+    )
+    book = [
+        Transaction("2025-01-10", "CTRA", "buy", 100, 20, "EUR", 0.0),
+        Transaction("2025-06-01", "DVN", "buy", 10, 40, "EUR", 0.0),
+        Transaction("2026-05-07", "CTRA", "merger_out", 0.7, 0, "EUR", 0.0),
+        Transaction("2026-05-07", "DVN", "merger_in", 0.7, 0, "EUR", 0.0),
+    ]
+    held = build(book, to_base=lambda a, c, d: a)[0]
+    dvn = next(p for p in held if p.ticker == "DVN")
+    assert (dvn.quantity, dvn.cost_native) == (80.0, 2400.0)
+
+    restated = restate.restate_position(dvn, book, "USD")
+    assert restated.currency == "USD"
+    assert restated.quantity == 80.0
+    assert restated.cost_native == pytest.approx(2400.0 * 1.10)
+    assert restated.avg_cost_native == pytest.approx(33.0)

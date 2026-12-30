@@ -28,19 +28,25 @@ def restate_trades(transactions, ticker: str, code: str | None) -> list:
     be had the rows stay in their trade currency: a half-converted history is
     worse than an unconverted one.
     """
-    from dataclasses import replace
-
-    from stocks.data.fx import rate_on
     from stocks.portfolio import transfers
 
     rows = transfers.relabel(list(transactions))
+    return _restated(rows, {ticker}, code)
+
+
+def _restated(rows: list, names: set[str], code: str | None) -> list:
+    """`rows` with every row of `names` priced in `code`'s quote."""
+    from dataclasses import replace
+
+    from stocks.data.fx import rate_on
+
     iso, scale = quote_unit(code)
     if iso is None:
         return rows
     out = []
     try:
         for t in rows:
-            if t.ticker != ticker or t.action == "split":
+            if t.ticker not in names or t.action == "split":
                 out.append(t)
                 continue
             same = t.currency.upper() == iso
@@ -65,6 +71,7 @@ def restate_position(position, transactions, code: str | None):
     """
     from dataclasses import replace
 
+    from stocks.portfolio import mergers, transfers
     from stocks.portfolio.positions import build
 
     iso, scale = quote_unit(code)
@@ -72,8 +79,12 @@ def restate_position(position, transactions, code: str | None):
         return position
     if iso == str(position.currency).upper() and scale == 1.0:
         return position
-    rows = restate_trades(transactions, position.ticker, code)
-    mine = [t for t in rows if t.ticker == position.ticker]
+    # A merged holding's lots are its source's (mergers.linked): replayed
+    # alone, the arrival had no pair, was dropped, and the cost it carried
+    # went with it — an average of 5.50 where the shares cost 33.
+    rows = transfers.relabel(list(transactions))
+    names = mergers.linked(rows, {position.ticker}) | {position.ticker}
+    mine = [t for t in _restated(rows, names, code) if t.ticker in names]
     if any(t.currency.upper() != iso for t in mine if t.action != "split"):
         return position  # a rate was missing: keep the trade-currency figures
     try:
