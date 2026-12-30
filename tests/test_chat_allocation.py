@@ -111,7 +111,8 @@ def test_an_unclassified_slice_names_the_holdings_it_comes_from():
 
 def test_what_has_no_price_today_is_still_part_of_the_book():
     """Half the book unpriced and held at cost: the Home page says 25% each
-    for the two that priced, and the chat said 50%."""
+    for the two that priced, and the chat said 50%. The unpriced half is a
+    slice at its cost, so the donut and the figures are of the whole book."""
     from stocks.analysis.portfolio import value_weights
 
     frame = pd.DataFrame(
@@ -119,14 +120,18 @@ def test_what_has_no_price_today_is_still_part_of_the_book():
         index=["NVDA", "SAN", "VWCE"])
     frame["weight"] = value_weights(frame)
     mix = allocation.build(frame, meta={})
-    assert dict(mix.groups["position"]) == {"NVDA": 0.25, "SAN": 0.25}
-    assert mix.largest_weight == pytest.approx(0.25)
-    assert mix.top5 == pytest.approx(0.5)
+    assert dict(mix.groups["position"]) == {"VWCE": 0.5, "NVDA": 0.25, "SAN": 0.25}
+    assert (mix.largest, mix.largest_weight) == ("VWCE", pytest.approx(0.5))
+    assert mix.top5 == pytest.approx(1.0)
+    assert mix.effective == pytest.approx(1 / (0.25 + 0.0625 + 0.0625))
     assert mix.unpriced == pytest.approx(0.5)
     assert mix.total == pytest.approx(2000.0)
     line = mix.line()
     assert "NVDA 25.0% (500 EUR)" in line
     assert "50.0% of the book has no price today" in line
+    drawn = allocation.surface(mix, lambda key, **kw: key)[-1]["updateDataModel"]
+    slices = drawn["value"]["groups"]["position"]
+    assert sum(s["weight"] for s in slices) == pytest.approx(1.0)
 
 
 def test_a_fully_priced_book_says_nothing_about_prices(tbl):

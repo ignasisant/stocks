@@ -702,19 +702,28 @@ def _sniff_separators(
     columns sniffed stays the set the mapping named.
     """
     european = american = 0
+    comma = dot = 0  # cells that read either way, by the separator they use
     for row in rows:
         for i in indexes:
             if i is None or i >= len(row):
                 continue
             cell = _MONEY_JUNK.sub("", row[i]).strip("()+-")
             if _EITHER_NUMBER.match(cell):
-                # Counted for both, it tied a Spanish file ("1.000" shares at
-                # "4,5") and the tie read it as American: one share at no price.
-                continue
-            if _EU_NUMBER.match(cell) or _EU_GROUPED.match(cell):
+                # Counted with the rest, it tied a Spanish file ("1.000" shares
+                # at "4,5") and the tie read it as American: one share at no
+                # price. It speaks only when nothing surer does, below.
+                if "," in cell:
+                    comma += 1
+                else:
+                    dot += 1
+            elif _EU_NUMBER.match(cell) or _EU_GROUPED.match(cell):
                 european += 1
             elif _US_NUMBER.match(cell) or _US_GROUPED.match(cell):
                 american += 1
+    if european == american == 0:
+        # Nothing but "4,125" or "1.234": the separator is taken as the
+        # decimal, as it always was (a price or a coin count to three places).
+        european, american = comma, dot
     if european > american:
         return ",", "."
     if american > european:

@@ -1570,3 +1570,13 @@ def test_a_separator_that_repeats_can_only_be_grouping():
         "13/06/2024;SAN;Venta;1.000.000;5;EUR\n"
     )
     assert [t.quantity for t in got] == [1_250_000.0, 1_000_000.0]
+
+
+def test_a_price_to_three_places_is_still_a_decimal_when_nothing_says_otherwise():
+    """Only "4,125"-shaped cells in the file: the comma is the decimal, as it
+    was before such a cell stopped voting against surer ones."""
+    got = _spanish(
+        "03/04/2024;SAN;Compra;10;4,125;EUR\n"
+        "13/06/2024;SAN;Venta;10;5,250;EUR\n"
+    )
+    assert [(t.quantity, t.price) for t in got] == [(10.0, 4.125), (10.0, 5.25)]
