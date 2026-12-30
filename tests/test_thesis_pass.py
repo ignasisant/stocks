@@ -278,3 +278,42 @@ def test_a_forty_thesis_book_is_read_whole_in_one_night(paths, night, monkeypatc
     monkeypatch.setattr(briefing, "thesis_passages", lambda t, since: news)
     assert briefing.read_theses(paths) == "read 40/40, met 0"
     assert sorted(night) == tickers
+
+
+def test_a_slow_model_still_reads_the_whole_book(paths, night, monkeypatch):
+    """Prod 2026-12-28 → 12-30: 9 to 17 s a call, one after another, left 8 to
+    19 of 40 theses unread each night. The names are asked side by side."""
+    tickers = [f"T{i}" for i in range(6)]
+    for ticker in tickers:
+        _thesis(paths, ticker)
+    monkeypatch.setattr(briefing, "THESIS_PASS_S", 0.7)
+    monkeypatch.setattr(briefing, "thesis_passages",
+                        lambda t, since: _news("Data center revenue grows"))
+    running, peak = [], []
+
+    def judge(ticker, pillars, passages):
+        running.append(ticker)
+        peak.append(len(running))
+        time.sleep(0.25)
+        running.remove(ticker)
+        return {"verdicts": []}
+
+    monkeypatch.setattr(exit_judge, "make_thesis_judge", lambda *a, **k: judge)
+    assert briefing.read_theses(paths) == "read 6/6, met 0"
+    assert max(peak) == briefing.THESIS_PASS_ASKERS
+
+
+def test_side_by_side_the_round_keeps_to_its_calls(paths, monkeypatch):
+    for i in range(7):
+        _thesis(paths, f"T{i}")
+    asked = []
+
+    def judge(ticker, pillars, passages):
+        asked.append(ticker)
+        time.sleep(0.02)
+        return {"verdicts": []}
+
+    journal.check_theses(paths.journal, TODAY, judge=judge, max_calls=4, workers=3,
+                         passages_of=lambda t, s: _news("Data center revenue grows"))
+    assert len(asked) == 4
+    assert len(journal.unchecked(paths.journal, TODAY)) == 3
