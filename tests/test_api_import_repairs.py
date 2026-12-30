@@ -512,3 +512,38 @@ def test_a_token_cannot_dismiss_a_record(client, account, signed_in):
     assert client.get(
         "/v1/import/last", params=WHO, headers=AUTH
     ).json()["rows"] == 2
+
+
+def test_the_scan_asks_for_the_splits_side_by_side_and_once_each(
+    client, account, yahoo, monkeypatch
+):
+    """Prod 2026-12-30: one name after another, the scan after an import took
+    4 to 32 s. A few at a time, each once — a blank is not kept by `fetch`,
+    so asking again would double the calls."""
+    import threading
+    import time
+
+    from stocks.api.routes.import_statement import splits as route
+
+    names = [f"T{i}" for i in range(12)]
+    add_many([*PRE_SPLIT, *(Transaction("2025-01-14", n, "buy", 1, 10.0, "USD")
+                            for n in names)], account.db)
+    lock, asked, running, peak = threading.Lock(), [], [0], [0]
+
+    def slow(ticker):
+        with lock:
+            asked.append(ticker)
+            running[0] += 1
+            peak[0] = max(peak[0], running[0])
+        time.sleep(0.03)
+        with lock:
+            running[0] -= 1
+        if ticker == "T3":
+            raise RuntimeError("no answer")  # proposes nothing, stops nobody
+        return list(SPLITS.get(ticker, []))
+
+    monkeypatch.setattr(fetch, "splits", slow)
+    found = scan_splits(client)["splits"]
+    assert {s["ticker"] for s in found} == {"AMZN", "GOOGL"}
+    assert sorted(asked) == sorted([*names, "AMZN", "GOOGL"])
+    assert 1 < peak[0] <= route.SPLIT_WORKERS
