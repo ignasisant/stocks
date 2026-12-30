@@ -29,6 +29,7 @@ export function YouHere({
   held,
   sectorWeight,
   viaFunds = null,
+  weightWait = false,
 }: {
   rows: CohortRow[];
   /** Upper-cased symbol to its weight in the book (a fraction of 1). */
@@ -37,6 +38,8 @@ export function YouHere({
   sectorWeight: number | null;
   /** Fund symbol to the share of the book it puts in this sector. */
   viaFunds?: Readonly<Record<string, number>> | null;
+  /** The share is still being asked for: its line keeps its room meanwhile. */
+  weightWait?: boolean;
 }) {
   const t = useT();
   const places = heldPlaces(rows, held);
@@ -53,6 +56,12 @@ export function YouHere({
           {t("sector.you_caption", {
             pct: percent(sectorWeight, { digits: 0, tight: true }) ?? "",
           })}
+        </p>
+      ) : weightWait && places.length > 0 ? (
+        // A reader with names here has a share of the book in the sector: the
+        // sentence's room, unseen, until the figure lands.
+        <p className="ag-sec-caption ag-sec-unseen" aria-hidden="true">
+          {t("sector.you_caption", { pct: "00 %" })}
         </p>
       ) : null}
       {funds.length ? (

@@ -861,8 +861,26 @@
 }
 .lr-day-desc {
   max-width: 62ch;
+  /* The lines most terms take, so the card is one height whichever the day's
+     is and its wait (`lr-day-wait`) can hold exactly that. */
+  min-height: 2lh;
   margin: 0 0 0.5rem;
   color: var(--ag-text-secondary);
+}
+@container ag-main (max-width: 36rem) {
+  .lr-day-desc {
+    min-height: 4lh;
+  }
+}
+/* The card's room while the glossary is on its way: its own parts, unseen. */
+.lr-day-wait .ag-skeleton-row {
+  display: inline-block;
+  width: min(100%, 12rem);
+  height: 1em;
+  vertical-align: middle;
+}
+.lr-day-wait .ag-btn {
+  visibility: hidden;
 }
 .lr-day .lr-acts {
   margin: 0.5rem 0 0;

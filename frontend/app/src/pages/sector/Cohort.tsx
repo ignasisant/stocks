@@ -74,12 +74,21 @@ const NARROW_COLUMNS = 4;
 export function CompanyName({
   ticker,
   className,
+  held = false,
 }: {
   ticker: string;
   className?: string;
+  /** Keep the line's room while the name is on its way (the podium: its three
+      places grow a line each when the names land, over the cards below). */
+  held?: boolean;
 }) {
   const name = useTickerProfile(ticker)?.name;
-  return name ? <span className={className ?? "ag-sec-name"}>{name}</span> : null;
+  if (name) return <span className={className ?? "ag-sec-name"}>{name}</span>;
+  return held ? (
+    <span className={className ?? "ag-sec-name"} aria-hidden="true">
+      &nbsp;
+    </span>
+  ) : null;
 }
 
 /** A catalog string with `**bold**` spans in it. */

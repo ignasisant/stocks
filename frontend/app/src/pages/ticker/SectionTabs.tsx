@@ -20,6 +20,7 @@
 
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { useT } from "../../shell/i18n";
+import { holdPage } from "../../shell/settle";
 import { useTabStrip } from "../../shell/useTabStrip";
 import { LAND_EVENT } from "../../ui/Fold";
 
@@ -62,13 +63,19 @@ export function jumpTo(key: SectionKey): void {
     history.replaceState(history.state, "", `#${target.id}`);
   }
   const until = performance.now() + HOLD_MS;
+  // The section is what stays put for now, not whichever card the page
+  // would keep on its own (`shell/keepPlace`).
+  const free = holdPage();
   let frame = 0;
-  const stop = () => {
+  const end = (kept: Element | null) => {
     cancelAnimationFrame(frame);
     for (const kind of ["wheel", "touchstart", "keydown", "pointerdown"]) {
       removeEventListener(kind, stop);
     }
+    free(kept);
   };
+  // The reader took over: what they go to next is theirs to pick.
+  const stop = () => end(null);
   for (const kind of ["wheel", "touchstart", "keydown", "pointerdown"]) {
     addEventListener(kind, stop, { passive: true, once: true });
   }
@@ -86,7 +93,9 @@ export function jumpTo(key: SectionKey): void {
       tall = page.scrollHeight;
     }
     if (performance.now() < until) frame = requestAnimationFrame(hold);
-    else stop();
+    // Time is up with the reader still on the section: it stays the place
+    // to keep while the cards in it go on loading.
+    else end(target);
   };
   frame = requestAnimationFrame(hold);
 }

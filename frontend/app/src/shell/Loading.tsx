@@ -35,6 +35,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 import { useStringsReady, useT } from "./i18n";
 import { kindOf, useActivity } from "./activity";
 import { barShare, useServerProgress } from "./progress";
@@ -118,7 +119,7 @@ export function hintFor(seconds: number, expected: number | null): string | null
  * it slides back out the way it came; a reader leaving the screen is not a
  * finish, so that one just goes.
  */
-export function ActivityBanner() {
+function Banner() {
   const t = useT();
   const activity = useActivity();
   // A page's own loading card already says all this, in the middle of the
@@ -220,6 +221,44 @@ export function ActivityBanner() {
 }
 
 /**
+ * The corner the app's own state is said in: what it is working on (`Banner`)
+ * and how old the figures on screen are (`StaleNotice`), stacked, over the
+ * page instead of in it. In the page's column the line about the figures
+ * pushed every screen down a second after it opened and pulled it back when
+ * the live ones landed, under whatever was being read.
+ */
+let statusHost: HTMLElement | null = null;
+const hostListeners = new Set<() => void>();
+
+function setStatusHost(host: HTMLElement | null): void {
+  statusHost = host;
+  hostListeners.forEach((fn) => fn());
+}
+
+function subscribeHost(fn: () => void): () => void {
+  hostListeners.add(fn);
+  return () => {
+    hostListeners.delete(fn);
+  };
+}
+
+function useStatusHost(): HTMLElement | null {
+  return useSyncExternalStore(
+    subscribeHost,
+    () => statusHost,
+    () => null,
+  );
+}
+
+export function ActivityBanner() {
+  return (
+    <div className="ag-status" ref={setStatusHost}>
+      <Banner />
+    </div>
+  );
+}
+
+/**
  * The line to learn from while waiting. Kept out of the live region: a screen
  * reader would otherwise read a new fact out every few seconds, over the
  * progress it is there to report.
@@ -248,7 +287,7 @@ function formatWhen(at: number): string {
 }
 
 /**
- * One line, on every page, whenever a figure on it is older than it looks.
+ * One line, on every screen, whenever a figure on it is older than it looks.
  *
  * The API says so per response (`X-Data-Stale-Since`) when the price source
  * refused and the last good data stood in; this reads the oldest such mark and
@@ -266,6 +305,9 @@ function formatWhen(at: number): string {
  */
 export function StaleNotice() {
   const t = useT();
+  // Said in the status corner; in the page's own column only where no shell
+  // has mounted one.
+  const host = useStatusHost();
   // While a page's loading card is up nothing is on screen to be old yet, and
   // the card already says the wait is being worked on: a retry countdown above
   // it is a second, scarier report of the same wait. Held, the line keeps out
@@ -326,7 +368,7 @@ export function StaleNotice() {
   if (!mounted) return null;
 
   const mode = last.current;
-  return (
+  const line = (
     <p
       className="ag-stale"
       role="status"
@@ -376,6 +418,7 @@ export function StaleNotice() {
       )}
     </p>
   );
+  return host ? createPortal(line, host) : line;
 }
 
 /**

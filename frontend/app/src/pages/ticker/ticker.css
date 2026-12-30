@@ -197,6 +197,22 @@
   display: none;
 }
 
+/* "What is it worth?" while its three answers are on their way (`worthReady`
+   in Ticker.tsx): the room the card takes with two of them drawn, and the
+   card filling it rather than a gap left under it. */
+.tk-slot:has(.tk-worth-wait) {
+  min-height: 0;
+}
+.tk-worth-wait {
+  display: grid;
+  min-height: 312px;
+}
+@media (min-width: 641px) {
+  .tk-worth-wait {
+    min-height: 236px;
+  }
+}
+
 /* ---------------------------------------------------------- section tabs */
 
 /* The page's index (`SectionTabs.tsx`), pinned under the top edge once the
@@ -2483,6 +2499,33 @@
   margin-bottom: 12px;
 }
 
+/* Its room, held while its figures are on their way (`JudgedWait`). The
+   verdict wraps with the column it has, not the window: one row from 584px,
+   two from 432px, three under that — and a finger's link is taller. */
+.tk-judged-wait {
+  height: 118px;
+}
+.tk-judged-wait .ag-skeleton-row {
+  display: block;
+  width: min(100%, 26rem);
+  height: 19px;
+}
+@media (pointer: coarse) {
+  .tk-judged-wait {
+    height: 147px;
+  }
+}
+@container ag-main (min-width: 27rem) {
+  .tk-judged-wait {
+    height: 97px;
+  }
+}
+@container ag-main (min-width: 36.5rem) {
+  .tk-judged-wait {
+    height: 48px;
+  }
+}
+
 .tk-judged-head {
   display: flex;
   flex-wrap: wrap;
@@ -3364,4 +3407,8 @@
 /* A phone's holding strip, held for a name that was held last time. */
 .tk-hold-wait {
   height: 119px;
+}
+/* A desktop's position card, the same. */
+.tk-position-wait {
+  height: 195px;
 }
