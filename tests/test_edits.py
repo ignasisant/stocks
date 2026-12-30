@@ -251,3 +251,21 @@ def test_a_sale_one_currency_covers_is_still_read_in_that_currency(tmp_path):
     assert [(e.currency, e.held_before, e.held_after) for e in planned.effects] == [
         ("EUR", 10.0, 6.0)
     ]
+
+
+def test_a_year_nobody_touched_does_not_move_when_both_currencies_are_read(tmp_path):
+    """The book before the edit is read the way the book after it has to be,
+    or the lots a 2023 sale matched would differ between the two."""
+    path = tmp_path / "past.db"
+    ledger.add_many([
+        Transaction("2023-01-01", "CAT", "buy", 5, 80, "USD", 0, "ibkr"),
+        Transaction("2023-02-01", "CAT", "buy", 5, 80, "EUR", 0, "degiro"),
+        Transaction("2023-06-01", "CAT", "sell", 5, 100, "EUR", 0, "degiro"),
+        Transaction("2024-01-01", "CAT", "buy", 10, 100, "USD", 0, "ibkr"),
+        Transaction("2024-02-01", "CAT", "buy", 10, 90, "EUR", 0, "degiro"),
+    ], path)
+    planned = edits.plan(_sale(18), path)
+    assert planned.ok
+    for effect in planned.effects:
+        assert effect.realized_before.get("2023") == effect.realized_after.get("2023")
+    assert sum(e.held_after for e in planned.effects) == 7.0

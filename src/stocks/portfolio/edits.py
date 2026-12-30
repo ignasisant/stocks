@@ -375,6 +375,13 @@ class _State:
 
 
 def _replay(rows: list[Transaction]) -> dict[tuple[str, str], _State]:
+    """(label, currency) -> holding, cost and realized gain per year (`_read`)."""
+    return _read(rows)[0]
+
+
+def _read(
+    rows: list[Transaction], whole: frozenset[str] = frozenset()
+) -> tuple[dict[tuple[str, str], _State], frozenset[str]]:
     """(label, currency) -> holding, cost and realized gain per year, FIFO.
 
     One security at a time, like the import preview's gain: a sale the book
@@ -387,6 +394,9 @@ def _replay(rows: list[Transaction]) -> dict[tuple[str, str], _State]:
     at another has twenty shares, and selling fifteen in euros was refused
     as an oversell of ten. Its figures then add up amounts in both
     currencies, each row at its own face value.
+
+    Returns the states and the names replayed whole; `whole` names more to
+    replay that way, so the two sides of an edit are read alike (`_impact`).
     """
     groups: dict[tuple[str, str], list[Transaction]] = defaultdict(list)
     relabeled = transfers.relabel(rows)
@@ -395,23 +405,24 @@ def _replay(rows: list[Transaction]) -> dict[tuple[str, str], _State]:
             continue
         groups[(tx.ticker, tx.currency)].append(tx)
     out: dict[tuple[str, str], _State] = {}
-    short: dict[str, str] = {}
+    short: set[str] = set(whole) & {key[0] for key in groups}
     for keys in _merged_groups(groups, relabeled):
         states, error = _states(keys, [tx for key in keys for tx in groups[key]])
         out.update(states)
         if error:
-            short.update(dict.fromkeys((key[0] for key in keys), error))
+            short |= {key[0] for key in keys}
+    joined: set[str] = set()
     while short:
-        # Everything that shares a name with the one that came up short.
-        names = {next(iter(short))}
-        keys = [key for key in groups if key[0] in names]
-        whole = [tx for key in keys for tx in groups[key]]
-        states, error = _states(keys, whole)
+        # Everything that shares a name with the one that came up short, and
+        # whatever a merger joins it to: a target's lots are its source's.
+        names = mergers.linked(relabeled, {short.pop()})
+        short -= names
+        keys = [key for key in groups if key[0].upper() in names]
+        states, error = _states(keys, [tx for key in keys for tx in groups[key]])
         if not error and len({key[1] for key in keys}) > 1:
             out.update(states)
-        for name in names:
-            short.pop(name, None)
-    return out
+            joined |= {key[0] for key in keys}
+    return out, frozenset(joined)
 
 
 def _states(
@@ -473,7 +484,12 @@ def _sold(rows: list[Transaction]) -> dict[tuple[str, str], float]:
 def _impact(
     before: list[Transaction], after: list[Transaction]
 ) -> tuple[list[Effect], list[str], int, int]:
-    was, now = _replay(before), _replay(after)
+    (was, one), (now, other) = _read(before), _read(after)
+    if one != other:
+        # Both sides the same way, or the lots a past sale matched would
+        # differ between them and a year nobody touched would seem to move.
+        was, _ = _read(before, one | other)
+        now, _ = _read(after, one | other)
     effects: list[Effect] = []
     problems: list[str] = []
     sold_before, sold_after = _sold(before), _sold(after)
