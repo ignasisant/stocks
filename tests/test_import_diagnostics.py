@@ -285,6 +285,14 @@ def test_failed_is_true_for_an_import_that_produced_nothing():
     assert not diagnostics.failed({"imported": 5, "skipped": 0})
 
 
+def test_a_holdings_report_read_whole_is_not_a_failure():
+    # Its lines are dated by the reader, so none is a transaction yet; filed as
+    # a failure, the statement itself was kept (DEGIRO's Portfolio.csv).
+    fp = diagnostics.fingerprint("llm", "p.csv", b"a,b\n", ParseResult(), holdings=8)
+    assert fp["holdings"] == 8
+    assert not diagnostics.failed(fp)
+
+
 def test_routine_skips_alone_are_not_a_failure():
     # A Revolut statement's top-ups are skipped by design; 53 trades read and
     # 46 cash rows left out is a clean import, not a diagnostic to keep.

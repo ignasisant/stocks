@@ -36,11 +36,12 @@ import { Icon } from "../../shell/Icon";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useT } from "../../shell/i18n";
 import { oddsLabel, percent } from "../../shell/format";
-import { formatter, num, numberLang } from "../../shell/numbers";
+import { formatter, num, numberLang, typed } from "../../shell/numbers";
 import { Link } from "../../shell/router";
 import { useApi } from "../../shell/useApi";
 import { dropDraft, readDraft, writeDraft } from "../../shell/draft";
 import { MixBar } from "../../ui/MixBar";
+import { NumberInput } from "../../ui/NumPad";
 import { Card, describe, Failure, Inline, Row, Select } from "../../ui/Settings";
 import type { Projection } from "../portfolio/api";
 import { Notes } from "./Investor";
@@ -297,6 +298,7 @@ export function PlanForm({ stored }: { stored: InvestorPlan }) {
             id="plan-mix"
             title={t("profile.plan_mix_title")}
             sub={t("profile.plan_mix_sub")}
+            pad
           >
             {BUCKETS.map((bucket) => (
               <Row
@@ -413,6 +415,7 @@ export function PlanForm({ stored }: { stored: InvestorPlan }) {
                 placeholder="—"
                 max={10_000_000}
                 above
+                money
                 suffix={plan.currency}
                 onCommit={(amount) => {
                   if (amount === (plan.contribution?.amount ?? null)) return;
@@ -473,6 +476,7 @@ export function PlanForm({ stored }: { stored: InvestorPlan }) {
                 placeholder="—"
                 max={1e12}
                 above
+                money
                 suffix={plan.currency}
                 onCommit={(amount) =>
                   commitGoal(
@@ -1015,7 +1019,32 @@ export type FigureRules = {
   /** `min` itself is refused: a cap or an amount of 0 means nothing. */
   above?: boolean;
   whole?: boolean;
+  /** An amount of money: "1.500" and "1,500.50" group thousands. */
+  money?: boolean;
 };
+
+/**
+ * Typed money without its thousands grouping, the decimal as a point. With
+ * both separators the last one is the decimal; one kind standing before
+ * exactly three digits each time groups, since nobody sets aside money to the
+ * tenth of a cent: "1.500" a month was saved as one and a half.
+ */
+function ungrouped(text: string): string {
+  const last = Math.max(text.lastIndexOf("."), text.lastIndexOf(","));
+  if (last < 0) return text;
+  const mark = text.charAt(last);
+  const other = mark === "." ? "," : ".";
+  if (text.includes(other)) {
+    const whole = text.slice(0, last);
+    const groups = new RegExp(`^[-+]?[1-9]\\d{0,2}(\\${other}\\d{3})+$`);
+    return groups.test(whole)
+      ? whole.split(other).join("") + "." + text.slice(last + 1)
+      : text;
+  }
+  return /^[-+]?[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*$/.test(text)
+    ? text.split(mark).join("")
+    : text;
+}
 
 /** What a field's text says: a figure, blank (`null`), or why it is neither. */
 export type Checked =
@@ -1027,8 +1056,9 @@ export type Checked =
  * point, since half the readers type one.
  */
 export function checkFigure(text: string, rules: FigureRules): Checked {
-  const trimmed = text.trim();
-  if (trimmed === "") return { ok: true, value: null };
+  const typed = text.trim();
+  if (typed === "") return { ok: true, value: null };
+  const trimmed = rules.money ? ungrouped(typed.replace(/\s/g, "")) : typed;
   const parsed = /^[-+]?(\d+([.,]\d*)?|[.,]\d+)$/.test(trimmed)
     ? Number(trimmed.replace(",", "."))
     : NaN;
@@ -1057,6 +1087,7 @@ function FigureField({
   max,
   above,
   whole,
+  money,
   suffix = "%",
   disabled,
 }: {
@@ -1069,7 +1100,7 @@ function FigureField({
 } & FigureRules) {
   const t = useT();
   const id = useId();
-  const shown = value === null ? "" : String(value);
+  const shown = value === null ? "" : typed(value);
   // Typed but not yet left: kept per field so a reload does not lose it.
   const key = `plan-figure:${label}`;
   const [draft, setDraft] = useState(() => readDraft<string>(key) ?? shown);
@@ -1086,7 +1117,7 @@ function FigureField({
     setTold(false);
   }, [shown, key]);
 
-  const checked = checkFigure(draft, { min, max, above, whole });
+  const checked = checkFigure(draft, { min, max, above, whole, money });
   const bound = (figure: number | undefined) =>
     figure === undefined ? "" : num(figure, Number.isInteger(figure) ? 0 : 1);
   const error =
@@ -1107,11 +1138,9 @@ function FigureField({
   return (
     <span className="pl-field">
       <span className="pr-chips">
-        <input
+        <NumberInput
           className="pr-input pl-num"
-          type="text"
-          inputMode={whole ? "numeric" : "decimal"}
-          autoComplete="off"
+          whole={whole}
           enterKeyHint="done"
           aria-label={label}
           aria-invalid={error ? true : undefined}

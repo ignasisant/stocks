@@ -683,3 +683,20 @@ def test_trades_that_match_the_statements_holdings_raise_nothing():
     result.holdings = {"LYP5": 1500.0}
     v = validate(result, [], known=KNOWN | {"LYP5"}, today=TODAY)
     assert not {"validate.split_unresolved", "validate.holdings_mismatch"} & set(_keys(v))
+
+
+def test_a_share_class_on_a_foreign_venue_is_a_ticker():
+    """Rogers class B in Toronto, Volvo B in Stockholm: a class and a venue."""
+    txs = [_buy(ticker="RCI-B.TO"), _buy(ticker="VOLV-B.ST"), _buy(ticker="BRK-B")]
+    v = validate(_result(txs), [], known={"RCI-B.TO", "VOLV-B.ST", "BRK-B"},
+                 today=TODAY)
+    assert len(v.importable) == 3
+
+
+def test_a_hong_kong_number_booked_short_is_the_padded_row():
+    """A book imported before the reader padded Hong Kong numbers holds
+    700.HK; the same statement read again writes 0700.HK, the same trade."""
+    held = [_buy(ticker="700.HK")]
+    v = validate(_result([_buy(ticker="0700.HK")]), held,
+                 known={"0700.HK"}, today=TODAY)
+    assert len(v.duplicates) == 1

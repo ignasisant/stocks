@@ -461,13 +461,21 @@ def within(doc: str, query: str, limit: int = LOOKUP_LIMIT) -> list[Passage]:
 
 
 def block(hits: list[Passage]) -> str:
-    """`hits` as one tool result, under HEADER, ending in the documents the
-    hits point to that the search did not return.
+    """`hits` as one tool result, under HEADER, with the buttons they name as
+    each language's reader sees them (`support.shown`), ending in the documents
+    the hits point to that the search did not return.
 
     Last, so the result cap cuts it before any passage: a question that
     spans two documents ("why does my gain in euros differ from the one in
     dollars?") finds one, and this is how the model knows to read the other."""
-    out = HEADER + "\n\n".join(p.line() for p in hits)
+    from stocks.chat import support
+
+    # First, where the result cap never reaches: one document's sections can
+    # run to six times the cap, and a wrong button name is worse than a
+    # passage cut short.
+    names = support.shown(hits)
+    out = (HEADER + (names + "\n\n" if names else "")
+           + "\n\n".join(p.line() for p in hits))
     shown = {p.doc for p in hits}
     titles = {p.doc: p.title for p in passages()}
     more = [d for p in hits for d in p.related if d not in shown and d in titles]

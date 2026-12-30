@@ -33,6 +33,10 @@
   margin: 0.35rem 0;
   text-wrap: pretty;
 }
+/* A line's room while its figure is asked for: the sentence, unseen. */
+.ag-sec-unseen {
+  visibility: hidden;
+}
 
 .ag-sec-label {
   font-size: var(--ag-fs-sm);

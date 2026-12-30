@@ -124,7 +124,10 @@ export function PriceSection({
   trend = null,
   ticker = "",
   mine = null,
+  positionRoom = false,
 }: {
+  /** A desktop's position block is on its way: its room is held meanwhile. */
+  positionRoom?: boolean;
   /**
    * The bars as a query rather than as data, because the controls do not wait
    * on them: a failed fetch clears only the figures and the chart, and the
@@ -348,7 +351,11 @@ export function PriceSection({
 
   return (
     <>
-      {positionBlock}
+      {positionBlock ??
+        // Held, and the chart its figures arrive with is still on its way.
+        (!mobile && (positionRoom || (held && query.state === "loading")) ? (
+          <div className="tk-position-wait" aria-hidden="true" />
+        ) : null)}
       <Card>
         {!drawable ? (
           // The figure arrives with the bars: its room is held until then.

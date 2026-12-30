@@ -31,6 +31,13 @@ from datetime import date
 FED = "fed"
 ECB = "ecb"
 
+# Where each calendar was read, and the day it was.
+SOURCES: dict[str, str] = {
+    FED: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+    ECB: "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+}
+READ_ON = "2026-09-29"
+
 _FED = (
     # 2026
     "2026-01-28", "2026-03-18", "2026-04-29", "2026-06-17",

@@ -37,7 +37,7 @@ Notifications are switched on device by device. On the phone or browser where th
 
 ## Emails: the Friday email, or stop receiving them
 <!-- find: email, correo, correos, email de los viernes, viernes, no recibo el correo, dejar de recibir, darme de baja, baja, desuscribir, unsubscribe, stop emails, newsletter, spam, weekly email, resumen semanal, dejo de recibir, recibir correos, cada mañana me llega, que pare, unsubscribe, darme de baja del correo -->
-The app sends one regular email, the Friday one, after the US close, to the address you sign in with, and only to accounts that have imported a portfolio. If it does not arrive, look in the spam or promotions folder and check that the **Email** card in **Settings → Notifications** is switched on. To stop it, switch that card off or use the unsubscribe link at the foot of any of them; the account stays as it is.
+The app sends one regular email, the Friday one, after the US close, to the address you sign in with, and only to accounts that have imported a portfolio. If it does not arrive, look in the spam or promotions folder and check that the **Email** card in **Settings → Notifications** is switched on. To stop it, switch that card off or use the unsubscribe link at the foot of any of them; the account stays as it is. The same switch covers the one-time reminder sent when a portfolio was never imported.
 
 ## The app is slow, blank or stuck
 <!-- find: lenta, lento, va lenta, tarda, no carga, en blanco, pantalla en blanco, se queda, colgada, bloqueada, no abre, no funciona, slow, blank, stuck, frozen, not loading, crash, won't open, loading forever, error de conexión, se cierra, se cierra sola, sola, se cuelga, aplicación, web, página, lentissima, non carica, non funziona -->

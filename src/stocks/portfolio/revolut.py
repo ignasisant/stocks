@@ -193,7 +193,22 @@ def _build_tx(row: Row, action: str) -> Transaction:
         currency=currency,
         fee=fee,
         note=NOTE,
+        ref=_stamp(row.text("date")),
     )
+
+
+_TIMED = re.compile(r"\d[T ]\d{1,2}:\d{2}")
+
+
+def _stamp(printed: str) -> str:
+    """The row's own moment, when the statement prints one.
+
+    Revolut dates every fill to the millisecond, and two orders for one share
+    at one price on one day differ in nothing else. As the row's number it
+    lets both in (`validate._numbered`); a date with no time proves nothing.
+    """
+    printed = printed.strip()
+    return printed if _TIMED.search(printed) else ""
 
 
 FORMAT = CsvFormat(

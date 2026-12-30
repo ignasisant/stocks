@@ -26,7 +26,8 @@ from pathlib import Path
 from stocks import obs
 from stocks.chat import a2ui, market
 from stocks.config import currency_symbol
-from stocks.formatting import bound
+from stocks.data.listing import price_units, quote_unit
+from stocks.formatting import DECIMAL_COMMA, bound
 from stocks.portfolio.whatif import Scenario, replay
 
 # A sale being contemplated, in the two languages the app speaks. The gate is
@@ -66,10 +67,19 @@ def shares_asked(message: str, held: float) -> float:
 
 
 def _price(ticker: str) -> tuple[float, str] | None:
+    """Today's price of one share, in a currency a rate exists for.
+
+    London quotes in pence ("GBp") and a ledger holds pounds: read as printed,
+    100 shares at 460p sold for 46,000 instead of 460.
+    """
     quote = next(iter(market.quotes([ticker])), None)
     if quote is None or not quote.price:
         return None
-    return float(quote.price), quote.currency or ""
+    currency, scale = quote_unit(quote.currency)
+    if currency is None:
+        # A quote that names no currency is still in its listing's unit.
+        currency, scale = price_units([ticker], {}).get(ticker, ("", 1.0))
+    return float(quote.price) * scale, currency
 
 
 def simulate(*, db: Path, prefs_path: Path, ticker: str,
@@ -115,9 +125,15 @@ def target(message: str, watchlist: Path | None, focus: str) -> str:
 def _money(
     value: float, currency: str, signed: bool = False, lang: str = "en"
 ) -> str:
+    """A whole amount the way `lang` writes money: "€2,920", "2.920 €"."""
     n, p = bound(lang)
     sign = "+" if signed and value > 0 else "-" if value < 0 else ""
-    return f"{sign}{currency_symbol(currency)}{n(abs(value), 0)}"
+    figure = n(abs(value), 0)
+    if lang.split("-")[0].lower() not in DECIMAL_COMMA:
+        return f"{sign}{currency_symbol(currency)}{figure}"
+    # As the daily card writes it (`daily_analysis._money`).
+    mark = currency_symbol(currency).strip() or currency.upper()
+    return f"{sign}{figure} {mark}"
 
 
 def view(s: Scenario, translate, lang: str = "en") -> dict:

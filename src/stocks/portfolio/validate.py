@@ -40,6 +40,7 @@ from stocks.data.crypto import crypto_name, is_crypto, is_currency_pair
 from stocks.data.symbols import is_nav_line, resolved_codes
 from stocks.portfolio import (
     consistency,
+    dust,
     ledger,
     lexicon,
     mergers,
@@ -60,7 +61,7 @@ EDGAR_TICKER_CACHE = DATA_DIR / "edgar_tickers.json"
 # coin code runs past six characters often enough (CHILLGUY-EUR, MOODENG-EUR)
 # that the rule rejected rows the importer had read perfectly.
 _TICKER_RE = re.compile(
-    r"^([A-Z0-9]{1,6}([.\-][A-Z0-9]{1,4})?|[A-Z]{2}[A-Z0-9]{9}[0-9])$"
+    r"^([A-Z0-9]{1,6}(-[A-Z0-9]{1,4})?(\.[A-Z0-9]{1,4})?|[A-Z]{2}[A-Z0-9]{9}[0-9])$"
 )
 
 # Earliest plausible trade date — old enough for IBKR/DEGIRO history, recent
@@ -466,7 +467,8 @@ def resolve_splits(result: ParseResult, prior: list[Transaction]) -> list[Transa
                 action="split",
                 quantity=ratio,
                 currency=s.get("currency") or "USD",
-                note=f"revolut split {ratio:g}:1 (derived from {added:+g} shares)",
+                note=f"{s.get('broker') or 'revolut'} split {ratio:g}:1 "
+                f"(derived from {added:+g} shares)",
             )
         )
     return resolved
@@ -943,7 +945,9 @@ def _replay(
     # transfer out that has its arrival somewhere in the book moved the shares
     # rather than disposing of them, so neither leg changes what is held and
     # only an arrival nothing accounts for adds shares.
-    arriving = transfers.unmatched_arrivals([e[2] for e in events])
+    rows = [e[2] for e in events]
+    arriving = transfers.unmatched_arrivals(rows)
+    todays = dict(zip(map(id, rows), transfers.in_todays_shares(rows), strict=True))
     held: dict[str, float] = defaultdict(float)
     short: list[tuple[Checked, float]] = []
     for _, _, tx, c in sorted(events, key=lambda e: (e[0], e[1])):
@@ -955,17 +959,21 @@ def _replay(
         if tx.action == "buy":
             held[tx.ticker] = q + tx.quantity
         elif tx.action == "sell":
-            if tx.quantity - q > 1e-6 and c is not None:
+            if tx.quantity - q > 1e-6 and c is not None and dust.exceeds(tx, q):
                 short.append((c, q))
                 continue
-            held[tx.ticker] = q - tx.quantity
+            # A sale a hair over is read as selling what is held (dust).
+            held[tx.ticker] = max(q - tx.quantity, 0.0) if q > 1e-9 else q - tx.quantity
         elif tx.action == transfers.TRANSFER_OUT:
             if departures and tx.quantity - q > 1e-6 and c is not None:
                 short.append((c, q))
         elif tx.action == transfers.TRANSFER_IN:
-            opens = min(tx.quantity, arriving.get(tx.ticker, 0.0))
+            # Netted in today's shares, added in the leg's own (a split
+            # between the legs: transfers.in_todays_shares).
+            factor = todays[id(tx)]
+            opens = min(tx.quantity * factor, arriving.get(tx.ticker, 0.0))
             arriving[tx.ticker] = arriving.get(tx.ticker, 0.0) - opens
-            held[tx.ticker] = q + opens
+            held[tx.ticker] = q + opens / factor
         elif tx.action == "split" and tx.quantity > 0:
             held[tx.ticker] = q * tx.quantity
         elif tx.action == ledger.MERGER_IN:
@@ -1086,7 +1094,17 @@ def _dupe_key(t: Transaction) -> tuple:
     # prints the net, and the book holds it as gross less withheld once the
     # withholding is put back (`portfolio.heal`).
     price = t.price - t.fee if t.action == "dividend" else t.price
-    return (t.date, t.ticker, t.action, round(t.quantity, 6), round(price, 4))
+    return (t.date, _label(t.ticker), t.action, round(t.quantity, 6), round(price, 4))
+
+
+_HK_SHORT = re.compile(r"^(\d{1,3})\.HK$")
+
+
+def _label(ticker: str) -> str:
+    """A ticker as the duplicate checks compare it: a Hong Kong number booked
+    before the importer padded it (700.HK) is the row it writes now (0700.HK)."""
+    short = _HK_SHORT.match(ticker)
+    return f"{short.group(1).zfill(4)}.HK" if short else ticker
 
 
 def _gross_dividend_seen(t: Transaction, seen: set) -> bool:
@@ -1098,12 +1116,13 @@ def _gross_dividend_seen(t: Transaction, seen: set) -> bool:
     """
     if t.action != "dividend" or not t.fee:
         return False
-    return (t.date, t.ticker, t.action, round(t.quantity, 6), round(t.price, 4)) in seen
+    key = (t.date, _label(t.ticker), t.action, round(t.quantity, 6), round(t.price, 4))
+    return key in seen
 
 
 def _loose_key(t: Transaction) -> tuple:
     """_dupe_key without the price — the same trade however it was priced."""
-    return (t.date, t.ticker, t.action, round(t.quantity, 6))
+    return (t.date, _label(t.ticker), t.action, round(t.quantity, 6))
 
 
 def _quantified(t: Transaction) -> bool:

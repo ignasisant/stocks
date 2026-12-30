@@ -49,6 +49,8 @@ from pathlib import Path
 from typing import Any, Literal
 
 from stocks import storage
+from stocks.data.fx import KNOWN
+from stocks.data.listing import quote_unit
 from stocks.portfolio import demo, mergers, positions, transfers, traspasos
 from stocks.portfolio.fees import broker_of
 from stocks.portfolio.ledger import ACTIONS, DB_PATH, Transaction, connect
@@ -320,9 +322,12 @@ def _row(raw: Any, *, tx_id: int | None) -> Transaction:
     fee = _number(raw.get("fee", 0), "fee")
     if action in _SHARES and quantity <= 0:
         raise EditError(f"a {action} needs a quantity above zero")
-    currency = str(raw.get("currency") or "USD").strip().upper()
-    if not (len(currency) == 3 and currency.isalpha()):
+    # Pence and the like are booked in the major unit, as the importers do.
+    currency, scale = quote_unit(str(raw.get("currency") or "USD"))
+    if currency not in KNOWN:
+        # One row no rate converts and no figure of the whole book can be read.
         raise EditError(f"{currency!r} is not a currency code")
+    price, fee = price * scale, fee * scale
     note = str(raw.get("note") or "").strip()[:1000]
     return Transaction(
         date=day, ticker=ticker, action=action, quantity=quantity, price=price,
@@ -370,10 +375,28 @@ class _State:
 
 
 def _replay(rows: list[Transaction]) -> dict[tuple[str, str], _State]:
+    """(label, currency) -> holding, cost and realized gain per year (`_read`)."""
+    return _read(rows)[0]
+
+
+def _read(
+    rows: list[Transaction], whole: frozenset[str] = frozenset()
+) -> tuple[dict[tuple[str, str], _State], frozenset[str]]:
     """(label, currency) -> holding, cost and realized gain per year, FIFO.
 
     One security at a time, like the import preview's gain: a sale the book
     cannot cover breaks that security's answer and nobody else's.
+
+    A security is one holding whatever it was paid in (`positions.build`
+    replays the ticker, not the currency), so one that cannot cover a sale in
+    one currency alone is replayed again across all of them before it is
+    called broken: Caterpillar bought in dollars at one broker and in euros
+    at another has twenty shares, and selling fifteen in euros was refused
+    as an oversell of ten. Its figures then add up amounts in both
+    currencies, each row at its own face value.
+
+    Returns the states and the names replayed whole; `whole` names more to
+    replay that way, so the two sides of an edit are read alike (`_impact`).
     """
     groups: dict[tuple[str, str], list[Transaction]] = defaultdict(list)
     relabeled = transfers.relabel(rows)
@@ -382,25 +405,46 @@ def _replay(rows: list[Transaction]) -> dict[tuple[str, str], _State]:
             continue
         groups[(tx.ticker, tx.currency)].append(tx)
     out: dict[tuple[str, str], _State] = {}
+    short: set[str] = set(whole) & {key[0] for key in groups}
     for keys in _merged_groups(groups, relabeled):
-        group = [tx for key in keys for tx in groups[key]]
-        states = {key: _State() for key in keys}
-        try:
-            held, sales = positions.build(group, to_base=_native, matching="fifo")
-        except ValueError as err:
-            for state in states.values():
-                state.broken = str(err)
-        else:
-            for p in held:
-                state = states.setdefault((p.ticker, p.currency), _State())
-                state.held += p.quantity
-                state.cost += p.cost
-            for sale in sales:
-                state = states.setdefault((sale.ticker, sale.currency), _State())
-                year = sale.sell_date[:4]
-                state.realized[year] = state.realized.get(year, 0.0) + sale.gain
+        states, error = _states(keys, [tx for key in keys for tx in groups[key]])
         out.update(states)
-    return out
+        if error:
+            short |= {key[0] for key in keys}
+    joined: set[str] = set()
+    while short:
+        # Everything that shares a name with the one that came up short, and
+        # whatever a merger joins it to: a target's lots are its source's.
+        names = mergers.linked(relabeled, {short.pop()})
+        short -= names
+        keys = [key for key in groups if key[0].upper() in names]
+        states, error = _states(keys, [tx for key in keys for tx in groups[key]])
+        if not error and len({key[1] for key in keys}) > 1:
+            out.update(states)
+            joined |= {key[0] for key in keys}
+    return out, frozenset(joined)
+
+
+def _states(
+    keys: list[tuple[str, str]], group: list[Transaction]
+) -> tuple[dict[tuple[str, str], _State], str]:
+    """One replay of `group`, filed under `keys`; and why it broke, if it did."""
+    states = {key: _State() for key in keys}
+    try:
+        held, sales = positions.build(group, to_base=_native, matching="fifo")
+    except ValueError as err:
+        for state in states.values():
+            state.broken = str(err)
+        return states, str(err)
+    for p in held:
+        state = states.setdefault((p.ticker, p.currency), _State())
+        state.held += p.quantity
+        state.cost += p.cost
+    for sale in sales:
+        state = states.setdefault((sale.ticker, sale.currency), _State())
+        year = sale.sell_date[:4]
+        state.realized[year] = state.realized.get(year, 0.0) + sale.gain
+    return states, ""
 
 
 def _merged_groups(
@@ -440,7 +484,12 @@ def _sold(rows: list[Transaction]) -> dict[tuple[str, str], float]:
 def _impact(
     before: list[Transaction], after: list[Transaction]
 ) -> tuple[list[Effect], list[str], int, int]:
-    was, now = _replay(before), _replay(after)
+    (was, one), (now, other) = _read(before), _read(after)
+    if one != other:
+        # Both sides the same way, or the lots a past sale matched would
+        # differ between them and a year nobody touched would seem to move.
+        was, _ = _read(before, one | other)
+        now, _ = _read(after, one | other)
     effects: list[Effect] = []
     problems: list[str] = []
     sold_before, sold_after = _sold(before), _sold(after)

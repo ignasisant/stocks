@@ -13,7 +13,7 @@ from __future__ import annotations
 import io
 import json
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -99,6 +99,8 @@ TAX_COLUMNS = [
     "withheld",
     "currency",
     "matched",
+    "loss_deferred",
+    "loss_recovered",
 ]
 
 
@@ -109,6 +111,7 @@ def tax_csv(
     currency: str,
     tax_year_of: Callable[[str], int],
     year: int | None = None,
+    deferrals: Mapping[int, tuple[float, float]] | None = None,
 ) -> bytes:
     """The taxable rows as CSV: one per matched lot sold, one per dividend.
 
@@ -118,7 +121,9 @@ def tax_csv(
     already in `currency` and `matched` says which rule paired the lot. A
     dividend is booked in whatever it was paid in and is converted here at its
     pay date's ECB rate, gross and withheld alike — the two figures a return
-    asks for. `year` keeps one tax year by the jurisdiction's own calendar
+    asks for. `deferrals` is `Jurisdiction.deferrals`: the part of a sale's
+    loss a buy-back puts off, and the earlier loss it lets back in; both blank
+    where there is none. `year` keeps one tax year by the jurisdiction's own calendar
     (`tax_year_of`: a UK year opens on 6 April), every year when None.
 
     Best-effort on the FX, as the ledger export is: a payment whose rate
@@ -129,6 +134,7 @@ def tax_csv(
 
     rows: list[dict] = []
     for sale in realized:
+        put_off, back = (deferrals or {}).get(id(sale), (0.0, 0.0))
         rows.append(
             {
                 "kind": "sale",
@@ -136,7 +142,10 @@ def tax_csv(
                 "ticker": sale.ticker,
                 "date": sale.sell_date,
                 "acquired": sale.buy_date,
-                "quantity": sale.quantity,
+                # Twelve decimals: every share or coin a broker prints,
+                # without the binary tail a lot split leaves behind
+                # (0.3 - 0.1 is 0.19999999999999998).
+                "quantity": round(sale.quantity, 12),
                 "cost": round(sale.cost, 6),
                 "proceeds": round(sale.proceeds, 6),
                 "gain": round(sale.gain, 6),
@@ -144,6 +153,8 @@ def tax_csv(
                 "withheld": None,
                 "currency": currency,
                 "matched": sale.matched,
+                "loss_deferred": round(put_off, 6) or None,
+                "loss_recovered": round(back, 6) or None,
             }
         )
     paid = [t for t in transactions if t.action == "dividend"]
@@ -174,6 +185,8 @@ def tax_csv(
                 "withheld": withheld,
                 "currency": currency,
                 "matched": None,
+                "loss_deferred": None,
+                "loss_recovered": None,
             }
         )
     if year is not None:

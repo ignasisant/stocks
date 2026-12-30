@@ -13,6 +13,7 @@
  * ranking opens on the most expensive company in the sector.
  */
 
+import { NumberInput } from "../../ui/NumPad";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { useT } from "../../shell/i18n";
 import { Link } from "../../shell/router";
@@ -74,12 +75,21 @@ const NARROW_COLUMNS = 4;
 export function CompanyName({
   ticker,
   className,
+  held = false,
 }: {
   ticker: string;
   className?: string;
+  /** Keep the line's room while the name is on its way (the podium: its three
+      places grow a line each when the names land, over the cards below). */
+  held?: boolean;
 }) {
   const name = useTickerProfile(ticker)?.name;
-  return name ? <span className={className ?? "ag-sec-name"}>{name}</span> : null;
+  if (name) return <span className={className ?? "ag-sec-name"}>{name}</span>;
+  return held ? (
+    <span className={className ?? "ag-sec-name"} aria-hidden="true">
+      &nbsp;
+    </span>
+  ) : null;
 }
 
 /** A catalog string with `**bold**` spans in it. */
@@ -436,7 +446,7 @@ export function Cohort({
 
         <p className="ag-sec-label">{t("sector.filters_caption")}</p>
         {/* Typing a threshold switches its screen on. */}
-        <div className="ag-sec-line">
+        <div className="ag-sec-line" data-pad-form="">
           {offered.map((screen) => (
             <label
               className={
@@ -448,9 +458,7 @@ export function Cohort({
               <span>
                 {labels.metric(screen.metric)} {screen.kind === "max" ? "≤" : "≥"}
               </span>
-              <input
-                type="text"
-                inputMode="decimal"
+              <NumberInput
                 value={thresholds[screen.metric] ?? screen.value}
                 aria-label={`${labels.metric(screen.metric)}${isPercent(screen.metric) ? " (%)" : ""}`}
                 onChange={(event) => {

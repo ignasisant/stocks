@@ -129,7 +129,7 @@ def test_us_fifo_sale_splits_into_long_and_short_with_the_fee_pro_rata():
     assert ty.estimated_tax == pytest.approx(99.67, abs=0.005)
 
 
-# --- Average cost: France (PFU 30 %) and Canada ----------------------------
+# --- Average cost: France (PFU 31.4 %) and Canada ----------------------------
 
 def test_fr_average_cost_persists_across_two_sales():
     txs = [
@@ -141,7 +141,7 @@ def test_fr_average_cost_persists_across_two_sales():
     ty, sales = report("FR", txs, 2025)
     assert [round(s.gain, 2) for s in sales] == [742.50, -305.00]
     assert ty.net_taxable == pytest.approx(437.50)
-    assert ty.estimated_tax == pytest.approx(131.25)  # 30 %
+    assert ty.estimated_tax == pytest.approx(137.375)  # 31.4 %
 
 
 # --- LIFO: Italy ------------------------------------------------------------

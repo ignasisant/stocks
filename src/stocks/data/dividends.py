@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from statistics import median
 
+from stocks.data.listing import quote_unit
+
 # yfinance reports the ex-date as an epoch. A stale blob can carry a date months
 # in the past (the last one that went ex); build_events drops those with the
 # same `days_until >= 0` rule the earnings calendar uses.
@@ -107,11 +109,14 @@ def fetch_ex_dividend(ticker: str) -> tuple[date | None, float | None, str | Non
         return None, None, None
     except Exception:
         return None, None, None
-    currency = blob.get("currency")
+    # London and Johannesburg quote in pence and cents ("GBp", "ZAc"), but the
+    # blob's last payment is whole there: London's 0.0505 beside a 530 price,
+    # Johannesburg's 6.48 beside 71,046. So the code names the currency and
+    # nothing is scaled.
     return (
         _epoch_date(blob.get("exDividendDate")),
         _positive_float(blob.get("lastDividendValue")),
-        str(currency).upper() if currency else None,
+        quote_unit(blob.get("currency"))[0],
     )
 
 
@@ -217,13 +222,17 @@ def fetch_history(ticker: str) -> DividendHistory:
     except Exception as exc:
         obs.warn("yahoo.dividends_failed", ticker=key, error=str(exc))
         return DividendHistory(ticker)
+    # The series is in the unit the bars are quoted in: pence for London
+    # ("GBp"), cents for Johannesburg ("ZAc"), agorot for Tel Aviv ("ILA").
+    # Stored whole, under the currency's own code, so nothing downstream reads
+    # twenty pence a share as twenty pounds.
+    currency, scale = quote_unit(meta.get("currency"))
     payments = tuple(sorted(
-        (str(pd.Timestamp(when).date()), float(amount))
+        (str(pd.Timestamp(when).date()), round(float(amount) * scale, 10))
         for when, amount in getattr(series, "items", lambda: [])()
         if amount and float(amount) > 0
     ))
-    ccy = meta.get("currency")
-    history = DividendHistory(key, payments, str(ccy).upper() if ccy else None)
+    history = DividendHistory(key, payments, currency)
     with _history_lock:
         _history_memo[key] = history
     return DividendHistory(ticker, history.payments, history.currency)

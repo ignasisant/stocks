@@ -58,6 +58,21 @@ SKIP_REASONS: dict[str, tuple[str, bool]] = {
     "disposal; nothing to import": ("import.skip_staking", False),
     "accrued dividend — not cash yet; it imports from the Dividends section "
     "of the statement covering its pay date": ("import.skip_accrued", False),
+    "corporate action — not auto-imported; add it by hand": (
+        "import.skip_corporate", True),
+    "share transfer — not auto-imported; add the shares by hand with what "
+    "they cost": ("import.skip_transfer", True),
+    "account fee — no position to book it on": ("import.skip_account_fee", False),
+    "dividend reversal — cancels a payment in this file; neither is booked": (
+        "import.skip_reversal", False),
+    "dividend reversal — the payment it cancels is not in this file; delete "
+    "that dividend by hand if it is in your book": (
+        "import.skip_reversal_alone", True),
+    "dividend reversal — the payment it cancels is in your book; delete that "
+    "dividend by hand": (
+        "import.skip_reversal_booked", True),
+    "withholding tax — reversed by the broker; not applied": (
+        "import.skip_tax_reversed", False),
     "stock split — ratio derived at validation, or add manually": (
         "import.skip_split",
         True,
@@ -78,6 +93,8 @@ SKIP_REASONS: dict[str, tuple[str, bool]] = {
     "double-tax credit": ("import.skip_withholding", True),
     degiro.WRONG_PORTFOLIO: ("import.skip_degiro_portfolio", True),
     degiro.WRONG_ACCOUNT: ("import.skip_degiro_account", True),
+    degiro.ACCOUNT_TRADE: ("import.skip_degiro_trade", True),
+    degiro.DIVIDEND_UNSETTLED: ("import.skip_div_unsettled", True),
     ibkr.EMPTY: ("import.skip_ibkr_empty", True),
     ibkr_cells.MIXED: ("import.skip_ibkr_mixed", True),
     ibkr_cells.AMBIGUOUS: ("import.skip_ibkr_ambiguous", True),

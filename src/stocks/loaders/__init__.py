@@ -133,6 +133,7 @@ from stocks.loaders.names import (
     brand_logo,
     company_name,
     display_symbol,
+    learn_names,
     learned_name,
     listed,
     listing_country,
@@ -142,6 +143,7 @@ from stocks.loaders.names import (
     mirrored_logo,
     missing,
     provider_logo,
+    relabelled,
 )
 from stocks.loaders.search import (
     WORLD_MEMO,
@@ -232,6 +234,7 @@ __all__ = [
     "institutions",
     "is_closed_end",
     "issuer_name",
+    "learn_names",
     "learned_name",
     "ledger_state",
     "listed",
@@ -253,6 +256,7 @@ __all__ = [
     "price_bars",
     "price_mismatches",
     "provider_logo",
+    "relabelled",
     "pulse_closes",
     "pulse_percentiles",
     "pulse_rate_rows",

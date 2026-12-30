@@ -371,7 +371,7 @@ describe("the memory screen", () => {
   });
 
   it("names where back goes", () => {
-    expect(screen(true, "settings")).toContain("chat.mem_back<");
+    expect(screen(true, "settings")).toContain('aria-label="chat.mem_back"');
     expect(screen(true, "thread")).toContain("chat.mem_back_chat");
   });
 });

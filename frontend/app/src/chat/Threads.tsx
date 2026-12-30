@@ -13,13 +13,16 @@
  * conversations the reader started under the ones the app did.
  */
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { dropDraft, readDraft, writeDraft } from "../shell/draft";
 import { useLang, useT } from "../shell/i18n";
+import { Skeleton } from "../shell/Layout";
 import { filed, group, stamp } from "./format";
 import { Glyph } from "../ui/Glyph";
 import { Markdown } from "./markdown";
 import { Scheduled } from "./Scheduled";
+import { inView } from "./inView";
+import { SubHead } from "./SubHead";
 import type { Conversation } from "./types";
 
 /** A thread's display name: its title, or a placeholder while unnamed.
@@ -104,7 +107,7 @@ function Row({
     // Deleting a thread drops its turns and its memory index with it, so the
     // count is named: "9 messages" is the fact that decides it.
     return (
-      <div className="ag-chat-card ag-chat-editing">
+      <div className="ag-chat-card ag-chat-editing" ref={inView}>
         <div className="ag-chat-confirm">
           <Markdown
             text={t(
@@ -204,6 +207,7 @@ function Row({
 
 export function Threads({
   threads,
+  failed,
   unread,
   onBack,
   onOpen,
@@ -211,7 +215,10 @@ export function Threads({
   onDelete,
   scheduledOpen,
 }: {
-  threads: Conversation[];
+  /** Null until the listing answers. */
+  threads: Conversation[] | null;
+  /** The listing did not come: the drawer says so, and nothing is on its way. */
+  failed?: boolean;
   unread: ReadonlySet<string>;
   /** Arrived by `?chat=scheduled`: the scheduled block starts unfolded. */
   scheduledOpen?: boolean;
@@ -230,7 +237,9 @@ export function Threads({
   // A thread nobody wrote in is no conversation to go back to — the blank one
   // on screen included: its place is the header. Unless its first question is
   // being answered, which is not on disk until the answer lands.
-  const said = threads.filter((c) => c.messages > 0 || c.answering || c.unanswered);
+  const said = (threads ?? []).filter(
+    (c) => c.messages > 0 || c.answering || c.unanswered,
+  );
   const query = needle.trim().toLowerCase();
   const shown = query
     ? said.filter((c) => (c.title || "").toLowerCase().includes(query))
@@ -248,9 +257,21 @@ export function Threads({
     />
   );
 
-  let heading = "";
+  // The listing comes newest first, so a date group is a run of neighbours.
+  const groups: { name: string; rows: Conversation[] }[] = [];
+  for (const conv of rest) {
+    const name = group(conv.updated, t, lang);
+    const last = groups[groups.length - 1];
+    if (last && last.name === name) last.rows.push(conv);
+    else groups.push({ name, rows: [conv] });
+  }
   return (
     <div className="ag-chat-view">
+      <SubHead
+        title={t("chat.threads_title")}
+        back={t("chat.back_thread")}
+        onBack={onBack}
+      />
       <div className="ag-chat-search">
         <Glyph name="search" size={15} />
         <input
@@ -269,28 +290,24 @@ export function Threads({
         forceOpen={scheduledOpen}
         renderRun={row}
       />
-      {rest.map((conv) => {
-        const next = group(conv.updated, t, lang);
-        const first = next !== heading;
-        heading = next;
-        return (
-          <div key={conv.id}>
-            {first && next && <div className="ag-chat-group">{next}</div>}
-            {row(conv)}
+      {groups.map(({ name, rows }) => (
+        <section key={name || rows[0]?.id}>
+          {name && <div className="ag-chat-group">{name}</div>}
+          <div className="ag-chat-rows-card">
+            {rows.map((conv) => (
+              <Fragment key={conv.id}>{row(conv)}</Fragment>
+            ))}
           </div>
-        );
-      })}
+        </section>
+      ))}
       {/* Two different nothings: an account that has never opened a thread,
           and a search that ruled every thread out. */}
-      {!rest.length && !runs.length && (
+      {!threads && !failed && <Skeleton rows={4} />}
+      {threads && !rest.length && !runs.length && (
         <p className="ag-chat-note">
           {t(query ? "chat.threads_no_match" : "chat.threads_empty")}
         </p>
       )}
-      <button type="button" className="ag-chat-btn ag-chat-back" onClick={onBack}>
-        <Glyph name="back" size={15} />
-        {t("chat.back_thread")}
-      </button>
     </div>
   );
 }

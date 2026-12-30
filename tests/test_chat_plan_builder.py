@@ -141,3 +141,14 @@ def test_the_profile_press_asks_in_words_the_builder_hears(lang):
     from stocks.i18n import translate
 
     assert pb.wants(translate("profile.plan_ask_prompt", lang))
+
+
+@pytest.mark.parametrize(("typed", "amount"), [
+    ("1.500", 1500.0), ("1,500", 1500.0), ("2.000", 2000.0), ("12.000", 12000.0),
+    ("1.500,50", 1500.5), ("1,500.50", 1500.5), ("1.500.000", 1_500_000.0),
+    ("1500", 1500.0), ("300", 300.0), ("99,5", 99.5), ("99.5", 99.5),
+    ("0,500", 0.5), ("1 500", 1500.0),
+])
+def test_a_thousands_separator_is_not_a_decimal(typed, amount):
+    """ "1.500" a month was saved as one and a half."""
+    assert pb.amount_of(typed) == amount

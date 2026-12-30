@@ -10,6 +10,8 @@ same, which is why `ibkr.parse_csv` hands the file here.
   ``Commission`` is in the base currency, so it is converted back to the
   trade's currency through the row's own gross (gross ÷ quantity × price), the
   only rate that is exact for that fill.
+* A negative ``Dividend`` is IBKR taking a payment back: it cancels that
+  payment, and the tax it returns cancels the tax (`ibkr.net_reversals`).
 * ``Dividend`` — the ticker is the row's symbol; the amount is gross, in the
   base currency (the description names the currency of the *per-share* rate,
   which is not what was paid).
@@ -22,6 +24,11 @@ same, which is why `ibkr.parse_csv` hands the file here.
   currency conversion as several of these rows, none of them an event in a
   position, and booking them as fees (what a free-form reader does) invents
   costs out of exchange rates.
+
+The read is `final`: each row of the section is one of the above, so no
+other reader is asked. Left open, the conversions and the report's preamble
+count as lines nobody explained, the model is asked, and it wins on row
+count with each withholding booked as a fee of its own.
 
 A file a spreadsheet saved again (";" or tabs between the cells) is read too,
 under stricter rules: see `ibkr_cells`.
@@ -174,6 +181,7 @@ def parse_csv(text: str) -> ParseResult:
     cols: dict[str, int] = {}
     section = ""
     base = ""
+    reversals: list[dict] = []
     for line, row in enumerate(rows, start=1):
         if len(row) < 3:
             continue
@@ -185,7 +193,7 @@ def parse_csv(text: str) -> ParseResult:
         ):
             section, cols = name, _map(rest)
         elif kind == "Data" and name == section and cols:
-            _row(line, rest, cols, base, result, cells)
+            _row(line, rest, cols, base, result, cells, reversals)
     if not all(c in cols for c in _REQUIRED):
         return ParseResult(skipped=[{
             "row": 1,
@@ -195,16 +203,19 @@ def parse_csv(text: str) -> ParseResult:
         }])
     if cells.refusal:
         return cells.refused()
-    result.final = cells.resaved
+    # Every row of the section was booked, listed with its reason or was a
+    # conversion: no line is left for another reader to make rows out of.
+    result.final = True
     from stocks.portfolio import ibkr
 
+    ibkr.net_reversals(result, reversals)
     ibkr._pair_withholding(result)
     return result
 
 
 def _row(
     line: int, row: list[str], cols: dict[str, int], base: str, result: ParseResult,
-    cells: Cells,
+    cells: Cells, reversals: list[dict],
 ) -> None:
     def cell(key: str) -> str:
         i = cols.get(key)
@@ -223,6 +234,18 @@ def _row(
             net = cells.amount(cell("net"))
         if kind in ("buy", "sell"):
             result.transactions.append(_trade(date, ticker, cell, kind, base, cells))
+        elif kind == "dividend" and ticker and net < 0:
+            # IBKR taking a payment back (`ibkr.net_reversals`).
+            from stocks.portfolio import ibkr
+
+            entry = {
+                "row": line, "type": "dividend reversal",
+                "reason": ibkr.REVERSAL_ALONE, "date": date, "ticker": ticker,
+                "quantity": 0.0, "amount": net, "currency": base or "USD",
+                "action": "dividend",
+            }
+            result.skipped.append(entry)
+            reversals.append(entry)
         elif kind == "dividend":
             if not ticker or net <= 0:
                 raise ValueError(f"cannot read a dividend from {desc!r}")

@@ -226,6 +226,9 @@ ROUTINE_SKIPS = frozenset({
     "disposal; nothing to import",
     "accrued dividend — not cash yet; it imports from the Dividends section "
     "of the statement covering its pay date",
+    "account fee — no position to book it on",
+    "dividend reversal — cancels a payment in this file; neither is booked",
+    "withholding tax — reversed by the broker; not applied",
     "cash deposit, nothing to book",
     "cash withdrawal, nothing to book",
     "cash fee, nothing to book",
@@ -465,6 +468,7 @@ def fingerprint(
     *,
     surface: str = "import",
     error: BaseException | None = None,
+    holdings: int = 0,
 ) -> dict:
     """The whole anonymised record of one import attempt."""
     platform, named = attributed(platform, filename, data, result)
@@ -478,6 +482,8 @@ def fingerprint(
         **({"named": named} if named else {}),
         **sniff(filename, data),
         "imported": len(result.transactions) if result else 0,
+        # A holdings report's lines: read, though none is a transaction yet.
+        **({"holdings": holdings} if holdings else {}),
         "skipped": len(result.skipped) if result else 0,
         "routine": sum(1 for e in result.skipped
                        if e.get("reason") in ROUTINE_SKIPS) if result else 0,
@@ -510,7 +516,7 @@ def failed(fp: dict) -> bool:
         fp.get("error_type")
         or (fp.get("skipped") or 0) > (fp.get("routine") or 0)
         or fp.get("rejected")
-        or not fp.get("imported")
+        or not (fp.get("imported") or fp.get("holdings"))
     )
 
 
@@ -585,6 +591,7 @@ def report(
     *,
     surface: str = "import",
     error: BaseException | None = None,
+    holdings: int = 0,
 ) -> dict:
     """Fingerprint one attempt, log it, and keep the failures.
 
@@ -593,7 +600,7 @@ def report(
     """
     fp = fingerprint(
         platform, filename, data, result, validation,
-        surface=surface, error=error,
+        surface=surface, error=error, holdings=holdings,
     )
     broken = failed(fp)
     obs.event(

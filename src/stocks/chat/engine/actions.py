@@ -33,6 +33,7 @@ from stocks.chat.engine.book import (
 from stocks.chat.engine.parallel import (
     in_parallel,
 )
+from stocks.formatting import fmt_num
 
 if TYPE_CHECKING:
 
@@ -447,19 +448,19 @@ def _entry_step(known: entry_builder.Known, lang: str) -> dict:
 def _mix_step(mix: allocation.Mix, lang: str) -> dict:
     return {"tool": "allocation", "arg": mix.by,
             "out": _tr("chat.step_mix", lang, count=mix.positions,
-                       effective=f"{mix.effective:.1f}")}
+                       effective=fmt_num(mix.effective, 1, lang))}
 
 
 def _harvest_step(found: harvest.Harvest, lang: str) -> dict:
     return {"tool": "harvest_losses", "arg": "",
             "out": _tr("chat.step_harvest", lang, count=len(found.candidates),
-                       saving=f"{found.saving:,.0f} {found.currency}")}
+                       saving=_whole(found.saving, found.currency, lang))}
 
 
 def _rebalance_step(moved: rebalance.Reweigh, lang: str) -> dict:
     return {"tool": "rebalance", "arg": f"{moved.ticker} {moved.target:g}%",
             "out": _tr("chat.step_rebalance", lang,
-                       amount=f"{moved.amount:+,.0f} {moved.currency}")}
+                       amount=_whole(moved.amount, moved.currency, lang, sign=True))}
 
 
 def _chart_arg(symbols: list[str], lang: str) -> str:
@@ -476,7 +477,13 @@ def _chart_step(chart: charts.Chart, lang: str) -> dict:
 def _sale_step(sale: whatif.Scenario, lang: str) -> dict:
     return {"tool": "simulate_sale", "arg": f"{sale.shares:g} {sale.ticker}",
             "out": _tr("chat.step_whatif", lang,
-                       tax=f"{sale.extra_tax:+,.0f} {sale.currency}")}
+                       tax=_whole(sale.extra_tax, sale.currency, lang, sign=True))}
+
+
+def _whole(amount: float, currency: str, lang: str, sign: bool = False) -> str:
+    """"1.234 EUR": a step line's money, grouped the way the reader's screens
+    group it."""
+    return f"{fmt_num(amount, 0, lang, signed=sign)} {currency}"
 
 
 def _tr(key: str, lang: str, **slots) -> str:

@@ -31,6 +31,7 @@ import { DASH, money, percent, shares } from "../../shell/format";
 import { useLang, useT } from "../../shell/i18n";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useApi } from "../../shell/useApi";
+import { soldAll } from "../../ui/dust";
 import { getTransactions } from "./data";
 import type { Translate } from "./format";
 import type { TickerPosition } from "./types";
@@ -232,9 +233,10 @@ export function rowReturns(
       if (!mixed && currency === ccy && avg > 0 && tx.price > 0)
         out.set(at, tx.price / avg - 1);
       const sold = Math.min(tx.quantity, units);
+      const everything = soldAll(tx.quantity, units, tx.price, ccy);
       cost -= avg * sold;
       units -= sold;
-      if (units <= 1e-9) {
+      if (units <= 1e-9 || everything) {
         units = 0;
         cost = 0;
         currency = null;

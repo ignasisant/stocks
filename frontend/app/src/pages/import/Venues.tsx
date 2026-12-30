@@ -1,175 +1,239 @@
 /**
- * The codes the search could not place, and the reader's way to place them.
+ * The codes the search could not place, and what each could be.
  *
- * Such a code imports unpriced: held at cost, no market value, no return. The
- * reader usually knows what it is, though, so each one offers its lines —
- * found by the security's name on the venues of the code's currency, each
- * priced on the day of the code's latest fill — and only a line that closed
- * near the fills can be picked (`POST /import/venue` checks again). The pick
- * is the code's answer for every later price, so the preview is asked again
- * (`onPicked`) and the warning goes with it.
+ * Such a code imports unpriced: held at cost, no market value, no return. Each
+ * is offered the companies its own words find whose closes fit the fills
+ * (`Suggest`), and the reader's own search when none is right. The pick is the
+ * code's answer for every later price (`POST /import/venue` checks it again).
  *
- * Folded until asked: each opening is a search and a price download per line,
- * and a statement with five such codes should not spend them on arrival.
- * "Leave unpriced" only folds the row away: the rows import either way.
+ * The preview is asked again once, when every code has its answer or the reader
+ * goes on: each asking is seconds of prices. The first few codes are looked up
+ * on arrival and the rest on a press, because each is a search and a price
+ * download per line. "Leave unpriced" writes nothing: the rows import either way.
  *
  * The search itself (`Lines`) is shared with the question of whether a ticker
  * is the right company (`Tickers.tsx`), which offers the same priced lines.
  */
 
 import { useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { ApiError } from "../../shell/api";
+import { calendarDay } from "../../shell/dates";
 import { useT } from "../../shell/i18n";
-import { TickerCell } from "../../shell/tickers";
+import { renew, TickerCell } from "../../shell/tickers";
 import { useApi } from "../../shell/useApi";
 import { Status } from "../../ui/Status";
 import { pickVenue, venueOptions } from "./api";
-import type { Row } from "./api";
+import type { PickSource, Row } from "./api";
+import { Glyph } from "./Glyph";
 import { useVocabulary } from "./text";
 import { ranked, tradedAs, verdict } from "./lines";
 import type { Traded } from "./lines";
+import { Suggest } from "./Suggest";
+
+/** Codes looked up without being asked. */
+const EAGER = 4;
 
 export function Unlisted({
   codes,
   rows,
-  onPicked,
+  onDone,
 }: {
   codes: string[];
   /** The preview's importable rows, whose fills a line is checked against. */
   rows: Row[];
-  onPicked: () => void;
+  /** Every code answered, or the reader goes on; whether any was placed. */
+  onDone: (placed: boolean) => void;
 }) {
-  const vocab = useVocabulary();
+  const t = useT();
+  const [placed, setPlaced] = useState<Record<string, string>>({});
+  const asked = codes.flatMap((code) => {
+    const traded = tradedAs(rows, code);
+    return traded ? [{ code, traded }] : [];
+  });
+  const place = (code: string, symbol: string) => {
+    const next = { ...placed, [code]: symbol };
+    setPlaced(next);
+    if (asked.every((one) => next[one.code])) onDone(true);
+  };
   return (
-    <div className="im-venues">
-      <p className="im-fine">
-        {vocab.tn("import.unlisted_note", codes.length, { tickers: codes.join(", ") })}
-      </p>
-      {codes.map((code) => {
-        const traded = tradedAs(rows, code);
-        return traded ? (
-          <Venue code={code} key={code} onPicked={onPicked} traded={traded} />
-        ) : null;
-      })}
-    </div>
+    <>
+      <div className="im-venues">
+        {asked.map(({ code, traded }, at) => (
+          <Venue
+            code={code}
+            eager={at < EAGER}
+            key={code}
+            onPlaced={(symbol) => place(code, symbol)}
+            placed={placed[code]}
+            traded={traded}
+          />
+        ))}
+      </div>
+      <button
+        className="ims-go"
+        onClick={() => onDone(Object.keys(placed).length > 0)}
+        type="button"
+      >
+        {t("import.rv_go_on")}
+      </button>
+    </>
   );
 }
 
 function Venue({
   code,
   traded,
-  onPicked,
+  eager,
+  placed,
+  onPlaced,
 }: {
   code: string;
   traded: Traded;
-  onPicked: () => void;
+  eager: boolean;
+  /** The line picked for it, once there is one. */
+  placed: string | undefined;
+  onPlaced: (symbol: string) => void;
 }) {
   const t = useT();
-  const [left, setLeft] = useState(false);
-  const [open, setOpen] = useState(false);
+  const vocab = useVocabulary();
+  const [way, setWay] = useState<"ask" | "shut" | "left">(eager ? "ask" : "shut");
+  const last = traded.fills[0]!;
+
+  if (placed)
+    return (
+      <div className="im-venue im-venue-placed" role="status">
+        <Glyph name="ok" />
+        <TickerCell className="im-tick" ticker={placed} />
+        <span className="im-fine">{t("import.suggest_placed", { code })}</span>
+      </div>
+    );
 
   return (
     <div className="im-venue">
       <div className="im-venue-head">
         <TickerCell className="im-tick" name={false} ticker={code} />
-        {left ? (
-          <>
-            <span className="im-fine">{t("import.venue_left")}</span>
-            <button
-              className="im-btn im-btn-text"
-              onClick={() => setLeft(false)}
-              type="button"
-            >
-              {t("import.venue_undo")}
-            </button>
-          </>
-        ) : (
-          <>
-            <span className="im-fine">
-              {t("import.venue_none", { currency: traded.currency })}
-            </span>
-            {!open && (
-              <button
-                className="im-btn im-btn-outline im-btn-sm"
-                onClick={() => setOpen(true)}
-                type="button"
-              >
-                {t("import.venue_choose")}
-              </button>
-            )}
-            <button
-              className="im-btn im-btn-text"
-              onClick={() => {
-                setLeft(true);
-                setOpen(false);
-              }}
-              type="button"
-            >
-              {t("import.venue_leave")}
-            </button>
-          </>
+        <span className="im-fine">
+          {way === "left"
+            ? t("import.venue_left")
+            : t("import.suggest_fill", {
+                price: vocab.price(last.price, traded.currency),
+                day: calendarDay(last.date),
+              })}
+        </span>
+        {way !== "ask" && (
+          <button
+            className={
+              way === "left" ? "im-btn im-btn-text" : "im-btn im-btn-outline im-btn-sm"
+            }
+            onClick={() => setWay("ask")}
+            type="button"
+          >
+            {t(way === "left" ? "import.venue_undo" : "import.suggest_open")}
+          </button>
         )}
       </div>
 
-      {!left && open && (
-        <Lines
+      {way === "ask" && (
+        <Suggest
           code={code}
-          first=""
           label={t("import.venue_query", { code })}
-          onUse={async (symbol) => {
-            await pickVenue(code, traded.currency, traded.fills, symbol);
-            onPicked();
+          onUse={async (symbol, source) => {
+            await pickVenue(code, traded.currency, traded.fills, symbol, source);
+            renew(code);
+            onPlaced(symbol);
           }}
           refusal={(symbol) => t("import.venue_refused", { symbol })}
           traded={traded}
           working={(symbol) => t("import.work_venue", { symbol })}
-        />
+        >
+          <button className="ims-quiet" onClick={() => setWay("left")} type="button">
+            {t("import.venue_leave")}
+          </button>
+        </Suggest>
       )}
     </div>
   );
 }
 
-/**
- * The lines a search finds on the venues of the fills' currency, each priced
- * on the day of the latest fill, and the one the reader uses. Only a line
- * that closed near the fills can be used, and `onUse` asks the server, which
- * checks it again: a 409 is said in `refusal`'s words, a 503 as Yahoo's.
- */
-export function Lines({
-  code,
-  traded,
-  first,
-  skip,
-  label,
-  working,
-  refusal,
-  onUse,
-}: {
-  code: string;
-  traded: Traded;
-  /** What is searched on opening (empty is the code itself); null waits for
-   *  the reader's own words. */
-  first: string | null;
-  /** A line not to offer: the ticker the rows already carry. */
-  skip?: string;
+export type Picking = {
   /** The search field's name. */
   label: string;
   /** What is said while `onUse` runs, and when the server refuses the line. */
   working: (symbol: string) => string;
   refusal: (symbol: string) => string;
-  onUse: (symbol: string) => Promise<void>;
+  onUse: (symbol: string, source: PickSource) => Promise<void>;
+};
+
+/** Taking a line: the server checks it again, and its refusal is a 409 said in
+ *  `refusal`'s words, a 503 as Yahoo's. */
+export function usePick({
+  working,
+  refusal,
+  onUse,
+}: Pick<Picking, "working" | "refusal" | "onUse">): {
+  busy: string | null;
+  said: ReactNode;
+  clear: () => void;
+  use: (symbol: string, source: PickSource) => Promise<void>;
+} {
+  const t = useT();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  return {
+    busy,
+    clear: () => setRefused(null),
+    said: busy ? (
+      <Status label={working(busy)} />
+    ) : refused ? (
+      <p className="im-bad" role="alert">
+        {refused}
+      </p>
+    ) : null,
+    use: async (symbol, source) => {
+      setBusy(symbol);
+      setRefused(null);
+      try {
+        await onUse(symbol, source);
+      } catch (error) {
+        setRefused(
+          error instanceof ApiError && error.status === 409
+            ? refusal(symbol)
+            : error instanceof ApiError && error.status === 503
+              ? t("import.venue_retry")
+              : t("common.failed"),
+        );
+      } finally {
+        setBusy(null);
+      }
+    },
+  };
+}
+
+/**
+ * The lines the reader's own search finds on the venues of the fills' currency,
+ * each priced on the day of the latest fill. Only a line that closed near the
+ * fills can be used (`usePick`).
+ */
+export function Lines({
+  code,
+  traded,
+  skip,
+  label,
+  ...picking
+}: Picking & {
+  code: string;
+  traded: Traded;
+  /** A line not to offer: the ticker the rows already carry. */
+  skip?: string;
 }) {
   const t = useT();
   const vocab = useVocabulary();
   const [query, setQuery] = useState("");
   // null has searched nothing yet; each search is a new ask, even of the
   // same words.
-  const [ask, setAsk] = useState<{ query: string; n: number } | null>(
-    first === null ? null : { query: first, n: 1 },
-  );
-  const [picking, setPicking] = useState<string | null>(null);
-  const [refused, setRefused] = useState<string | null>(null);
+  const [ask, setAsk] = useState<{ query: string; n: number } | null>(null);
+  const { busy, said: outcome, clear, use } = usePick(picking);
   const found = useApi(
     async () =>
       ask ? await venueOptions(code, traded.currency, traded.fills, ask.query) : null,
@@ -178,26 +242,9 @@ export function Lines({
 
   const search = (event: FormEvent) => {
     event.preventDefault();
-    setRefused(null);
+    if (!query.trim()) return;
+    clear();
     setAsk((prior) => ({ query: query.trim(), n: (prior?.n ?? 0) + 1 }));
-  };
-
-  const use = async (symbol: string) => {
-    setPicking(symbol);
-    setRefused(null);
-    try {
-      await onUse(symbol);
-    } catch (error) {
-      setRefused(
-        error instanceof ApiError && error.status === 409
-          ? refusal(symbol)
-          : error instanceof ApiError && error.status === 503
-            ? t("import.venue_retry")
-            : t("common.failed"),
-      );
-    } finally {
-      setPicking(null);
-    }
   };
 
   const options = found.state === "loaded" && found.data ? found.data : null;
@@ -236,7 +283,7 @@ export function Lines({
       {ask && options && lines.length === 0 && (
         <p className="im-fine">
           {t("import.venue_nothing", {
-            query: ask.query || code,
+            query: ask.query,
             currency: options.currency,
           })}
         </p>
@@ -268,8 +315,8 @@ export function Lines({
                   <span className="im-venue-tag">{t(`import.venue_${said}`)}</span>
                   <button
                     className="im-btn im-btn-outline im-btn-sm"
-                    disabled={said !== "agrees" || picking !== null}
-                    onClick={() => void use(option.symbol)}
+                    disabled={said !== "agrees" || busy !== null}
+                    onClick={() => void use(option.symbol, "typed")}
                     type="button"
                   >
                     {t("import.venue_use")}
@@ -284,8 +331,7 @@ export function Lines({
         </>
       )}
 
-      {picking && <Status label={working(picking)} />}
-      {refused && <p className="im-bad">{refused}</p>}
+      {outcome}
     </div>
   );
 }

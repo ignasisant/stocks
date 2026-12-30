@@ -23,8 +23,11 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLang } from "../shell/i18n";
+import { numeric } from "../shell/numbers";
 import { TickerCell } from "../shell/tickers";
 import { Kpi, type Tone, toneOf } from "../ui/Kpi";
+import { soldAll } from "../ui/dust";
+import { NumberInput } from "../ui/NumPad";
 import { ToggleChip, ToggleRow } from "../ui/Toggle";
 import { type Line, LineChart } from "./chart";
 import { AllocationDonut } from "./donut";
@@ -132,13 +135,6 @@ type Draw = {
 const str = (value: unknown) =>
   value === undefined || value === null ? "" : String(value);
 
-/**
- * Whether `text` may stand in a number field while it is typed: digits and one
- * decimal mark, comma or point ("26,51" as a Spanish reader writes it). The
- * server reads either; a letter never gets as far as the data model.
- */
-export const numeric = (text: string) => /^\d*(?:[.,]\d*)?$/.test(text);
-
 function Field({ part, data, set, disabled }: Draw) {
   const bound = isBinding(part.value) ? part.value.path : "";
   const number = part.variant === "number";
@@ -156,13 +152,13 @@ function Field({ part, data, set, disabled }: Draw) {
       </label>
     );
   }
+  const Box = part.variant === "number" ? NumberInput : "input";
   return (
     <label className="ag-a2ui-field">
       <span>{str(resolve(part.label, data))}</span>
-      <input
+      <Box
         className="ag-chat-input"
         value={str(resolve(part.value, data))}
-        inputMode={number ? "decimal" : "text"}
         disabled={disabled || !bound}
         onChange={(event) => {
           const typed = event.target.value;
@@ -356,8 +352,11 @@ export function tradeImpact(
       }),
     };
   }
-  if (quantity - held > 1e-9) return { held, after: null };
-  let left = quantity;
+  // A sale a hair over the position is the sale of what is held (ui/dust.ts).
+  const rounded = soldAll(quantity, held, price);
+  if (quantity - held > 1e-9 && !rounded) return { held, after: null };
+  const sold = rounded ? held : quantity;
+  let left = sold;
   let basis = 0;
   for (const [q, c] of lots) {
     const take = Math.min(q, left);
@@ -365,10 +364,11 @@ export function tradeImpact(
     left -= take;
     if (left <= 1e-9) break;
   }
+  // The money received is what was typed, whatever shares it reads as.
   const amount = quantity * price - basis;
   return {
     held,
-    after: Math.max(held - quantity, 0),
+    after: Math.max(held - sold, 0),
     ...(priced && { gain: { amount, ratio: basis > 0 ? amount / basis : null } }),
   };
 }
@@ -619,5 +619,10 @@ export function Surface({
     return out;
   };
 
-  return <div className="ag-a2ui">{child("root")}</div>;
+  // Its figures are one form to the number pad: "next" walks them.
+  return (
+    <div className="ag-a2ui" data-pad-form="">
+      {child("root")}
+    </div>
+  );
 }

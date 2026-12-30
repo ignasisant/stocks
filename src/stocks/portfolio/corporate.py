@@ -57,6 +57,9 @@ CloseLookup = Callable[[str, str], float | None]
 # range_on(ticker, YYYY-MM-DD) -> split-adjusted (low, high) of the bar close_on
 # read, or None; see fetch.range_on. Asked only after close_on for that day.
 RangeLookup = Callable[[str, str], tuple[float, float] | None]
+# scale(ticker) -> what one quoted unit of its listing is in the currency the
+# ledger books (0.01 for a pence line); see data.listing.major_per_quote.
+ScaleLookup = Callable[[str], float]
 
 # How far the price quotient may sit from the factor it is claimed to be.
 # Generous on purpose: the gap being tested is 20x (or, at the tightest ratio
@@ -106,6 +109,7 @@ def missing_splits(
     splits: SplitLookup,
     close_on: CloseLookup,
     range_on: RangeLookup | None = None,
+    scale: ScaleLookup | None = None,
     source: consistency.Source = "import",
 ) -> list[MissingSplit]:
     """Splits, forward or reverse, the ledger is missing, oldest first.
@@ -117,7 +121,10 @@ def missing_splits(
     whose lookups fail are skipped, never guessed. Each one found is a
     `data.inconsistency` line, `source` saying which screen asked.
     `range_on`, when given, lets a fill inside its day's bar count as
-    evidence where its close alone is too far.
+    evidence where its close alone is too far. `scale`, when given, puts a
+    listing quoted in a minor unit on the ledger's: London closes come in
+    pence and the ledger books pounds, so every fill read a hundred times
+    off its close and no London split was ever proposed.
     """
     by_ticker: dict[str, list[Transaction]] = {}
     for t in mergers.resolve(list(transactions)):
@@ -127,7 +134,8 @@ def missing_splits(
     found: list[MissingSplit] = []
     for ticker, rows in sorted(by_ticker.items()):
         found += _ticker_gaps(
-            ticker, rows, splits, close_on, range_on=range_on, source=source
+            ticker, rows, splits, close_on, range_on=range_on, scale=scale,
+            source=source,
         )
     found.sort(key=lambda m: (m.tx.date, m.ticker))
     for gap in found:
@@ -150,6 +158,7 @@ def _ticker_gaps(
     close_on: CloseLookup,
     *,
     range_on: RangeLookup | None = None,
+    scale: ScaleLookup | None = None,
     source: consistency.Source = "import",
 ) -> list[MissingSplit]:
     try:
@@ -163,6 +172,7 @@ def _ticker_gaps(
     if not events:
         return []
     events.sort()
+    close_on, range_on = _in_ledger_units(ticker, scale, close_on, range_on)
 
     rows = sorted(rows, key=replay_order)
     have = {t.date: t.quantity for t in rows if t.action == "split" and t.quantity > 0}
@@ -349,6 +359,32 @@ def _unproven(ticker: str, day: str, why: str, source: consistency.Source) -> No
 
 def _believable(ratio: float) -> bool:
     return ratio >= _MIN_RATIO or 0 < ratio <= 1 / _MIN_RATIO
+
+
+def _in_ledger_units(
+    ticker: str,
+    scale: ScaleLookup | None,
+    close_on: CloseLookup,
+    range_on: RangeLookup | None,
+) -> tuple[CloseLookup, RangeLookup | None]:
+    """The two lookups, answering in the unit the ledger books `ticker` in.
+    Asked once per name, and only for one that has a split to look into."""
+    try:
+        per = float(scale(ticker)) if scale is not None else 1.0
+    except Exception:
+        per = 1.0
+    if per == 1.0 or per <= 0:
+        return close_on, range_on
+
+    def close(name: str, day: str) -> float | None:
+        got = close_on(name, day)
+        return None if got is None else got * per
+
+    def bar(name: str, day: str) -> tuple[float, float] | None:
+        got = range_on(name, day) if range_on is not None else None
+        return None if got is None else (got[0] * per, got[1] * per)
+
+    return close, (bar if range_on is not None else None)
 
 
 def _close(close_on: CloseLookup, ticker: str, day: str) -> float | None:

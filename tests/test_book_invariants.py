@@ -595,12 +595,27 @@ def test_the_year_reports_the_tax_that_was_actually_withheld():
     assert year.net == pytest.approx((2.40 - 0.36) * 0.5)
 
 
-def test_a_restated_payment_is_left_for_the_reader_rather_than_guessed():
-    # Two tax lines for one day: which payment does the second one correct?
-    # The parser does not guess — both stay skipped and the dividend is gross.
+def test_a_tax_charged_and_returned_is_never_put_on_the_dividend():
+    # Two tax lines for one day, the second giving the first back: nothing was
+    # withheld in the end. Both stay skipped and the dividend is gross.
     doubled = IBKR_TRADES + (
         "Withholding Tax,Data,USD,2024-02-16,AAPL(US0378331005) Cash Dividend,"
         "0.36,Po\n"
+    )
+    got = ibkr.parse_csv(doubled)
+    div = [t for t in got.transactions if t.action == "dividend"][0]
+    assert div.fee == 0
+    taxes = [s for s in got.skipped if s["type"] == "withholding tax"]
+    assert len(taxes) == 2
+    assert all(s["reason"] == ibkr.TAX_REVERSED for s in taxes)
+
+
+def test_two_taxes_on_one_payment_are_left_for_the_reader_rather_than_guessed():
+    # Two charges for one day: which one is this payment's? The parser does
+    # not guess — both stay skipped and the dividend is gross.
+    doubled = IBKR_TRADES + (
+        "Withholding Tax,Data,USD,2024-02-16,AAPL(US0378331005) Cash Dividend,"
+        "-0.12,Po\n"
     )
     got = ibkr.parse_csv(doubled)
     div = [t for t in got.transactions if t.action == "dividend"][0]

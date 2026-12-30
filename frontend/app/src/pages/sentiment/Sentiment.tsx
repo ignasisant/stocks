@@ -232,7 +232,7 @@ export default function Page() {
           the tables — so it is the one block that waits for the pair. It waits
           on the tables outside and reads the composite through its own
           `Loaded` rather than holding the eight inputs above it hostage. */}
-      <section className="sn-card">
+      <section className="sn-card sn-why-card">
         <Resilient query={pulse} skeleton={<Skeleton rows={8} />} down={pulseDown}>
           {(data, reload) => (
             <Why
@@ -240,6 +240,7 @@ export default function Page() {
               percentiles={
                 percentiles.state === "loaded" ? percentiles.data.components : []
               }
+              ranking={percentiles.state === "loading"}
               onRetry={reload}
             />
           )}

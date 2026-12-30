@@ -22,6 +22,22 @@ import { KEEP_MS } from "../shell/router";
 /** How close to the end counts as the end (the stick-to-bottom library's own). */
 export const END_PX = 70;
 
+/**
+ * Whether a region that has just changed height, from `was`, showed the end
+ * of what it scrolls before it did. One that grew has already had its scroll
+ * pulled back to fit, so it is measured at its new height.
+ */
+export function stayedAtEnd(
+  region: { scrollHeight: number; scrollTop: number; clientHeight: number },
+  was: number,
+): boolean {
+  const { scrollHeight, scrollTop, clientHeight } = region;
+  return (
+    clientHeight !== was &&
+    scrollHeight - scrollTop - Math.max(was, clientHeight) < END_PX
+  );
+}
+
 type Spot = { top: number; turns: number; at: number };
 
 const spots = new Map<string, Spot>();

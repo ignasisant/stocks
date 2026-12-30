@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import date
 
 from stocks.config import currency_symbol
-from stocks.formatting import MONTHS
+from stocks.formatting import DECIMAL_COMMA, MONTHS, fmt_num, fmt_pct
 
 # What a notification body shows before the device folds it: two or three
 # lines on Android, fewer on a watch. Past this the reader opens the page.
@@ -22,18 +22,39 @@ BODY_LINES = 3
 LINE_CHARS = 120
 
 
-def money(amount: float, currency: str = "EUR") -> str:
-    """€48,230 — always thousands-separated, no decimals for totals."""
-    return f"{currency_symbol(currency)}{amount:,.0f}"
+def money(
+    amount: float, currency: str = "EUR", lang: str = "en", sign: bool = False
+) -> str:
+    """A whole amount the way the reader writes it: "€48,230" in English,
+    "48.230 €" in Spanish and Italian — separators and the unit's side both.
+
+    An amount that rounds to nought carries no sign (`fmt_num`).
+    """
+    text = fmt_num(amount, 0, lang, signed=sign)
+    # The table pads a code used as a prefix ("CHF "); the gap is ours here.
+    padded = currency_symbol(currency)
+    symbol, gap = padded.strip(), " " * padded.endswith(" ")
+    if (lang or "en").split("-")[0].lower() in DECIMAL_COMMA:
+        return f"{text} {symbol}".rstrip()
+    if text[0] in "+-":
+        return f"{text[0]}{symbol}{gap}{text[1:]}"
+    return f"{symbol}{gap}{text}"
 
 
-def signed(amount: float, currency: str = "EUR") -> str:
-    """+415 € — a change, with its sign and its unit after the number."""
-    return f"{amount:+,.0f} {currency_symbol(currency)}"
+def signed(amount: float, currency: str = "EUR", lang: str = "en") -> str:
+    """+€415 / +415 € — a change, with its sign."""
+    return money(amount, currency, lang, sign=True)
 
 
-def delta(change: float, pct: float, currency: str = "EUR") -> str:
-    return f"{signed(change, currency)} ({pct * 100:+.2f}%)"
+def percent(
+    fraction: float, lang: str = "en", digits: int = 2, sign: bool = True
+) -> str:
+    """-2.51% / -2,51% — unsigned when it rounds to nought."""
+    return fmt_pct(fraction, digits, lang, signed=sign)
+
+
+def delta(change: float, pct: float, currency: str = "EUR", lang: str = "en") -> str:
+    return f"{signed(change, currency, lang)} ({percent(pct, lang)})"
 
 
 def date_line(d: date, lang: str) -> str:

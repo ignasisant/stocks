@@ -48,10 +48,12 @@ is about it, so it can grow to MAX_ENTRIES without costing a turn anything.
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import json
 import re
 import secrets
+import threading
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field, replace
@@ -2011,32 +2013,61 @@ def _check_thesis(e: Entry, day: date, passages_of, judge: ThesisJudge,
 def check_theses(path: Path, day: date, *,
                  passages_of: Callable[[str, date], list[dict]],
                  judge: ThesisJudge, budget_s: float = 120.0,
-                 max_calls: int = 10) -> list[dict]:
+                 max_calls: int = 10, workers: int = 1) -> list[dict]:
     """Read every thesis rule not yet read today against what is new about
     its company; write what was found back on the rules and return the rows
     (as `measured` would) of those met today.
 
     The rules read longest ago go first, and a round asks the model at most
     `max_calls` times, so a book of forty names on a tight allowance is read
-    in turns rather than always the same few. Never raises."""
+    in turns rather than always the same few. `workers` rules are read side by
+    side, each in the caller's context; none starts past `budget_s`. Never
+    raises."""
     start = time.monotonic()
     due = [e for e in criteria(load(path)) if owed(e, day) == "thesis"]
     due.sort(key=lambda e: str(e.snapshot.get("checked") or ""))
     found: dict[str, dict] = {}
     calls = 0
-    for e in due:
-        if time.monotonic() - start > budget_s:
-            obs.event("journal.thesis_budget_spent", checked=len(found),
-                      left=len(due) - len(found))
-            break
-        try:
-            got, asked = _check_thesis(e, day, passages_of, judge, calls < max_calls)
-        except Exception as exc:  # noqa: BLE001 — a throttled feed, next round
-            obs.warn("journal.thesis_check_failed", error_type=type(exc).__name__)
-            continue
-        calls += asked
-        if got is not None:
-            found[e.id] = got
+    queue = iter(due)
+    spent = False
+    lock = threading.Lock()
+
+    def read_on() -> None:
+        nonlocal calls, spent
+        while True:
+            with lock:
+                if spent or time.monotonic() - start > budget_s:
+                    # Only a round with a name still to read ran out of time.
+                    spent = spent or next(queue, None) is not None
+                    return
+                if (e := next(queue, None)) is None:
+                    return
+                # Booked before the call, so workers cannot overrun
+                # `max_calls` together; handed back when no model was asked.
+                can_ask = calls < max_calls
+                calls += can_ask
+            asked = False
+            try:
+                got, asked = _check_thesis(e, day, passages_of, judge, can_ask)
+            except Exception as exc:  # noqa: BLE001 — a throttled feed, next round
+                obs.warn("journal.thesis_check_failed", error_type=type(exc).__name__)
+                got = None
+            with lock:
+                calls -= can_ask and not asked
+                if got is not None:
+                    found[e.id] = got
+
+    others = [threading.Thread(target=contextvars.copy_context().run, args=(read_on,),
+                               name="theses-judge", daemon=True)
+              for _ in range(min(workers, len(due)) - 1)]
+    for t in others:
+        t.start()
+    read_on()
+    for t in others:
+        t.join()
+    if spent:
+        obs.event("journal.thesis_budget_spent", checked=len(found),
+                  left=len(due) - len(found))
     return _write_checks(path, found, day)
 
 

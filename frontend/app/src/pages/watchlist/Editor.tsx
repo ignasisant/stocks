@@ -21,6 +21,8 @@
  * set"), so each field shows what is stored before anyone can overwrite it.
  */
 
+import { NumberInput } from "../../ui/NumPad";
+import { typed } from "../../shell/numbers";
 import { useEffect, useState } from "react";
 import type { Query } from "../../shell/useApi";
 import { NotSignedIn, get, send } from "../../shell/api";
@@ -72,7 +74,7 @@ const sameTag = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const byName = (a: string, b: string) => a.toLowerCase().localeCompare(b.toLowerCase());
 
 /** What a number field holds, as the text box shows it: empty for unset. */
-const asText = (value: number | null) => (value ? String(value) : "");
+const asText = (value: number | null) => (value ? typed(value) : "");
 
 /**
  * A number field's text, as the PATCH wants it — or undefined for "unchanged".
@@ -375,12 +377,10 @@ function RowEditor({
           {/* Text boxes with a decimal keyboard rather than type=number: a
               number input swallows a comma decimal ("12,5") into an empty
               value, and half the readers here write decimals that way. */}
-          <div className="wl-xin">
+          <div className="wl-xin" data-pad-form="">
             <label className="wl-num">
-              <input
+              <NumberInput
                 className="pr-input pr-input-sm"
-                inputMode="decimal"
-                autoComplete="off"
                 enterKeyHint="done"
                 placeholder="0"
                 value={shares}
@@ -394,10 +394,8 @@ function RowEditor({
               <span>{t("watchlist.col_shares")}</span>
             </label>
             <label className="wl-num">
-              <input
+              <NumberInput
                 className="pr-input pr-input-sm"
-                inputMode="decimal"
-                autoComplete="off"
                 enterKeyHint="done"
                 placeholder="0,00"
                 value={cost}

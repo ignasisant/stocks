@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fastapi import HTTPException, status
 
-from stocks import obs
+from stocks import obs, progress
 from stocks.api.routes.import_statement.lookups import (
     LOOKUP_BUDGET_S,
     SPLITS_BUDGET_S,
@@ -460,6 +460,9 @@ def _validated(account, parsed: ParseResult, *, wipe: bool = False):
     Returns the validation and the tickers Yahoo said it does not list
     (`_Lookup.disowned`).
     """
+    progress.step(
+        "companies", total=len({t.ticker for t in parsed.transactions if t.ticker})
+    )
     prior = [] if wipe else _baseline(account, parsed.transactions)
     known = known_tickers(account.watchlist, account.db)
     known -= fetch.unlisted(known)
@@ -492,12 +495,15 @@ def _validated(account, parsed: ParseResult, *, wipe: bool = False):
     }
     lookup = _Lookup(currencies, parsed.isins, samples)
     lookup.home()
-    lookup.place()
+    placed = progress.counter()
+    lookup.place(placed)
 
     def listed(ticker: str) -> bool | None:
         if symbols.is_isin(ticker) and symbols.symbol_for_isin(ticker):
             return True
-        return lookup(ticker)
+        answer = lookup(ticker)
+        placed(ticker)
+        return answer
 
     validation = validate(parsed, prior, known=known, lookup=listed, splits=_splits)
     validation.relabeled = {**ours, **moved}
