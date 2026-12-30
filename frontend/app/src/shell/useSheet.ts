@@ -196,6 +196,10 @@ export function useSwipeDismiss(
         // stylesheet's `[data-swiped]` exit runs off the edge, not back.
         el.dataset.swiped = "";
         el.style.transition = "";
+        // A field removed while it has the focus says nothing of losing it, and
+        // the tab bar, away while one is typed in, would never come back.
+        const field = document.activeElement;
+        if (field instanceof HTMLElement && el.contains(field)) field.blur();
         flushSync(() => dismiss.current());
         el.style.transform = "";
         return;

@@ -207,6 +207,7 @@ function Row({
 
 export function Threads({
   threads,
+  failed,
   unread,
   onBack,
   onOpen,
@@ -216,6 +217,8 @@ export function Threads({
 }: {
   /** Null until the listing answers. */
   threads: Conversation[] | null;
+  /** The listing did not come: the drawer says so, and nothing is on its way. */
+  failed?: boolean;
   unread: ReadonlySet<string>;
   /** Arrived by `?chat=scheduled`: the scheduled block starts unfolded. */
   scheduledOpen?: boolean;
@@ -288,7 +291,7 @@ export function Threads({
         renderRun={row}
       />
       {groups.map(({ name, rows }) => (
-        <section key={rows[0]?.id}>
+        <section key={name || rows[0]?.id}>
           {name && <div className="ag-chat-group">{name}</div>}
           <div className="ag-chat-rows-card">
             {rows.map((conv) => (
@@ -299,7 +302,7 @@ export function Threads({
       ))}
       {/* Two different nothings: an account that has never opened a thread,
           and a search that ruled every thread out. */}
-      {!threads && <Skeleton rows={4} />}
+      {!threads && !failed && <Skeleton rows={4} />}
       {threads && !rest.length && !runs.length && (
         <p className="ag-chat-note">
           {t(query ? "chat.threads_no_match" : "chat.threads_empty")}

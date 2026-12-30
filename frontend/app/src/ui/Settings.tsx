@@ -76,6 +76,7 @@ export function Card({
   sub,
   note,
   count,
+  pad,
   children,
 }: {
   id?: string;
@@ -86,6 +87,8 @@ export function Card({
   note?: string;
   /** How many the card holds, beside its title; nothing is drawn for none. */
   count?: number;
+  /** Its figures are filled in together: the number pad walks them (`NumPad`). */
+  pad?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -95,6 +98,7 @@ export function Card({
       data-walk={walk}
       tabIndex={id ? -1 : undefined}
       aria-label={id ? title : undefined}
+      data-pad-form={pad ? "" : undefined}
     >
       {title !== undefined && (
         <div className="pr-cardhead">

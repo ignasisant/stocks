@@ -1830,6 +1830,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* iOS sizes its own date control and runs off the side of the sheet. */
+.tk-trade-field input[type="date"] {
+  min-width: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.tk-trade-field input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+}
+
 /* Price and its currency on one line: the currency is three letters. */
 .tk-trade-pair {
   display: grid;
@@ -1936,6 +1947,25 @@
 
 .tk-more-sheet[data-leaving] {
   transform: translate3d(0, 100%, 0);
+}
+
+/* The number pad is up (`ui/pad.css`): the keys are the sheet's foot, and the
+   last of them is the form's own button. */
+.tk-more-sheet[data-pad] {
+  --pad-edge: 16px;
+  --pad-inset: env(safe-area-inset-bottom);
+  --pad-ground: var(--ag-surface-card);
+  max-height: 94dvh;
+  padding-bottom: 0;
+}
+
+[data-pad] .tk-add,
+[data-pad] .tk-trade-form .tk-remove-actions {
+  display: none;
+}
+
+.tk-alert-reading:empty {
+  display: none;
 }
 
 .tk-more-sheet .tk-more-item {

@@ -544,6 +544,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 12px;
+  /* A row reached with the keyboard stops below the sticky `SubHead`. */
+  scroll-padding-top: 56px;
 }
 
 .ag-chat-thread-btn,
@@ -3129,7 +3131,7 @@ a.ag-chat-btn {
 }
 
 /* The card clips, so its rows draw their focus ring inside. */
-.ag-chat-rows-card :focus-visible {
+.ag-chat-rows-card.ag-chat-rows-card :focus-visible {
   outline-offset: -2px;
 }
 
@@ -3383,6 +3385,7 @@ a.ag-chat-btn {
 .ag-chat-settings {
   overflow-y: auto;
   padding: 12px;
+  scroll-padding-top: 56px;
   gap: 8px;
 }
 
@@ -4665,7 +4668,9 @@ a.ag-chat-btn {
 
 /* With half the screen gone, what is being replied to comes before a rating:
    it left one line of the thread. Back when the keyboard closes. */
-.ag-chat-panel[data-keyboard] .ag-chat-rate-thread {
+.ag-chat-panel[data-keyboard] .ag-chat-rate-thread,
+.ag-chat-panel[data-pad] .ag-chat-rate-thread,
+.ag-chat-panel[data-pad] .ag-chat-composer {
   display: none;
 }
 

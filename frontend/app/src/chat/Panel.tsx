@@ -473,7 +473,8 @@ export default function Panel({
   // as a question is sent, the browser pulls the scroll back to fit, which
   // the library takes for the reader scrolling up and stops following. So
   // whoever was at the end is put back there, once its handling of that
-  // scroll (the next frame, plus a timeout of its own) is over.
+  // scroll (the next frame, plus a timeout of its own) is over. Not for the
+  // number pad: it brings its own field into view, which may be higher up.
   useEffect(() => {
     if (!region || !drawn || typeof ResizeObserver === "undefined") return;
     let height = region.clientHeight;
@@ -483,6 +484,7 @@ export default function Panel({
     const watch = new ResizeObserver(() => {
       const was = height;
       height = region.clientHeight;
+      if (region.closest("[data-pad]")) return;
       owed ||= stayedAtEnd(region, was);
       if (!owed) return;
       cancelAnimationFrame(frame);
@@ -729,6 +731,7 @@ export default function Panel({
 
       {state && view === "threads" && (
         <Threads
+          failed={!!chat.failed}
           threads={chat.threads}
           unread={chat.unread}
           scheduledOpen={scheduledOpen}
