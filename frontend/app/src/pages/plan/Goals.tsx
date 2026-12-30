@@ -413,6 +413,7 @@ export function PlanForm({ stored }: { stored: InvestorPlan }) {
                 placeholder="—"
                 max={10_000_000}
                 above
+                money
                 suffix={plan.currency}
                 onCommit={(amount) => {
                   if (amount === (plan.contribution?.amount ?? null)) return;
@@ -473,6 +474,7 @@ export function PlanForm({ stored }: { stored: InvestorPlan }) {
                 placeholder="—"
                 max={1e12}
                 above
+                money
                 suffix={plan.currency}
                 onCommit={(amount) =>
                   commitGoal(
@@ -1015,7 +1017,32 @@ export type FigureRules = {
   /** `min` itself is refused: a cap or an amount of 0 means nothing. */
   above?: boolean;
   whole?: boolean;
+  /** An amount of money: "1.500" and "1,500.50" group thousands. */
+  money?: boolean;
 };
+
+/**
+ * Typed money without its thousands grouping, the decimal as a point. With
+ * both separators the last one is the decimal; one kind standing before
+ * exactly three digits each time groups, since nobody sets aside money to the
+ * tenth of a cent: "1.500" a month was saved as one and a half.
+ */
+function ungrouped(text: string): string {
+  const last = Math.max(text.lastIndexOf("."), text.lastIndexOf(","));
+  if (last < 0) return text;
+  const mark = text.charAt(last);
+  const other = mark === "." ? "," : ".";
+  if (text.includes(other)) {
+    const whole = text.slice(0, last);
+    const groups = new RegExp(`^[-+]?[1-9]\\d{0,2}(\\${other}\\d{3})+$`);
+    return groups.test(whole)
+      ? whole.split(other).join("") + "." + text.slice(last + 1)
+      : text;
+  }
+  return /^[-+]?[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*$/.test(text)
+    ? text.split(mark).join("")
+    : text;
+}
 
 /** What a field's text says: a figure, blank (`null`), or why it is neither. */
 export type Checked =
@@ -1027,8 +1054,9 @@ export type Checked =
  * point, since half the readers type one.
  */
 export function checkFigure(text: string, rules: FigureRules): Checked {
-  const trimmed = text.trim();
-  if (trimmed === "") return { ok: true, value: null };
+  const typed = text.trim();
+  if (typed === "") return { ok: true, value: null };
+  const trimmed = rules.money ? ungrouped(typed.replace(/\s/g, "")) : typed;
   const parsed = /^[-+]?(\d+([.,]\d*)?|[.,]\d+)$/.test(trimmed)
     ? Number(trimmed.replace(",", "."))
     : NaN;
@@ -1057,6 +1085,7 @@ function FigureField({
   max,
   above,
   whole,
+  money,
   suffix = "%",
   disabled,
 }: {
@@ -1086,7 +1115,7 @@ function FigureField({
     setTold(false);
   }, [shown, key]);
 
-  const checked = checkFigure(draft, { min, max, above, whole });
+  const checked = checkFigure(draft, { min, max, above, whole, money });
   const bound = (figure: number | undefined) =>
     figure === undefined ? "" : num(figure, Number.isInteger(figure) ? 0 : 1);
   const error =

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from stocks.data.listing import quote_unit
 
+_MERGER = ("merger_out", "merger_in")
+
 
 def restate_trades(transactions, ticker: str, code: str | None) -> list:
     """The ledger, relabelled, with `ticker`'s rows priced in its listing's quote.
@@ -48,6 +50,11 @@ def _restated(rows: list, names: set[str], code: str | None) -> list:
         for t in rows:
             if t.ticker not in names or t.action == "split":
                 out.append(t)
+                continue
+            if t.action in _MERGER:
+                # No money on these rows: `price` is where a resolved arrival
+                # keeps its ratio (mergers.resolve), and a rate must not move it.
+                out.append(replace(t, currency=iso))
                 continue
             same = t.currency.upper() == iso
             if same and scale == 1.0:
