@@ -77,6 +77,78 @@ def test_order_of_import_does_not_change_the_answer():
     ]
 
 
+# A split that lands while the shares are on their way: four leave, the
+# company splits 4:1, sixteen arrive. One move of the same shares.
+_FOUR = replace(BUY, quantity=4, price=100, fee=0)
+_LEFT = replace(OUT, quantity=4)
+_SPLIT = Transaction("2026-08-20", "ASML", "split", 4, 0, "EUR", 0, "split 4:1")
+_LANDED = replace(IN, quantity=16, price=25)
+
+
+def _held(*rows):
+    open_lots, realized = positions.build(list(rows), to_base=NO_FX)
+    assert realized == []
+    return [(p.ticker, p.quantity, p.cost) for p in open_lots]
+
+
+def test_a_split_between_the_legs_is_still_one_move_of_the_same_shares():
+    """Ten out and forty in read as thirty new shares on top of the forty the
+    split already made: 70 shares at 1,750 where 16 at 400 are held."""
+    assert _held(_FOUR, _LEFT, _SPLIT, _LANDED) == [("ASML", 16.0, 400.0)]
+    assert _held(_LANDED, _SPLIT, _LEFT, _FOUR) == [("ASML", 16.0, 400.0)]
+
+
+def test_a_reverse_split_between_the_legs_is_the_same_move():
+    merged = replace(_SPLIT, quantity=0.25)
+    assert _held(_FOUR, _LEFT, merged, replace(IN, quantity=1, price=400)) == [
+        ("ASML", 1.0, 400.0)
+    ]
+
+
+def test_a_split_on_the_arrival_day_lands_before_the_arrival():
+    same_day = replace(_SPLIT, date=_LANDED.date)
+    assert _held(_FOUR, _LEFT, same_day, _LANDED) == [("ASML", 16.0, 400.0)]
+
+
+def test_a_split_outside_the_move_changes_nothing_about_the_pairing():
+    before = replace(_SPLIT, date="2026-01-10")
+    after = replace(_SPLIT, date="2026-10-01")
+    assert _held(_FOUR, before, replace(_LEFT, quantity=16), _LANDED) == [
+        ("ASML", 16.0, 400.0)
+    ]
+    assert _held(_FOUR, _LEFT, replace(IN, quantity=4, price=100), after) == [
+        ("ASML", 16.0, 400.0)
+    ]
+
+
+def test_a_split_between_the_legs_opens_only_what_nothing_sent():
+    """Twenty arrive post-split, sixteen of them the four that left: the other
+    four open at the basis the broker reports, in their own shares."""
+    arrive = replace(_LANDED, quantity=20)
+    assert _held(_FOUR, _LEFT, _SPLIT, arrive) == [("ASML", 20.0, 500.0)]
+
+
+def test_an_unpaired_arrival_before_a_split_still_splits():
+    later = replace(_SPLIT, date="2026-10-01")
+    assert _held(replace(IN, quantity=4, price=100), later) == [("ASML", 16.0, 400.0)]
+
+
+def test_custody_splits_the_shares_that_are_on_their_way():
+    where = custody.by_position([_FOUR, _LEFT, _SPLIT, _LANDED], to_base=NO_FX)
+    assert {b: (c.quantity, round(c.cost, 2)) for b, c in where["ASML"].items()} == {
+        "ibkr": (16.0, 400.0)
+    }
+
+
+def test_selling_what_a_split_in_transit_made_is_not_an_oversell():
+    sell = Transaction("2026-09-20", "ASML", "sell", 16, 30, "EUR", 0, "ibkr")
+    result = _validated(_FOUR, _LEFT, _SPLIT, _LANDED, sell)
+    assert result.rejected == []
+    over = replace(sell, quantity=17)
+    refused = _validated(_FOUR, _LEFT, _SPLIT, _LANDED, over).rejected
+    assert [c.tx.quantity for c in refused] == [17]
+
+
 def test_custody_moves_the_shares_and_the_basis_to_the_receiving_broker():
     where = custody.by_position([BUY, OUT, IN], to_base=NO_FX)
     assert {b: (c.quantity, round(c.cost, 2)) for b, c in where["ASML"].items()} == {

@@ -764,13 +764,24 @@ def value_weights(tbl: pd.DataFrame) -> pd.Series:
     """
     if tbl.empty or "value" not in tbl:
         return pd.Series(dtype=float, index=tbl.index)
-    priced = tbl["value"].notna()
-    total = float(tbl.loc[priced, "value"].sum())
-    if "cost" in tbl:
-        total += float(tbl.loc[~priced, "cost"].sum())
+    total = book_total(tbl)
     if not total:
         return pd.Series(float("nan"), index=tbl.index)
     return tbl["value"] / total
+
+
+def book_total(tbl: pd.DataFrame) -> float:
+    """What `value_weights` divides by: the priced rows' market value plus the
+    unpriced rows' cost. Anything that sizes a position against the book
+    divides by this, or it disagrees with the weight the Home page shows."""
+    if tbl.empty or "value" not in tbl:
+        return 0.0
+    value = pd.to_numeric(tbl["value"], errors="coerce")
+    total = float(value.sum())
+    if "cost" in tbl:
+        cost = pd.to_numeric(tbl["cost"], errors="coerce")
+        total += float(cost[value.isna()].sum())
+    return total
 
 
 def fx_frame(currencies, index: pd.Index, base: str = "EUR") -> dict[str, pd.Series]:

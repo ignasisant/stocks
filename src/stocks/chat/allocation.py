@@ -107,6 +107,8 @@ class Mix:
     # a fifth of the book "unclassified" read as a data error until it named
     # the fund whose remainder it is.
     unknown: dict[str, tuple[tuple[str, float], ...]] = field(default_factory=dict)
+    # The share of the book with no price today, in the slices at its cost.
+    unpriced: float = 0.0
 
     @property
     def dimensions(self) -> list[str]:
@@ -139,6 +141,11 @@ class Mix:
                     + "; say so, and call it unclassified, not an error)")
         worth = (f"; the book is worth {n(self.total, 0)} {self.currency}"
                  if self.total else "")
+        if self.unpriced:
+            rows.append(
+                f"- {p(self.unpriced, 1)} of the book has no price today and "
+                "is counted in the slices above at what it cost, not at its "
+                "market value; say so if the reader asks about those holdings")
         return (
             "\n\n---\nThe app draws the reader's allocation as a donut under your "
             f"answer, opened on the split by {self.by} (weights of the market value "
@@ -156,10 +163,11 @@ class Mix:
 
 
 def _split(series: pd.Series) -> tuple[tuple[str, float], ...]:
-    total = float(series.sum())
-    if not total > 0:
+    """Shares of the book, largest first. Never rescaled to add up to one:
+    what has no price today is part of the book too (`value_weights`)."""
+    if not float(series.sum()) > 0:
         return ()
-    shares = (series / total).sort_values(ascending=False)
+    shares = series.sort_values(ascending=False)
     return tuple((str(label), float(weight)) for label, weight in shares.items()
                  if weight > 0.0005)
 
@@ -180,8 +188,13 @@ def build(tbl: pd.DataFrame | None, by: str = "position", currency: str = "EUR",
     weights = {str(t): float(w) for t, w in tbl["weight"].dropna().items() if w > 0}
     if not weights:
         return None
-    total = sum(weights.values())
-    weights = {t: w / total for t, w in weights.items()}
+    # The Home page's weights as they are, and what has no price today at
+    # the cost that page's total counts it at (`value_weights`): a slice like
+    # any other, so the split is of the whole book. Rescaled over the priced
+    # rows, a book with half its value unpriced read 50% where Home says 25%.
+    at_cost = _at_cost(tbl)
+    weights.update(at_cost)
+    unpriced = sum(at_cost.values())
     groups = {"position": _split(pd.Series(weights, dtype=float))}
     unknown: dict[str, tuple[tuple[str, float], ...]] = {}
     try:
@@ -206,16 +219,32 @@ def build(tbl: pd.DataFrame | None, by: str = "position", currency: str = "EUR",
         by=by if groups.get(by) else "position", groups=groups,
         positions=len(weights), largest=largest, largest_weight=largest_weight,
         top5=top_n_weight(weights, 5), effective=effective_positions(weights),
-        currency=currency, total=_worth(tbl, weights), unknown=unknown,
+        currency=currency, total=_worth(tbl), unknown=unknown,
+        unpriced=unpriced if unpriced > 0.0005 else 0.0,
     )
 
 
-def _worth(tbl: pd.DataFrame, weights: dict[str, float]) -> float | None:
-    """The weighted rows' market value, or None when the frame has none."""
-    if "value" not in tbl:
-        return None
-    value = pd.to_numeric(tbl["value"], errors="coerce").reindex(list(weights)).sum()
-    return float(value) if value > 0 else None
+def _at_cost(tbl: pd.DataFrame) -> dict[str, float]:
+    """ticker -> share of the book, for the rows with no price today."""
+    from stocks.analysis.portfolio import book_total
+
+    if "value" not in tbl or "cost" not in tbl:
+        return {}
+    total = book_total(tbl)
+    if not total > 0:
+        return {}
+    value = pd.to_numeric(tbl["value"], errors="coerce")
+    cost = pd.to_numeric(tbl["cost"], errors="coerce")[value.isna()].dropna()
+    return {str(t): float(c) / total for t, c in cost.items() if c > 0}
+
+
+def _worth(tbl: pd.DataFrame) -> float | None:
+    """The book's worth as the weights count it (`book_total`: market value,
+    an unpriced row at its cost), or None when the frame has none."""
+    from stocks.analysis.portfolio import book_total
+
+    total = book_total(tbl)
+    return total if total > 0 else None
 
 
 # -------------------------------------------------------------------- surface

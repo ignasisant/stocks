@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from stocks import obs
 from stocks.api.deps import Account, Writer
 from stocks.api.routes.import_statement.validation import _real_rows
-from stocks.data import fetch
+from stocks.data import fetch, listing
 from stocks.jsonsafe import num as _num
 from stocks.portfolio import (
     corporate,
@@ -150,7 +150,8 @@ def _missing_splits(account) -> list[corporate.MissingSplit]:
         return got.result() if got is not None else fetch.splits(ticker)
 
     return corporate.missing_splits(
-        rows, splits=splits, close_on=fetch.close_on, range_on=fetch.range_on
+        rows, splits=splits, close_on=fetch.close_on, range_on=fetch.range_on,
+        scale=listing.major_per_quote,
     )
 
 

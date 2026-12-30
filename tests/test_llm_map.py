@@ -1534,3 +1534,49 @@ def test_degiros_portfolio_report_is_read_by_its_isins_not_its_currencies():
         ("US0378331005", "", 10.0, "USD", None),
         ("IE00B4L5Y983", "", 20.0, "EUR", None),
     ]
+
+
+def _spanish(rows: str) -> list:
+    text = "Fecha;Simbolo;Tipo;Cantidad;Precio;Divisa\n" + rows
+    return llm_map.extract("operaciones.csv", text.encode(), None).result.transactions
+
+
+def test_a_thousand_shares_do_not_vote_for_the_american_format():
+    """ "1.000" shares at "4,5": the count matched both shapes, tied the vote,
+    and the tie read the file as American: one share at no price."""
+    got = _spanish(
+        "03/04/2024;SAN;Compra;1.000;4,5;EUR\n"
+        "13/06/2024;SAN;Compra;2.000;5,5;EUR\n"
+        "15/06/2024;SAN;Venta;1.500;7,5;EUR\n"
+    )
+    assert [(t.action, t.quantity, t.price) for t in got] == [
+        ("buy", 1000.0, 4.5), ("buy", 2000.0, 5.5), ("sell", 1500.0, 7.5),
+    ]
+
+
+def test_the_american_mirror_reads_the_same_way():
+    text = (
+        "Date,Symbol,Type,Quantity,Price,Currency\n"
+        '2024-04-03,KO,Buy,"1,000",4.5,USD\n'
+        '2024-06-13,KO,Sell,"2,500",5.25,USD\n'
+    )
+    got = llm_map.extract("trades.csv", text.encode(), None).result.transactions
+    assert [(t.quantity, t.price) for t in got] == [(1000.0, 4.5), (2500.0, 5.25)]
+
+
+def test_a_separator_that_repeats_can_only_be_grouping():
+    got = _spanish(
+        "03/04/2024;SAN;Compra;1.250.000;4;EUR\n"
+        "13/06/2024;SAN;Venta;1.000.000;5;EUR\n"
+    )
+    assert [t.quantity for t in got] == [1_250_000.0, 1_000_000.0]
+
+
+def test_a_price_to_three_places_is_still_a_decimal_when_nothing_says_otherwise():
+    """Only "4,125"-shaped cells in the file: the comma is the decimal, as it
+    was before such a cell stopped voting against surer ones."""
+    got = _spanish(
+        "03/04/2024;SAN;Compra;10;4,125;EUR\n"
+        "13/06/2024;SAN;Venta;10;5,250;EUR\n"
+    )
+    assert [(t.quantity, t.price) for t in got] == [(10.0, 4.125), (10.0, 5.25)]

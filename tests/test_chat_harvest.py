@@ -337,3 +337,18 @@ def test_a_step_line_groups_money_the_way_the_reader_does(lang, amounts):
         assert line.endswith(amount)
     nothing = Found(shares=1, ticker="AAPL", extra_tax=-0.2, currency="EUR")
     assert actions._sale_step(nothing, lang)["out"].endswith(" 0 EUR")
+
+
+def test_a_row_with_no_price_today_still_counts_in_the_book(book, tbl):
+    """NVO unpriced, held at the 3,000 it cost: the book is 5,000, not the
+    2,000 that priced. WIN is 20% of it as on the Home page, not 50%, and
+    10% is 500 of 4,444: 5.56 shares sold, not the 7.78 half a book gave."""
+    tbl["cost"] = [3000.0, 1000.0, 600.0, 500.0]
+    tbl.loc["NVO", "value"] = float("nan")
+    stands = rebalance.build(book, tbl, "WIN", None)
+    assert stands.total == pytest.approx(5000.0)
+    assert stands.weight == pytest.approx(20.0)
+    moved = rebalance.build(book, tbl, "WIN", 10)
+    assert moved.shares == pytest.approx(-(1000 - 500) / 0.9 / 100)
+    assert (moved.value + moved.amount) / (moved.total + moved.amount) == (
+        pytest.approx(0.10))
