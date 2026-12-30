@@ -112,6 +112,13 @@ def _safe_lookup(ticker: str) -> str | None:
         return None
 
 
+def major_per_quote(ticker: str) -> float:
+    """What one quoted unit of `ticker`'s listing is in its currency: 0.01 for
+    a London line quoted in pence, 1.0 for anything else or unknown. A ledger
+    books pounds, so a close times this is on a ledger price's scale."""
+    return quote_unit(_safe_lookup(ticker))[1]
+
+
 def price_units(
     tickers: Iterable[str], fallback: Mapping[str, str | None]
 ) -> dict[str, tuple[str, float]]:

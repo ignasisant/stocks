@@ -78,7 +78,7 @@ from stocks.data.insiders import (
     summarize,
     with_roles,
 )
-from stocks.data.listing import listing_currencies, quote_unit
+from stocks.data.listing import listing_currencies, major_per_quote, quote_unit
 from stocks.data.symbols import is_nav_line
 from stocks.jsonsafe import num as _num
 from stocks.portfolio import platforms
@@ -787,6 +787,7 @@ def _split_gaps(db, ticker: str) -> list:
         splits=fetch.splits,
         close_on=fetch.close_on,
         range_on=fetch.range_on,
+        scale=major_per_quote,
         source="page",
     )
 
