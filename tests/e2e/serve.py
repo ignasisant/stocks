@@ -39,7 +39,8 @@ What is sealed, and why each one:
   waits, on that machine only. CI has no file; now neither does anyone else.
 * **the burst limit** is lifted: the whole suite is one client on loopback.
 * **the network** refuses anything but loopback, so the next outbound call
-  somebody adds fails loudly here instead of making the suite flaky.
+  somebody adds fails loudly here instead of making the suite flaky. libcurl
+  (yfinance's client) is refused outright: it does not use Python's sockets.
 """
 
 from __future__ import annotations
@@ -78,6 +79,17 @@ def _seal_network() -> None:
         return real_getaddrinfo(host, *args, **kwargs)
 
     socket.getaddrinfo = getaddrinfo
+
+    # yfinance goes through curl_cffi, and libcurl opens its own sockets: the
+    # two patches above never see it. Unsealed, these pages waited on the real
+    # Yahoo, and the suite was as slow as Yahoo was that day.
+    from curl_cffi import CurlECode
+    from curl_cffi.curl import Curl, CurlError
+
+    def perform(self, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003
+        raise CurlError("e2e: outbound curl request blocked", CurlECode.COULDNT_CONNECT)
+
+    Curl.perform = perform  # type: ignore[method-assign]
 
 
 def _seal_accounts(root: Path) -> None:
