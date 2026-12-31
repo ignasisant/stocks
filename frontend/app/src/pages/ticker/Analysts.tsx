@@ -27,7 +27,7 @@ import type {
   RatingChange,
 } from "./types";
 import { num } from "../../shell/numbers";
-import { DASH, isNum, money, percent } from "../../shell/format";
+import { DASH, isNum, price as money, percent } from "../../shell/format";
 
 /** The five buckets, strongest buy first — the order every bar is drawn in. */
 const BUCKETS = ["strong_buy", "buy", "hold", "sell", "strong_sell"] as const;

@@ -1343,7 +1343,15 @@ def test_a_market_that_cannot_say_lets_any_price_through(client, monkeypatch):
     assert body["fits"] is None
 
 
-def test_a_price_check_needs_a_price_a_day_and_a_currency(client):
+def test_without_a_price_only_the_close_comes_back(client, monkeypatch):
+    """The form fills a past day's price in with it, splits undone."""
+    _closes(monkeypatch, (50.0, 4.0))
+    r = client.get("/v1/ticker/AAPL/price-check",
+                   params={"day": "2020-01-02", "currency": "USD"}, headers=AUTH)
+    assert r.json() == {"fits": None, "close": 200.0}
+
+
+def test_a_price_check_needs_a_real_price_a_day_and_a_currency(client):
     bad = [
         {"day": "2026-11-20", "price": 0, "currency": "USD"},
         {"day": "yesterday", "price": 10, "currency": "USD"},

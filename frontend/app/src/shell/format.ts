@@ -12,6 +12,7 @@
  */
 
 import { formatter, num, numberLang } from "./numbers";
+import { MASK, amountsHidden } from "./privacy";
 
 /** What a figure that is not there prints as, for the pages that print one. */
 export const DASH = "—";
@@ -43,16 +44,32 @@ export interface MoneyOptions {
 }
 
 /**
- * An amount in a currency, in the reader's language ("1.234 €" / "€1,234").
+ * An amount of the reader's own money: `price`, or "••• €" while they keep
+ * their amounts hidden (`shell/privacy`). Text that leaves the screen — a
+ * question to the assistant, a line kept in the ledger — is spelled with
+ * `price`, or it would carry the dots with it.
+ */
+export function money(value: number, options?: MoneyOptions): string;
+export function money(value: Maybe, options?: MoneyOptions): string | null;
+export function money(value: Maybe, options: MoneyOptions = {}): string | null {
+  if (!isNum(value) || !amountsHidden()) return price(value, options);
+  const { currency, lang } = options;
+  return price(0, { currency, lang }).replace(/\d+/, MASK);
+}
+
+/**
+ * A market figure in a currency, in the reader's language ("1.234 €" /
+ * "€1,234"): a quote, a target, a company's own accounts. Never hidden, so
+ * nothing that says how much the reader has goes through here.
  *
  * Not every currency string is the account's: a ledger row can carry a
  * broker's own code that `Intl` throws a RangeError on, and a throw inside
  * render blanks the page, so an unknown one falls back to the amount with its
  * code beside it.
  */
-export function money(value: number, options?: MoneyOptions): string;
-export function money(value: Maybe, options?: MoneyOptions): string | null;
-export function money(value: Maybe, options: MoneyOptions = {}): string | null {
+export function price(value: number, options?: MoneyOptions): string;
+export function price(value: Maybe, options?: MoneyOptions): string | null;
+export function price(value: Maybe, options: MoneyOptions = {}): string | null {
   if (!isNum(value)) return null;
   const { currency, lang = numberLang(), signed } = options;
   const compact = options.compact ? scaleDown(value) : null;
@@ -142,12 +159,16 @@ export function decimal(value: Maybe, options: DecimalOptions = {}): string | nu
  * The ledger holds 0.0031 of a name as readily as 12 of another, and "12.0000"
  * beside it is noise. `fixed` is the ledger tables' reading instead, four
  * decimals always, so the figures line up down the column.
+ *
+ * A holding's size, so it hides with the amounts; `open` is for a count that is
+ * not one, or that the reader is being asked to check.
  */
 export function shares(
   value: Maybe,
-  options: { lang?: string; fixed?: boolean } = {},
+  options: { lang?: string; fixed?: boolean; open?: boolean } = {},
 ): string | null {
   if (!isNum(value)) return null;
+  if (amountsHidden() && !options.open) return MASK;
   const { lang = numberLang(), fixed = false } = options;
   return formatter(lang, {
     minimumFractionDigits: fixed ? 4 : 0,
@@ -196,6 +217,17 @@ export type Money = (
 
 export function moneyIn(lang: string, currency: string): Money {
   return (value, options) => money(value, { lang, currency, ...options });
+}
+
+/** `moneyIn` for a market figure: a quote, a company's accounts (`price`). */
+export function priceIn(lang: string, currency: string): Money {
+  return (value, options) => price(value, { lang, currency, ...options });
+}
+
+/** `priceIn`, shorthand past a thousand. */
+export function compactPriceIn(lang: string, currency: string): Money {
+  return (value, options) =>
+    price(value, { lang, currency, compact: true, ...options });
 }
 
 /** `moneyIn`, shorthand past a thousand. */

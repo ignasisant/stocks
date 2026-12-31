@@ -12,6 +12,7 @@
  * and the page re-reads the preview on every write for exactly that reason.
  */
 
+import { MASK, amountsHidden } from "../../shell/privacy";
 import { useState } from "react";
 import { useT } from "../../shell/i18n";
 import { TickerCell } from "../../shell/tickers";
@@ -140,7 +141,8 @@ function Mini({ rows }: { rows: LedgerRow[] }) {
           </span>
           <span className={opClass(row.action)}>{vocab.action(row.action)}</span>
           <span className="im-mini-fig">
-            {vocab.num(row.quantity, 4)} × {vocab.num(row.price, 2)}
+            {amountsHidden() ? MASK : vocab.num(row.quantity, 4)} ×{" "}
+            {vocab.num(row.price, 2)}
           </span>
         </li>
       ))}

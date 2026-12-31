@@ -5,7 +5,7 @@
  */
 
 import { useLang, useT } from "../../shell/i18n";
-import { DASH, decimal, isNum, moneyIn } from "../../shell/format";
+import { DASH, decimal, isNum, priceIn } from "../../shell/format";
 import { Kpi, KpiGrid } from "../../ui/Kpi";
 import { Card, Scroll, Tag } from "./ui";
 import { impliedGrowth, inputsOf, scenarios } from "./scenariomath";
@@ -24,7 +24,7 @@ export function ScenariosSection({ dcf }: { dcf: Dcf | null }) {
   const cash = (v: number | null) =>
     isNum(v)
       ? dcf.currency
-        ? (moneyIn(lang, dcf.currency)(v, { digits: 2 }) ?? DASH)
+        ? (priceIn(lang, dcf.currency)(v, { digits: 2 }) ?? DASH)
         : (decimal(v, { digits: 2 }) ?? DASH)
       : DASH;
   const cases = scenarios(inputs);

@@ -181,9 +181,10 @@ export function Spotlight({
 
   useLayoutEffect(() => {
     // The page may hold the target below the fold (a guide stop lands on a
-    // long page): bring it in first, so the ring is not drawn off screen.
+    // long page): bring it in first, so the ring is not drawn off screen. The
+    // menu stays put while the page scrolls, so there is nothing to bring in.
     const first = aimAt(aim);
-    if (first) {
+    if (first && !first.closest(".ag-nav")) {
       const at = first.getBoundingClientRect();
       if (at.top < 80 || at.bottom > window.innerHeight - 80) {
         first.scrollIntoView({

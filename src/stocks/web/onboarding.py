@@ -994,6 +994,17 @@ RELEASES: tuple[Release, ...] = (
             News(slug="import", icon="upload_file", step="import"),
         ),
     ),
+    Release(
+        version="2026.12.2",
+        date="2026-12",
+        items=(
+            # Something nobody could do before: show the app without showing
+            # what they have. The quick dates, the held ticker's menu and the
+            # icon's shortcuts are faster ways to what was there: no card. The
+            # card points at the eye itself (`data-news`, `AmountsToggle`).
+            News(slug="amounts", icon="visibility_off", step="positions"),
+        ),
+    ),
 )
 
 #: The answers to the first-run wizard's "how did you hear of us" (`Welcome`,

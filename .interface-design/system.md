@@ -829,3 +829,23 @@ subtitle (`Card sub`) and distinct labels ("real" / "simulated"); a tooltip is
 not enough. A selector that scopes cards shows the resolved dates and says
 which cards it moves. A donut's hole shows the total at rest, a slice only on
 hover or pin; every legend row carries its money.
+
+## The reader's own money can be hidden
+
+`shell/privacy`: with amounts hidden, `money` and `shares` (`shell/format`)
+print `•••` and keep the currency, so nothing moves by more than the digits.
+
+- **The size of the book goes; ratios and the market stay.** An amount or a
+  holding goes through `money` / `shares`; a quote, a share's price or cost, a
+  company's figure goes through `price` / `priceIn`. Never format currency
+  with `Intl` in a page: it leaks.
+- **Prose the server wrote** about the book goes through `prose()`.
+- **What is being typed or checked is visible**: forms and the import's
+  questions. A stored amount in a field takes `data-own-amount` and shows on
+  focus. Text that is saved or sent uses `price`, never dots.
+
+## Press and hold a ticker
+
+Any link to a ticker's page opens the same four actions after 450ms under a
+finger (`shell/tickerHold`): nothing to add per surface. A hold is a shortcut,
+never the only way, and a mouse keeps the browser's menu.

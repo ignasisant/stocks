@@ -16,6 +16,7 @@ import { useT } from "../../shell/i18n";
 import type { DailyAnalysis, DailyCard, DailyTable } from "../home/types";
 import { tone } from "./card";
 import { TickerCell } from "../../shell/tickers";
+import { prose } from "../../shell/privacy";
 
 /** One line's analysis: absent while closed. */
 export type Panel =
@@ -115,15 +116,15 @@ export function AnalysisPanel({ id, panel }: { id: string; panel: Panel | undefi
     <div className="td-an" id={id}>
       {body.verdict ? (
         <p className="td-an-verdict">
-          <b>{t("home.daily_an_verdict")}</b> {body.verdict}
+          <b>{t("home.daily_an_verdict")}</b> {prose(body.verdict)}
         </p>
       ) : null}
       {body.points.length > 0 ? (
         <div className="td-an-points">
           {body.points.map((point, n) => (
             <section key={n} className="td-an-point">
-              <h4 className="td-an-title">{point.title}</h4>
-              <p>{point.text}</p>
+              <h4 className="td-an-title">{prose(point.title)}</h4>
+              <p>{prose(point.text)}</p>
             </section>
           ))}
         </div>
@@ -182,7 +183,7 @@ function AnalysisTable({ table }: { table: DailyTable }) {
                   const sign = tone(cell);
                   return (
                     <td key={m} className={sign ? `hm-num td-${sign}` : "hm-num"}>
-                      {cell}
+                      {prose(cell)}
                     </td>
                   );
                 })}
@@ -191,7 +192,7 @@ function AnalysisTable({ table }: { table: DailyTable }) {
           </tbody>
         </table>
       </div>
-      {table.note ? <p className="hm-note">{table.note}</p> : null}
+      {table.note ? <p className="hm-note">{prose(table.note)}</p> : null}
     </figure>
   );
 }

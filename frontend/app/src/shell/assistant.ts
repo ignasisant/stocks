@@ -152,7 +152,8 @@ const fillListeners = new Set<() => void>();
  * like the others.
  */
 export function fillAssistant(text: string): void {
-  const stem = text.trim();
+  // A space at the end is the stem's own: the reader types on after it.
+  const stem = text.trimStart();
   if (!stem) return;
   keepDraft(stem);
   openAssistant();

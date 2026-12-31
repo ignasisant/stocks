@@ -9,6 +9,7 @@ import {
   count,
   localDay,
   majorUnit,
+  recentDays,
   tradeRow,
 } from "./AddTrade";
 
@@ -169,5 +170,55 @@ describe("TradePlan", () => {
     expect(draw(true)).toContain("ticker.trade_confirm");
     expect(draw(false)).not.toContain("ticker.trade_confirm");
     expect(draw(false)).toContain("only 0 are held");
+  });
+});
+
+describe("the day's close", () => {
+  const form = (over: Partial<Parameters<typeof TradeForm>[0]> = {}) =>
+    renderToStaticMarkup(
+      <TradeForm
+        draft={draft()}
+        today="2026-11-19"
+        ready
+        onDraft={() => {}}
+        onReview={() => {}}
+        onCancel={() => {}}
+        {...over}
+      />,
+    );
+
+  it("offers today and the two weekdays before it, past the weekend", () => {
+    expect(recentDays("2026-12-31")).toEqual([
+      "2026-12-31",
+      "2026-12-30",
+      "2026-12-29",
+    ]);
+    // A Monday, then a Sunday.
+    expect(recentDays("2026-12-28")).toEqual([
+      "2026-12-28",
+      "2026-12-25",
+      "2026-12-24",
+    ]);
+    expect(recentDays("2026-12-27")).toEqual([
+      "2026-12-27",
+      "2026-12-25",
+      "2026-12-24",
+    ]);
+  });
+
+  it("marks the day the draft stands on", () => {
+    expect(form().match(/tk-trade-day" aria-pressed="true"/g)).toHaveLength(1);
+    expect(form({ draft: draft({ date: "2026-01-05" }) })).not.toContain(
+      'tk-trade-day" aria-pressed="true"',
+    );
+  });
+
+  it("offers the close beside a price the reader typed, and says when it is in", () => {
+    const known = { state: "known", price: 311 } as const;
+    expect(form({ dayPrice: known })).toContain("tk-trade-use");
+    expect(form({ dayPrice: known, draft: draft({ price: "311" }) })).not.toContain(
+      "tk-trade-use",
+    );
+    expect(form()).not.toContain("tk-trade-use");
   });
 });

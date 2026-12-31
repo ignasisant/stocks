@@ -19,7 +19,7 @@ import { brokerName } from "./format";
 import { feeParts, perThousand } from "./feeParts";
 import { Caption, Card, Empty, Figure, Hero, ShareBar, Signed, Table } from "./ui";
 import type { Column } from "./ui";
-import { decimal, moneyIn, percent } from "../../shell/format";
+import { decimal, moneyIn, percent, priceIn } from "../../shell/format";
 
 export default function Fees() {
   const t = useT();
@@ -200,7 +200,9 @@ export default function Fees() {
               {measured && perThousand(fees.cost_pct) !== null ? (
                 <p className="pf-answer-line">
                   {t("portfolio.fees_per_thousand", {
-                    value: money(perThousand(fees.cost_pct), { digits: 2 }) ?? "",
+                    value:
+                      priceIn(lang, base)(perThousand(fees.cost_pct), { digits: 2 }) ??
+                      "",
                   })}
                 </p>
               ) : null}

@@ -36,7 +36,7 @@ import { useListFocus } from "./focus";
 import { useHelp } from "./lines";
 import { priceDigits } from "../home/format";
 import { foreign, longDay, metric, score, verdictTone } from "./format";
-import { money, percent } from "../../shell/format";
+import { money, percent, price } from "../../shell/format";
 import {
   ReturnCells,
   ReturnHeads,
@@ -50,7 +50,7 @@ import { groupByVerdict, hasMoves, verdictMark } from "./verdicts";
 /** One share's price as its own market quotes it, not in the page's money. */
 function sharePrice(row: ReviewRow, lang: string): string | null {
   if (!row.currency) return null;
-  return money(row.price, {
+  return price(row.price, {
     currency: row.currency,
     lang,
     digits: priceDigits(row.price),

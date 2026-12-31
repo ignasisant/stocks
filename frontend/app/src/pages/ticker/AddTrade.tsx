@@ -19,15 +19,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EditPlan } from "../../api.gen";
 import { calendarDay } from "../../shell/dates";
-import { decimal, money, percent } from "../../shell/format";
+import { decimal, money, percent, price as asPrice } from "../../shell/format";
 import { useT } from "../../shell/i18n";
-import { amount, numeric, typed, typedPrice } from "../../shell/numbers";
+import { MASK, amountsHidden } from "../../shell/privacy";
+import { amount, numeric, numberLang, typed } from "../../shell/numbers";
 import { NumberInput, type Quick } from "../../ui/NumPad";
 import { Segmented } from "../../ui/Segmented";
 import { SidePanel } from "../../ui/SidePanel";
 import { Status } from "../../ui/Status";
 import { toast } from "../../ui/toast";
-import { checkPrice, commitPlan, planTrade, undoChange, type TradeRow } from "./data";
+import {
+  checkPrice,
+  commitPlan,
+  dayClose,
+  planTrade,
+  undoChange,
+  type TradeRow,
+} from "./data";
 
 export type Side = "buy" | "sell";
 
@@ -79,6 +87,29 @@ export function localDay(now: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
+
+/**
+ * The days a trade is most often written down on: today and the two weekdays
+ * before it, newest first. A weekend is passed over, where nothing traded.
+ */
+export function recentDays(today: string): string[] {
+  const [year, month, day] = today.split("-").map(Number) as [number, number, number];
+  const days = [today];
+  for (let back = 1; days.length < 3; back++) {
+    const when = new Date(year, month - 1, day - back);
+    if (when.getDay() % 6) days.push(localDay(when));
+  }
+  return days;
+}
+
+/** A price as the field takes it: a coin's below 1 keeps the decimals it lives on. */
+const priceText = (price: number) => typed(price, price < 1 ? 10 : 4);
+
+/** The close of the day in the form: being asked for, known, or nobody could say. */
+export type DayPrice = { state: "asking" } | { state: "known"; price: number } | null;
+
+/** The date wheel fires at every notch on the way to the day it stops on. */
+const SETTLE_MS = 250;
 
 /** A share or unit count with the decimals it has, six at most: 16,16135, not 16,16. */
 export function count(n: number): string {
@@ -139,19 +170,67 @@ export function useTradeEntry(
 
   const asked = useRef(0);
   const today = localDay();
+
+  // The price the form itself wrote. While the field still holds it the price
+  // follows the day; once the reader has typed theirs, it is only offered.
+  const filled = useRef("");
+  const [dayPrice, setDayPrice] = useState<DayPrice>(null);
+  const day = open ? draft?.date : undefined;
+  const code = open ? draft?.currency : undefined;
+  // As it stood when the form opened: a tick under a trade being reviewed
+  // would book a price nobody read.
+  const [opened, setOpened] = useState<TradeDefaults | null>(null);
+  const now = opened?.price ?? null;
+  const base = opened?.currency;
+  useEffect(() => {
+    if (!day || !code) return;
+    const fill = (price: number | null) => {
+      const text = price === null ? "" : priceText(price);
+      const was = filled.current;
+      filled.current = text;
+      setDraft((held) =>
+        held && held.price === was ? { ...held, price: text } : held,
+      );
+    };
+    if (day === today && code === base) {
+      setDayPrice(null);
+      fill(now);
+      return;
+    }
+    // Another day's price, or another currency's, is worse than none.
+    fill(null);
+    if (day > today || day < "1970" || !/^[A-Z]{3}$/.test(code)) {
+      setDayPrice(null);
+      return;
+    }
+    setDayPrice({ state: "asking" });
+    let live = true;
+    const timer = setTimeout(() => {
+      dayClose(ticker, day, code)
+        .catch(() => null)
+        .then((price) => {
+          if (!live) return;
+          setDayPrice(price === null ? null : { state: "known", price });
+          if (price !== null) fill(price);
+        });
+    }, SETTLE_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [ticker, day, code, today, now, base]);
   const row = draft ? tradeRow(ticker, draft, today) : null;
 
   const show = useCallback(() => {
     if (!defaults) return;
     asked.current++;
+    setOpened(defaults);
+    filled.current = defaults.price === null ? "" : priceText(defaults.price);
     setDraft({
       side: "buy",
       date: localDay(),
       quantity: "",
-      price:
-        defaults.price === null
-          ? ""
-          : typed(defaults.price, defaults.price < 1 ? 10 : 4),
+      price: filled.current,
       fee: "",
       currency: defaults.currency,
     });
@@ -191,7 +270,7 @@ export function useTradeEntry(
       {
         quantity: count(done.quantity),
         ticker,
-        price: money(done.price, { currency: done.currency, digits: 2 }),
+        price: asPrice(done.price, { currency: done.currency, digits: 2 }),
         date: done.date,
       },
     );
@@ -224,6 +303,7 @@ export function useTradeEntry(
           <TradeForm
             draft={draft}
             defaults={defaults}
+            dayPrice={dayPrice}
             today={today}
             ready={row !== null}
             onDraft={setDraft}
@@ -252,9 +332,9 @@ export function useTradeEntry(
               offClose !== null && row
                 ? t("ticker.trade_price_off", {
                     ticker,
-                    price: money(row.price, { currency: row.currency, digits: 2 }),
+                    price: asPrice(row.price, { currency: row.currency, digits: 2 }),
                     date: calendarDay(row.date),
-                    close: money(offClose, { currency: row.currency, digits: 2 }),
+                    close: asPrice(offClose, { currency: row.currency, digits: 2 }),
                   })
                 : null
             }
@@ -275,6 +355,7 @@ export function useTradeEntry(
 export function TradeForm({
   draft,
   defaults = null,
+  dayPrice = null,
   today,
   ready,
   onDraft,
@@ -284,6 +365,8 @@ export function TradeForm({
   draft: Draft;
   /** What the number pad can offer: the holding to sell, the price of now. */
   defaults?: TradeDefaults | null;
+  /** The close of the draft's day, when that day is not today. */
+  dayPrice?: DayPrice;
   today: string;
   ready: boolean;
   onDraft: (next: Draft) => void;
@@ -309,11 +392,24 @@ export function TradeForm({
           { label: t("ticker.trade_all"), text: typed(held) },
         ]
       : [];
-  // Only on the day and in the currency the price of now belongs to.
+  // Only on the day and in the currency the price of now belongs to; on any
+  // other, that day's close.
+  const closed = dayPrice?.state === "known" ? priceText(dayPrice.price) : null;
   const priced: Quick[] =
-    defaults?.price && draft.date === today && currency === defaults.currency
-      ? [{ label: t("ticker.trade_now"), text: typedPrice(defaults.price) }]
-      : [];
+    closed !== null
+      ? [{ label: t("ticker.trade_close"), text: closed }]
+      : defaults?.price && draft.date === today && currency === defaults.currency
+        ? [{ label: t("ticker.trade_now"), text: priceText(defaults.price) }]
+        : [];
+  const weekday = (iso: string) =>
+    new Date(`${iso}T12:00`).toLocaleDateString(numberLang(), { weekday: "long" });
+  const yesterday = localDay(new Date(new Date(`${today}T12:00`).getTime() - 864e5));
+  const dayLabel = (iso: string) =>
+    iso === today
+      ? t("ticker.trade_today")
+      : iso === yesterday
+        ? t("ticker.trade_yesterday")
+        : weekday(iso);
 
   return (
     <form
@@ -332,16 +428,31 @@ export function TradeForm({
         onPick={(side) => onDraft({ ...draft, side })}
         label={t("ticker.trade_side")}
       />
-      <label className="tk-trade-field">
-        <span>{t("ticker.trade_date")}</span>
-        <input
-          className="tk-field"
-          type="date"
-          max={today}
-          value={draft.date}
-          onChange={(event) => set("date", event.target.value)}
-        />
-      </label>
+      <div className="tk-trade-field">
+        <label className="tk-trade-field">
+          <span>{t("ticker.trade_date")}</span>
+          <input
+            className="tk-field"
+            type="date"
+            max={today}
+            value={draft.date}
+            onChange={(event) => set("date", event.target.value)}
+          />
+        </label>
+        <div className="tk-trade-days" role="group" aria-label={t("ticker.trade_days")}>
+          {recentDays(today).map((iso) => (
+            <button
+              key={iso}
+              type="button"
+              className="tk-trade-day"
+              aria-pressed={draft.date === iso}
+              onClick={() => set("date", iso)}
+            >
+              {dayLabel(iso)}
+            </button>
+          ))}
+        </div>
+      </div>
       <label className="tk-trade-field">
         <span>{t("ticker.trade_quantity")}</span>
         <NumberInput
@@ -378,8 +489,22 @@ export function TradeForm({
           />
         </label>
       </div>
-      <p id="tk-trade-price-help" className="tk-muted tk-trade-help">
-        {t("ticker.trade_price_help")}
+      <p id="tk-trade-price-help" className="tk-muted tk-trade-help" aria-live="polite">
+        {dayPrice?.state === "asking" ? (
+          t("ticker.trade_close_asking")
+        ) : closed === null ? (
+          t("ticker.trade_price_help")
+        ) : draft.price === closed ? (
+          t("ticker.trade_close_filled", { date: calendarDay(draft.date) })
+        ) : (
+          <button
+            type="button"
+            className="tk-trade-use"
+            onClick={() => set("price", closed)}
+          >
+            {t("ticker.trade_close_use", { price: `${closed} ${currency}` })}
+          </button>
+        )}
       </p>
       <label className="tk-trade-field">
         <span>{t("ticker.trade_fee")}</span>
@@ -393,7 +518,7 @@ export function TradeForm({
       </label>
       {total !== null && /^[A-Z]{3}$/.test(currency) ? (
         <p className="tk-trade-total">
-          {t("ticker.trade_total", { total: money(total, { currency, digits: 2 }) })}
+          {t("ticker.trade_total", { total: asPrice(total, { currency, digits: 2 }) })}
         </p>
       ) : null}
       <div className="tk-remove-actions">
@@ -423,6 +548,7 @@ export function TradePlan({
   onBack: () => void;
 }) {
   const t = useT();
+  const held = (n: number) => (amountsHidden() ? MASK : count(n));
   return (
     <div className="tk-remove-body">
       {off ? (
@@ -435,8 +561,8 @@ export function TradePlan({
           {plan.effects.map((effect) => (
             <li key={`${effect.ticker}-${effect.currency}`}>
               {t("ticker.trade_held", {
-                before: count(effect.held_before),
-                after: count(effect.held_after),
+                before: held(effect.held_before),
+                after: held(effect.held_after),
               })}
               <br />
               {t("ticker.trade_cost", {

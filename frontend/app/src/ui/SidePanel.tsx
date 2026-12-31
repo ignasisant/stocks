@@ -29,6 +29,7 @@ export function SidePanel({
   onClose,
   children,
   className,
+  menu = false,
 }: {
   /** The dialog's accessible name. */
   label: string;
@@ -37,13 +38,16 @@ export function SidePanel({
   onClose: () => void;
   children: ReactNode;
   className?: string;
+  /** A list of actions a finger opened: focus goes to the panel, not to Close,
+   * which would open ringed as if it were the one to press. */
+  menu?: boolean;
 }) {
   const t = useT();
   const shut = useRef<HTMLButtonElement>(null);
   const scrim = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   useExitGhost(scrim);
-  useDialog(card, { initial: shut });
+  useDialog(card, { initial: menu ? card : shut });
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -65,6 +69,7 @@ export function SidePanel({
         ref={card}
         className={className ? `ag-panel-card ${className}` : "ag-panel-card"}
         role="dialog"
+        tabIndex={-1}
         aria-modal="true"
         aria-label={label}
         data-pad-host=""

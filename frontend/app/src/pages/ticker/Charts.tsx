@@ -39,7 +39,7 @@ import { BAR, DOT, LINE, barPath } from "../../ui/chart/marks";
 import type { Financials, Fund, Insiders, Trade, Valuation } from "./types";
 import { placeFills } from "./hover";
 import { num } from "../../shell/numbers";
-import { DASH, isNum, percent } from "../../shell/format";
+import { DASH, isNum, percent, shares } from "../../shell/format";
 
 /** Where the layout reads as a phone: the page's own flag, or a card too
  *  narrow for a gutter of axis labels whichever the viewport says. */
@@ -839,7 +839,7 @@ export function ValuationChart({
                 fill.trade.action === "buy"
                   ? "ticker.pe_fill_buy"
                   : "ticker.pe_fill_sell",
-                { qty: num(fill.trade.quantity, 4) },
+                { qty: shares(fill.trade.quantity, { fixed: true }) ?? DASH },
               ),
               swatch: fill.trade.action === "buy" ? colors.candleUp : colors.candleDown,
             })),

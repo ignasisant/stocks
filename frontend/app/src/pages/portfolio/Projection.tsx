@@ -687,6 +687,7 @@ function AmountField({
       <span className="pf-proj-input-wrap">
         <NumberInput
           className="pf-proj-input"
+          data-own-amount
           placeholder={placeholder}
           disabled={disabled}
           value={draft ?? shown}

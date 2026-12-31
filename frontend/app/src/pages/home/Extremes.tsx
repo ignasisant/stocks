@@ -23,7 +23,7 @@ import { CardQuery, Card, CardTitle, Note } from "./ui";
 import { plain, priceDigits, type Translate } from "./format";
 import type { Extreme, Extremes } from "./types";
 import type { Book } from "./Glance";
-import { decimal, money, percent } from "../../shell/format";
+import { decimal, price as money, percent } from "../../shell/format";
 import { TickerCell } from "../../shell/tickers";
 
 function gap(extreme: Extreme, t: Translate, lang: string): string {

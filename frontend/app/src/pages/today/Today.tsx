@@ -69,6 +69,7 @@ import { Compare } from "./Compare";
 import { Macro, Trends } from "./Market";
 import { Block, Lines, Rows } from "./Section";
 import { useTickerProfile } from "../../shell/tickers";
+import { prose } from "../../shell/privacy";
 import type { PersonalCard, TodayCard, TodaySection } from "./types";
 import { useToday } from "./useToday";
 import "../home/home.css";
@@ -509,7 +510,9 @@ export default function Today() {
         <div
           className={busy ? "td-headline-slot td-headline-wait" : "td-headline-slot"}
         >
-          {headline && !regenerating ? <p className="td-headline">{headline}</p> : null}
+          {headline && !regenerating ? (
+            <p className="td-headline">{prose(headline)}</p>
+          ) : null}
         </div>
         {writing || regenerating ? (
           <Status label={t("today.writing")} />

@@ -34,7 +34,7 @@ import { useKeptPlace } from "./keepPlace";
 import { Feedback } from "./Feedback";
 import { openAssistant, useAssistantUnread, useAssistantWorking } from "./assistant";
 import { usePhone } from "./phone";
-import { Search } from "./Search";
+import { Search, focusSearch } from "./Search";
 import { FeedbackReply } from "./FeedbackReply";
 import { InstallNudge } from "./InstallNudge";
 import { PageTip } from "./PageTip";
@@ -44,6 +44,8 @@ import { Link, depth, useRoute } from "./router";
 import { BOTTOM, PAGES, sections } from "./pages";
 import "./shell.css";
 import { ApiError, isTransient } from "./api";
+import { AmountsToggle } from "./AmountsToggle";
+import { useTickerHold } from "./tickerHold";
 import { Icon } from "./Icon";
 import { SignIn } from "./signin";
 import { useBank, useSession } from "./session";
@@ -67,6 +69,8 @@ import { useResolvedTheme } from "./themeMode";
 // prompts. Split out of the entry bundle so the first paint does not parse
 // them (PERF-09); each decides for itself, after its chunk lands, whether
 // there is anything to show.
+const heldMenu = () => import("./TickerMenu");
+const TickerMenu = lazy(heldMenu);
 const Tour = lazy(() => import("./Tour").then((m) => ({ default: m.Tour })));
 const ProfilePrompt = lazy(() =>
   import("./ProfilePrompt").then((m) => ({ default: m.ProfilePrompt })),
@@ -325,6 +329,7 @@ function Nav() {
       {/* Foot of the rail: reachable from every page, in the way of none of
           them. On a phone it moves into the "More" sheet. */}
       <div className="ag-nav-foot">
+        {lite ? null : <AmountsToggle rail />}
         <Feedback />
       </div>
       {/* Phones only: the assistant is a destination of the bar rather than a
@@ -467,11 +472,22 @@ export function useDevice(): void {
   useZoneSync();
 }
 
+/** The menu of the ticker being held, once there has been one. */
+function HeldTicker() {
+  const [ticker, setTicker] = useState<string | null>(null);
+  useTickerHold(setTicker, () => void heldMenu().catch(() => undefined));
+  return ticker ? (
+    <Suspense fallback={null}>
+      <TickerMenu ticker={ticker} onClose={() => setTicker(null)} />
+    </Suspense>
+  ) : null;
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   // While the next screen's code is still arriving the one on screen stays
   // (`useRoute` moves in a transition); the column says so, and dims once the
   // wait is long enough to notice (`styles.css`).
-  const { pending, page } = useRoute();
+  const { pending, page, params, setParams } = useRoute();
   const lite = useSession().prefs.start === "lite";
   const phone = usePhone();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -479,6 +495,14 @@ export function Layout({ children }: { children: ReactNode }) {
   const main = useRef<HTMLElement>(null);
   useKeptPlace(main);
   useDevice();
+  // `?find=1` — the app icon's "Search" shortcut (`manifest.webmanifest`): the
+  // field is focused once and the parameter comes off the address.
+  const find = params.get("find");
+  useEffect(() => {
+    if (!find) return;
+    setParams({ find: undefined });
+    focusSearch();
+  }, [find, setParams]);
   return (
     <div className="ag-shell">
       <SkipLink />
@@ -500,6 +524,8 @@ export function Layout({ children }: { children: ReactNode }) {
         <Back />
         <div className="ag-top">
           {phone ? <Search /> : null}
+          {/* Nobody who has no book yet has an amount to hide. */}
+          {phone && !lite ? <AmountsToggle /> : null}
           <div className="ag-top-actions" ref={setSlot} />
         </div>
         <StaleNotice />
@@ -535,6 +561,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <PullRefresh />
       <Toaster />
       <NumPad />
+      {lite ? null : <HeldTicker />}
     </div>
   );
 }

@@ -31,7 +31,7 @@ import { NumberInput } from "../ui/NumPad";
 import { ToggleChip, ToggleRow } from "../ui/Toggle";
 import { type Line, LineChart } from "./chart";
 import { AllocationDonut } from "./donut";
-import { moneyIn, percent, shares } from "../shell/format";
+import { moneyIn, percent, priceIn, shares } from "../shell/format";
 
 type Component = { id: string; component: string } & Record<string, unknown>;
 
@@ -393,6 +393,7 @@ function TradeFigures({ part, data }: Draw) {
   );
   if (!impact) return null;
   const money = moneyIn(lang, str(part.currency) || "EUR");
+  const price = priceIn(lang, str(part.currency) || "EUR");
   const count = (value: number) => shares(value, { lang }) ?? "";
   const { held, after, gain, avg } = impact;
   return (
@@ -423,8 +424,8 @@ function TradeFigures({ part, data }: Draw) {
             label={labels.avg ?? ""}
             value={
               avg.before === null
-                ? money(avg.after, { digits: 2 })
-                : `${money(avg.before, { digits: 2 })} → ${money(avg.after, { digits: 2 })}`
+                ? price(avg.after, { digits: 2 })
+                : `${price(avg.before, { digits: 2 })} → ${price(avg.after, { digits: 2 })}`
             }
           />
         </div>

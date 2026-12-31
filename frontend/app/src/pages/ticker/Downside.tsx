@@ -6,6 +6,7 @@
 
 import { useLang, useT } from "../../shell/i18n";
 import { DASH, decimal, isNum, moneyIn } from "../../shell/format";
+import { MASK, amountsHidden } from "../../shell/privacy";
 import { Kpi, KpiGrid } from "../../ui/Kpi";
 import { Card, Scroll } from "./ui";
 import type { Downside, DownsideStep } from "./types";
@@ -53,7 +54,9 @@ export function DownsideSection({ data }: { data: Downside }) {
           note={
             isNum(data.shares)
               ? t("ticker.downside_shares", {
-                  count: decimal(data.shares, { digits: 2 }) ?? DASH,
+                  count: amountsHidden()
+                    ? MASK
+                    : (decimal(data.shares, { digits: 2 }) ?? DASH),
                 })
               : DASH
           }
