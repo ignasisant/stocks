@@ -73,6 +73,15 @@ SKIP_REASONS: dict[str, tuple[str, bool]] = {
         "import.skip_reversal_booked", True),
     "withholding tax — reversed by the broker; not applied": (
         "import.skip_tax_reversed", False),
+    ibkr.TAX_APPLIED: ("import.skip_tax_applied", False),
+    **dict.fromkeys((
+        "deposit — cash into the account, not a position move",
+        "withdrawal — cash out of the account, not a position move",
+    ), ("import.skip_cash", False)),
+    "interest on the cash balance — not a position move": (
+        "import.skip_interest", False),
+    "adjustment — a cash-account correction, not a position move": (
+        "import.skip_cash_adjustment", False),
     "stock split — ratio derived at validation, or add manually": (
         "import.skip_split",
         True,
