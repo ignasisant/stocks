@@ -473,7 +473,10 @@ def test_a_slow_book_keeps_its_foreign_names(client, returns_offline, monkeypatc
 
     def closes(ticker, days):
         if ticker.startswith("SLOW"):
+            # Never on to the real loader: these threads outlive the test,
+            # and would download under whatever the next one has patched in.
             gate.wait(10)
+            return pd.Series(dtype=float)
         return fetch(ticker, days)
 
     patch_loaders(monkeypatch, "window_closes", closes)
