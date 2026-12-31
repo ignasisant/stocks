@@ -27,3 +27,23 @@ def test_a_figure_that_rounds_to_nought_is_never_minus_nought():
     assert fmt_num(-0.6, 0, "en") == "-1"
     assert fmt_num(0.004, 2, "en", signed=True) == "0.00"
     assert fmt_pct(-0.00001, 2, "es", signed=True) == "0,00%"
+
+
+def test_a_count_for_a_model_has_no_exponent_and_no_grouping():
+    from stocks.formatting import plain
+
+    assert plain(1234567.0) == "1234567"
+    assert plain(123456.78) == "123456.78"
+    assert plain(0.00412345) == "0.00412345"
+    assert plain(12.5) == "12.5"
+    assert plain(-0.0) == "0"
+
+
+def test_shares_are_written_in_the_reader_s_language():
+    from stocks.formatting import fmt_count
+
+    assert fmt_count(1234.5, "es") == "1.234,5"
+    assert fmt_count(1234.5, "en") == "1,234.5"
+    assert fmt_count(1000, "es") == "1.000"
+    assert fmt_count(-0.00125, "es") == "0,00125"
+    assert fmt_count(123456.78125, "es", 8) == "123.456,78125"

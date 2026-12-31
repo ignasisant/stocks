@@ -190,6 +190,15 @@ def test_the_holdings_table_quantity_is_read_for_the_check():
     assert revolut_pdf._holdings(lines + lines) == {}  # printed twice: no reference
 
 
+def test_a_minus_before_the_symbol_is_not_a_payment():
+    # "-US$2.46" kept only the number: a dividend taken back came in as one paid.
+    res = parse_lines(["2025-03-18 GOOG DIVIDEND -US$2.46 USD 1.0964"])
+    assert res.transactions == []
+    assert "not positive" in res.skipped[0]["reason"]
+    paid = parse_lines(["2025-03-18 GOOG DIVIDEND US$2.46 USD 1.0964"]).transactions
+    assert [t.price for t in paid] == [2.46]
+
+
 def test_a_code_of_digits_after_a_whole_date_is_the_ticker():
     # A code printed as bare digits (German lines such as 639) read as part of
     # the date, so every one of its rows was skipped as "unrecognised date

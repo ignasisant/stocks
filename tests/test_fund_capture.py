@@ -231,3 +231,18 @@ def test_the_loader_is_a_gap_when_the_fund_has_no_currency():
 
     loaders.fund_capture.cache_clear()
     assert loaders.fund_capture("IWDA.AS", None, "ACWI", "EUR") is None
+
+
+def test_a_month_with_no_close_is_not_bridged_into_one_return():
+    index = closes_from(alternating(0.02, -0.04, 24))
+    # The fund is its index, with one month's NAV missing in the middle.
+    gone = index.index.to_period("M") == index.index.to_period("M").unique()[20]
+    fund = index[~gone]
+    got = capture(fund, index)
+    assert got is not None
+    # The month after the gap spanned two months and was set against one of
+    # the index's: a fund that is its index no longer captured 100 %.
+    assert got.up == pytest.approx(1.0)
+    assert got.down == pytest.approx(1.0)
+    # The missing month and the one after it are out.
+    assert got.months == capture(index, index).months - 2

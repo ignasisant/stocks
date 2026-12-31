@@ -28,6 +28,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from stocks.chat import a2ui
+from stocks.formatting import plain
 from stocks.portfolio import plan as plans
 from stocks.userprefs import PROFILE_HORIZON, PROFILE_RISK
 
@@ -372,8 +373,8 @@ def surface(k: Known, translate) -> list[dict]:
     data = {
         "a": {RISK: first.risk, HORIZON: first.horizon, CUSHION: first.cushion,
               STYLE: first.style, CRYPTO: first.crypto,
-              AMOUNT: f"{k.amount:g}" if k.amount else "", "every": k.every,
-              INVESTABLE: f"{k.investable:g}" if k.investable is not None else ""},
+              AMOUNT: f"{plain(k.amount)}" if k.amount else "", "every": k.every,
+              INVESTABLE: f"{plain(k.investable)}" if k.investable is not None else ""},
         "view": view(k, None, translate),
     }
     return a2ui.surface(SURFACE_ID, parts, data)
@@ -386,8 +387,8 @@ def moved(k: Known, picked: Mapping[str, object], translate) -> list[dict]:
     Typed fields come back as typed, a chip as the answer the draft used."""
     went = answers(k, picked)
     a = {q: getattr(went, q) for q in CHOICES}
-    typed = {AMOUNT: f"{k.amount:g}" if k.amount else "",
-             INVESTABLE: f"{k.investable:g}" if k.investable is not None else ""}
+    typed = {AMOUNT: f"{plain(k.amount)}" if k.amount else "",
+             INVESTABLE: f"{plain(k.investable)}" if k.investable is not None else ""}
     a |= {q: "" if picked.get(q) is None else str(picked[q]) if q in picked else was
           for q, was in typed.items()}
     a["every"] = went.every
@@ -417,8 +418,8 @@ def prompt_line(k: Known) -> str:
     t = plan["mix"]["targets"]
     known_bits = [f"risk {k.risk} and horizon {k.horizon} from their profile"
                   if k.risk and k.horizon else "",
-                  f"a contribution of {k.amount:g} {k.currency} {k.every}" if k.amount
-                  else "",
+                  f"a contribution of {plain(k.amount)} {k.currency} {k.every}"
+                  if k.amount else "",
                   "today's mix by asset type " + ", ".join(
                       f"{b} {v:g}%" for b, v in k.shares.items()) if k.shares else ""]
     known_text = "; ".join(b for b in known_bits if b) or "nothing beyond the defaults"

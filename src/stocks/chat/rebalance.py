@@ -27,7 +27,7 @@ import pandas as pd
 from stocks import obs
 from stocks.chat import a2ui
 from stocks.chat.whatif import _money
-from stocks.formatting import bound
+from stocks.formatting import bound, fmt_count, plain
 from stocks.portfolio.whatif import Replay
 
 SURFACE_ID = "rebalance"
@@ -68,9 +68,28 @@ def wants(message: str) -> bool:
     return bool(_PCT_RE.search(text) and _WEIGHT_RE.search(text))
 
 
+# The percentage a preposition points the position at: "al 10%", "to 10%"...
+_AIM = (r"\b(?:al|a un|a|hasta(?: el| un)?|down to|up to|to|at)\s*"
+        r"(\d+(?:[.,]\d+)?)\s*(?:%|por ?ciento|percent)")
+_TO_RE = re.compile(_AIM, re.IGNORECASE)
+# ... and, ahead of it, the one a verb moves it to: "está al 20%, bájala al
+# 10%" names today's weight with the same preposition.
+_MOVE_RE = re.compile(
+    r"\b(?:reduc\w*|baj(?:ar|arla|arlo|ala|alo|o|e)|sub(?:ir|irla|irlo|ela|elo|o|a)|"
+    r"aument\w*|recort\w*|llev(?:ar|arla|arlo|ala|alo|o|e)|"
+    r"dej(?:ar|arla|arlo|ala|alo|o|e)|quiero|quisiera|pon(?:er|la|lo|go)?|trim|cut|"
+    r"bring|take|raise|increase|lift|top up|want|set|move)\b[^%]{0,40}?" + _AIM,
+    re.IGNORECASE)
+
+
 def target_asked(message: str) -> float | None:
-    """The weight the message names, in percent, or None."""
-    hit = _PCT_RE.search(_fold(message))
+    """The weight the message names, in percent, or None.
+
+    A message can carry more than one percentage ("tech is 60% of my book,
+    take NVDA to 10%"): the one a verb moves the position to is the target,
+    then one a preposition points at, and the first one only when none is."""
+    text = _fold(message)
+    hit = _MOVE_RE.search(text) or _TO_RE.search(text) or _PCT_RE.search(text)
     if not hit:
         return None
     value = float(hit.group(1).replace(",", "."))
@@ -114,12 +133,13 @@ class Reweigh:
         n, p = bound(lang)
         c = self.currency
         verb = "sell" if self.shares < 0 else "buy"
-        trade = (f"{verb} {_count(self.shares)} shares, {n(abs(self.amount), 2)} {c}"
+        count, held = (fmt_count(x, lang, 8) for x in (self.shares, self.held))
+        trade = (f"{verb} {count} shares, {n(abs(self.amount), 2)} {c}"
                  if self.shares else "no trade: it is already there")
         rows = [
-            f"- {self.ticker} today: {self.held:g} shares, {n(self.value, 2)} {c}, "
+            f"- {self.ticker} today: {held} shares, {n(self.value, 2)} {c}, "
             f"{n(self.weight, 1)}% of a book of {n(self.total, 2)} {c}",
-            f"- to weigh {self.target:g}%: {trade}",
+            f"- to weigh {plain(self.target)}%: {trade}",
         ]
         if self.shares < 0:
             rows.append(
@@ -195,19 +215,13 @@ def _pct(value: float, lang: str = "en") -> str:
     return f"{n(value, 1)}%"
 
 
-def _count(shares: float) -> str:
-    """Shares to two decimals, or six for a fraction of one (crypto, a fund)."""
-    text = f"{abs(shares):,.{2 if abs(shares) >= 1 else 6}f}"
-    return text.rstrip("0").rstrip(".") if "." in text else text
-
-
 def view(r: Reweigh, translate, lang: str = "en") -> dict:
     """The figures the surface shows, formatted: its `/view` data."""
     c = r.currency
     if r.shares < 0:
-        trade = translate("chat.rebalance_sell", shares=_count(r.shares))
+        trade = translate("chat.rebalance_sell", shares=fmt_count(r.shares, lang))
     elif r.shares > 0:
-        trade = translate("chat.rebalance_buy", shares=_count(r.shares))
+        trade = translate("chat.rebalance_buy", shares=fmt_count(r.shares, lang))
     else:
         trade = translate("chat.rebalance_none")
     return {

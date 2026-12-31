@@ -352,3 +352,19 @@ def test_a_row_with_no_price_today_still_counts_in_the_book(book, tbl):
     assert moved.shares == pytest.approx(-(1000 - 500) / 0.9 / 100)
     assert (moved.value + moved.amount) / (moved.total + moved.amount) == (
         pytest.approx(0.10))
+
+
+@pytest.mark.parametrize(("said", "target"), [
+    # Two percentages: the one the position is taken to, not the first one.
+    ("mi cartera tiene un 60% en tech, quiero NVDA al 10%", 10.0),
+    ("reduce NVDA from 20% to 10%", 10.0),
+    ("bring NVDA to 10%, it is at 20% now", 10.0),
+    # Today's weight takes the same preposition: the verb says which is which.
+    ("NVDA está al 20%, bájala al 10%", 10.0),
+    ("NVDA is at 20%, trim it to 12%", 12.0),
+    ("bajar NVDA hasta el 8 por ciento", 8.0),
+    ("que NVDA pese un 12,5%", 12.5),
+    ("NVDA 15%", 15.0),
+])
+def test_the_target_is_the_percentage_the_position_is_taken_to(said, target):
+    assert rebalance.target_asked(said) == target

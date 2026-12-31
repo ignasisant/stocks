@@ -62,7 +62,12 @@ _TYPE_RE = re.compile("(" + "|".join(_TYPE_PATTERNS) + ")", re.IGNORECASE)
 # Currency + FX Rate columns render ("USD 1.0427") in either locale.
 _SYMBOLS = r"US\$|CA\$|A\$|HK\$|\$|€|£"
 _CODES = r"(?<![A-Z])(?:USD|EUR|GBP|CHF|SEK|DKK|NOK|PLN|RON)(?![A-Z])"
-_MONEY_PREFIX_RE = re.compile(rf"(?:{_SYMBOLS}|{_CODES})\s*(?P<num>-?\d[\d.,]*)")
+# A minus can stand before the symbol ("-US$2.46"). It is kept apart from the
+# number: a trade's total may print as money leaving the account, while a
+# dividend with one is money taken back, not paid.
+_MONEY_PREFIX_RE = re.compile(
+    rf"(?:(?<![\w.,])(?P<sign>-))?(?:{_SYMBOLS}|{_CODES})\s*(?P<num>-?\d[\d.,]*)"
+)
 _MONEY_SUFFIX_RE = re.compile(
     rf"(?:(?P<num>-?\d[\d.,]*)\s*(?:{_SYMBOLS}))|(?:{_CODES})\s*(?P<num2>-?\d[\d.,]*)"
 )
@@ -70,8 +75,11 @@ _PREFIX_HINT = re.compile(rf"(?:{_SYMBOLS})\s?\d")
 _SUFFIX_HINT = re.compile(rf"\d\s?(?:{_SYMBOLS})")
 
 
-def _money_tokens(text: str) -> tuple[list[tuple[str, str]], list[tuple[int, int]]]:
-    """(full_token, number_string) pairs plus their spans, style-aware."""
+def _money_tokens(
+    text: str,
+) -> tuple[list[tuple[str, str]], list[tuple[int, int]], list[bool]]:
+    """(full_token, number_string) pairs, their spans, and whether a minus
+    stands before each one's symbol; style-aware."""
     prefix_style = len(_PREFIX_HINT.findall(text)) >= len(_SUFFIX_HINT.findall(text))
     pattern = _MONEY_PREFIX_RE if prefix_style else _MONEY_SUFFIX_RE
     hits = list(pattern.finditer(text))
@@ -79,7 +87,8 @@ def _money_tokens(text: str) -> tuple[list[tuple[str, str]], list[tuple[int, int
         (h.group(0), h.group("num") or (h.groupdict().get("num2") or ""))
         for h in hits
     ]
-    return tokens, [h.span() for h in hits]
+    return tokens, [h.span() for h in hits], [
+        bool(h.groupdict().get("sign")) for h in hits]
 _NUMBER_RE = re.compile(r"-?\d[\d.,]*")
 _CCY_RE = re.compile(r"\b(USD|EUR|GBP|CHF|SEK|DKK|NOK|PLN|RON)\b")
 _SYMBOL_CCY = {"US$": "USD", "$": "USD", "€": "EUR", "£": "GBP"}
@@ -234,7 +243,7 @@ def _row_from_line(line: str, m: re.Match) -> dict:
         ):
             ticker, date_part = tail, head
 
-    money, money_spans = _money_tokens(right)
+    money, money_spans, taken = _money_tokens(right)
     plain = [
         t.group(0)
         for t in _NUMBER_RE.finditer(right)
@@ -252,6 +261,8 @@ def _row_from_line(line: str, m: re.Match) -> dict:
         price, amount = money[0][1], money[1][1]
     elif money:
         price, amount = "", money[0][1]
+        if taken[0] and not amount.startswith("-"):
+            amount = "-" + amount
     else:
         price = amount = ""
     if not is_trade and "SPLIT" in rtype:

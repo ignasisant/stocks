@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from stocks.portfolio import generic, platforms
 from stocks.portfolio.ledger import Transaction
 
@@ -182,3 +184,18 @@ def test_the_brokers_offered_have_a_name_and_a_website():
         assert key == platforms.broker_key(key)
         assert platforms.broker_label(key) != key.title()
         assert platforms.broker_domain(key)
+
+
+@pytest.mark.parametrize(("row", "said"), [
+    ("2024-03-05,AAPL,buy,nan,150,USD,1,", "quantity is not a number"),
+    ("2024-03-05,AAPL,buy,10,inf,USD,1,", "price is not a number"),
+    ("2024-03-05,AAPL,buy,10,-150,USD,1,", "price is negative"),
+    ("2024-03-05,AAPL,buy,10,150,USD,-1,", "fee is negative"),
+])
+def test_generic_refuses_a_figure_no_ledger_can_hold(row, said):
+    # `float` reads "nan" and "inf": the row went in and priced the book at
+    # nothing, or at everything.
+    head = "date,ticker,action,quantity,price,currency,fee,note\n"
+    result = generic.parse_csv(head + row + "\n")
+    assert result.transactions == []
+    assert said in result.skipped[0]["reason"]

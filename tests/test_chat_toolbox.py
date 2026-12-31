@@ -536,12 +536,17 @@ def test_simulate_sale_quotes_the_tax_engine(monkeypatch, tmp_path):
 
     def simulate(**kw):
         seen.update(kw)
-        return _Found("Sale simulated: tax 120")
+        found = _Found("Sale simulated: tax 120")
+        found.held = 40.0
+        return found
 
     monkeypatch.setattr(whatif, "simulate", simulate)
     out = _run("simulate_sale", {"ticker": "nvda", "shares": "10"}, _book(tmp_path))
     assert out == "Sale simulated: tax 120"  # no separator: it is a tool result
     assert seen["ticker"] == "NVDA" and seen["shares"] == 10.0
+    # More than is held: the figures are the holding's, and the model is told.
+    out = _run("simulate_sale", {"ticker": "nvda", "shares": "500"}, _book(tmp_path))
+    assert "500 shares, more than the 40 held" in out
 
 
 def test_simulate_sale_falls_back_to_the_ticker_on_screen(monkeypatch, tmp_path):
