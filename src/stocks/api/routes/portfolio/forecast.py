@@ -239,11 +239,17 @@ def projection(
         per_month = (stated.monthly if stated else None) or 0.0
     else:
         per_month = suggested
+    deadline: int | None = None  # months to the goal's day, when before the fan's end
     if from_plan and stated:
         if target is None:
             target = stated.goal_amount
         if years is None and stated.goal_year:
-            years = min(30, max(1, stated.goal_year - date.today().year))
+            ahead = stated.goal_year - date.today().year
+            years = min(30, max(1, ahead))
+            if ahead <= 0:
+                # The goal's own year: the fan still draws its shortest span,
+                # a year, but the odds are of being there by December.
+                deadline = 12 - date.today().month
     if years is None:
         years = (stated.years if from_plan and stated else None) or 5
     echo = [
@@ -281,6 +287,7 @@ def projection(
         monthly=per_month,
         years=years,
         inflation=_INFLATION if real else 0.0,
+        at=deadline,
     )
     # The road so far, one point a month, so the fan reads as a continuation
     # of the book rather than a line out of nowhere. Only the last year: the
@@ -303,6 +310,11 @@ def projection(
         start_value=start_value,
         target_probability=(
             float((finals >= target).mean()) if target is not None else None
+        ),
+        target_date=(
+            f"{dates[-1 if deadline is None else deadline]:%Y-%m-%d}"
+            if target is not None
+            else None
         ),
         dates=[f"{d:%Y-%m-%d}" for d in dates],
         **{col: [round(float(v), 2) for v in fan[col]] for col in fan.columns},

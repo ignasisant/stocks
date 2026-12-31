@@ -516,8 +516,10 @@ export type Projection = {
   real: boolean;
   inflation: number;
   target: number | null;
-  /** Share of paths ending at or above `target`. */
+  /** Share of paths at or above `target` on `target_date`. */
   target_probability: number | null;
+  /** The day the odds are measured on: the fan's last, or sooner in the goal's own year. */
+  target_date: string | null;
   dates: string[];
   p10: number[];
   p25: number[];

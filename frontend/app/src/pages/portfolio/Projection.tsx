@@ -443,7 +443,7 @@ export default function Projection() {
                         : "portfolio.projection_goal_answer",
                       {
                         target: money(data.target) ?? "",
-                        year: end ? end.slice(0, 4) : "",
+                        year: (data.target_date ?? end ?? "").slice(0, 4),
                         odds: oddsLabel(data.target_probability, (fraction) =>
                           pct(fraction),
                         ),

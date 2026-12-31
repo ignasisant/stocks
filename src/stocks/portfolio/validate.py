@@ -1005,7 +1005,7 @@ def _replay(
     # rather than disposing of them, so neither leg changes what is held and
     # only an arrival nothing accounts for adds shares.
     rows = [e[2] for e in events]
-    arriving = transfers.unmatched_arrivals(rows)
+    opening = dict(zip(map(id, rows), transfers.opening(rows), strict=True))
     todays = dict(zip(map(id, rows), transfers.in_todays_shares(rows), strict=True))
     held: dict[str, float] = defaultdict(float)
     short: list[tuple[Checked, float]] = []
@@ -1029,10 +1029,7 @@ def _replay(
         elif tx.action == transfers.TRANSFER_IN:
             # Netted in today's shares, added in the leg's own (a split
             # between the legs: transfers.in_todays_shares).
-            factor = todays[id(tx)]
-            opens = min(tx.quantity * factor, arriving.get(tx.ticker, 0.0))
-            arriving[tx.ticker] = arriving.get(tx.ticker, 0.0) - opens
-            held[tx.ticker] = q + opens / factor
+            held[tx.ticker] = q + opening[id(tx)] / todays[id(tx)]
         elif tx.action == "split" and tx.quantity > 0:
             held[tx.ticker] = q * tx.quantity
         elif tx.action == ledger.MERGER_IN:

@@ -310,7 +310,15 @@ class Projection(BaseModel):
     inflation: float = Field(description="Annual rate `real` deflates by.")
     target: float | None = None
     target_probability: float | None = Field(
-        default=None, description="Share of paths ending at or above `target`."
+        default=None,
+        description="Share of paths at or above `target` on `target_date`.",
+    )
+    target_date: str | None = Field(
+        default=None,
+        description=(
+            "The day the odds are measured on: the fan's last, or December of "
+            "the goal's year when that comes sooner. Null without a target."
+        ),
     )
     dates: list[str] = Field(default_factory=list, description="Month ends, today first.")
     p10: list[float] = Field(default_factory=list)

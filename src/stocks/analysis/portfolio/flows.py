@@ -901,6 +901,7 @@ def project_sleeves(
     inflation: float = 0.0,
     paths: int = 4000,
     seed: int = 7,
+    at: int | None = None,
 ) -> tuple[pd.DataFrame, np.ndarray]:
     """A range for what the book could be worth, month by month, `years` out.
 
@@ -919,7 +920,8 @@ def project_sleeves(
     Returns (frame, finals): the frame has p10, p25, p50, p75, p90 and
     `contributed` (today's value plus contributions so far), one row per
     month, row 0 = today; `finals` is every path's last value, for a
-    probability of reaching a target.
+    probability of reaching a target — or its value `at` months out, when the
+    target's day comes before the fan ends.
     """
     months = years * 12
     k = len(sleeves)
@@ -955,4 +957,4 @@ def project_sleeves(
             "contributed": contributed,
         }
     )
-    return frame, total[:, -1]
+    return frame, total[:, -1 if at is None else min(max(at, 0), months)]

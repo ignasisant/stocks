@@ -286,7 +286,7 @@ export function PlanForm({ stored }: { stored: InvestorPlan }) {
   const thisYear = new Date().getFullYear();
   const years = [
     "",
-    ...Array.from({ length: GOAL_YEARS }, (_, i) => String(thisYear + 1 + i)),
+    ...Array.from({ length: GOAL_YEARS + 1 }, (_, i) => String(thisYear + i)),
   ];
 
   return (
@@ -894,7 +894,7 @@ function GoalOdds({ data }: { data: Projection }) {
     <p className="pl-sum pl-leads">
       {t("profile.plan_goal_odds", {
         target: money.format(data.target),
-        year: end.slice(0, 4),
+        year: (data.target_date ?? end).slice(0, 4),
         odds: oddsLabel(data.target_probability, (fraction) =>
           percent(fraction, { digits: 0 }),
         ),
