@@ -35,9 +35,15 @@ understand, and it is the single place that decides what a transfer *means*:
   are not in the book yet. Importing that broker later pairs the legs and the
   replay is unchanged, which is what makes the two cases consistent.
 
-Pairing is per ticker and by quantity, not by date order: the destination
-broker's statement is often imported before the source broker's, and the
-ledger has no column linking one row to another. `stocks.portfolio.custody`
+Pairing is per ticker and by quantity, and never by which statement was
+imported first: the destination broker's is often in the book before the
+source's, and the ledger has no column linking one row to another. The legs'
+own dates do count, because shares cannot arrive before they leave: a
+departure covers the arrivals dated from its day on, however much later
+(the shares may have sat at a broker the book never saw), and never one from
+before it. An arrival years before a departure is an opening balance that
+later left for a broker not imported — the lot stays open, as it does for
+shares bought here (`opening`). `stocks.portfolio.custody`
 does not use any of this — it replays the legs directly, because *which
 broker holds the shares* is exactly the question a netted-out pair erases.
 """
@@ -118,28 +124,84 @@ def in_todays_shares(transactions: list[Transaction]) -> list[float]:
     return out
 
 
-def unmatched_arrivals(transactions: list[Transaction]) -> dict[str, float]:
-    """ticker -> incoming shares no outgoing leg accounts for, counted in
-    today's shares (`in_todays_shares`).
+# Two brokers date one move a few days apart, and not always in order: the
+# receiving one may book the arrival before the sending one books the exit.
+_MISDATED_DAYS = 7
+
+
+def _may_cover(out: Transaction, arrival: Transaction) -> bool:
+    """Whether the shares of `out` can be the ones `arrival` brought.
+
+    From the departure's day on, always. Before it only by a few days and
+    between two brokers: the same broker printing an arrival and then a
+    departure is saying the shares came and later went. Two hand-entered
+    rows name no broker, so they are not known to share one.
+    """
+    if out.date <= arrival.date:
+        return True
+    if broker_of(out) == broker_of(arrival) != "manual":
+        return False
+    gap = _date.fromisoformat(out.date) - _date.fromisoformat(arrival.date)
+    return gap.days <= _MISDATED_DAYS
+
+
+def _when(tx: Transaction) -> tuple[str, int]:
+    return tx.date, tx.id or 0
+
+
+def _replayed(leg: list) -> tuple[str, int]:
+    return _when(leg[0])
+
+
+def opening(transactions: list[Transaction]) -> list[float]:
+    """For each row, the shares it opens as a new lot, in today's shares
+    (`in_todays_shares`): what of a `transfer_in` no `transfer_out` accounts
+    for, 0.0 for every other row.
 
     The rule every consumer shares: a `transfer_in` covered by a `transfer_out`
     of the same security is one move of the same shares and changes no share
-    count, so only the excess is an opening balance. Matching is on totals per
-    ticker rather than date order — the destination broker's statement is
-    routinely imported before the source broker's, and a rule that depended on
-    which arrived first would answer differently on a re-import.
+    count, so only the excess is an opening balance. A departure covers the
+    arrivals it can have become (`_may_cover`); among those the newest are
+    covered first and from the latest departures, so what is left opens on
+    the earliest day it could have. Only the rows' dates decide, never their
+    ids or the order they were imported in: the destination broker's
+    statement is routinely in the book before the source's, and a rule that
+    depended on which arrived first would answer differently on a re-import.
     """
-    incoming: dict[str, float] = defaultdict(float)
-    outgoing: dict[str, float] = defaultdict(float)
-    for tx, factor in zip(transactions, in_todays_shares(transactions), strict=True):
+    factors = in_todays_shares(transactions)
+    opens = [0.0] * len(transactions)
+    arrivals: dict[str, list[int]] = defaultdict(list)
+    leaving: dict[str, list[list]] = defaultdict(list)  # [row, shares left]
+    for i, tx in enumerate(transactions):
         if tx.action == TRANSFER_IN:
-            incoming[tx.ticker] += tx.quantity * factor
+            arrivals[tx.ticker].append(i)
         elif tx.action == TRANSFER_OUT:
-            outgoing[tx.ticker] += tx.quantity * factor
-    return {
-        ticker: max(0.0, qty - outgoing.get(ticker, 0.0))
-        for ticker, qty in incoming.items()
-    }
+            leaving[tx.ticker].append([tx, tx.quantity * factors[i]])
+    for ticker, rows in arrivals.items():
+        outs = sorted(leaving.get(ticker, ()), key=_replayed, reverse=True)
+        for i in sorted(rows, key=lambda i: _when(transactions[i]), reverse=True):
+            tx = transactions[i]
+            need = tx.quantity * factors[i]
+            for out in outs:
+                if need <= _EPS:
+                    break
+                if out[1] <= _EPS or not _may_cover(out[0], tx):
+                    continue
+                took = min(need, out[1])
+                out[1] -= took
+                need -= took
+            opens[i] = max(0.0, need)
+    return opens
+
+
+def unmatched_arrivals(transactions: list[Transaction]) -> dict[str, float]:
+    """ticker -> incoming shares no outgoing leg accounts for, counted in
+    today's shares: `opening`, summed per security."""
+    out: dict[str, float] = {}
+    for tx, opens in zip(transactions, opening(transactions), strict=True):
+        if tx.action == TRANSFER_IN:
+            out[tx.ticker] = out.get(tx.ticker, 0.0) + opens
+    return out
 
 
 def _yahoo(ticker: str) -> str:
@@ -309,25 +371,21 @@ def normalize(transactions: list[Transaction]) -> list[Transaction]:
     if not has_transfers(transactions):
         return dust.settle(mergers.resolve(transactions))
 
-    # Whatever the outgoing legs cannot cover is an opening balance, spread
-    # over the incoming legs oldest-first so a partially covered position
-    # opens its lot on the earliest day it could have.
-    unmatched = unmatched_arrivals(transactions)
-
+    # Whatever the outgoing legs cannot cover is an opening balance (`opening`).
     out: list[Transaction] = []
-    scaled = zip(transactions, in_todays_shares(transactions), strict=True)
-    for tx, factor in sorted(scaled, key=lambda p: (p[0].date, p[0].id or 0)):
+    scaled = zip(
+        transactions, in_todays_shares(transactions), opening(transactions), strict=True
+    )
+    for tx, factor, opens in sorted(scaled, key=lambda p: (p[0].date, p[0].id or 0)):
         if tx.action == TRANSFER_OUT:
             continue
         if tx.action != TRANSFER_IN:
             out.append(tx)
             continue
-        # Netted in today's shares, opened in the leg's own: a split still to
-        # come scales the new lot like every other.
-        opens = min(tx.quantity * factor, unmatched.get(tx.ticker, 0.0))
         if opens <= _EPS:
             continue  # fully covered by a transfer out: a non-event
-        unmatched[tx.ticker] -= opens
+        # Netted in today's shares, opened in the leg's own: a split still to
+        # come scales the new lot like every other.
         out.append(Opening(
             date=tx.date, ticker=tx.ticker, action="buy", quantity=opens / factor,
             price=tx.price, currency=tx.currency, fee=tx.fee, note=tx.note, id=tx.id,

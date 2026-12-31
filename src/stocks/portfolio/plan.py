@@ -312,7 +312,8 @@ def load(prefs: Mapping) -> Plan:
 def parse_goal(raw, today: date | None = None) -> Goal | None:
     """The stored goal, or None: no amount, or one that is not a positive
     figure. A year already past, or further out than the projection draws,
-    is dropped and the goal kept on the profile's horizon."""
+    is dropped and the goal kept on the profile's horizon. The year in course
+    is not past: a goal "by 2027" stands until 2027 is over."""
     if not isinstance(raw, Mapping):
         return None
     amount = _amount(raw.get("amount"))
@@ -324,7 +325,7 @@ def parse_goal(raw, today: date | None = None) -> Goal | None:
         year = int(year) if year is not None else None
     except (TypeError, ValueError):
         year = None
-    if year is not None and not this < year <= this + GOAL_MAX_YEARS:
+    if year is not None and not this <= year <= this + GOAL_MAX_YEARS:
         year = None
     return Goal(amount, year)
 

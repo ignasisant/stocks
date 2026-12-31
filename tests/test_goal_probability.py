@@ -51,3 +51,15 @@ def test_a_bigger_contribution_is_never_less_likely():
 
 def test_same_inputs_same_odds_on_every_reload():
     assert _chance(_fan()[1], 100_000) == _chance(_fan()[1], 100_000)
+
+
+def test_a_goal_due_before_the_fan_ends_is_read_on_its_own_month():
+    """The same paths, read where the goal falls: month 0 is today's value,
+    and a month along the way agrees with the band drawn for it."""
+    sleeve = Sleeve(key="stocks", value=20_000.0, growth=0.08, volatility=0.18, share=1.0)
+    _, now = project_sleeves([sleeve], monthly=200.0, years=1, at=0)
+    assert set(now) == {20_000.0}
+    fan, at_nine = project_sleeves([sleeve], monthly=200.0, years=1, at=9)
+    assert float(np.median(at_nine)) == pytest.approx(fan["p50"].iloc[9])
+    _, last = project_sleeves([sleeve], monthly=200.0, years=1)
+    assert float(np.median(last)) == pytest.approx(fan["p50"].iloc[-1])

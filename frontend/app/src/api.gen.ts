@@ -3160,6 +3160,7 @@ export type Projection = {
   "inflation": number;
   "target": number | null;
   "target_probability": number | null;
+  "target_date": string | null;
   "dates": string[];
   "p10": number[];
   "p25": number[];
