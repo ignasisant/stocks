@@ -134,6 +134,40 @@ def committed(preview: dict, **extra) -> dict:
 # ------------------------------------------------------------------ preview
 
 
+def test_the_reading_says_which_step_it_is_on(account, signed_in, monkeypatch):
+    """What the chat polls while a file is read: the Import page's steps, in
+    its order, and nothing once it has answered or failed."""
+    from stocks import progress
+    from stocks.api.routes import import_statement as page
+
+    seen = []
+    moved = progress.step
+
+    def at():
+        return signed_in.get("/v1/import/progress").json()
+
+    def step(name, total=0):
+        moved(name, total)
+        seen.append(at())
+
+    monkeypatch.setattr(progress, "step", step)
+    real = page._read
+    monkeypatch.setattr(
+        page, "_read", lambda *a, **k: (seen.append(at()), real(*a, **k))[1]
+    )
+    assert signed_in.post("/v1/chat/attachments", json=attach()).status_code == 200
+    steps = [s["step"] for s in seen]
+    assert steps[0] == "read"
+    assert steps[-3:] == ["companies", "prices", "totals"]
+    assert seen[-1]["rows"] == 2
+    assert seen[steps.index("companies")]["total"] == 2
+    assert at()["step"] is None
+
+    refused = signed_in.post("/v1/chat/attachments", json=attach(conversation="no"))
+    assert refused.status_code == 404
+    assert at()["step"] is None
+
+
 def test_a_preview_says_what_it_would_write_and_writes_nothing(
     client, account, signed_in
 ):

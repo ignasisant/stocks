@@ -17,6 +17,7 @@ import { Glyph } from "./Glyph";
 import { BEFORE, STEPS, reached, shareOf } from "./readSteps";
 import type { ReadStep, Reading as At } from "./readSteps";
 import { useVocabulary } from "./text";
+import "./reading.css";
 
 /** Past this the page owns up to taking longer than it said. */
 const LONG_S = 30;
@@ -77,12 +78,21 @@ function useReading(): { at: At; seconds: number } {
   };
 }
 
-export function Reading() {
+export function Reading({ filename }: { filename?: string }) {
   const { at, seconds } = useReading();
-  return <ReadingSteps at={at} seconds={seconds} />;
+  return <ReadingSteps at={at} filename={filename} seconds={seconds} />;
 }
 
-export function ReadingSteps({ at, seconds }: { at: At; seconds: number }) {
+/** With a `filename` it is the chat's: named, and a line per step. */
+export function ReadingSteps({
+  at,
+  filename,
+  seconds,
+}: {
+  at: At;
+  filename?: string;
+  seconds: number;
+}) {
   const t = useT();
   const vocab = useVocabulary();
   const share = Math.round(shareOf(at) * 100);
@@ -93,7 +103,7 @@ export function ReadingSteps({ at, seconds }: { at: At; seconds: number }) {
         .filter(Boolean)
         .join(" · ");
     if (step !== at.step) return "";
-    if (step === "check") return t("import.read_check_note");
+    if (step === "check") return filename ? "" : t("import.read_check_note");
     if (step === "companies" && at.total > 0)
       return t("import.read_of", {
         done: vocab.num(at.done, 0),
@@ -102,8 +112,18 @@ export function ReadingSteps({ at, seconds }: { at: At; seconds: number }) {
     return "";
   };
 
+  const foot =
+    seconds >= LONG_S
+      ? "import.read_long"
+      : filename && at.step === "check"
+        ? "import.read_check_note"
+        : "import.read_nothing_saved";
+
   return (
-    <div className="ims-reading">
+    <div className={filename ? "ims-reading ims-reading-tight" : "ims-reading"}>
+      {filename && (
+        <p className="ims-reading-title">{t("chat.work_reading", { filename })}</p>
+      )}
       <div
         aria-label={t("import.rv_reading")}
         aria-valuemax={100}
@@ -136,9 +156,7 @@ export function ReadingSteps({ at, seconds }: { at: At; seconds: number }) {
       <p className="ag-sr" role="status">
         {t(`import.read_${at.step}`)}
       </p>
-      <p className="ims-note ims-reading-foot">
-        {t(seconds >= LONG_S ? "import.read_long" : "import.read_nothing_saved")}
-      </p>
+      <p className="ims-reading-foot">{t(foot)}</p>
     </div>
   );
 }
