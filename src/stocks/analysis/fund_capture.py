@@ -41,12 +41,16 @@ class Capture:
 
 
 def monthly_returns(closes: pd.Series) -> pd.Series:
-    """Month-end return of a daily close series, indexed by month-end date."""
+    """Month-end return of a daily close series, indexed by month-end date.
+    Only months whose own end and the one before both have a close."""
     s = closes.dropna().sort_index()
     if s.empty:
         return pd.Series(dtype=float)
-    month_end = s.resample("ME").last().dropna()
-    return month_end.pct_change().dropna()
+    # A month with no close stays in as a gap, so the return after it is no
+    # return at all: dropped first, the next month's change spanned two months
+    # and was set against one month of the index.
+    month_end = s.resample("ME").last()
+    return month_end.pct_change(fill_method=None).dropna()
 
 
 def in_currency(

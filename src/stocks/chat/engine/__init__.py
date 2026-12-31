@@ -956,7 +956,7 @@ def prepare(*, prefs: dict, prefs_path: Path, chat_path: Path, watchlist: Path,
             drafted if isinstance(drafted, ticker_brief.Dossier) else None)
         msgs[-1]["content"] += ticker_brief.dossier_block(notes)
     if isinstance(sale, whatif.Scenario):
-        msgs[-1]["content"] += sale.line(lang)
+        msgs[-1]["content"] += sale.line(lang) + whatif.oversize(message, sale, lang)
     if isinstance(chart, charts.Chart):
         msgs[-1]["content"] += chart.line()
     for found in (mix, losses, moved, ahead, paid, planned, wrote):

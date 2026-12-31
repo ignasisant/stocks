@@ -27,7 +27,7 @@ from stocks import obs
 from stocks.chat import a2ui, market
 from stocks.config import currency_symbol
 from stocks.data.listing import price_units, quote_unit
-from stocks.formatting import DECIMAL_COMMA, bound
+from stocks.formatting import DECIMAL_COMMA, bound, fmt_count
 from stocks.portfolio.whatif import Scenario, replay
 
 # A sale being contemplated, in the two languages the app speaks. The gate is
@@ -40,10 +40,12 @@ _SELL_RE = re.compile(
 )
 _HALF_RE = re.compile(r"\b(?:la mitad|half)\b", re.IGNORECASE)
 _COUNT_RE = re.compile(
-    r"(\d+(?:[.,]\d+)?)\s*(?:acciones|títulos|titulos|participaciones|shares|"
+    r"(\d+(?:[.,]\d+)*)\s*(?:acciones|títulos|titulos|participaciones|shares|"
     r"units|unidades)\b",
     re.IGNORECASE,
 )
+# "1.000" or "1,000,000": a separator before exactly three digits each time.
+_GROUPED_RE = re.compile(r"[1-9]\d{0,2}(?:([.,])\d{3})(?:\1\d{3})*")
 
 SURFACE_ID = "whatif"
 ACTION = "simulate"
@@ -54,16 +56,62 @@ def wants(message: str) -> bool:
     return bool(_SELL_RE.search(message or ""))
 
 
+def _readings(text: str) -> list[float]:
+    """What a typed count can mean, likeliest first. "1.000 acciones" is a
+    thousand of them, and was read as one; it is also 1.0 of a coin, which is
+    the reading left when a thousand is more than the holding."""
+    last = max(text.rfind("."), text.rfind(","))
+    if last < 0:
+        return [float(text)]
+    mark = text[last]
+    other = "," if mark == "." else "."
+    try:
+        if other in text:  # both: the last one marks the decimals
+            return [float(text.replace(other, "").replace(mark, "."))]
+        if _GROUPED_RE.fullmatch(text):
+            grouped = float(text.replace(mark, ""))
+            return [grouped] if text.count(mark) > 1 else [
+                grouped, float(text.replace(mark, "."))]
+        return [float(text.replace(mark, "."))]
+    except ValueError:  # "1,5,2": not a number in either reading
+        return []
+
+
+def count_asked(message: str, held: float | None = None) -> float | None:
+    """The share count the message names, or None. `held` settles a count
+    that reads two ways."""
+    hit = _COUNT_RE.search(message or "")
+    readings = [r for r in _readings(hit.group(1)) if r > 0] if hit else []
+    if not readings:
+        return None
+    # "1.000" of a holding of 2.5 coins is one coin; of 500 whole shares it
+    # is a thousand, more than there is, and not one share.
+    if (held is not None and readings[0] > held and len(readings) > 1
+            and not float(held).is_integer() and readings[1] <= held):
+        return readings[1]
+    return readings[0]
+
+
 def shares_asked(message: str, held: float) -> float:
-    """How many shares the message is about: a count, half, or all of them."""
+    """How many shares the message is about: a count, half, or all of them.
+    A count above the holding is the whole holding (`oversize` says so)."""
     if _HALF_RE.search(message or ""):
         return round(held / 2, 6)
-    hit = _COUNT_RE.search(message or "")
-    if hit:
-        asked = float(hit.group(1).replace(",", "."))
-        if 0 < asked <= held:
-            return asked
-    return held
+    asked = count_asked(message, held)
+    return asked if asked is not None and asked <= held else held
+
+
+def oversize(asked: float | str | None, s: Scenario, lang: str = "en") -> str:
+    """The prompt's line when more shares were asked about than are held: the
+    figures are the whole holding's, and the answer has to say why. `asked`
+    is a count, or the message that names one."""
+    if isinstance(asked, str):
+        asked = None if _HALF_RE.search(asked) else count_asked(asked, s.held)
+    if asked is None or asked <= s.held:
+        return ""
+    return (f"\n- the question was about {fmt_count(asked, lang, 8)} shares, more "
+            f"than the {fmt_count(s.held, lang, 8)} held: the figures above are for "
+            "the whole holding, and the answer says so")
 
 
 def _price(ticker: str) -> tuple[float, str] | None:
@@ -127,7 +175,9 @@ def _money(
 ) -> str:
     """A whole amount the way `lang` writes money: "€2,920", "2.920 €"."""
     n, p = bound(lang)
-    sign = "+" if signed and value > 0 else "-" if value < 0 else ""
+    # Nought has no direction: a loss under half a unit is "€0", not "-€0".
+    whole = round(abs(value))
+    sign = "" if not whole else "+" if signed and value > 0 else "-" if value < 0 else ""
     figure = n(abs(value), 0)
     if lang.split("-")[0].lower() not in DECIMAL_COMMA:
         return f"{sign}{currency_symbol(currency)}{figure}"

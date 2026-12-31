@@ -197,3 +197,48 @@ def test_money_is_written_the_way_the_language_writes_it():
     assert whatif._money(2920, "EUR", lang="es") == "2.920 €"
     assert whatif._money(-48, "CHF", signed=True, lang="es") == "-48 CHF"
     assert whatif._money(500, "USD", signed=True, lang="it") == "+500 $"
+
+
+@pytest.mark.parametrize(("said", "held", "sells"), [
+    # A separator before three digits groups thousands: this sold one share.
+    ("vender 1.000 acciones de AMC", 2000, 1000.0),
+    ("sell 1,000 shares", 2000, 1000.0),
+    ("sell 1,000,000 shares", 5_000_000, 1_000_000.0),
+    ("vender 1.500,5 participaciones", 2000, 1500.5),
+    ("vender 0,5 acciones", 3, 0.5),
+    # Of two and a half coins it can only be one of them.
+    ("vender 1.000 unidades", 2.5, 1.0),
+    # More than there is, of whole shares: all of them, never one.
+    ("vender 1.000 acciones", 500, 500),
+    ("vender 500 acciones", 300, 300),
+])
+def test_a_typed_count_is_read_the_way_it_was_written(said, held, sells):
+    assert whatif.shares_asked(said, held) == sells
+
+
+def test_asking_for_more_than_is_held_is_said_to_the_model(book):
+    said = "vendo 500 acciones"
+    sale = _sale(book, shares=lambda held: whatif.shares_asked(said, held))
+    assert sale.shares == 20.0
+    note = whatif.oversize("vendo 500 acciones", sale)
+    assert "500 shares" in note and "20 held" in note
+    assert whatif.oversize("vendo 5 acciones", sale) == ""
+    assert whatif.oversize("vendo la mitad", sale) == ""
+    # The model's own tool call is told the same, by the count it passed.
+    assert "1.500 shares" in whatif.oversize(1500.0, sale, "es")
+    assert whatif.oversize(None, sale) == whatif.oversize(20.0, sale) == ""
+
+
+def test_a_large_holding_is_printed_whole_for_the_model():
+    big = whatif.Scenario("AMC", 123456.78, 1234567.0, 1.0, "EUR", 1.0, 0.0, 0.0,
+                          0.0, "EUR", "es", "2026")
+    # `{:g}` wrote "1.23457e+06 of 123457". Grouped as the money beside it is.
+    assert "- selling 1.234.567 of 123.456,78 AMC shares" in big.line("es")
+    assert "- selling 1,234,567 of 123,456.78 AMC shares" in big.line("en")
+
+
+def test_a_loss_too_small_to_print_has_no_sign():
+    assert whatif._money(-0.3, "EUR", signed=True, lang="en") == "€0"
+    assert whatif._money(-0.3, "EUR", lang="es") == "0 €"
+    assert whatif._money(-12, "EUR", lang="en") == "-€12"
+    assert whatif._money(5, "EUR", signed=True, lang="es") == "+5 €"

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from stocks import obs
 from stocks.chat import clock
 from stocks.config import currency_symbol
+from stocks.formatting import plain
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -62,7 +63,7 @@ def book_snapshot(
             pnl_pct, day_pct, wt = r.get("pnl_pct"), r.get("day_pct"), r.get("weight")
             # A book with no price at all comes back as None, not NaN.
             lines.append(
-                f"- {tk}: {r['shares']:g} sh"
+                f"- {tk}: {plain(r['shares'])} sh"
                 f" | value {_fmt_money(r['value'], currency)}"
                 f" | cost {_fmt_money(r['cost'], currency)}"
                 + (f" | P/L {pnl_pct:+.1%} ({_fmt_money(r['pnl'], currency)})"

@@ -33,7 +33,7 @@ from stocks.chat.engine.book import (
 from stocks.chat.engine.parallel import (
     in_parallel,
 )
-from stocks.formatting import fmt_num
+from stocks.formatting import fmt_num, plain
 
 if TYPE_CHECKING:
 
@@ -458,7 +458,7 @@ def _harvest_step(found: harvest.Harvest, lang: str) -> dict:
 
 
 def _rebalance_step(moved: rebalance.Reweigh, lang: str) -> dict:
-    return {"tool": "rebalance", "arg": f"{moved.ticker} {moved.target:g}%",
+    return {"tool": "rebalance", "arg": f"{moved.ticker} {plain(moved.target)}%",
             "out": _tr("chat.step_rebalance", lang,
                        amount=_whole(moved.amount, moved.currency, lang, sign=True))}
 
@@ -475,7 +475,7 @@ def _chart_step(chart: charts.Chart, lang: str) -> dict:
 
 
 def _sale_step(sale: whatif.Scenario, lang: str) -> dict:
-    return {"tool": "simulate_sale", "arg": f"{sale.shares:g} {sale.ticker}",
+    return {"tool": "simulate_sale", "arg": f"{plain(sale.shares)} {sale.ticker}",
             "out": _tr("chat.step_whatif", lang,
                        tax=_whole(sale.extra_tax, sale.currency, lang, sign=True))}
 

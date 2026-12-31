@@ -15,7 +15,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from stocks.formatting import bound
+from stocks.formatting import bound, fmt_count
 
 
 @dataclass(frozen=True)
@@ -44,13 +44,14 @@ class Scenario:
         """The prompt's paragraph: figures only, and where they came from."""
         n, p = bound(lang)
         c = self.currency
+        count, held = (fmt_count(x, lang, 8) for x in (self.shares, self.held))
         return (
             "\n\n---\nSale simulated by the app's own tax engine for this "
             f"message ({self.jurisdiction.upper()} rules, tax year {self.year}, "
             f"today's price {n(self.price, 2)} {self.price_currency}). Quote these "
             "figures rather than estimating your own, and say they are an "
             "estimate:\n"
-            f"- selling {self.shares:g} of {self.held:g} {self.ticker} shares\n"
+            f"- selling {count} of {held} {self.ticker} shares\n"
             f"- proceeds {n(self.proceeds, 2)} {c}\n"
             f"- realised gain on this sale {n(self.gain, 2, signed=True)} {c}\n"
             f"- estimated tax this year {n(self.tax_before, 2)} -> "

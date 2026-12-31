@@ -775,7 +775,7 @@ def _simulate_sale(args: dict, ctx: Context) -> str:
                            shares=shares)
     if sale is None:
         return f"No sale to simulate: {symbol} is not held, or has no price today."
-    return _engine_line(sale)
+    return _engine_line(sale) + whatif.oversize(shares, sale)
 
 
 def _harvest_losses(args: dict, ctx: Context) -> str:

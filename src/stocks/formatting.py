@@ -84,6 +84,26 @@ def fmt_num(value: float, digits: int = 2, lang: str = "en", signed: bool = Fals
     return text
 
 
+def plain(value: float, digits: int = 8) -> str:
+    """A number as plain digits, for a form field or a tool's argument: no
+    grouping, and never an exponent. `{:g}` keeps six figures, so 1,234,567
+    printed as "1.23457e+06" and 123,456.78 as 123457."""
+    text = f"{value:.{digits}f}"
+    text = text.rstrip("0").rstrip(".") if "." in text else text
+    return "0" if text in ("-0", "") else text
+
+
+def fmt_count(value: float, lang: str = "en", digits: int | None = None) -> str:
+    """Shares in the reader's language, with no trailing noughts: two
+    decimals, six for a fraction of one (crypto, a fund), or `digits` where
+    the figure has to be exact (a line a model quotes)."""
+    if digits is None:
+        digits = 2 if abs(value) >= 1 else 6
+    text = fmt_num(abs(value), digits, lang)
+    mark = "," if (lang or "en").split("-")[0].lower() in DECIMAL_COMMA else "."
+    return text.rstrip("0").rstrip(mark) if mark in text else text
+
+
 def fmt_pct(
     fraction: float, digits: int = 1, lang: str = "en", signed: bool = False
 ) -> str:

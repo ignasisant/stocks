@@ -22,6 +22,8 @@ Nothing here writes to the ledger; the caller previews and then commits.
 
 from __future__ import annotations
 
+import math
+
 from stocks.portfolio import statement
 from stocks.portfolio.ledger import Transaction
 from stocks.portfolio.statement import CsvFormat, ParseResult, Row
@@ -39,15 +41,28 @@ _COLS = {
 _REQUIRED = ("date", "ticker", "action")
 
 
+def _figure(row: Row, name: str) -> float:
+    """A cell as a number a ledger can hold: `float` reads "nan" and "inf"
+    as readily as "10", and a book with either prices at nothing or at
+    everything. Nothing trades below zero, and a fee below zero is a rebate
+    nobody typed on purpose; a quantity's sign is the ledger's to judge."""
+    value = float(row.text(name) or 0)
+    if not math.isfinite(value):
+        raise ValueError(f"{name} is not a number: {row.text(name)!r}")
+    if name != "quantity" and value < 0:
+        raise ValueError(f"{name} is negative: {row.text(name)!r}")
+    return value
+
+
 def _build_tx(row: Row, action: str) -> Transaction:
     return Transaction(
         date=row.text("date"),
         ticker=row.text("ticker"),
         action=action,
-        quantity=float(row.text("quantity") or 0),
-        price=float(row.text("price") or 0),
+        quantity=_figure(row, "quantity"),
+        price=_figure(row, "price"),
         currency=row.text("currency") or "USD",
-        fee=float(row.text("fee") or 0),
+        fee=_figure(row, "fee"),
         note=row.text("note"),
     )
 
