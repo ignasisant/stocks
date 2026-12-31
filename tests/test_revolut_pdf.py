@@ -119,6 +119,29 @@ def test_2026_layout_fee_is_fees_plus_commission():
     assert eur_buy.fee == 6.25
 
 
+def test_2026_layout_small_trade_is_checked_without_its_commission():
+    # The commission has a minimum, so on a few euros it is far more than the
+    # 2% a total may stray from quantity × price.
+    res = parse_lines([
+        "07 Apr 2026 10:00:00 GMT SIE Trade - Market 0.5 €8.00 Sell €2.99 €0.01 €1",
+        "07 Jun 2026 10:00:00 GMT SIE Trade - Market 0.5 €8.00 Buy €5.01 €0.01 €1",
+    ])
+    assert res.skipped == []
+    assert [(t.action, t.quantity, t.price, t.fee) for t in res.transactions] == [
+        ("sell", 0.5, 8.0, 1.01), ("buy", 0.5, 8.0, 1.01),
+    ]
+
+
+def test_2026_layout_total_its_commission_does_not_explain_is_skipped():
+    res = parse_lines([
+        "07 Apr 2026 10:00:00 GMT SIE Trade - Market 0.5 €8.00 Sell €1.99 €0.01 €1",
+        "07 Jun 2026 10:00:00 GMT SIE Trade - Market 0.5 €8.00 Buy €1 €0 €1",
+    ])
+    assert res.transactions == []
+    assert "row inconsistent" in res.skipped[0]["reason"]
+    assert "fee of 1.0 on a total of 1.0" in res.skipped[1]["reason"]
+
+
 def test_2026_layout_time_never_reads_as_date_or_ticker():
     res = parse_lines(_2026_LINES)
     div = next(t for t in res.transactions if t.action == "dividend")

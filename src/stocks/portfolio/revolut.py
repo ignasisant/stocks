@@ -177,13 +177,21 @@ def _build_tx(row: Row, action: str) -> Transaction:
         raise ValueError(f"{action} row has zero price")
     if amount < 0:
         raise ValueError(f"{action} row has negative total {amount}")
-    check_consistency(action, qty, price, amount, ticker=ticker)
     # A printed fee beats one inferred from a cent-rounded price: on 80 shares
     # the rounding alone moves the implied figure by up to 40 cents.
-    printed = row.text("fee")
-    fee = row.money("fee") if printed else implied_fee(action, qty, price, amount)
-    if fee < 0:
-        raise ValueError(f"{action} row has negative fee {fee}")
+    printed = row.money("fee") if row.text("fee") else None
+    if printed is not None and printed < 0:
+        raise ValueError(f"{action} row has negative fee {printed}")
+    # The total is the cash that moved, so a printed fee is already in it. Left
+    # in, the minimum commission alone fails the check on a very small trade.
+    before_fee = amount
+    if printed and amount > 0:
+        before_fee = amount + printed if action == "sell" else amount - printed
+        if before_fee <= 0:
+            raise ValueError(
+                f"{action} row has a fee of {printed} on a total of {amount}")
+    check_consistency(action, qty, price, before_fee, ticker=ticker)
+    fee = implied_fee(action, qty, price, amount) if printed is None else printed
     return Transaction(
         date=date,
         ticker=ticker,
