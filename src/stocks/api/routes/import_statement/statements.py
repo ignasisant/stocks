@@ -10,9 +10,15 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Header, HTTPException, status
 from pydantic import BaseModel, Field
 
-from stocks import accounts, loaders, obs
+from stocks import accounts, loaders, obs, progress
 from stocks.api.deps import Account, ImportWrite, Writer
-from stocks.api.routes.import_statement import doubts, example, price_doubts, reminder
+from stocks.api.routes.import_statement import (
+    doubts,
+    example,
+    price_doubts,
+    reading,
+    reminder,
+)
 from stocks.api.routes.import_statement.lookups import _within
 from stocks.api.routes.import_statement.upload import (
     BOOK_KEY,
@@ -42,7 +48,7 @@ from stocks.api.routes.import_statement.validation import (
     _validated,
 )
 from stocks.api.security import Authed
-from stocks.data import openfigi
+from stocks.data import fetch, openfigi
 from stocks.notify import import_alert
 from stocks.portfolio import (
     autodetect,
@@ -111,7 +117,14 @@ def preview(
     `platform` in the answer is what read the file — the named parser, another
     one, or `llm` for the model — so a page that preselected Revolut can say
     "read as Trading 212" instead of letting the reader assume.
+
+    `GET /import/progress` says which step it is on while it runs.
     """
+    with progress.job(reading.key(account), "read"):
+        return _preview(account, body, _held(x_chat_provider, x_chat_key))
+
+
+def _preview(account, body: Upload, session_key) -> ImportPreview:
     prefer = _prefer(body.platform)
     raw = _decode(body)
     digest = hashlib.sha256(raw).hexdigest()
@@ -120,7 +133,7 @@ def preview(
             account,
             body.filename,
             raw,
-            held=_held(x_chat_provider, x_chat_key),
+            held=session_key,
             prefer=prefer,
         )
         why = _unreadable(found)
@@ -140,6 +153,7 @@ def preview(
             # A payment the statement cancels and the book still holds.
             ibkr.still_booked(found.result, _real_rows(account))
         rows = [c for c in checked.checked if not c.errors]
+        progress.step("prices")
         # A parser's symbol is its broker's own; the model's is a name it
         # gave, held here to the prices the rows traded at.
         doubted = doubts.flag(rows) if found.platform == autodetect.LLM_KEY else []
@@ -167,7 +181,7 @@ def preview(
         filename=body.filename,
         digest=digest,
         wipe=body.wipe,
-        unlisted=sorted(disowned & {c.tx.ticker for c in rows}),
+        disowned=disowned,
         doubted=doubted,
         prices_unasked=priced.unasked,
     )
@@ -175,19 +189,21 @@ def preview(
 
 def _names(result: ParseResult) -> dict[str, str]:
     """What to call each row's ticker before its profile lands: the file's own
-    word, else the registry's for a bare ISIN (asked while validating)."""
+    word, else the registry's for its ISIN, bare or printed beside the code
+    (asked while validating)."""
     names = printed_names(result)
     for ticker in {t.ticker for t in result.transactions} - names.keys():
-        if sec := openfigi.known(ticker):
+        if sec := openfigi.known(result.isins.get(ticker) or ticker):
             names[ticker] = sec.name
     return {ticker: name for ticker, name in names.items() if name}
 
 
 def _answer(account, found, checked, rows, *, filename: str, digest: str,
-            wipe: bool, unlisted: list[str], doubted: list[str],
+            wipe: bool, disowned: set[str], doubted: list[str],
             prices_unasked: bool = False) -> ImportPreview:
     """A validated read as the page draws it: every row priced, and what a
     commit of it would still have to be told."""
+    progress.step("totals")
     importable = checked.importable
     detected = platforms.detected_broker(importable)
     # How each row has done: the book it lands in for a sale's cost, and one
@@ -202,6 +218,9 @@ def _answer(account, found, checked, rows, *, filename: str, digest: str,
         if bought
         else {}
     )
+    # Read this late because on a slow Yahoo the lookup runs out of time with no
+    # verdict, and a later download of the same preview is what reaches it.
+    held = {c.tx.ticker for c in rows}
     gains = _gains(rows, prior, prices)
     base = accounts.reporting_currency(account)
     money = _within(
@@ -243,7 +262,7 @@ def _answer(account, found, checked, rows, *, filename: str, digest: str,
         ),
         base=base,
         names=_names(found.result),
-        unlisted=unlisted,
+        unlisted=sorted((disowned | fetch.unlisted(held)) & held),
         doubted=doubted,
         prices_unasked=prices_unasked,
     )
@@ -295,7 +314,7 @@ def recheck(account: ImportWrite, body: Annotated[Recheck, ...]) -> ImportPrevie
         filename=body.filename,
         digest=body.digest,
         wipe=body.wipe,
-        unlisted=sorted(disowned & {c.tx.ticker for c in rows}),
+        disowned=disowned,
         doubted=[],
         prices_unasked=priced.unasked,
     )

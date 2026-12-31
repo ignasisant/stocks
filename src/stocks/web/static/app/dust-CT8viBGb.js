@@ -1,0 +1,1 @@
+var e=new Set([`GBX`,`ZAC`,`ILA`]);function t(t,n,r,i=``){return!(t>1e-9)||!(n>1e-9)||!(r>0)?!1:t*r/(e.has(i.toUpperCase())?100:1)<1&&t<=.02*n}function n(e,n,r,i=``){return e>0&&n>1e-9&&(Math.abs(e-n)<=1e-9||t(Math.abs(e-n),n,r,i))}export{n as t};

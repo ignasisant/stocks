@@ -26,6 +26,7 @@ import { useLang } from "../shell/i18n";
 import { numeric } from "../shell/numbers";
 import { TickerCell } from "../shell/tickers";
 import { Kpi, type Tone, toneOf } from "../ui/Kpi";
+import { soldAll } from "../ui/dust";
 import { NumberInput } from "../ui/NumPad";
 import { ToggleChip, ToggleRow } from "../ui/Toggle";
 import { type Line, LineChart } from "./chart";
@@ -351,8 +352,11 @@ export function tradeImpact(
       }),
     };
   }
-  if (quantity - held > 1e-9) return { held, after: null };
-  let left = quantity;
+  // A sale a hair over the position is the sale of what is held (ui/dust.ts).
+  const rounded = soldAll(quantity, held, price);
+  if (quantity - held > 1e-9 && !rounded) return { held, after: null };
+  const sold = rounded ? held : quantity;
+  let left = sold;
   let basis = 0;
   for (const [q, c] of lots) {
     const take = Math.min(q, left);
@@ -360,10 +364,11 @@ export function tradeImpact(
     left -= take;
     if (left <= 1e-9) break;
   }
+  // The money received is what was typed, whatever shares it reads as.
   const amount = quantity * price - basis;
   return {
     held,
-    after: Math.max(held - quantity, 0),
+    after: Math.max(held - sold, 0),
     ...(priced && { gain: { amount, ratio: basis > 0 ? amount / basis : null } }),
   };
 }

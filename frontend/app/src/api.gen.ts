@@ -1964,6 +1964,16 @@ export type ImportPreview = {
   "prices_unasked": boolean;
 };
 
+export type ImportProgress = {
+  "step": "read" | "check" | "companies" | "prices" | "totals" | null;
+  "done": number;
+  "total": number;
+  "step_elapsed_s": number;
+  "expected_s": number | null;
+  "rows": number;
+  "source": string;
+};
+
 export type ImportResult = {
   "platform": string;
   "filename": string;
@@ -2671,6 +2681,18 @@ export type Movers = {
 export type MovesApplied = {
   "applied": number;
   "moves": ProposedMove[];
+};
+
+export type NameOption = {
+  "symbol": string;
+  "name": string;
+  "exchange": string;
+  "confidence": "high" | "possible";
+};
+
+export type NameOptions = {
+  "name": string;
+  "options": NameOption[];
 };
 
 export type NameReturns = {
@@ -4381,6 +4403,7 @@ export type TickerAnswer = {
   "currency": string;
   "fills": VenueFill[];
   "query"?: string;
+  "name"?: string;
   "symbol"?: string;
   "why"?: "doubt" | "reader";
 };
@@ -4817,6 +4840,7 @@ export type VenueAsk = {
   "currency": string;
   "fills": VenueFill[];
   "query"?: string;
+  "name"?: string;
 };
 
 export type VenueFill = {
@@ -4830,6 +4854,7 @@ export type VenueOption = {
   "exchange": string;
   "close": number | null;
   "agrees": boolean | null;
+  "confidence": "high" | "possible" | null;
 };
 
 export type VenueOptions = {
@@ -4846,7 +4871,9 @@ export type VenuePick = {
   "currency": string;
   "fills": VenueFill[];
   "query"?: string;
+  "name"?: string;
   "symbol": string;
+  "source"?: "suggested" | "typed";
 };
 
 export type VenuePicked = {
@@ -4961,8 +4988,10 @@ export interface Responses {
   "/import/buy-dates": BuyDates;
   "/import/checkup": Checkup;
   "/import/last": LastImport;
+  "/import/like": NameOptions;
   "/import/moves/scan": ProposedMoves;
   "/import/platforms": ImportPlatforms;
+  "/import/progress": ImportProgress;
   "/import/splits/scan": SplitGaps;
   "/journal": Journal;
   "/journal/coverage": Coverage;

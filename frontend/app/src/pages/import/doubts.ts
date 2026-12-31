@@ -15,6 +15,7 @@
  */
 
 import type { Issue, Preview, Row } from "./api";
+import { soldAll } from "../../ui/dust";
 import { inDoubt } from "./fixes";
 
 const PRICE = "validate.price_doubt";
@@ -237,6 +238,15 @@ export function positionsOf(
           held += row.quantity;
           cost += row.quantity * row.price;
         } else if (row.action === "sell" || row.action === "transfer_out") {
+          if (
+            row.action === "sell" &&
+            soldAll(row.quantity, held, row.price, row.currency)
+          ) {
+            // Rounding in the fractions: the sale sold what there was.
+            cost = 0;
+            held = 0;
+            continue;
+          }
           cost -= held > 0 ? cost * Math.min(1, row.quantity / held) : 0;
           held -= row.quantity;
         } else if (row.action === "split") held *= row.quantity || 1;

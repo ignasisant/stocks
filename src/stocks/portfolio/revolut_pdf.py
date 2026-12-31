@@ -99,7 +99,7 @@ _TICKER_RE = re.compile(r"^[A-Z0-9]{1,6}(?:[.\-][A-Z0-9]{1,4})?$")
 # quantity held. The quantity is what tells it from a sentence that happens to
 # hold an ISIN.
 _HOLDING_RE = re.compile(
-    r"^(?P<code>[A-Z0-9]{1,6}(?:[.\-][A-Z0-9]{1,4})?)\s+\S.*?\s"
+    r"^(?P<code>[A-Z0-9]{1,6}(?:[.\-][A-Z0-9]{1,4})?)\s+(?P<name>\S.*?)\s"
     r"(?P<isin>[A-Z]{2}[A-Z0-9]{9}\d)\s+(?P<qty>\d[\d.,]*)\s"
 )
 
@@ -156,6 +156,7 @@ def parse_lines(lines: list[str]) -> ParseResult:
     rows = [_row_from_line(line, m) for line in lines if (m := _TYPE_RE.search(line))]
     result = revolut.parse_rows(rows)
     result.isins = _isins(lines)
+    result.names = _names(lines, result.isins)
     result.holdings = _holdings(lines)
     return result
 
@@ -197,6 +198,17 @@ def _isins(lines: list[str]) -> dict[str, str]:
         code, isin = m.group("code"), m.group("isin")
         found[code] = isin if found.get(code, isin) == isin else ""
     return {code: isin for code, isin in found.items() if isin}
+
+
+def _names(lines: list[str], isins: dict[str, str]) -> dict[str, str]:
+    """code -> the security's name, from the holdings lines `_isins` kept."""
+    return {
+        m.group("code"): m.group("name").strip()
+        for line in lines
+        if not _TYPE_RE.search(line)
+        and (m := _HOLDING_RE.match(line.strip()))
+        and m.group("code") in isins
+    }
 
 
 def _row_from_line(line: str, m: re.Match) -> dict:

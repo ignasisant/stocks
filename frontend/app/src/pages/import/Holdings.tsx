@@ -19,8 +19,10 @@ import type { ReactNode } from "react";
 import { ApiError } from "../../shell/api";
 import { useT } from "../../shell/i18n";
 import { TickerCell } from "../../shell/tickers";
+import { useInView } from "../../shell/useInView";
+import { useApi } from "../../shell/useApi";
 import { Status } from "../../ui/Status";
-import { buyDates } from "./api";
+import { buyDates, like } from "./api";
 import type { BuyDates, Holding, Preview } from "./api";
 import { Eyebrow } from "./Card";
 import {
@@ -36,6 +38,7 @@ import {
   undated,
 } from "./dating";
 import type { Dating, Problem } from "./dating";
+import { Offer } from "./Suggest";
 import { useVocabulary } from "./text";
 
 export function Holdings({
@@ -169,6 +172,14 @@ function HoldingLine({
           })}
         </span>
       </div>
+
+      {uncoded && (
+        <Likely
+          currency={dating.currency}
+          name={holding.ticker}
+          onPick={(symbol) => onChange({ code: symbol, symbol: undefined })}
+        />
+      )}
 
       <div className="im-hold-fields" data-pad-form="">
         {unnamed && (
@@ -309,6 +320,48 @@ function HoldingLine({
         )}
       </div>
     </li>
+  );
+}
+
+/** The companies and funds a printed name could be, looked up once the line is
+ *  on screen: a report can carry dozens. Nothing is drawn when none is like it. */
+function Likely({
+  name,
+  currency,
+  onPick,
+}: {
+  name: string;
+  currency: string;
+  onPick: (symbol: string) => void;
+}) {
+  const t = useT();
+  const [ref, seen] = useInView<HTMLDivElement>();
+  const found = useApi(
+    async () => (seen ? ((await like(name, currency)).options ?? []) : null),
+    [seen, name],
+  );
+  const options = found.state === "loaded" ? found.data : null;
+  return (
+    <div className="im-hold-likely" ref={ref}>
+      {found.state === "loading" && <Status label={t("import.work_suggest")} />}
+      {options && options.length > 0 && (
+        <>
+          <p className="im-fine">{t("import.suggest_which")}</p>
+          <div className="ims-rows">
+            {options.map((option) => (
+              <Offer
+                key={option.symbol}
+                name={option.name}
+                onPick={() => onPick(option.symbol)}
+                sub={[option.exchange]}
+                sure={option.confidence}
+                symbol={option.symbol}
+              />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 

@@ -2211,6 +2211,10 @@ def _resolve_symbols(result: ParseResult, provider: Provider,
         return
     for tx in result.transactions:
         if ticker := mapping.get(tx.ticker):
+            if " " in tx.ticker.strip():
+                # The company's own words: what the right line is searched by
+                # when the prices say the model named another one.
+                result.names.setdefault(ticker, tx.ticker)
             tx.ticker = ticker
 
 
