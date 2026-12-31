@@ -50,7 +50,7 @@ USER_FILES = (
     "watchlist.yaml", "portfolio.db", "last_import.json", "prefs.json", "chat.json",
     "bank.json", "daily_action.json", "sector_verdict.json", MEMORY_FILE,
     LEARNINGS_FILE, JOURNAL_FILE, "devices.json", "push.json", "push_log.json",
-    "shares.json", "alerts_state.json", "grants.json",
+    "shares.json", "alerts_state.json", "grants.json", "import_formats.json",
 )
 
 
@@ -96,6 +96,11 @@ class UserPaths:
         """The browsers signed in to this account (stocks/devices.py), beside
         the daily card like `verdicts`."""
         return self.action.with_name("devices.json")
+
+    @property
+    def import_formats(self) -> Path:
+        """How this account's statement formats are read (portfolio/formats.py)."""
+        return self.action.with_name("import_formats.json")
 
     @property
     def push(self) -> Path:
@@ -315,6 +320,7 @@ def restore_account(
                 paths.push_log,
                 paths.alerts_state,
                 paths.grants,
+                paths.import_formats,
             ),
         )
     except Exception as exc:

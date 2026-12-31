@@ -5,16 +5,18 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
-from typing import Literal
+import json
+from typing import Annotated, Literal
 
 from fastapi import HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from stocks import obs
 from stocks.notify import import_alert
 from stocks.portfolio import (
     autodetect,
     diagnostics,
+    formats,
     llm_map,
     platforms,
     upload_guard,
@@ -35,6 +37,10 @@ MAX_BYTES = 50 * 1024 * 1024
 # Nothing sane reaches this. It is here so that a client which lost its preview
 # and started replaying garbage cannot ask for a million-row insert.
 MAX_ROWS = 20_000
+
+# A reading is column numbers and a few words; the names it settled make it
+# grow with the holdings, never with the rows.
+MAX_RECIPE = 100_000
 
 
 class Upload(BaseModel):
@@ -77,6 +83,34 @@ class Upload(BaseModel):
             "needs `wipe_confirm`."
         ),
     )
+    said: dict[Annotated[str, Field(max_length=64)], formats.Meaning] = Field(
+        default_factory=dict,
+        max_length=50,
+        description=(
+            "What the reader said each word of a preview's `asks` means. Sent "
+            "with that preview's `recipe`, the file is read again by the same "
+            "reading, without asking a model what its columns are."
+        ),
+    )
+    recipe: dict | None = Field(
+        default=None,
+        description=(
+            "The `recipe` a preview returned, as it came. On a commit it is "
+            "how the format is remembered: add `wrong: true` when its rows "
+            "were corrected by hand, and the format is forgotten instead."
+        ),
+    )
+    fresh: bool = Field(
+        default=False,
+        description="Read the file as new, without the formats this account keeps.",
+    )
+
+    @field_validator("recipe")
+    @classmethod
+    def _small(cls, value: dict | None) -> dict | None:
+        if value is not None and len(json.dumps(value)) > MAX_RECIPE:
+            raise ValueError("recipe is too large")
+        return value
 
 
 class StatementRow(BaseModel):
@@ -272,6 +306,8 @@ def watch_preview(fp: dict, found, checked, rows: int, digest: str,
         # wrong column) without keeping a single value from the statement.
         mapped=_mapped(found),
         asks_broker=asks_broker,
+        asks=len(found.asks),
+        recalled=found.recalled,
         currencies=_tally(tx.currency for tx in checked.importable),
         actions=_tally(tx.action for tx in checked.importable),
     )
@@ -357,11 +393,14 @@ def _read(
     held: dict[str, str] | None = None,
     prefer: str | None = None,
     mapping: dict | None = None,
+    body: Upload | None = None,
 ) -> autodetect.Detected:
     """Read a statement the way both surfaces read it: model first, parsers as
     its check (`autodetect.read`), remembered per account so the commit that
     follows a preview does not pay for a second model call. A crypto export
-    traded only against stablecoins is booked in the account's currency."""
+    traded only against stablecoins is booked in the account's currency. A
+    format the account imported before is read as it was then; `body` brings
+    the reader's answers about this one."""
     from stocks import accounts
 
     provider, api_key = _provider(account, held)
@@ -374,6 +413,11 @@ def _read(
         mapping=mapping,
         scope=str(account.db),
         fiat=accounts.load_prefs(account.prefs).get("currency") or "",
+        using=formats.Using(
+            said=body.said if body else {},
+            recipe=body.recipe if body else None,
+            known={} if body and body.fresh else formats.load(account.import_formats),
+        ),
     )
 
 

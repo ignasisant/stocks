@@ -180,6 +180,7 @@ from stocks.schemas.fundamentals import (
     ValuationWindow,
 )
 from stocks.schemas.importer import (
+    ImportAsk,
     ImportBroker,
     ImportColumn,
     ImportHolding,
@@ -395,6 +396,7 @@ __all__ = [
     "HomeSlot",
     "ImpliedVol",
     "ImportBroker",
+    "ImportAsk",
     "ImportColumn",
     "ImportHolding",
     "ImportIssue",

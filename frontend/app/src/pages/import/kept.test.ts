@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Outcome, Preview, Staged } from "./api";
-import { forget, keep, keepReview, preview, restored, reviewOf } from "./kept";
+import {
+  forget,
+  keep,
+  keepReview,
+  preview,
+  reanswered,
+  restored,
+  reviewOf,
+} from "./kept";
 import { opened } from "./doubts";
 import { NO_WIPE } from "./Wipe";
 
@@ -40,6 +48,19 @@ describe("the kept statement", () => {
     expect(asked()).toBe(3);
   });
 
+  it("asks again to read it as new, and comes back to what an answer gave", async () => {
+    const staged = statement("a.csv");
+    keep(staged, NO_WIPE, "");
+    const { ask, asked } = counted();
+    await preview("", staged, false, ask);
+    await preview("", staged, false, ask, true);
+    expect(asked()).toBe(2);
+    const next = { ok: true, value: { digest: "n" } } as Outcome<Preview>;
+    reanswered(next);
+    expect(await preview("", staged, false, ask, true)).toBe(next);
+    expect(asked()).toBe(2);
+  });
+
   it("asks again after a write, and for another statement", async () => {
     const staged = statement("a.pdf");
     keep(staged, NO_WIPE, "revolut");
@@ -66,16 +87,19 @@ describe("the kept statement", () => {
   });
 
   it("keeps a half-answered review for the reading it was made on", () => {
-    const state = { ...opened({} as Preview), broker: "ing" };
-    keepReview("d:llm", state, 3);
-    expect(reviewOf("d:llm")).toBeNull();
+    const of = {} as Preview;
+    const state = { ...opened(of), broker: "ing" };
+    keepReview("d:llm", of, state, 3);
+    expect(reviewOf("d:llm", of)).toBeNull();
     keep(statement("a.pdf"), NO_WIPE, "auto");
-    keepReview("d:llm", state, 3);
-    expect(reviewOf("d:llm")).toMatchObject({ state, total: 3 });
-    expect(reviewOf("d:revolut")).toBeNull();
+    keepReview("d:llm", of, state, 3);
+    expect(reviewOf("d:llm", of)).toMatchObject({ state, total: 3 });
+    expect(reviewOf("d:revolut", of)).toBeNull();
+    // The same file asked again is another preview, and another review.
+    expect(reviewOf("d:llm", {} as Preview)).toBeNull();
     // A write moved the book the lot was checked against.
     forget();
-    expect(reviewOf("d:llm")).toBeNull();
+    expect(reviewOf("d:llm", of)).toBeNull();
   });
 
   it("shares an answer still on its way", async () => {

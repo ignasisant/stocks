@@ -54,6 +54,7 @@ from stocks.portfolio import (
     autodetect,
     demo,
     diagnostics,
+    formats,
     held,
     ibkr,
     last_import,
@@ -66,6 +67,7 @@ from stocks.portfolio import (
 from stocks.portfolio.ledger import add_many, all_transactions, clear, delete_many
 from stocks.portfolio.statement import ParseResult, printed_names
 from stocks.schemas import (
+    ImportAsk,
     ImportBroker,
     ImportColumn,
     ImportHolding,
@@ -135,6 +137,7 @@ def _preview(account, body: Upload, session_key) -> ImportPreview:
             raw,
             held=session_key,
             prefer=prefer,
+            body=body,
         )
         why = _unreadable(found)
         if why:
@@ -256,6 +259,9 @@ def _answer(account, found, checked, rows, *, filename: str, digest: str,
         ],
         holdings=[ImportHolding(**held) for held in found.holdings],
         columns=_columns(found),
+        asks=[ImportAsk(**asdict(ask)) for ask in found.asks],
+        recipe=found.recipe,
+        recalled=found.recalled,
         new_positions=_new_positions(checked.fresh, prior),
         replaces=[] if wipe else sorted(
             {t.ticker for t in starter.superseded(_real_rows(account), checked.fresh)}
@@ -509,6 +515,7 @@ def commit(
                 raw,
                 held=_held(x_chat_provider, x_chat_key),
                 prefer=prefer,
+                body=body,
             )
         except Exception as exc:
             _crashed(body, raw, "commit", exc, digest)
@@ -612,6 +619,11 @@ def commit(
     if not sample:
         held.seen_broker(origin, account.db)
         held.keep(checked.rejected, origin, account.db)
+    # The reader said yes to these rows, and so to how their format was read.
+    taught = "" if sample else formats.remember(account.import_formats, body.recipe)
+    if taught:
+        obs.event("import.format.remembered", route=(body.recipe or {}).get("route"),
+                  said=len((body.recipe or {}).get("said") or {}))
     stamped = datetime.now(UTC).isoformat(timespec="seconds")
     last_import.save(
         last_import.ImportRecord(
@@ -621,6 +633,7 @@ def commit(
             wiped=body.wipe,
             platform=read_by,
             replaced=[{**asdict(t), "id": None} for t in sketched],
+            format=taught,
         ),
         account.last_import,
     )
@@ -714,6 +727,9 @@ def undo(account: Writer) -> LastImport:
     if record.replaced:
         # What the reader had typed before this statement took its place.
         add_many([ledger.Transaction(**row) for row in record.replaced], account.db)
+    if record.format:
+        # Undone, the import may have been read wrong: the next one is read anew.
+        formats.forget(account.import_formats, record.format)
     last_import.forget(account.last_import)
     # The one write a reader makes to say an import was wrong: without it a
     # commit followed by a second, different one reads as two imports.

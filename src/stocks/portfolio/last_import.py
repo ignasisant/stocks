@@ -26,6 +26,8 @@ class ImportRecord:
     # Positions typed from memory this statement took the place of
     # (portfolio.starter), as ledger rows: an undo writes them back.
     replaced: list[dict] = field(default_factory=list)
+    # The format this import taught (portfolio.formats), forgotten by an undo.
+    format: str = ""
 
 
 def imported_on(record: ImportRecord | None) -> str | None:

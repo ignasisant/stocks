@@ -32,7 +32,7 @@ import {
   reportUnreadable,
   scanMoves,
 } from "./api";
-import type { Platform, Preview, Result, Row, Staged } from "./api";
+import type { Meaning, Platform, Preview, Result, Row, Staged } from "./api";
 import { Bring, Later } from "./Bring";
 import { jump } from "./Card";
 import { Printed } from "./Company";
@@ -41,7 +41,15 @@ import { Committed } from "./Done";
 import type { Booked } from "./Done";
 import { Glyph } from "./Glyph";
 import { Holdings } from "./Holdings";
-import { forget, keep, land, mark, preview as remembered, restored } from "./kept";
+import {
+  forget,
+  keep,
+  land,
+  mark,
+  preview as remembered,
+  reanswered,
+  restored,
+} from "./kept";
 import { LastBatch } from "./Last";
 import { Ledger } from "./Ledger";
 import { Manual } from "./Manual";
@@ -146,6 +154,10 @@ export function Importer({
   const [booked, setBooked] = useState<Booked | null>(null);
   const [dragging, setDragging] = useState(false);
   const [wipe, setWipe] = useState<WipeChoice>(left?.wipe ?? NO_WIPE);
+  // Not as the last statement with these columns was read: as a new one.
+  const [fresh, setFresh] = useState(left?.answer?.fresh ?? false);
+  // The preview the reader's answers gave, in place of the one they answered.
+  const [told, setTold] = useState<{ of: Preview; now: Preview } | null>(null);
   // A move proposal the server no longer makes (409): ask again.
   const [again, setAgain] = useState(0);
   // Commits made here, and the splits the scan after each one found missing.
@@ -173,11 +185,15 @@ export function Importer({
   const preview = useApi(
     async () =>
       staged
-        ? await remembered(platformKey, staged, wipe.on, () =>
-            previewOf(platformKey, staged, wipe.on),
+        ? await remembered(
+            platformKey,
+            staged,
+            wipe.on,
+            () => previewOf(platformKey, staged, wipe.on, fresh ? { fresh } : {}),
+            fresh,
           )
         : null,
-    [platformKey, staged, wipe.on, writes],
+    [platformKey, staged, wipe.on, writes, fresh],
   );
   useEffect(() => {
     if (preview.state === "loaded") land(root.current);
@@ -243,6 +259,7 @@ export function Importer({
     }
     setOversize(null);
     setUnreadable(false);
+    setFresh(false);
     let content: string;
     try {
       content = await asBase64(blob);
@@ -414,11 +431,25 @@ export function Importer({
   );
 
   /** The statement as it was read: dated first where it carries no dates. */
-  function read(shown: Preview): ReactNode {
+  function read(first: Preview): ReactNode {
     if (!staged) return null;
+    const shown = told?.of === first ? told.now : first;
+    const reread = async (said: Record<string, Meaning>, recipe: Preview["recipe"]) => {
+      const outcome = await previewOf(platformKey, staged, wipe.on, {
+        said,
+        recipe,
+        fresh,
+      });
+      if (outcome.ok) {
+        reanswered(outcome);
+        setTold({ of: first, now: outcome.value });
+      }
+      return outcome;
+    };
     const readAs = (
       <ReadAs
         onChange={choose}
+        onFresh={() => setFresh(true)}
         onReplace={discard}
         override={platformKey}
         platforms={platforms}
@@ -468,6 +499,7 @@ export function Importer({
           preview={shown}
           readAs={readAs}
           reading={reading}
+          reread={reread}
           staged={staged}
           wipe={wipe}
         />

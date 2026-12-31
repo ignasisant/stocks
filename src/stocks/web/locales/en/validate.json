@@ -10,6 +10,7 @@
   "validate.negative_price": "the price can't be negative ({value})",
   "validate.zero_price_sell": "sold at 0 — right if the company went bust or was delisted; the whole position counts as a loss",
   "validate.zero_price_buy": "bought at 0 — right for free shares (scrip, bonus issue) or a gift; otherwise the price is missing",
+  "validate.no_cost": "arrived without what it cost: add the cost per share, or its whole value counts as a gain",
   "validate.duplicate": "this exact trade is already in your portfolio or earlier in the file — importing it again counts it twice",
   "validate.near_duplicate": "your portfolio or this file already has a {action} of {quantity} {ticker} on {date} at another price — probably the same trade read twice",
   "validate.renamed_duplicate": "possible duplicate: your portfolio already has this trade of {date} as {known} — {ticker} is probably the same company under a new ticker",

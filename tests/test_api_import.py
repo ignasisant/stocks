@@ -1705,7 +1705,7 @@ def model(monkeypatch):
 
     calls: list[str] = []
 
-    def extract(filename, data, provider, api_key, mapping=None, fiat=""):
+    def extract(filename, data, provider, api_key, mapping=None, fiat="", using=None):
         calls.append(filename)
         return llm_map.Extraction(
             ParseResult(transactions=[Transaction(
