@@ -23,6 +23,7 @@ import { AnalysisPanel, type Panel } from "./Analysis";
 import { missingKeys, opens, safeUrl, sourceKey, splitTickers } from "./card";
 import type { TodayRow } from "./types";
 import { TickerCell } from "../../shell/tickers";
+import { prose } from "../../shell/privacy";
 
 export function Block({
   id,
@@ -56,7 +57,7 @@ export function Block({
         <Help text={help} />
       </header>
       {children}
-      {note ? <p className="td-remark">{note}</p> : null}
+      {note ? <p className="td-remark">{prose(note)}</p> : null}
       {silent.length ? (
         <p className="hm-note">{t("today.missing", { sources: silent.join(", ") })}</p>
       ) : null}
@@ -68,7 +69,7 @@ export function Block({
  * said; the ones it never names (the server tagged them from the trigger)
  * follow at its end, so no value is cited without its logo. */
 function Sentence({ line, tickers }: { line: string; tickers: string[] }) {
-  const pieces = splitTickers(line, tickers);
+  const pieces = splitTickers(prose(line), tickers);
   const said = new Set(
     pieces.flatMap((piece) => ("ticker" in piece ? [piece.ticker] : [])),
   );

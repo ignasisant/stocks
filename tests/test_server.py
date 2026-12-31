@@ -321,6 +321,17 @@ def test_the_app_installs_to_a_home_screen(client):
     for icon in manifest["icons"]:
         assert client.get(icon["src"]).status_code == 200, icon["src"]
     assert any(i.get("purpose") == "maskable" for i in manifest["icons"])
+    # A long press on the icon: each shortcut named in the browser's language
+    # (never the catalog key) and drawn.
+    for lang, names in {
+        "es-ES,es;q=0.9": ["Buscar un valor", "Cartera", "Asistente"],
+        "en-GB": ["Search a ticker", "Portfolio", "Assistant"],
+    }.items():
+        r = client.get("/lp/manifest.webmanifest", headers={"Accept-Language": lang})
+        assert [s["name"] for s in r.json()["shortcuts"]] == names
+        assert "accept-language" in r.headers["vary"].lower()
+    for shortcut in manifest["shortcuts"]:
+        assert client.get(shortcut["icons"][0]["src"]).status_code == 200
     # An installed app has its own cookie jar: without an account it opens on
     # the landing like any other first visit.
     assert 'property="og:title"' in client.get(manifest["start_url"]).text

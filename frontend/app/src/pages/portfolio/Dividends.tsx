@@ -21,7 +21,7 @@ import { useCurrency } from "../../shell/session";
 import type { DividendYear, Dividends as DividendsData, ForwardHolding } from "./api";
 import { Caption, Card, Empty, Figure, Hero, Info, ShareBar, Table, Warn } from "./ui";
 import type { Column, FactItem } from "./ui";
-import { moneyIn, percent, shares as formatShares } from "../../shell/format";
+import { moneyIn, percent, shares as formatShares, priceIn } from "../../shell/format";
 import { TickerCell } from "../../shell/tickers";
 import DividendCalendar from "./DividendCalendar";
 
@@ -117,7 +117,7 @@ export default function Dividends() {
       // quarterly dividend with a Spanish one into the reporting currency
       // would invent a number no company ever declared.
       cell: (row) => (
-        <Figure value={moneyIn(lang, row.currency)(row.per_share, { digits: 2 })} />
+        <Figure value={priceIn(lang, row.currency)(row.per_share, { digits: 2 })} />
       ),
     },
     {
@@ -304,7 +304,7 @@ export default function Dividends() {
                       sub: (row) => [
                         `${t("portfolio.col_shares")} ${formatShares(row.shares, { lang }) ?? ""}`,
                         `${t("portfolio.col_per_share_ttm")} ${
-                          moneyIn(lang, row.currency)(row.per_share, { digits: 2 }) ??
+                          priceIn(lang, row.currency)(row.per_share, { digits: 2 }) ??
                           t("portfolio.na")
                         }`,
                         `${t("portfolio.col_payments_year")} ${row.payments}`,

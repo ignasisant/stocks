@@ -47,7 +47,7 @@ import type {
 } from "./data";
 import { isSoon } from "./data";
 import { gainText, venueName } from "./Book";
-import { cash } from "./Dividends";
+import { cash, perShare } from "./Dividends";
 import { longDate } from "./format";
 import type { T } from "./format";
 import { loss, rule } from "./Repurchase";
@@ -233,7 +233,7 @@ function DividendCard({ dividend }: { dividend: CalendarDividend }) {
       <KpiGrid>
         <Kpi
           label={t("earnings.ev_div_per_share")}
-          value={cash(lang, dividend.per_share, dividend.currency)}
+          value={perShare(lang, dividend.per_share, dividend.currency)}
         />
         <Kpi
           label={t("earnings.ev_div_shares")}
@@ -358,7 +358,7 @@ function TradeCard({ trade }: { trade: CalendarTrade }) {
         value={cash(lang, trade.amount, trade.currency)}
         sub={t("earnings.trade_breakdown", {
           shares: formatShares(trade.quantity, { lang }) ?? DASH,
-          price: cash(lang, trade.price, trade.currency),
+          price: perShare(lang, trade.price, trade.currency),
         })}
         tags={<span className="earn-ev-tag">{relative(trade.days_until, t)}</span>}
       />
@@ -369,7 +369,7 @@ function TradeCard({ trade }: { trade: CalendarTrade }) {
         />
         <Kpi
           label={t("earnings.ev_trade_price")}
-          value={cash(lang, trade.price, trade.currency)}
+          value={perShare(lang, trade.price, trade.currency)}
         />
         <Kpi
           label={t("earnings.ev_trade_fee")}

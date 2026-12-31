@@ -26,6 +26,9 @@ const LINES: Record<string, string> = {
   query_stats: "M5 20V10M12 20V4M19 20v-7",
   visibility:
     "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
+  // Amounts hidden: the same eye, struck through.
+  visibility_off:
+    "M9.9 5.2A9.6 9.6 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.3 6.6C3.5 8.5 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 4.7-1.2M10 10a3 3 0 0 0 4.1 4.1M3.5 3.5l17 17",
   speed: "M4 18a8 8 0 1 1 16 0M12 18l4-6",
   donut_small: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 3v9l6.4 6.4",
   calendar_month:

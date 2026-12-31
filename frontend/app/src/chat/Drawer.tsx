@@ -418,10 +418,16 @@ export function Drawer() {
   // `?chat=memory` and `?chat=scheduled` — the profile's links to what the
   // assistant remembers and to when the scheduled runs go out — and
   // `?chat=settings`, the Home start card's "AI key". Read once and taken off
-  // the URL like `?guide=`; the drawer opens on that view.
+  // the URL like `?guide=`; the drawer opens on that view. `?chat=open` is the
+  // app icon's shortcut (`manifest.webmanifest`): the drawer and nothing else.
   const view = params.get("chat");
   const [jump, setJump] = useState<Jump>(null);
   useEffect(() => {
+    if (view === "open") {
+      setParams({ chat: undefined });
+      show(true);
+      return;
+    }
     if (view !== "memory" && view !== "scheduled" && view !== "settings") return;
     setParams({ chat: undefined });
     setJump(view);

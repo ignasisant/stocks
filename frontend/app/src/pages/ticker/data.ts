@@ -196,6 +196,12 @@ export const checkPrice = (row: TradeRow) =>
     currency: row.currency,
   });
 
+/** What `ticker` closed at on `day`, or the session before it; null when nobody could say. */
+export const dayClose = (ticker: string, day: string, currency: string) =>
+  get<PriceCheck>(`${at(ticker)}/price-check`, { day, currency }).then(
+    (answer) => answer.close ?? null,
+  );
+
 /** Apply a plan the reader saw, under its token: journalled, one undo away. */
 export const commitPlan = (plan: EditPlan, summary: string) =>
   send("POST", "/portfolio/changes", {

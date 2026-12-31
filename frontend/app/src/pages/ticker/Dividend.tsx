@@ -5,7 +5,7 @@
  */
 
 import { useLang, useT } from "../../shell/i18n";
-import { DASH, decimal, isNum, moneyIn } from "../../shell/format";
+import { DASH, decimal, isNum, priceIn } from "../../shell/format";
 import { Kpi, KpiGrid } from "../../ui/Kpi";
 import { Card, Scroll } from "./ui";
 import type { DividendRecord } from "./types";
@@ -26,7 +26,7 @@ export function DividendSection({ data }: { data: DividendRecord }) {
   if (!data.rows.length) return null;
   const cash = data.currency
     ? (value: number | null | undefined) =>
-        isNum(value) ? moneyIn(lang, data.currency!)(value, { digits: 2 }) : DASH
+        isNum(value) ? priceIn(lang, data.currency!)(value, { digits: 2 }) : DASH
     : (value: number | null | undefined) => decimal(value, { digits: 2 }) ?? DASH;
   return (
     <Card

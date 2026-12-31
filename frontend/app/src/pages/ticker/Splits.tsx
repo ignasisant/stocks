@@ -21,7 +21,7 @@ import { toast } from "../../ui/toast";
 import { ratioLabel } from "../import/repairs";
 import { applySplits, getSplits, undoChange } from "./data";
 import type { TickerPosition, TickerSplit } from "./types";
-import { DASH, money, shares } from "../../shell/format";
+import { DASH, price, shares } from "../../shell/format";
 
 export type Done =
   | { kind: "applied"; changeId: number; splits: TickerSplit[] }
@@ -150,9 +150,9 @@ export function fields(split: TickerSplit) {
   return {
     ratio: ratioLabel(split.ratio),
     date: split.date,
-    price: money(split.priced_at, { digits: 2 }) ?? DASH,
+    price: price(split.priced_at, { digits: 2 }) ?? DASH,
     day: split.priced_on,
-    adjusted: money(split.priced_at / split.ratio, { digits: 2 }) ?? DASH,
+    adjusted: price(split.priced_at / split.ratio, { digits: 2 }) ?? DASH,
     before: shares(split.held_before) ?? DASH,
     after: shares(split.held_after) ?? DASH,
     currency: split.currency,

@@ -5,7 +5,7 @@
 
 import { useLang, useT } from "../../shell/i18n";
 import { calendarDay } from "../../shell/dates";
-import { DASH, decimal, isNum, compactMoneyIn } from "../../shell/format";
+import { DASH, decimal, isNum, compactPriceIn } from "../../shell/format";
 import { Kpi, KpiGrid } from "../../ui/Kpi";
 import { Card, Scroll } from "./ui";
 import type { InsiderAftermath, InsiderAfterRow } from "./types";
@@ -33,7 +33,7 @@ export function AftermathSection({ data }: { data: InsiderAftermath }) {
       ? DASH
       : `${side === "buy" ? "+" : "−"}${
           (data.currency
-            ? compactMoneyIn(lang, data.currency)(Math.abs(v))
+            ? compactPriceIn(lang, data.currency)(Math.abs(v))
             : decimal(Math.abs(v), { digits: 0 })) ?? DASH
         }`;
   return (

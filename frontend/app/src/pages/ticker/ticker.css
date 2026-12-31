@@ -1852,9 +1852,64 @@
   text-transform: uppercase;
 }
 
+/* Room for two lines at all times: the day's close lands here. */
 .tk-trade-help {
+  min-height: 2.8em;
   margin: -6px 0 0;
   font-size: var(--ag-fs-xs);
+  line-height: 1.4;
+}
+
+.tk-trade-use {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ag-brand-accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The line is one line tall; the finger gets the height it needs around it. */
+.tk-trade-use::after {
+  position: absolute;
+  inset: -12px 0;
+  content: "";
+}
+
+/* The days most trades are written down on, one press each. */
+.tk-trade-days {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tk-trade-day {
+  min-height: 32px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-pill);
+  background: none;
+  color: var(--ag-text-secondary);
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tk-trade-day::first-letter {
+  text-transform: uppercase;
+}
+
+.tk-trade-day[aria-pressed="true"] {
+  border-color: var(--ag-brand-accent);
+  color: var(--ag-text-primary);
+}
+
+.tk-trade-day:active {
+  background: var(--ag-surface-hover);
 }
 
 .tk-trade-total {
@@ -1874,6 +1929,9 @@
 }
 
 @media (pointer: coarse) {
+  .tk-trade-day {
+    min-height: 44px;
+  }
   .tk-trade-field .tk-field {
     height: 44px;
     /* 16px stops iOS zooming into the field on focus. */
@@ -3376,6 +3434,11 @@
 .tk-hold-label {
   color: var(--ag-text-muted);
   font-size: var(--ag-fs-xs);
+}
+
+.tk-hold-label .ag-kpi-label {
+  color: inherit;
+  font: inherit;
 }
 
 .tk-hold-fig {

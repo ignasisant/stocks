@@ -18,6 +18,7 @@ import { useApi } from "../../shell/useApi";
 import { percent } from "../../shell/format";
 import { useLang, useT } from "../../shell/i18n";
 import { Link } from "../../shell/router";
+import { prose } from "../../shell/privacy";
 import { Badge } from "../../ui/Badge";
 import { toneOf } from "../../ui/Kpi";
 import type { MarketCard, MarketLine } from "./types";
@@ -149,7 +150,7 @@ export function MarketBrief({
             {lines.map((line, n) => (
               <div key={n}>
                 <dt>{t(TOPICS[line.topic] ?? "today.topic_macro")}</dt>
-                <dd>{line.line}</dd>
+                <dd>{prose(line.line)}</dd>
               </div>
             ))}
           </dl>

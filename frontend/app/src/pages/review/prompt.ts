@@ -19,7 +19,7 @@ import { countryName } from "./countries";
 import { planMoves, waitingMoves } from "./filter";
 import { OWN_LABEL, foreign, longDay, metric, score } from "./format";
 import type { Review, ReviewNote, ReviewRow } from "./types";
-import { money, percent } from "../../shell/format";
+import { price as money, percent } from "../../shell/format";
 
 type T = (key: string, slots?: Record<string, string | number>) => string;
 

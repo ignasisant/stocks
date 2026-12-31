@@ -28,7 +28,7 @@ import { Card, CardQuery, CardTitle, Note } from "./ui";
 import { Segmented } from "../../ui/Segmented";
 import { plain, shortDate } from "./format";
 import type { MarketGlance, MarketTile, MarketWindow } from "./types";
-import { decimal, money, percent } from "../../shell/format";
+import { decimal, price as money, percent } from "../../shell/format";
 
 const WINDOWS: { key: MarketWindow; label: string }[] = [
   { key: "day", label: "home.market_window_day" },

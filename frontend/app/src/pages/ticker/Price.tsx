@@ -40,12 +40,12 @@ import { EntryFit, marks, Yours } from "./Yours";
 import {
   Chip,
   type ChipSpec,
-  Help,
   Kpi,
   KpiGrid,
   type Tone,
   bandTone,
   chipFor,
+  KpiLabel,
 } from "../../ui/Kpi";
 import type {
   AssetStats,
@@ -60,7 +60,16 @@ import type {
   Valuation,
 } from "./types";
 import { num } from "../../shell/numbers";
-import { DASH, decimal, isNum, money, percent, shares } from "../../shell/format";
+import {
+  DASH,
+  decimal,
+  isNum,
+  money,
+  percent,
+  price,
+  price as asPrice,
+  shares,
+} from "../../shell/format";
 
 /**
  * The ranges the chart offers, in order: `analysis.history.PERIODS`. A listing
@@ -390,7 +399,7 @@ export function PriceSection({
                 value={
                   live === null
                     ? DASH
-                    : `${money(live, { digits: 2 }) ?? DASH}${unit ? ` ${unit}` : ""}`
+                    : `${price(live, { digits: 2 }) ?? DASH}${unit ? ` ${unit}` : ""}`
                 }
                 delta={dayPct}
                 dim={dim}
@@ -504,15 +513,15 @@ function LastBuy({
     pct === null ? DASH : `${decimal(pct, { digits: 2, signed: "always" }) ?? DASH}%`;
   const fields = {
     qty: shares(latestBuy.quantity) ?? DASH,
-    price: money(latestBuy.price, { digits: 2 }) ?? DASH,
+    price: price(latestBuy.price, { digits: 2 }) ?? DASH,
     date: latestBuy.date,
     pct: reading,
-    last: money(last, { digits: 2 }) ?? DASH,
+    last: price(last, { digits: 2 }) ?? DASH,
   };
   let line = units ? t("ticker.last_buy_units", fields) : t("ticker.last_buy", fields);
   if (position?.avg_cost_native) {
     line += t("ticker.last_buy_avg", {
-      avg: money(position.avg_cost_native, { digits: 2 }) ?? DASH,
+      avg: price(position.avg_cost_native, { digits: 2 }) ?? DASH,
     });
   }
   const [head, ...tail] = line.split(reading);
@@ -587,9 +596,9 @@ function Hero({
             {shownPrice === null ? (
               DASH
             ) : read ? (
-              (money(shownPrice, { digits: 2 }) ?? DASH)
+              (asPrice(shownPrice, { digits: 2 }) ?? DASH)
             ) : (
-              <Count text={money(shownPrice, { digits: 2 }) ?? DASH} tint />
+              <Count text={asPrice(shownPrice, { digits: 2 }) ?? DASH} tint />
             )}
           </span>
           {currency ? <span className="tk-hero-session">{currency}</span> : null}
@@ -716,7 +725,7 @@ function RangeRow({ one }: { one: Cell }) {
  * in the reporting currency, its mark where the reader's language puts it.
  */
 function approx(value: number, base: string | null | undefined): string {
-  return `≈ ${inMoney(value, base)}`;
+  return `≈ ${price(value, { currency: base || undefined, digits: 2 }) ?? DASH}`;
 }
 
 /** "€12,345.67" / "12.345,67 €": an amount with its currency's mark. */
@@ -780,8 +789,8 @@ function recentResults(events: EarningsEvent[], today: string): EarningsEvent | 
 function ResultsLine({ event, t }: { event: EarningsEvent; t: Translate }) {
   const fields = {
     date: calendarDay(event.date),
-    eps: money(event.reported_eps, { digits: 2 }) ?? DASH,
-    est: money(event.eps_estimate, { digits: 2 }) ?? DASH,
+    eps: price(event.reported_eps, { digits: 2 }) ?? DASH,
+    est: price(event.eps_estimate, { digits: 2 }) ?? DASH,
   };
   const line = isNum(event.eps_estimate)
     ? t("ticker.results_recent", fields)
@@ -964,8 +973,8 @@ export function cell(
       const span = year.high - year.low;
       const at = span > 0 ? Math.min(1, Math.max(0, (live - year.low) / span)) : 1;
       const offHigh = live / year.high - 1;
-      const low = money(year.low, { digits: digits }) ?? DASH;
-      const high = money(year.high, { digits: digits }) ?? DASH;
+      const low = price(year.low, { digits: digits }) ?? DASH;
+      const high = price(year.high, { digits: digits }) ?? DASH;
       return {
         id,
         label,
@@ -1307,8 +1316,7 @@ export function HoldingStrip({
   const cell = (tile: Tile, chip: ChipSpec | null | undefined) => (
     <div className="tk-hold-cell">
       <span className="tk-hold-label">
-        {tile.label}
-        <Help text={tile.help} />
+        <KpiLabel label={tile.label} help={tile.help} />
       </span>
       <b className="tk-hold-fig">{tile.value}</b>
       <Chip chip={chip} />
@@ -1318,7 +1326,7 @@ export function HoldingStrip({
     <div className="tk-hold">
       <div className="tk-hold-price">
         <span className="tk-hold-level">
-          {money(quote.price, { digits: 2 }) ?? DASH}
+          {price(quote.price, { digits: 2 }) ?? DASH}
         </span>
         {quote.currency ? (
           <span className="tk-hero-session">{quote.currency}</span>
@@ -1480,7 +1488,11 @@ function positionTiles(
     ),
     note: isNum(position.avg_cost_native)
       ? t("ticker.avg_cost_note", {
-          avg: inMoney(position.avg_cost_native, native),
+          avg:
+            price(position.avg_cost_native, {
+              currency: native || undefined,
+              digits: 2,
+            }) ?? DASH,
         })
       : "",
   };

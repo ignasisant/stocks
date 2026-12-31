@@ -240,7 +240,7 @@ export function KpiGrid({ children }: { children: ReactNode }) {
  * The label with its "?" glued to the last word, so a label that just fits
  * never leaves the mark alone on a line of its own.
  */
-function Label({ label, help }: { label: ReactNode; help?: string | null }) {
+export function KpiLabel({ label, help }: { label: ReactNode; help?: string | null }) {
   const cut = typeof label === "string" && help ? label.lastIndexOf(" ") : -1;
   if (cut < 0) {
     return (
@@ -300,7 +300,7 @@ export function Kpi({
   const body = (
     <>
       <Box className="ag-kpi-head">
-        <Label label={label} help={onPress ? null : help} />
+        <KpiLabel label={label} help={onPress ? null : help} />
       </Box>
       <Box className="ag-kpi-row">
         <span
