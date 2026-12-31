@@ -43,11 +43,12 @@ import threading
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date as _day
+from itertools import product
 from typing import TYPE_CHECKING
 
 from stocks import obs
 from stocks.data import crypto
-from stocks.portfolio import lexicon, platforms
+from stocks.portfolio import lexicon, platforms, reconcile
 from stocks.portfolio.ledger import Transaction
 from stocks.portfolio.statement import ParseResult
 
@@ -114,6 +115,13 @@ class Spec:
     # by role: what its cells are in when no currency column says. `apply`
     # fills it from the header row.
     units: dict[str, str] = field(default_factory=dict)
+    # What the statement prints each coin's holding changed by, when it does.
+    stated: dict[str, float] = field(default_factory=dict)
+    # And what it says each opened at.
+    opening: dict[str, float] = field(default_factory=dict)
+    # The fee came out of the money before it bought anything, so fewer coins
+    # arrived than the quantity column says (Revolut). `settle` finds it out.
+    fee_inside: bool = False
 
 
 _HEAD_CODE = re.compile(r"(?<![A-Za-z])([A-Z]{3})(?![A-Za-z])")
@@ -582,6 +590,9 @@ def _rows(grid: list[list[str]], spec: Spec, result: ParseResult) -> list[Event]
                 _skip(result, n, what, "trade without its price or total")
                 continue
             legs = {"got": (asset, qty), "gave": (quote, gross)}
+            if role == "buy" and spec.fee_inside and fee and fee[0] == quote:
+                kept = 1 - min(fee[1] / gross, 1.0)
+                legs = {"got": (asset, qty * kept), "gave": (quote, gross * kept)}
             if role == "sell":
                 legs = {"got": (quote, gross), "gave": (asset, qty)}
             events.append(Event(n, day, "exchange", fee=fee, what=what, **legs))
@@ -853,6 +864,10 @@ class _Book:
     def pair(self, coin: str) -> str | None:
         return crypto.to_pair(coin, self.fiat) if _COIN.match(coin) else None
 
+    def unpriced(self, coin: str, qty: float) -> None:
+        if pair := self.pair(coin):
+            self.result.unpriced[pair] = self.result.unpriced.get(pair, 0.0) + qty
+
     def add(self, day: str, coin: str, action: str, qty: float, price: float,
             fee: float = 0.0, note: str = "") -> None:
         self.rows.append(Transaction(
@@ -924,6 +939,7 @@ class _Book:
             return _skip(self.result, e.row, e.what, "coin code not supported")
         value = self.stated(e) or self.worth(e.got, e.day)
         if not value:
+            self.unpriced(coin, qty)
             return _skip(self.result, e.row, e.what, "could not be valued that day")
         what = _flat(e.what) or "reward"
         # Income at market value, and the coins at that same cost basis: a
@@ -941,6 +957,7 @@ class _Book:
             return _skip(self.result, e.row, e.what, "coin code not supported")
         value = self.stated(e) or self.worth(e.got, e.day)
         if not value:
+            self.unpriced(coin, qty)
             return _skip(self.result, e.row, e.what, "could not be valued that day")
         # The real basis is wherever the coins came from; until that wallet's
         # history is imported too, the day's value is the best estimate.
@@ -968,6 +985,7 @@ class _Book:
             return _skip(self.result, e.row, e.what, "cash fee, nothing to book")
         price = self.valuer.coin(coin, self.fiat, e.day)
         if not price or not self.pair(coin):
+            self.unpriced(coin, -qty)
             return _skip(self.result, e.row, e.what, "could not be valued that day")
         # Coins spent on a fee are sold at market with nothing coming back.
         self.add(e.day, coin, "sell", qty, price, qty * price, note="fee paid in coin")
@@ -1037,8 +1055,232 @@ def apply(grid: list[list[str]], spec: Spec, *, fiat_hint: str = "",
     if not spec.units:
         spec = replace(spec, units=_header_units(grid, spec))
     events = _LAYOUT[spec.layout](grid, spec, result)
-    return book(events, fiat_hint=fiat_hint, valuer=valuer, broker=spec.exchange,
-                result=result)
+    booked = book(events, fiat_hint=fiat_hint, valuer=valuer, broker=spec.exchange,
+                  result=result)
+    if spec.stated and booked.transactions:
+        fiat = booked.transactions[0].currency
+        booked.moved = {crypto.to_pair(c, fiat): n for c, n in spec.stated.items()}
+        booked.opening = {crypto.to_pair(c, fiat): n for c, n in spec.opening.items()}
+    return booked
+
+
+# ------------------------------------------------------------- the statement's
+# own totals, and a reading put right by them
+
+# Types tried at once: three ways each to move a coin, so 729 readings.
+MAX_TYPES = 6
+MAX_REREADS = 2
+
+_SIGN = {"buy": 1, "reward": 1, "receive": 1, "sell": -1, "send": -1, "fee": -1,
+         "ignore": 0}
+# What a type is taken for when only its direction is known: coins that
+# arrived or left at that day's price, which the reader is told to check.
+_PLAIN_ROLE = {1: "receive", -1: "send", 0: "ignore"}
+
+
+@dataclass
+class _Type:
+    """One value of the type column: what it moved of each coin, unsigned."""
+
+    text: str
+    role: str | None
+    rows: int = 0
+    coins: dict[str, float] = field(default_factory=lambda: defaultdict(float))
+    # Of those coins, what the fees printed beside them would have bought.
+    fees: dict[str, float] = field(default_factory=lambda: defaultdict(float))
+    example: str = ""
+    # The ways it may turn out to have moved coins. A word that says bought or
+    # sold says it on every platform, and one known to bring coins in can only
+    # turn out to have brought none: a total misread must never make a sale of
+    # a purchase. Only a word nobody could read, or a move with no sign to it,
+    # is open both ways.
+    ways: tuple[int, ...] = (-1, 0, 1)
+
+
+def _ways(what: str, spec: Spec, sign: int) -> tuple[int, ...]:
+    if role_of(what) in ("buy", "sell"):
+        return (sign,)
+    if role_of(what, spec.type_map) in (None, "move", "ignore"):
+        return (-1, 0, 1)
+    return (0, sign)
+
+
+def _types(grid: list[list[str]], spec: Spec) -> list[_Type] | None:
+    """The file's types and what each moved; None when a row moves two coins
+    at once, where a type's direction does not say what it did."""
+    found: dict[str, _Type] = {}
+    for row in grid[spec.header_row + 1:]:
+        what = _type_text(row, spec)
+        qty, unit = _amount(_cell(row, spec, "quantity"), spec)
+        coin = _asset(_cell(row, spec, "asset")) or unit
+        quote = _asset(_cell(row, spec, "quote"))
+        if pair := split_pair(_cell(row, spec, "pair")):
+            coin, quote = coin or pair[0], quote or pair[1]
+        if not qty or not coin or not what:
+            continue
+        role = role_of(what, spec.type_map)
+        if role == "move":  # `_rows` reads the sign, which many files leave out
+            role = "receive" if qty > 0 else "send"
+        if (quote and not _is_fiat(quote)) or (role is not None and role not in _SIGN):
+            return None
+        kind = found.setdefault(_flat(what), _Type(
+            what, role, ways=_ways(what, spec, _SIGN[role] if role else 0)))
+        if kind.role != role:  # one word for both ways: its sign is what tells
+            return None
+        kind.rows += 1
+        kind.coins[coin] += abs(qty)
+        kind.example = kind.example or " | ".join(c for c in row if c)
+        total = abs(_amount(_cell(row, spec, "total"), spec)[0] or 0.0) or (
+            abs(qty) * abs(_amount(_cell(row, spec, "price"), spec)[0] or 0.0))
+        fee = _fee(row, spec, quote or "")
+        if fee and _is_fiat(fee[0]) and total > fee[1]:
+            kind.fees[coin] += abs(qty) * fee[1] / total
+    return list(found.values())
+
+
+def _missed(types: list[_Type], signs: tuple[int, ...], fee_inside: bool,
+            stated: dict[str, float]) -> dict[str, tuple[float, float]]:
+    """coin -> (stated change, what this reading adds up to), where they differ."""
+    out = {}
+    for coin, want in stated.items():
+        net = sum(
+            s * (t.coins.get(coin, 0.0)
+                 - (t.fees.get(coin, 0.0) if fee_inside and s > 0 else 0.0))
+            for t, s in zip(types, signs, strict=True))
+        volume = sum(t.coins.get(coin, 0.0) for t in types)
+        if reconcile.off(net, want, max(volume, abs(want))):
+            out[coin] = (want, net)
+    return out
+
+
+def _reread(spec: Spec, types: list[_Type], signs: tuple[int, ...],
+            fee_inside: bool, named: dict[str, str] | None = None) -> Spec:
+    """The spec with each type moving coins the way `signs` says."""
+    roles = dict(spec.type_map)
+    for t, sign in zip(types, signs, strict=True):
+        role = (named or {}).get(_flat(t.text)) or t.role
+        if role is None and sign == 0:
+            continue  # said nothing and moved nothing: still listed as unread
+        roles[t.text] = role if role and _SIGN[role] == sign else _PLAIN_ROLE[sign]
+    return replace(spec, type_map=roles, fee_inside=fee_inside)
+
+
+_SETTLE_SYSTEM = """You are told how the rows of a crypto statement were read, one
+line per distinct value of its type column, and that they do not add up to the
+totals the statement prints for each coin.
+
+Say again what each type means, so that the coins add up:
+- buy, reward (staking, interest, airdrop), receive (deposit): coins came in
+- sell, send (withdrawal), fee: coins went out
+- ignore: the same coins moved inside the platform (into or out of staking,
+  a lock, a transfer between its wallets), so the holding did not change
+
+Reply with every type exactly as written. Use null for one you cannot tell.
+"""
+
+
+def _ask_types(provider: Provider, api_key: str, types: list[_Type],
+               signs: tuple[int, ...], missed: dict[str, tuple[float, float]],
+               ) -> dict[str, str]:
+    """The model's second reading of the types, by their flat text."""
+    from stocks.llm import structured
+    from stocks.portfolio import llm_map
+
+    lines = [
+        f"type: {t.text} | read as: {t.role or 'unknown'} | rows: {t.rows} | coins: "
+        + ", ".join(f"{q:.8g} {c}" for c, q in t.coins.items())
+        + f" | for example: {t.example}"
+        for t in types
+    ]
+    lines += [
+        f"coin: {coin} | the statement says it changed by {want:+.8g} | "
+        f"the rows as read add up to {net:+.8g} | difference {net - want:+.8g}"
+        for coin, (want, net) in missed.items()
+    ]
+    raw = llm_map._ask(provider, api_key, "RereadTypes", _SETTLE_SYSTEM,
+                       "\n".join(lines))
+    with llm_map._replying(provider):
+        try:
+            data = structured.parse(raw, "RereadTypes")
+        except structured.OffContract:
+            return {}
+    known = {_flat(t.text) for t in types}
+    return {_flat(k): str(v).lower() for k, v in data.items()
+            if _flat(k) in known and str(v).lower() in _SIGN}
+
+
+def settle(grid: list[list[str]], spec: Spec, provider: Provider | None = None,
+           api_key: str = "") -> Spec:
+    """The spec put right by the statement's own totals, or as it was.
+
+    A type word can mean either thing: "Staking" is a reward on one exchange
+    and the coins put to work on another. The totals tell which. Every way the
+    types could move coins is tried, and the one closest to how they were read
+    is taken if it alone adds up. When none or several do, the model reads
+    them again with the difference in view, and its answer counts only if it
+    adds up. A reading that never does is left alone, for the preview to warn.
+    """
+    from stocks.portfolio.llm_map import ProviderUnavailable
+
+    if spec.layout != "rows" or not spec.stated:
+        return spec
+    types = _types(grid, spec)
+    if not types:
+        return spec
+    read = tuple(_SIGN[t.role] if t.role else 0 for t in types)
+    if not (missed := _missed(types, read, False, spec.stated)):
+        return spec
+
+    ties: list[tuple[tuple[int, ...], bool]] = []
+    if len(types) <= MAX_TYPES:
+        best = len(types) + 1
+        for signs in product(*(t.ways for t in types)):
+            changed = sum(a != b for a, b in zip(signs, read, strict=True))
+            if changed > best:
+                continue
+            inside = next((f for f in (False, True)
+                           if not _missed(types, signs, f, spec.stated)), None)
+            if inside is None:
+                continue
+            ties = [*ties, (signs, inside)] if changed == best else [(signs, inside)]
+            best = changed
+    # A type whose word already goes that way, or moves nothing, needs no name.
+    clear = len(ties) == 1 and all(
+        s == 0 or (t.role and _SIGN[t.role] == s)
+        for t, s in zip(types, ties[0][0], strict=True))
+    if clear:
+        return _settled(spec, types, *ties[0], via="totals")
+
+    signs = read
+    for _ in range(MAX_REREADS):
+        if provider is None:
+            break
+        try:
+            named = _ask_types(provider, api_key, types, signs, missed)
+        except ProviderUnavailable:
+            break
+        signs = tuple(_SIGN[named[_flat(t.text)]] if _flat(t.text) in named else r
+                      for t, r in zip(types, read, strict=True))
+        if any(s not in t.ways for t, s in zip(types, signs, strict=True)):
+            break
+        for inside in (False, True):
+            if not _missed(types, signs, inside, spec.stated):
+                return _settled(spec, types, signs, inside, named, via="model")
+        missed = _missed(types, signs, False, spec.stated)
+    if len(ties) == 1:
+        return _settled(spec, types, *ties[0], via="direction")
+    obs.warn("import.crypto.unsettled", types=len(types), coins=len(missed),
+             ties=len(ties))
+    return spec
+
+
+def _settled(spec: Spec, types: list[_Type], signs: tuple[int, ...],
+             fee_inside: bool, named: dict[str, str] | None = None, *,
+             via: str) -> Spec:
+    obs.event("import.crypto.settled", via=via, fee_inside=fee_inside, changed=sum(
+        s != (_SIGN[t.role] if t.role else 0)
+        for t, s in zip(types, signs, strict=True)))
+    return _reread(spec, types, signs, fee_inside, named)
 
 
 # ------------------------------------------------------------- the model
@@ -1070,6 +1312,10 @@ null when absent):
 - group: a reference id shared by the rows of one trade (ledgers)
 - direction: an in/out column; asset_class: a crypto/fiat/stock column
 - note: a free-text description
+
+"balances": when text printed above the table states, per coin, what was held at
+the start and the end of the period or how much came in and went out, copy those
+figures as printed. Leave out any figure that is not there; never work one out.
 
 "type_map": one entry per distinct value you can see in the type column ->
 one of buy, sell, trade (a trade leg whose sign gives the direction),
@@ -1116,21 +1362,91 @@ def _spec_from(data: dict, grid: list[list[str]]) -> Spec | None:
     )
 
 
-def map_crypto(provider: Provider, api_key: str, grid: list[list[str]]) -> Spec | None:
+def _sample(grid: list[list[str]], before: list[list[str]] | None) -> str:
+    """The rows the model is shown. For a PDF's table, what is printed above it
+    too, and a row of every type: a statement can open with a month of buys."""
+    from stocks.portfolio import llm_map
+
+    if not before:
+        return llm_map.sample(grid)
+    shown = grid[: llm_map.SAMPLE_ROWS]
+    seen = {_flat(c) for row in shown for c in row}
+    for row in grid[llm_map.SAMPLE_ROWS:]:
+        words = {_flat(c) for c in row if c and not any(ch.isdigit() for ch in c)}
+        if len(shown) < 2 * llm_map.SAMPLE_ROWS and words - seen:
+            shown = [*shown, row]
+            seen |= words
+    above = "\n".join(" | ".join(row)[:200] for row in before[-MAX_BEFORE:])
+    table = "\n".join(
+        f"row {i}: " + " | ".join(c[: llm_map.MAX_CELL] for c in row)
+        for i, row in enumerate(shown))
+    return f"Printed above the table:\n{above}\n\nThe table:\n{table}"
+
+
+# Lines above a PDF's table worth showing: a summary of some twenty coins.
+MAX_BEFORE = 80
+
+
+def _stated(data: dict, before: list[list[str]]) -> dict[str, tuple[float, float]]:
+    """The model's copy of the statement's totals, coin -> (opening, change).
+
+    Held to the page before anything is held to them: a figure counts only when
+    a line that names the coin prints it, and the four of them only when they
+    agree. A real model took "Gasto" for what came in on four reads of five, so
+    the change is the closing balance less the opening one, and the movements
+    are there to confirm it, whichever way round they were copied.
+    """
+    from stocks.portfolio.llm_map import _figures, _printed_number
+
+    lines = [" ".join(row) for row in before]
+
+    def figure(value: object, printed: list[float]) -> float | None:
+        try:
+            number = abs(float(_printed_number(str(value))))
+        except ValueError:
+            return None
+        return number if any(abs(number - p) < 1e-9 for p in printed) else None
+
+    out = {}
+    for line in data.get("balances") or []:
+        if not isinstance(line, dict) or not (coin := _asset(line.get("asset") or "")):
+            continue
+        named = re.compile(rf"(?<![A-Za-z0-9]){re.escape(coin)}(?![A-Za-z0-9])")
+        printed = [f for text in lines if named.search(text) for f in _figures(text)]
+        opening, closing, received, spent = (
+            figure(line[k], printed) if line.get(k) is not None else None
+            for k in ("opening", "closing", "received", "spent"))
+        if opening is None or closing is None or _is_fiat(coin):
+            continue
+        net = closing - opening
+        if received is not None and spent is not None and reconcile.off(
+                abs(received - spent), abs(net), received + spent):
+            continue
+        out[coin] = (opening, net)
+    return out
+
+
+def map_crypto(provider: Provider, api_key: str, grid: list[list[str]],
+               before: list[list[str]] | None = None) -> Spec | None:
     """Ask the model how this crypto export is laid out; None when it can't say.
 
+    `before` is what a PDF prints above its table, where its totals are.
     A model that could not be reached raises llm_map.ProviderUnavailable.
     """
     from stocks.llm import structured
     from stocks.portfolio import llm_map
 
-    raw = llm_map._ask(provider, api_key, "MapCrypto", _SYSTEM, llm_map.sample(grid))
+    raw = llm_map._ask(provider, api_key, "MapCrypto", _SYSTEM, _sample(grid, before))
     with llm_map._replying(provider):
         try:
             data = structured.parse(raw, "MapCrypto")
         except structured.OffContract:
             return None
-    return _spec_from(data, grid) if isinstance(data, dict) else None
+    if not isinstance(data, dict) or (spec := _spec_from(data, grid)) is None:
+        return None
+    totals = _stated(data, before) if before else {}
+    return replace(spec, stated={c: net for c, (_, net) in totals.items()},
+                   opening={c: opening for c, (opening, _) in totals.items()})
 
 
 def looks_crypto(grid: list[list[str]]) -> bool:

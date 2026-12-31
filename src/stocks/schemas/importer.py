@@ -280,6 +280,26 @@ class ImportPreview(BaseModel):
         default="EUR",
         description="The reader's currency, which `cash` and `worth` are in.",
     )
+    settled: bool | None = Field(
+        default=None,
+        description=(
+            "True when saving the rows leaves each holding where the statement "
+            "says it ends; false when they do not add up to its totals "
+            "(`unsettled`). Null when it prints none, or the rows were read "
+            "right and still leave the book short (`earlier`, a refused row)."
+        ),
+    )
+    unsettled: list[str] = Field(
+        default_factory=list,
+        description="With `settled` false, the tickers that do not add up.",
+    )
+    earlier: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Tickers the statement opens its period holding that the book does "
+            "not hold then: an earlier statement has their purchases."
+        ),
+    )
     unlisted: list[str] = Field(
         default_factory=list,
         description=(
