@@ -372,7 +372,7 @@ def test_a_late_read_is_bounded_and_a_cut_one_is_not_remembered(monkeypatch):
 
     left = []
 
-    def extract(filename, data, provider, api_key, fiat=""):
+    def extract(filename, data, provider, api_key, fiat="", using=None):
         left.append(llm.time_left())
         return llm_map.Extraction(ParseResult(), kind=llm_map.KIND_TRADES)
 

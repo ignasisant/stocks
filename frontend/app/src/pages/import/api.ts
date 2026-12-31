@@ -137,6 +137,14 @@ export type Preview = {
   /** When the model read it: which column of the file it took for each field
    *  (`date`, `price`…). Empty when a parser read it. */
   columns?: { field: string; column: string }[];
+  /** Words of the statement only the reader can explain. Optional for an
+   *  older server, like the two below. */
+  asks?: Ask[];
+  /** How the file was read: goes back untouched with an answer, or with the
+   *  commit, which is what remembers the format. */
+  recipe?: Record<string, unknown> | null;
+  /** Read as an earlier statement with the same columns was. */
+  recalled?: boolean;
   /** Names bought here that the book does not hold yet. */
   new_positions?: string[];
   /** The reader's currency, which each row's `cash` and `worth` are in.
@@ -161,6 +169,28 @@ export type Preview = {
   /** Companies typed by hand before, whose place this statement takes.
    *  Optional for an older server. */
   replaces?: string[];
+};
+
+/** What a word of the statement can be said to mean. */
+export type Meaning = "buy" | "sell" | "dividend" | "reward" | "in" | "out" | "ignore";
+
+/** A word nobody could read, with one of its rows to recognise it by. */
+export type Ask = {
+  word: string;
+  rows: number;
+  /** The answers that make sense for its rows, likeliest first. */
+  options: Meaning[];
+  date: string;
+  asset: string;
+  quantity: number;
+};
+
+/** What the reader adds to a second reading of the same file. */
+export type Told = {
+  said?: Record<string, Meaning>;
+  recipe?: Preview["recipe"];
+  /** Read it as new, not as an earlier statement was. */
+  fresh?: boolean;
 };
 
 /** One line of a holdings report: held, never dated. */
@@ -376,7 +406,12 @@ export const lastImport = () => get<LastImport>("/import/last");
  * against buys that are about to go. A preview taken without it would be a
  * preview of a different import.
  */
-export const preview = (platform: string, file: Staged, wipe: boolean) =>
+export const preview = (
+  platform: string,
+  file: Staged,
+  wipe: boolean,
+  told: Told = {},
+) =>
   attempt(() =>
     send<Preview>(
       "POST",
@@ -387,6 +422,7 @@ export const preview = (platform: string, file: Staged, wipe: boolean) =>
         content: file.content,
         surface: file.surface ?? "import",
         wipe,
+        ...told,
       },
       keyHeaders(),
     ),
@@ -470,6 +506,7 @@ export const commit = (
       platform: preview.platform,
       filename: file.filename,
       expect: preview.digest,
+      recipe: preview.recipe ?? null,
       rows: written(preview, keep).map(plain),
       held: held(preview, keep).map(plain),
       surface: file.surface ?? "import",

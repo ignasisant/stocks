@@ -58,14 +58,15 @@ from __future__ import annotations
 import contextvars
 import copy
 import hashlib
+import json
 import threading
 import time
 from collections import OrderedDict
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from stocks import llm, obs, progress
-from stocks.portfolio import llm_map, platforms, statement
+from stocks.portfolio import formats, llm_map, platforms, statement
 from stocks.portfolio.statement import ParseResult
 
 if TYPE_CHECKING:
@@ -117,6 +118,11 @@ class Detected:
     # A known broker's export whose columns changed: `platform`, and as header
     # names what was `missing` and what was `linked` in its place.
     drift: dict[str, str] | None = None
+    # As in `llm_map.Extraction`: the reading, what to ask of the reader, and
+    # whether it was read as an earlier statement was.
+    recipe: dict | None = None
+    asks: tuple[formats.Ask, ...] = ()
+    recalled: bool = False
 
     @property
     def recognised(self) -> bool:
@@ -293,7 +299,8 @@ def _drift(key: str, refused: ParseResult, found: ParseResult) -> dict[str, str]
 
 def _mapped(found: llm_map.Extraction) -> Detected:
     return Detected(found.result, LLM_KEY, found.label, found.kind,
-                    found.unavailable, found.mapping, found.columns, found.holdings)
+                    found.unavailable, found.mapping, found.columns, found.holdings,
+                    recipe=found.recipe, asks=found.asks, recalled=found.recalled)
 
 
 def _nothing() -> Detected:
@@ -365,7 +372,8 @@ def forget() -> None:
 
 def _model_read(filename: str, data: bytes, provider: Provider | None,
                 api_key: str, scope: str, fiat: str = "",
-                guess: bool = False) -> llm_map.Extraction | None:
+                guess: bool = False,
+                using: formats.Using | None = None) -> llm_map.Extraction | None:
     """The model's reading of the file, or None when there is no model.
 
     A model read that raises is a model that could not read: it comes back
@@ -378,7 +386,9 @@ def _model_read(filename: str, data: bytes, provider: Provider | None,
     guess must not outvote the parser built for the file.
     """
     key = (scope, hashlib.sha256(data).hexdigest(), _extension(filename),
-           getattr(provider, "id", ""), fiat, guess)
+           getattr(provider, "id", ""), fiat, guess,
+           # What the read was told is part of what it answers.
+           json.dumps(asdict(using), sort_keys=True) if using else "")
     now = time.monotonic()
     if scope:
         with _model_lock:
@@ -388,11 +398,12 @@ def _model_read(filename: str, data: bytes, provider: Provider | None,
                 return copy.deepcopy(hit[1])
     try:
         if provider is None and guess:
-            found = llm_map.extract(filename, data, None, fiat=fiat)
+            found = llm_map.extract(filename, data, None, fiat=fiat, using=using)
         elif provider is None:
             found = llm_map.preset_read(filename, data, fiat)
         else:
-            found = llm_map.extract(filename, data, provider, api_key, fiat=fiat)
+            found = llm_map.extract(filename, data, provider, api_key, fiat=fiat,
+                                    using=using)
     except Exception as exc:  # noqa: BLE001 — the parsers still get their turn
         obs.warn("import.read.model_failed", error_type=type(exc).__name__,
                  ext=_extension(filename))
@@ -476,7 +487,7 @@ def _found(read: Detected) -> None:
 def read(filename: str, data: bytes, provider: Provider | None = None,
          api_key: str = "", *, prefer: str | None = None,
          mapping: dict | None = None, scope: str = "",
-         fiat: str = "") -> Detected:
+         fiat: str = "", using: formats.Using | None = None) -> Detected:
     """Read a statement with the parsers and the model as their check.
 
     The reconciling rule, and when the model is skipped or not waited for,
@@ -491,6 +502,7 @@ def read(filename: str, data: bytes, provider: Provider | None = None,
     read this is (the account's directory), which is what lets a repeat read
     of the same bytes reuse the model's answer; empty, nothing is remembered.
     `fiat` is the account's currency, for a crypto export that names none.
+    `using` is what the model's read starts out knowing (`formats.Using`).
     Without a provider this is the parsers alone, plus the crypto exports
     whose header is a known one.
     """
@@ -511,12 +523,12 @@ def read(filename: str, data: bytes, provider: Provider | None = None,
         model, model_read = None, "skipped"
     elif parsed is not None and provider is not None:
         model, late = _model_read_within(MODEL_WAIT_S, filename, data, provider,
-                                         api_key, scope, fiat)
+                                         api_key, scope, fiat, False, using)
         if late:
             model_read = "late"
     else:
         model = _model_read(filename, data, provider, api_key, scope, fiat,
-                            guess=parsed is None)
+                            guess=parsed is None, using=using)
     if parsed is None and model is not None:
         for key, refused in drifted.items():
             if refused.missing and (

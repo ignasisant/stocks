@@ -41,14 +41,15 @@ from __future__ import annotations
 import re
 import threading
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field, replace
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date as _day
 from itertools import product
 from typing import TYPE_CHECKING
 
 from stocks import obs
 from stocks.data import crypto
-from stocks.portfolio import lexicon, platforms, reconcile
+from stocks.portfolio import formats, lexicon, platforms, reconcile
 from stocks.portfolio.ledger import Transaction
 from stocks.portfolio.statement import ParseResult
 
@@ -122,6 +123,11 @@ class Spec:
     # The fee came out of the money before it bought anything, so fewer coins
     # arrived than the quantity column says (Revolut). `settle` finds it out.
     fee_inside: bool = False
+    # Types the reader said the meaning of: theirs is not weighed again.
+    said: dict[str, str] = field(default_factory=dict)
+    # Types `settle` could not place, with the directions left to choose from.
+    # A question about the reading, not part of it.
+    unclear: dict[str, tuple[int, ...]] = field(default_factory=dict, compare=False)
 
 
 _HEAD_CODE = re.compile(r"(?<![A-Za-z])([A-Z]{3})(?![A-Za-z])")
@@ -432,8 +438,7 @@ _ROLE_PATTERNS: tuple[tuple[re.Pattern, str], ...] = (
 )
 
 
-def _flat(text: str) -> str:
-    return " ".join(re.sub(r"[_\-/]+", " ", lexicon.plain(text)).split())
+_flat = formats.flat
 
 
 def role_of(text: str, type_map: dict[str, str] | None = None) -> str | None:
@@ -1098,7 +1103,7 @@ class _Type:
 
 
 def _ways(what: str, spec: Spec, sign: int) -> tuple[int, ...]:
-    if role_of(what) in ("buy", "sell"):
+    if _flat(what) in spec.said or role_of(what) in ("buy", "sell"):
         return (sign,)
     if role_of(what, spec.type_map) in (None, "move", "ignore"):
         return (-1, 0, 1)
@@ -1268,10 +1273,114 @@ def settle(grid: list[list[str]], spec: Spec, provider: Provider | None = None,
                 return _settled(spec, types, signs, inside, named, via="model")
         missed = _missed(types, signs, False, spec.stated)
     if len(ties) == 1:
-        return _settled(spec, types, *ties[0], via="direction")
+        # Which way they went is known, what they were is not: coins arrived,
+        # and only the reader knows if they were earned or moved in.
+        return replace(
+            _settled(spec, types, *ties[0], via="direction"),
+            unclear={_flat(t.text): (s,) for t, s in zip(types, ties[0][0], strict=True)
+                     if s and not (t.role and _SIGN[t.role] == s)})
     obs.warn("import.crypto.unsettled", types=len(types), coins=len(missed),
              ties=len(ties))
-    return spec
+    return replace(spec, unclear=_unclear(types, ties, missed))
+
+
+def _unclear(types: list[_Type], ties: list[tuple[tuple[int, ...], bool]],
+             missed: dict[str, tuple[float, float]]) -> dict[str, tuple[int, ...]]:
+    """The types to ask about: the ones the ties disagree on, or with none
+    that adds up, every one that could be why a coin does not."""
+    if ties:
+        ways = [tuple(sorted({signs[i] for signs, _ in ties}))
+                for i in range(len(types))]
+    else:
+        ways = [t.ways if missed.keys() & t.coins.keys() else () for t in types]
+    return {_flat(t.text): w for t, w in zip(types, ways, strict=True) if len(w) > 1}
+
+
+# --------------------------------------------------------- asking the reader
+
+# What an answer is as a role, and the answers each direction leaves open.
+_SAID = {"buy": "buy", "sell": "sell", "reward": "reward", "in": "receive",
+         "out": "send", "ignore": "ignore"}
+_MEANS = {1: ("buy", "reward", "in"), -1: ("sell", "out"), 0: ("ignore",)}
+
+_UNREAD = ("transaction type not recognised", "trade direction unclear")
+
+
+def answered(spec: Spec, said: Mapping[str, str]) -> Spec:
+    """The spec with the reader's word for what each type means."""
+    roles = {word: _SAID[m] for word, m in said.items() if m in _SAID}
+    if not roles:
+        return spec
+    others = {k: v for k, v in spec.type_map.items() if _flat(k) not in roles}
+    return replace(spec, type_map={**others, **roles}, said=roles, unclear={})
+
+
+def asks(grid: list[list[str]], spec: Spec, result: ParseResult
+         ) -> tuple[formats.Ask, ...]:
+    """What to ask the reader: the types nobody could read, and the ones the
+    statement's totals say were read wrong."""
+    from stocks.portfolio.llm_map import _date
+
+    unread = {s["row"] for s in result.skipped if s.get("reason") in _UNREAD}
+    # A coin that adds up without a word's rows says they moved none of it.
+    fits: set[str] = set()
+    if spec.layout == "rows" and spec.stated and (types := _types(grid, spec)):
+        read = tuple(_SIGN[t.role] if t.role else 0 for t in types)
+        fits = spec.stated.keys() - _missed(
+            types, read, spec.fee_inside, spec.stated).keys()
+    found: dict[str, list] = {}  # word -> [text, rows, priced, date, coin, quantity]
+    for n, row in enumerate(grid[spec.header_row + 1:], start=spec.header_row + 2):
+        what = _type_text(row, spec)
+        if not what or (n not in unread and _flat(what) not in spec.unclear):
+            continue
+        qty = coin = None
+        for side in ("", "received_", "sent_"):
+            qty, unit = _amount(_cell(row, spec, f"{side}quantity"), spec)
+            coin = _asset(_cell(row, spec, f"{side}asset")) or unit
+            if qty and coin:
+                break
+        if pair := split_pair(_cell(row, spec, "pair")):
+            coin = coin or pair[0]
+        if not qty or not coin or _is_fiat(coin):
+            continue
+        if coin in fits and _flat(what) not in spec.unclear:
+            continue
+        entry = found.setdefault(_flat(what), [
+            what, 0, False, _date(_cell(row, spec, "date"), spec.date_format) or "",
+            coin, abs(qty)])
+        entry[1] += 1
+        entry[2] = entry[2] or any(_amount(_cell(row, spec, role), spec)[0]
+                                   for role in ("price", "total", "value"))
+    out = []
+    for word, (text, rows, priced, day, coin, qty) in found.items():
+        ways = spec.unclear.get(word, (1, -1, 0))
+        options = tuple(
+            m for way in sorted(ways, key=(1, -1, 0).index) for m in _MEANS[way]
+            # A trade needs a price; a row without one was never that.
+            if priced or m not in ("buy", "sell"))
+        out.append(formats.Ask(text, rows, options, day, coin, qty))
+    return formats.ranked(out)
+
+
+def recipe(grid: list[list[str]], spec: Spec, said: Mapping[str, str]) -> dict:
+    how = asdict(replace(spec, said={}, unclear={}))
+    return formats.recipe(formats.CRYPTO, how, grid[spec.header_row], said)
+
+
+def recalled(recipe: dict, grid: list[list[str]]) -> Spec | None:
+    """The spec a recipe holds, checked against this file; None if it is not one."""
+    how = recipe["how"]
+    spec = _spec_from(how, grid)
+    if spec is None:
+        return None
+
+    def figures(key: str) -> dict[str, float]:
+        held = how.get(key)
+        return {str(c): float(n) for c, n in held.items()
+                if isinstance(n, int | float)} if isinstance(held, dict) else {}
+
+    return replace(spec, fee_inside=how.get("fee_inside") is True,
+                   stated=figures("stated"), opening=figures("opening"))
 
 
 def _settled(spec: Spec, types: list[_Type], signs: tuple[int, ...],

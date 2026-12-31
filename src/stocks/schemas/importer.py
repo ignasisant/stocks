@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from stocks.schemas.book import Transaction
@@ -152,6 +154,21 @@ class ImportColumn(BaseModel):
     column: str = Field(description="The file's own name for that column.")
 
 
+class ImportAsk(BaseModel):
+    """A word of the statement whose meaning only the reader knows."""
+
+    word: str = Field(description="As the statement writes it: \"Staking\".")
+    rows: int = Field(description="How many of its rows carry the word.")
+    options: list[
+        Literal["buy", "sell", "dividend", "reward", "in", "out", "ignore"]
+    ] = Field(
+        description="The answers that make sense for those rows, likeliest first."
+    )
+    date: str = Field(default="", description="Of one of those rows, ISO.")
+    asset: str = Field(default="", description="What that row moved.")
+    quantity: float = Field(default=0.0, description="And how much of it.")
+
+
 class ImportPreview(BaseModel):
     """What a statement would do, having changed nothing.
 
@@ -260,6 +277,27 @@ class ImportPreview(BaseModel):
             "dedicated parser and for a PDF: only a read by column mapping "
             "has columns to show, and the reader checks them before confirming."
         ),
+    )
+    asks: list[ImportAsk] = Field(
+        default_factory=list,
+        description=(
+            "Words nothing could read, on rows that look like they moved "
+            "shares or coins, or that the statement's totals say were read "
+            "wrong. Send the answers back as `said`, with `recipe`, to "
+            "`/import/preview`. Unanswered, the rows stay as they are here."
+        ),
+    )
+    recipe: dict | None = Field(
+        default=None,
+        description=(
+            "How the file was read, to send back untouched with an answer or "
+            "with the commit. Null for a dedicated parser's read and for text "
+            "the model extracted."
+        ),
+    )
+    recalled: bool = Field(
+        default=False,
+        description="Read as an earlier statement with the same columns was.",
     )
     new_positions: list[str] = Field(
         default_factory=list,

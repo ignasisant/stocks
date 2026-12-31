@@ -144,6 +144,10 @@ ISSUE_TEXT = {
         "bought at 0 — right for free shares (scrip, bonus issue) or a gift; "
         "otherwise the price is missing"
     ),
+    "validate.no_cost": (
+        "arrived without what it cost: add the cost per share, or its whole "
+        "value counts as a gain"
+    ),
     "validate.duplicate": (
         "this exact trade is already in your portfolio or earlier in the "
         "file — importing it again counts it twice"
@@ -375,6 +379,8 @@ def validate(
             # A blank price column reads as 0, and a 0 on a name already held
             # books free shares (positions.free): say so before it lands.
             c.issues.append(Issue("warning", "price", "validate.zero_price_buy"))
+        if c.tx.action == transfers.TRANSFER_IN and c.tx.price == 0:
+            c.issues.append(Issue("warning", "price", "validate.no_cost"))
         if id(c.tx) not in numbered:
             _check_duplicate(c, seen, similar, apart=id(c.tx) in apart)
         _check_rebooked(c, rebooked)

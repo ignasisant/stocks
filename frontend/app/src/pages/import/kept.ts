@@ -33,10 +33,15 @@ type Kept = {
   wipe: WipeChoice;
   /** The platform the statement was staged under. */
   platform: string;
-  answer?: { platform: string; wipe: boolean; outcome: Promise<Outcome<Preview>> };
+  answer?: {
+    platform: string;
+    wipe: boolean;
+    fresh: boolean;
+    outcome: Promise<Outcome<Preview>>;
+  };
   anchor?: Anchor;
   /** The review of one reading, as far as the reader has answered it. */
-  review?: { reading: string; state: Review; total: number };
+  review?: { reading: string; of: Preview; state: Review; total: number };
 };
 
 let kept: Kept | null = null;
@@ -74,14 +79,21 @@ export function preview(
   staged: Staged,
   wipe: boolean,
   ask: () => Promise<Outcome<Preview>>,
+  /** Read as new, without what the account remembers of the format. */
+  fresh = false,
 ): Promise<Outcome<Preview>> {
   const held = kept?.staged === staged ? kept : null;
   const answer = held?.answer;
-  if (answer && answer.platform === platform && answer.wipe === wipe)
+  if (
+    answer &&
+    answer.platform === platform &&
+    answer.wipe === wipe &&
+    answer.fresh === fresh
+  )
     return answer.outcome;
   const outcome = ask();
   if (held) {
-    held.answer = { platform, wipe, outcome };
+    held.answer = { platform, wipe, fresh, outcome };
     outcome.catch(() => {
       if (held.answer?.outcome === outcome) delete held.answer;
     });
@@ -89,16 +101,30 @@ export function preview(
   return outcome;
 }
 
+/** The reader's answer had the file read again: that is its preview now. */
+export function reanswered(outcome: Outcome<Preview>): void {
+  if (kept?.answer) kept.answer.outcome = Promise.resolve(outcome);
+}
+
 /**
  * The review of `reading` as the reader left it, for the way back. It goes with
  * the answer it was made of: a write moves the book, and a lot checked against
- * the old one has to be checked again.
+ * the old one has to be checked again. `of` is the very preview it was made of:
+ * for a render, a page asking again still draws the old one under the new name.
  */
-export const reviewOf = (reading: string): { state: Review; total: number } | null =>
-  kept?.review?.reading === reading ? kept.review : null;
+export const reviewOf = (
+  reading: string,
+  of: Preview,
+): { state: Review; total: number } | null =>
+  kept?.review?.reading === reading && kept.review.of === of ? kept.review : null;
 
-export function keepReview(reading: string, state: Review, total: number): void {
-  if (kept) kept.review = { reading, state, total };
+export function keepReview(
+  reading: string,
+  of: Preview,
+  state: Review,
+  total: number,
+): void {
+  if (kept) kept.review = { reading, of, state, total };
 }
 
 const plainClick = (event: MouseEvent) =>

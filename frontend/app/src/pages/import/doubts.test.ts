@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { Issue, Preview, Row } from "./api";
+import type { Ask, Issue, Preview, Row } from "./api";
 import {
   confirmed,
   doubtsOf,
   dropped,
   formerTickers,
   merged,
+  misread,
   opened,
   coinOf,
   positionsOf,
   repriced,
+  reread,
   rowsOf,
   spanOf,
   without,
@@ -230,5 +232,63 @@ describe("formerTickers", () => {
       ["NEWX", "OLDX", false, 2],
       ["NEWY", "OLDY", true, 1],
     ]);
+  });
+});
+
+describe("a word only the reader can explain", () => {
+  const ask = (word: string): Ask => ({
+    word,
+    rows: 2,
+    options: ["in", "out", "ignore"],
+    date: "2025-04-25",
+    asset: "MSFT",
+    quantity: 5,
+  });
+  const recipe = { route: "columns" };
+  const asked = opened(
+    batch({
+      asks: [ask("Canje"), ask("Abono")],
+      doubted: ["AAPL"],
+      importable: [row("AAPL")],
+      recipe,
+    }),
+  );
+
+  it("is asked before anything its answer could change", () => {
+    expect(doubtsOf(asked).map((d) => d.kind)).toEqual(["word", "word", "tickers"]);
+  });
+
+  it("is not asked again once the reader could not say", () => {
+    const next = { ...asked, unknown: ["Canje"] };
+    expect(doubtsOf(next)[0]).toMatchObject({ kind: "word", ask: { word: "Abono" } });
+    // Nor by the reading another answer gives.
+    const again = reread(next, batch({ asks: [ask("Canje")] }), { Abono: "in" });
+    expect(doubtsOf(again)).toEqual([]);
+    expect(again.said).toEqual({ Abono: "in" });
+  });
+
+  it("keeps the reading through a recheck, and drops it with a row put right", () => {
+    expect(merged(asked.batch, batch()).recipe).toEqual(recipe);
+    expect(misread(asked).batch.recipe).toEqual({ ...recipe, wrong: true });
+    expect(misread(opened(batch())).batch.recipe).toBeUndefined();
+    const lot = opened(batch({ importable: [odd(23.44)], recipe }));
+    expect(repriced(lot, lot.batch.importable[0]!, 23.44).batch.recipe).toEqual({
+      ...recipe,
+      wrong: true,
+    });
+    expect(confirmed(lot, lot.batch.importable[0]!).batch.recipe).toEqual(recipe);
+  });
+
+  it("asks what shares that came in had cost, and only of the model's rows", () => {
+    const came = row("MSFT", {
+      action: "transfer_in",
+      price: 0,
+      issues: [issue("validate.no_cost")],
+    });
+    const lot = { importable: [came, row("AAPL")] };
+    expect(doubtsOf(opened(batch({ ...lot, platform: "llm" })))).toMatchObject([
+      { kind: "cost", row: { ticker: "MSFT" } },
+    ]);
+    expect(doubtsOf(opened(batch(lot)))).toEqual([]);
   });
 });
