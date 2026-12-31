@@ -52,7 +52,7 @@ export type Draft = {
 export type TradeDefaults = {
   currency: string;
   price: number | null;
-  /** Units held now, so a sale can be "half" or "all" of them; null with none. */
+  /** Units held now, what a sale can take from; 0 with none, null while unknown. */
   held?: number | null;
 };
 
@@ -141,6 +141,30 @@ export function tradeRow(ticker: string, draft: Draft, today: string): TradeRow 
     fee,
     note: "",
   };
+}
+
+/** What a sale can take from, as the form says it; null for a buy or an unknown holding. */
+export type SellLimit = {
+  held: number;
+  /** The draft is dated today, so the holding is exactly what it sells from. */
+  now: boolean;
+  /** More than is held today: the form refuses it. */
+  over: boolean;
+};
+
+/**
+ * The holding is today's, so only a sale dated today is held to it. An earlier
+ * one may sell what has since gone: the plan replays the book and decides.
+ */
+export function sellLimit(
+  draft: Draft,
+  held: number | null | undefined,
+  today: string,
+): SellLimit | null {
+  if (draft.side !== "sell" || held == null) return null;
+  const now = draft.date === today;
+  // The server's own slack (`portfolio.edits`), so "all" is never "too much".
+  return { held, now, over: now && amount(draft.quantity) > held + 1e-6 };
 }
 
 type Stage =
@@ -383,7 +407,9 @@ export function TradeForm({
   const price = amount(draft.price);
   const total = quantity > 0 && price >= 0 ? quantity * price : null;
   const currency = draft.currency.trim().toUpperCase();
-  const held = draft.side === "sell" ? (defaults?.held ?? 0) : 0;
+  const limit = sellLimit(draft, defaults?.held, today);
+  const held = limit?.held ?? 0;
+  const units = amountsHidden() ? MASK : count(held);
   const parts: Quick[] =
     held > 0
       ? [
@@ -416,7 +442,7 @@ export function TradeForm({
       className="tk-trade-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready) onReview();
+        if (ready && !limit?.over) onReview();
       }}
     >
       <Segmented<Side>
@@ -453,16 +479,57 @@ export function TradeForm({
           ))}
         </div>
       </div>
-      <label className="tk-trade-field">
-        <span>{t("ticker.trade_quantity")}</span>
-        <NumberInput
-          className="tk-field"
-          enterKeyHint="next"
-          quick={parts}
-          value={draft.quantity}
-          onChange={(event) => enter("quantity")(event.target.value)}
-        />
-      </label>
+      <div className="tk-trade-field">
+        <label className="tk-trade-field">
+          <span>{t("ticker.trade_quantity")}</span>
+          <NumberInput
+            className="tk-field"
+            enterKeyHint="next"
+            quick={parts}
+            aria-invalid={limit?.over || undefined}
+            aria-describedby={limit ? "tk-trade-held" : undefined}
+            value={draft.quantity}
+            onChange={(event) => enter("quantity")(event.target.value)}
+          />
+        </label>
+        {limit ? (
+          <p
+            id="tk-trade-held"
+            className={limit.over ? "tk-trade-held tk-is-red" : "tk-trade-held"}
+            aria-live="polite"
+          >
+            {held > 0
+              ? t(
+                  limit.over
+                    ? "ticker.trade_over"
+                    : limit.now
+                      ? "ticker.trade_have"
+                      : "ticker.trade_have_today",
+                  { units },
+                )
+              : t("ticker.trade_have_none")}
+          </p>
+        ) : null}
+        {parts.length ? (
+          <div
+            className="tk-trade-parts"
+            role="group"
+            aria-label={t("ticker.trade_parts")}
+          >
+            {parts.map((part) => (
+              <button
+                key={part.label}
+                type="button"
+                className="tk-trade-day"
+                aria-pressed={draft.quantity === part.text}
+                onClick={() => set("quantity", part.text)}
+              >
+                {part.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
       <div className="tk-trade-pair">
         <label className="tk-trade-field">
           <span>{t("ticker.trade_price")}</span>
@@ -522,7 +589,11 @@ export function TradeForm({
         </p>
       ) : null}
       <div className="tk-remove-actions">
-        <button type="submit" className="ag-btn ag-btn-cta" disabled={!ready}>
+        <button
+          type="submit"
+          className="ag-btn ag-btn-cta"
+          disabled={!ready || limit?.over}
+        >
           {t("ticker.trade_review")}
         </button>
         <button type="button" className="ag-btn" onClick={onCancel}>
