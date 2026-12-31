@@ -4,6 +4,7 @@ import {
   confirmed,
   doubtsOf,
   dropped,
+  formerTickers,
   merged,
   opened,
   coinOf,
@@ -194,4 +195,21 @@ it("spans the first day to the last", () => {
   expect(
     spanOf([row("A", { date: "2025-02-01" }), row("A", { date: "2024-01-05" })]),
   ).toEqual({ from: "2024-01-05", to: "2025-02-01" });
+});
+
+describe("formerTickers", () => {
+  it("groups the rows the book has under another ticker, one entry a company", () => {
+    const told = issue("validate.renamed_duplicate", { known: "OLDX" });
+    const needed = issue("validate.renamed_needed", { known: "OLDY" });
+    const found = formerTickers([
+      row("NEWX", { issues: [told] }),
+      row("OTHR", { issues: [issue("validate.duplicate")] }),
+      row("NEWX", { issues: [told], action: "sell" }),
+      row("NEWY", { issues: [needed] }),
+    ]);
+    expect(found.map((c) => [c.ticker, c.known, c.needed, c.rows.length])).toEqual([
+      ["NEWX", "OLDX", false, 2],
+      ["NEWY", "OLDY", true, 1],
+    ]);
+  });
 });

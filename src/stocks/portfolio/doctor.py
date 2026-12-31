@@ -25,11 +25,18 @@ which contradictions books keep arriving with.
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from stocks.portfolio import consistency, edits, positions, revolut_crypto, transfers
+from stocks.portfolio import (
+    consistency,
+    edits,
+    positions,
+    renames,
+    revolut_crypto,
+    transfers,
+)
 from stocks.portfolio.fees import broker_of
 from stocks.portfolio.ledger import Transaction
 
@@ -58,6 +65,12 @@ _LOGGED: dict[Kind, consistency.Kind] = {
 
 # Two fills this close in price on the same day are one trade printed twice.
 _SAME_PRICE = 0.005
+
+# How many trades two tickers must share before the book calls them one company.
+# The importer flags on one, because it knows the rows come from another
+# statement; here two names of one savings plan, filled at one price on one day,
+# look just the same.
+_RENAME_PROOF = 2
 
 
 @dataclass(frozen=True)
@@ -92,12 +105,19 @@ def scan(
         return []
     found = _transfers(rows, resolve)
     joined = {(f.detail["ticker_out"], f.detail["currency"]) for f in found}
+    copied = _renamed(rows, {i for f in found for i in f.ids})
+    # Before the labels: merging them alone would leave each trade in twice.
+    joined.update(
+        (label, f.detail["currency"]) for f in copied for label in f.detail["labels"]
+    )
+    claimed = {i for f in copied for i in f.ids}
+    found += copied
     found += _two_labels(rows, resolve, joined)
     for f in found:
         if f.kind == "two_labels":
             joined.update((label, f.detail["currency"]) for label in f.detail["labels"])
     found += _oversold(rows, joined)
-    found += _duplicates(rows)
+    found += [f for f in _duplicates(rows) if not claimed & set(f.ids)]
     found += _fee_in_coins(rows)
     found += _snapshots(rows, {i for f in found for i in f.ids})
     order = {k: i for i, k in enumerate(KINDS)}
@@ -442,6 +462,75 @@ def _duplicates(rows: list[Transaction]) -> list[Finding]:
                         cause="duplicate",
                     )
                 )
+    return out
+
+
+def _renamed(rows: list[Transaction], claimed: set[int]) -> list[Finding]:
+    """One company imported twice, under its old ticker and its new one.
+
+    A broker prints the whole history under the ticker of the day, so a
+    statement taken after the change books every earlier trade again
+    (`renames`). One finding per pair of tickers: its fix deletes the copies
+    and puts what is left under the ticker still in use, since a sale only the
+    second statement had needs the shares the first one booked. The first
+    import's rows are the ones kept, with whatever the reader wrote on them.
+    """
+    by_ticker: dict[tuple[str, str], list[Transaction]] = defaultdict(list)
+    under: dict[tuple, set[str]] = defaultdict(set)
+    for tx in rows:
+        if tx.id in claimed:
+            continue
+        by_ticker[(tx.ticker, tx.currency)].append(tx)
+        if renames.proves(tx):
+            under[renames.twin_key(tx)].add(tx.ticker)
+    shared: Counter[tuple[str, str, str]] = Counter()
+    for key, tickers in under.items():
+        names = sorted(tickers)
+        for i, a in enumerate(names):
+            shared.update((a, b, key[4]) for b in names[i + 1 :])
+    out = []
+    done: set[tuple[str, str]] = set()
+    for (a, b, currency), n in shared.most_common():
+        if n < _RENAME_PROOF or done & {(a, currency), (b, currency)}:
+            continue
+        one, two = by_ticker[(a, currency)], by_ticker[(b, currency)]
+        # The ticker still in use has the latest trade; when both end on the
+        # same one, it is the ticker imported last. An ISIN is never the one
+        # kept: it is what a broker writes when it prints no ticker.
+        old, new = sorted((one, two), key=lambda ts: (
+            not transfers._ISIN.fullmatch(ts[0].ticker),
+            max((t.date, t.id or 0) for t in ts),
+        ))
+        first, second = sorted((one, two), key=lambda ts: min(t.id or 0 for t in ts))
+        left = Counter(renames.twin_key(t) for t in first)
+        copies: list[Transaction] = []
+        for tx in second:
+            if left[renames.twin_key(tx)] > 0:
+                left[renames.twin_key(tx)] -= 1
+                copies.append(tx)
+        gone = {t.id for t in copies}
+        moved = [t.id for t in old if t.id not in gone]
+        fix: list[dict] = [{"op": "delete", "ids": [t.id for t in copies]}]
+        if moved:
+            fix.append({"op": "relabel", "ids": moved, "to": new[0].ticker})
+        if edits._plan(rows, fix).problems:
+            continue  # not one history told twice, whatever the figures say
+        done |= {(a, currency), (b, currency)}
+        out.append(
+            Finding(
+                kind="duplicate",
+                ticker=new[0].ticker,
+                ids=tuple(sorted(i for i in {*gone, *moved} if i is not None)),
+                fix=fix,
+                detail={
+                    "labels": [old[0].ticker, new[0].ticker],
+                    "copies": len(copies),
+                    "currency": currency,
+                },
+                weight=sum(t.quantity * t.price for t in copies),
+                cause="duplicate",
+            )
+        )
     return out
 
 

@@ -15,7 +15,8 @@ this module does everything that needs context beyond one row:
   and the LLM-mapped statement that read the same page twice. Both an exact
   match and a same-trade-different-price match are flagged, and `Validation`
   offers the batch with them left out (`fresh`) next to the batch that keeps
-  them (`importable`) — the caller chooses
+  them (`importable`) — the caller chooses. A trade the ledger has under the
+  ticker the company had before counts too (stocks.portfolio.renames)
 * splits — Revolut reports shares *added* by a split, not the ratio
   positions.py needs; the ratio is derived from the quantity held the day
   of the split and snapped to a plausible ratio (6:1, 3:2, …)
@@ -44,6 +45,7 @@ from stocks.portfolio import (
     ledger,
     lexicon,
     mergers,
+    renames,
     revolut_crypto,
     transfers,
 )
@@ -85,7 +87,9 @@ NEAR_DUPLICATE = "near_duplicate"
 # An IBKR holdings line for shares the book already holds (or holds a different
 # count of): the balance read again, not a new arrival.
 SNAPSHOT_OVERLAP = "snapshot_overlap"
-_DUPE_FIELDS = (DUPLICATE, NEAR_DUPLICATE, SNAPSHOT_OVERLAP)
+# The same trade under the ticker the company had before.
+RENAMED = "renamed"
+_DUPE_FIELDS = (DUPLICATE, NEAR_DUPLICATE, SNAPSHOT_OVERLAP, RENAMED)
 
 # Actions whose quantity is a share count, so (date, ticker, action, quantity)
 # already names one trade. Dividends, fees and splits carry no share count and
@@ -146,6 +150,16 @@ ISSUE_TEXT = {
         "your portfolio or this file already has a {action} of {quantity} "
         "{ticker} on {date} at another price — probably the same trade read "
         "twice"
+    ),
+    "validate.renamed_duplicate": (
+        "possible duplicate: your portfolio already has this trade of {date} "
+        "as {known} — {ticker} is probably the same company under a new ticker"
+    ),
+    # The same row, let in because a later sale of the batch needs its shares.
+    "validate.renamed_needed": (
+        "your portfolio also has this trade of {date} as {known}, probably "
+        "the same company — it is imported because later {ticker} sales need "
+        "it; check {known} afterwards so it doesn't count twice"
     ),
     "validate.snapshot_duplicate": (
         "your portfolio already holds {quantity} {ticker} on {date} — this "
@@ -331,6 +345,8 @@ def validate(
     legs = {(t.date, t.ticker) for t in prior if _degiro_leg(t)}
     arrivals = {_arrival_key(t) for t in prior if t.action == transfers.TRANSFER_IN}
     checked = [Checked(tx=t) for t in txs]
+    former = renames.renamed(txs, prior)
+    twins = Counter((t.ticker, renames.twin_key(t)) for t in prior)
 
     for c in checked:
         _check_date(c, today)
@@ -348,6 +364,7 @@ def validate(
         _check_booked_as_transfer(c, legs)
         _check_arrived_as_transfer(c, arrivals)
         _check_snapshot(c, prior)
+        _check_renamed(c, former, twins)
     _rescue_fills(checked, prior)
     _check_oversells(checked, prior, splits)
     _check_positions(checked, result)
@@ -735,6 +752,30 @@ def _check_rebooked(c: Checked, booked: Counter) -> None:
     c.issues.append(Issue("warning", DUPLICATE, "validate.duplicate"))
 
 
+def _check_renamed(c: Checked, former: dict[str, str], twins: Counter) -> None:
+    """A movement the ledger holds under the ticker its company had before.
+
+    Not part of `_check_duplicate`: a row its statement numbers skips that one
+    (`_numbered` looks under the row's own ticker, where it is new). Matched one
+    for one, so a third equal fill of a book that has two is still a new trade.
+    """
+    known = former.get(c.tx.ticker)
+    if c.duplicate or known is None:
+        return
+    key = (known, renames.twin_key(c.tx))
+    if not twins[key]:
+        return
+    twins[key] -= 1
+    c.issues.append(
+        Issue(
+            "warning",
+            RENAMED,
+            "validate.renamed_duplicate",
+            {"known": known, "ticker": c.tx.ticker, "date": c.tx.date},
+        )
+    )
+
+
 def _degiro_leg(t: Transaction) -> bool:
     return t.action in ("transfer_in", "transfer_out") and t.note.startswith("degiro")
 
@@ -815,6 +856,10 @@ def _rescue_fills(checked: list[Checked], prior: list[Transaction]) -> None:
     repeat is never restored by this — dropping it leaves the book closing
     exactly as it did before.
 
+    A row flagged under its company's former ticker comes back with every other
+    one of that ticker, and keeps a warning: the new ticker needs its own
+    history to cover the sale, and the book then has that history twice.
+
     Without this the shortfall is silent: the row vanishes at commit time and
     the ledger only fails later, when positions.py replays the sale it can no
     longer cover.
@@ -834,8 +879,22 @@ def _rescue_fills(checked: list[Checked], prior: list[Transaction]) -> None:
         )
         if fill is None:
             return  # the shortfall is elsewhere — a real oversell
+        if _renamed(fill):
+            back = [c for c in spare if _renamed(c) and c.tx.ticker == fill.tx.ticker]
+            spare = [c for c in spare if not any(c is b for b in back)]
+            for c in back:
+                c.issues = [
+                    replace(i, field="ticker", key="validate.renamed_needed")
+                    if i.field == RENAMED else i
+                    for i in c.issues
+                ]
+            continue
         spare.remove(fill)
         fill.issues = [i for i in fill.issues if i.field not in _DUPE_FIELDS]
+
+
+def _renamed(c: Checked) -> bool:
+    return any(i.field == RENAMED for i in c.issues)
 
 
 def _near_duplicate(c: Checked) -> bool:

@@ -1155,6 +1155,9 @@ def _finding_line(f: doctor.Finding, ctx: _Ctx) -> str:
     if f.kind == "snapshot_overlap":
         return ctx.tr("chat.book_finding_snapshot_overlap", ticker=f.ticker,
                       date=d["date"], quantity=_n(d["quantity"]))
+    if f.kind == "duplicate" and "labels" in d:
+        return ctx.tr("chat.book_finding_renamed", old=d["labels"][0],
+                      ticker=f.ticker, count=d["copies"])
     if f.kind == "duplicate":
         return ctx.tr("chat.book_finding_duplicate", ticker=f.ticker, date=d["date"],
                       broker=d["broker_dropped"])
@@ -1190,5 +1193,8 @@ def _finding_summary(f: doctor.Finding, ctx: _Ctx) -> str:
     if f.kind == "snapshot_overlap":
         return ctx.tr("chat.book_summary_snapshot_overlap", ticker=f.ticker,
                       date=d["date"])
+    if "labels" in d:
+        return ctx.tr("chat.book_summary_renamed", old=d["labels"][0],
+                      ticker=f.ticker, count=d["copies"])
     return ctx.tr("chat.book_summary_duplicate", ticker=f.ticker, date=d["date"],
                   broker=d["broker_dropped"])
