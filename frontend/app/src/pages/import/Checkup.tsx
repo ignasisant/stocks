@@ -226,6 +226,12 @@ function useDescribe() {
           ticker: finding.ticker,
         });
       case "duplicate":
+        if (Array.isArray(d.labels))
+          return t("import.fix_renamed", {
+            n: vocab.num(Number(d.copies ?? 0), 0),
+            old: String(d.labels[0] ?? ""),
+            ticker: finding.ticker,
+          });
         return t("import.fix_duplicate", {
           date: String(d.date ?? ""),
           quantity: vocab.num(Number(d.quantity ?? 0), 4),

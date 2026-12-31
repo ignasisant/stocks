@@ -12,6 +12,8 @@
   "validate.zero_price_buy": "comprada a 0 — correcto si son acciones liberadas (scrip, ampliación gratuita) o un regalo; si no, falta el precio",
   "validate.duplicate": "esta misma operación ya está en tu cartera o antes en el archivo — importarla otra vez la cuenta dos veces",
   "validate.near_duplicate": "tu cartera o este archivo ya tiene una {action} de {quantity} {ticker} el {date} a otro precio — seguramente la misma operación leída dos veces",
+  "validate.renamed_duplicate": "posible duplicado: tu cartera ya tiene esta operación del {date} como {known} — {ticker} es seguramente la misma empresa con otro ticker",
+  "validate.renamed_needed": "tu cartera también tiene esta operación del {date} como {known}, seguramente la misma empresa — se importa porque la necesitan ventas posteriores de {ticker}; revisa {known} después para que no cuente dos veces",
   "validate.snapshot_duplicate": "tu cartera ya tiene esas {quantity} {ticker} el {date} — esta línea de posiciones es ese mismo saldo, así que importarla las cuenta dos veces",
   "validate.snapshot_overlap": "tu cartera tiene {held} {ticker} el {date} pero esta línea de posiciones dice {quantity} — no se importa: el extracto y tus operaciones no cuadran; mira cuál es el correcto",
   "validate.oversell": "vende {quantity} pero el {date} solo había {held} — ¿falta una compra anterior o un split?",
