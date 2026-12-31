@@ -1606,10 +1606,49 @@ def test_projection_aims_at_the_plan_goal(client, book, monkeypatch):
     assert aimed["plan"]["goal_amount"] == 50000
     assert aimed["plan"]["goal_year"] == year + 8
     assert aimed["target_probability"] is not None
+    assert aimed["target_date"] == aimed["dates"][-1]
     typed = ask(from_plan="true", target=1000, years=2)
     assert typed["target"] == 1000 and typed["years"] == 2
     plain = ask()
     assert plain["target"] is None and plain["plan"]["goal_amount"] == 50000
+
+
+def test_projection_measures_a_goal_for_this_year_at_its_december(
+    client, book, monkeypatch
+):
+    """In the goal's own year the fan still draws a year, but the odds are of
+    being there by December of it — not by the same month of the next."""
+    from stocks.api.routes.portfolio import forecast
+
+    class March(date):
+        @classmethod
+        def today(cls):
+            return cls(2027, 3, 15)
+
+    monkeypatch.setattr(forecast, "date", March)
+    index = pd.date_range(end="2027-02-28", periods=24, freq="ME")
+    hist = pd.DataFrame({"value": [1000.0] * 24, "injected": [1000.0] * 24}, index=index)
+    patch_loaders(
+        monkeypatch,
+        "history",
+        lambda db, mtime, base="EUR": (hist, pd.Series(dtype=float), []),
+    )
+    patch_loaders(
+        monkeypatch, "basket_report", lambda db, mtime, base, period: report()
+    )
+    book(
+        trades(),
+        prefs={"currency": "EUR", "investor_goal": {"amount": 1100, "year": 2027}},
+    )
+    got = client.get(
+        "/v1/portfolio/projection",
+        params={"account": EMAIL, "from_plan": "true"},
+        headers=AUTH,
+    ).json()
+    assert got["plan"]["goal_year"] == 2027 and got["years"] == 1
+    assert got["dates"][-1] == "2028-03-15"
+    assert got["target_date"] == "2027-12-15"
+    assert got["target_probability"] is not None
 
 
 def test_unpriced_positions_answer_from_the_ledger_alone(client, book, monkeypatch):

@@ -185,7 +185,9 @@ def test_the_goal_is_read_apart_and_said_to_the_assistant():
     assert P.parse_goal({"amount": 0}) is None
     assert P.parse_goal({"amount": "x"}) is None
     assert P.parse_goal({"amount": 1000, "year": 2034}, today) == P.Goal(1000.0, 2034)
-    assert P.parse_goal({"amount": 1000, "year": 2026}, today) == P.Goal(1000.0, None)
+    # The year in course still counts: the goal keeps its date to the end of it.
+    assert P.parse_goal({"amount": 1000, "year": 2026}, today) == P.Goal(1000.0, 2026)
+    assert P.parse_goal({"amount": 1000, "year": 2025}, today) == P.Goal(1000.0, None)
     assert P.parse_goal({"amount": 1000, "year": 2099}, today) == P.Goal(1000.0, None)
     assert P.stored_goal(P.Goal(1000.0, 2034)) == {"amount": 1000.0, "year": 2034}
     assert P.stored_goal(None) is None

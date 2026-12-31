@@ -40,6 +40,7 @@ describe("projectionSeries", () => {
     inflation: 0.02,
     target: null,
     target_probability: null,
+    target_date: null,
     monthly: 0,
     monthly_suggested: 0,
     plan: null,

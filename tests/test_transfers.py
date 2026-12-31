@@ -77,6 +77,81 @@ def test_order_of_import_does_not_change_the_answer():
     ]
 
 
+# Shares that were here before the book starts, and later left for a broker
+# whose statements were never imported: an opening balance, then a departure.
+_HERE = Transaction("2020-01-10", "ASML", "transfer_in", 10, 50, "EUR", 0,
+                    "ibkr snapshot")
+_GONE = Transaction("2024-03-01", "ASML", "transfer_out", 10, 90, "EUR", 0, "ibkr ASML")
+
+
+def test_a_departure_years_after_an_arrival_does_not_cancel_it():
+    """Shares cannot arrive before they leave: the two are not one move, so
+    the lot stays open at its basis, exactly as it does for shares bought
+    here that later left (`test_a_departure_with_no_arrival_leaves_the_lot_open`)."""
+    open_lots, realized = positions.build([_HERE, _GONE], to_base=NO_FX)
+    assert realized == []
+    assert [(p.ticker, p.quantity, p.cost) for p in open_lots] == [("ASML", 10.0, 500.0)]
+    assert transfers.unmatched_arrivals([_GONE, _HERE]) == {"ASML": 10.0}
+
+
+def test_what_left_after_a_sale_is_still_held_not_gone():
+    """Ten arrive, five are sold, five leave: five held, five sold once."""
+    sold = Transaction("2022-03-01", "ASML", "sell", 5, 70, "EUR", 0, "ibkr ASML")
+    open_lots, realized = positions.build(
+        [_HERE, sold, replace(_GONE, quantity=5)], to_base=NO_FX
+    )
+    assert [(p.ticker, p.quantity, p.cost) for p in open_lots] == [("ASML", 5.0, 250.0)]
+    assert [(r.quantity, r.proceeds) for r in realized] == [(5.0, 350.0)]
+
+
+def test_a_departure_covers_an_arrival_however_much_later():
+    """The shares may have sat for years at a broker the book never saw."""
+    late = replace(IN, date="2031-02-01")
+    assert _lots(BUY, OUT, late) == _lots(BUY)
+
+
+def test_legs_dated_by_the_ids_they_were_imported_under_answer_the_same():
+    """Only the rows' days decide, never the order they entered the book in."""
+    one = [replace(_HERE, id=1), replace(_GONE, id=2)]
+    other = [replace(_GONE, id=1), replace(_HERE, id=2)]
+    assert _lots(*one) == _lots(*other) == [("ASML", 10.0, 500.0)]
+
+
+def test_two_brokers_dating_one_move_a_few_days_out_of_order_is_one_move():
+    """The receiving broker booked the arrival before the sending one booked
+    the exit: still the same shares, not a second lot."""
+    early = replace(IN, date="2026-08-03")
+    assert _lots(BUY, OUT, early) == _lots(BUY)
+
+
+def test_one_broker_printing_an_arrival_then_a_departure_is_not_a_move():
+    """Days apart or years, the same broker says they came and then went."""
+    came = replace(_HERE, date="2024-02-27")
+    assert _lots(came, _GONE) == [("ASML", 10.0, 500.0)]
+
+
+def test_hand_entered_legs_a_few_days_out_of_order_are_still_one_move():
+    """Rows typed by hand name no broker, so they are not known to share one."""
+    out = replace(OUT, note="")
+    early = replace(IN, date="2026-08-03", note="")
+    assert _lots(BUY, out, early) == _lots(BUY)
+
+
+def test_validation_counts_the_same_shares_the_replay_holds():
+    """The import check and the book share one rule: selling what arrived
+    and never left is no oversell once a later departure is in the book."""
+    sale = Transaction("2025-01-10", "ASML", "sell", 10, 95, "EUR", 0, "ibkr ASML")
+    result = validate(
+        ParseResult(transactions=[sale]), [_HERE, _GONE], known={"ASML"}, today=TODAY
+    )
+    assert result.rejected == []
+
+
+def _lots(*rows):
+    open_lots, _ = positions.build(list(rows), to_base=NO_FX)
+    return [(p.ticker, p.quantity, p.cost) for p in open_lots]
+
+
 # A split that lands while the shares are on their way: four leave, the
 # company splits 4:1, sixteen arrive. One move of the same shares.
 _FOUR = replace(BUY, quantity=4, price=100, fee=0)
