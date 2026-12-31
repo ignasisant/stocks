@@ -27,7 +27,7 @@
 import { useState } from "react";
 import type { Transaction, Transactions } from "../../api.gen";
 import { calendarDay } from "../../shell/dates";
-import { DASH, money, percent, shares } from "../../shell/format";
+import { DASH, money, percent, price as asPrice, shares } from "../../shell/format";
 import { useLang, useT } from "../../shell/i18n";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useApi } from "../../shell/useApi";
@@ -361,14 +361,15 @@ function Rows({
   const quantity = (tx: Transaction) => {
     // A merger's stored quantity is the ratio; the shares it moved say more.
     const moved = carried(tx);
-    if (moved) return `${shares(moved.moved) ?? DASH} (×${shares(tx.quantity)})`;
+    if (moved)
+      return `${shares(moved.moved) ?? DASH} (×${shares(tx.quantity, { open: true })})`;
     // A split's quantity is the ratio (target shares apiece).
     if (
       tx.action === "split" ||
       tx.action === "merger_out" ||
       tx.action === "merger_in"
     )
-      return tx.quantity ? `×${shares(tx.quantity)}` : DASH;
+      return tx.quantity ? `×${shares(tx.quantity, { open: true })}` : DASH;
     if (tx.action === "dividend" || tx.action === "capital" || tx.action === "fee")
       return DASH;
     return shares(tx.quantity) ?? DASH;
@@ -380,17 +381,17 @@ function Rows({
     const moved = carried(tx);
     if (moved)
       return (
-        money(moved.basis / moved.moved, { currency: tx.currency, digits: 2 }) ?? DASH
+        asPrice(moved.basis / moved.moved, { currency: tx.currency, digits: 2 }) ?? DASH
       );
     return tx.action === "buy" || tx.action === "sell"
-      ? (money(tx.price, { currency: tx.currency, digits: 2 }) ?? DASH)
+      ? (asPrice(tx.price, { currency: tx.currency, digits: 2 }) ?? DASH)
       : DASH;
   };
   // A buy that a later split restated: what its price is per share today.
   const today = (tx: Transaction, index: number) => {
     const factor = factors.get(index) ?? 1;
     return tx.action === "buy" && factor !== 1 && tx.price > 0
-      ? (money(tx.price / factor, { currency: tx.currency, digits: 2 }) ?? null)
+      ? (asPrice(tx.price / factor, { currency: tx.currency, digits: 2 }) ?? null)
       : null;
   };
   const fee = (tx: Transaction) =>
@@ -445,7 +446,7 @@ function Rows({
           <Metric
             label={t("ticker.tx_average")}
             value={
-              money(average.price, { currency: average.currency, digits: 2 }) ?? DASH
+              asPrice(average.price, { currency: average.currency, digits: 2 }) ?? DASH
             }
           />
         ) : null}

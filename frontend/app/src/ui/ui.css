@@ -1185,6 +1185,10 @@
   transition: translate var(--ag-dur-move) var(--ag-ease-out);
 }
 
+.ag-panel-card:focus {
+  outline: none;
+}
+
 .ag-panel[data-leaving] > .ag-panel-card {
   translate: 100% 0;
 }

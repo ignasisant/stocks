@@ -32,7 +32,7 @@ import {
 } from "./ui";
 import type { Column } from "./ui";
 import History from "./History";
-import { moneyIn, percent, shares as formatShares } from "../../shell/format";
+import { moneyIn, percent, shares as formatShares, priceIn } from "../../shell/format";
 import { TickerCell } from "../../shell/tickers";
 
 /** A row with the week and month moves the server now adds (null when unknown). */
@@ -151,7 +151,7 @@ function Positions() {
   // A figure still on its way, or the cell it lands in.
   const priced = (cell: ReactNode): ReactNode => (pending ? <Pending /> : cell);
   const price = (row: Position) =>
-    moneyIn(lang, row.currency)(row.price, { digits: priceDigits(row.price) });
+    priceIn(lang, row.currency)(row.price, { digits: priceDigits(row.price) });
 
   const topWeight = Math.max(
     0.0001,

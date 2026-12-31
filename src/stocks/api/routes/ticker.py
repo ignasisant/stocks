@@ -619,10 +619,13 @@ PRICE_CHECK_BUDGET_S = 4.0
 def price_check(
     symbol: Symbol,
     day: Annotated[date, Query(description="The trade's day.")],
-    price: Annotated[float, Query(gt=0, description="Price per unit, as typed.")],
     currency: Annotated[
         str, Query(pattern="^[A-Za-z]{3}$", description="The price's currency.")
     ],
+    price: Annotated[
+        float | None,
+        Query(gt=0, description="Price per unit, as typed; none asks for the close."),
+    ] = None,
 ) -> PriceCheck:
     """Whether `price` could have been paid for `symbol` on `day`.
 
@@ -630,7 +633,9 @@ def price_check(
     traded near (70.004 for a 75 stock) is pointed out before it is booked.
     The same test the chat holds a reported trade to (`chat.book.price_fits`):
     the day's close in `currency`, the splits since undone, and a wide band.
-    A market that cannot answer in time answers `fits: null`.
+    A market that cannot answer in time answers `fits: null`. Without a price
+    there is nothing to test and only the close comes back: the form fills a
+    past day's price in with it.
     """
     from stocks.chat import book
 
@@ -654,7 +659,8 @@ def price_check(
         return PriceCheck(fits=None)
     close, factor = quote
     return PriceCheck(
-        fits=book.price_fits(price, close, factor), close=_num(round(close * factor, 4))
+        fits=None if price is None else book.price_fits(price, close, factor),
+        close=_num(round(close * factor, 4)),
     )
 
 

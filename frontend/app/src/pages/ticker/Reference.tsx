@@ -13,7 +13,7 @@ import { orElse, type Translate, currencySymbol } from "./format";
 import { Card, Metric, Metrics, Note, Scroll, Tag } from "./ui";
 import type { AssetStats, KpiSourceRow } from "./types";
 import { num } from "../../shell/numbers";
-import { DASH, compact, money, percent } from "../../shell/format";
+import { DASH, compact, price as money, percent } from "../../shell/format";
 
 /**
  * The coin stand-in for fundamentals, insiders and comps — a currency pair has

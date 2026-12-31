@@ -309,6 +309,11 @@
   right: 0;
 }
 
+/* A lead card headed by a segmented control is taller there than a title. */
+.hm-slot-lead[data-card="movers"] > .hm-customize {
+  top: calc(1rem + 5px);
+}
+
 /* Nothing drawn beside it (all cards put away, or the lead one empty). */
 .hm-slot-lead > .hm-customize:only-child {
   position: static;

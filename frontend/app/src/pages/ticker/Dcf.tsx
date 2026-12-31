@@ -16,7 +16,7 @@ import { NumberInput } from "../../ui/NumPad";
 import { valuePerShare } from "./dcfmath";
 import { Card, Note, Scroll } from "./ui";
 import type { Dcf } from "./types";
-import { DASH, money, percent } from "../../shell/format";
+import { DASH, price as money, percent } from "../../shell/format";
 
 /** A percentage as the field shows it: 0.085 -> "8.5", in the reader's mark. */
 const asField = (rate: number) => typed(rate * 100, 1);

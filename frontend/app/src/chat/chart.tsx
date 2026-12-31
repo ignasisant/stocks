@@ -50,6 +50,7 @@ import { useWidth } from "../shell/useWidth";
 import { DOT, LINE } from "../ui/chart/marks";
 import { num } from "../shell/numbers";
 import { money } from "../shell/format";
+import { MASK, amountsHidden } from "../shell/privacy";
 
 export type Line = {
   symbol: string;
@@ -200,10 +201,12 @@ export function LineChart({
   // Amounts read in thousands on the axis; the tooltip has them in full.
   const format = lines.every((line) => line.money)
     ? (value: number) =>
-        new Intl.NumberFormat(lang || undefined, {
-          notation: "compact",
-          maximumFractionDigits: 1,
-        }).format(value)
+        amountsHidden()
+          ? MASK
+          : new Intl.NumberFormat(lang || undefined, {
+              notation: "compact",
+              maximumFractionDigits: 1,
+            }).format(value)
     : axis(range.lo, range.hi, rebased, lang);
   const dates = dater(
     lang,

@@ -28,6 +28,7 @@ import { createPortal } from "react-dom";
 import { Glyph } from "../../ui/Glyph";
 import { useLang, useT } from "../../shell/i18n";
 import { amount, numeric, typed as asTyped, typedPrice } from "../../shell/numbers";
+import { doneOnTicker, wantedOnTicker } from "../../shell/tickerHold";
 import { useMobile } from "../../shell/useMobile";
 import { usePresence, useSwipeDismiss } from "../../shell/useSheet";
 import {
@@ -664,6 +665,28 @@ export function Actions({
     });
   }, [onMine, rules, journal.entries, loadForms, openJournal]);
   useEffect(() => () => onMine?.(null), [onMine]);
+
+  // Sent here by a held ticker's menu to do one thing: open it. A trade waits
+  // for the quote its form opens with, but not for one that never comes. Cleared
+  // a tick later, not at once: an effect run twice must find it both times.
+  const { offered, open: openTrade } = trading;
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    setWaited(false);
+    const timer = setTimeout(() => setWaited(true), 3000);
+    return () => clearTimeout(timer);
+  }, [ticker]);
+  const quoted = trade?.price != null || waited;
+  useEffect(() => {
+    const what = wantedOnTicker(ticker);
+    if (what === "alerts") {
+      loadForms();
+      setView("alerts");
+    } else if (what === "trade" && offered && quoted) openTrade();
+    else return;
+    const done = setTimeout(doneOnTicker);
+    return () => clearTimeout(done);
+  }, [ticker, offered, quoted, openTrade, loadForms]);
 
   const rows: Row[] = [
     {

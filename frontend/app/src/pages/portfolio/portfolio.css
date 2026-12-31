@@ -2166,3 +2166,8 @@
 .pf-fee-spread {
   background: var(--ag-down);
 }
+
+/* Whose rules the tab reads by: a line over the first card, not part of it. */
+.pf-tax-ctx {
+  margin-bottom: 12px;
+}

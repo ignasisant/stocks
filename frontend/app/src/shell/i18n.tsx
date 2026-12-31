@@ -24,6 +24,7 @@ import { ApiError, BASE, get } from "./api";
 import { boot } from "./boot";
 import { where } from "./errors";
 import { setNumberLang } from "./numbers";
+import { useAmountsHidden } from "./privacy";
 import { useApi } from "./useApi";
 
 type Catalog = { lang: string; strings: Record<string, string> };
@@ -267,12 +268,15 @@ export function Translations({
   // to itself, which is ugly and still navigable. Blocking here would turn a
   // CDN hiccup into a white screen.
   const loaded = catalog.state === "loaded" ? catalog.data : null;
+  // A new value when the amounts hide or show, so every component that reads
+  // the catalog draws again: the formatters answer to it with no hook of theirs.
+  const hidden = useAmountsHidden();
   const value = useMemo(
     () =>
       loaded
-        ? { ...loaded, ready: true, loaded: true }
-        : { lang, strings: {}, ready: false, loaded: false },
-    [loaded, lang],
+        ? { ...loaded, ready: true, loaded: true, hidden }
+        : { lang, strings: {}, ready: false, loaded: false, hidden },
+    [loaded, lang, hidden],
   );
   // Published before any child renders, so number helpers without a `lang`
   // argument spell figures in the same language as the words around them.

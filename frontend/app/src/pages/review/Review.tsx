@@ -85,6 +85,7 @@ import { buildPrompt, noteText } from "./prompt";
 import type { Review, ReviewNote, ReviewRow, Verdict } from "./types";
 import "./review.css";
 import { money, percent } from "../../shell/format";
+import { prose } from "../../shell/privacy";
 
 const RETRY_MS = 3000;
 
@@ -500,7 +501,7 @@ function NoteTile({ note, taxCurrency }: { note: ReviewNote; taxCurrency: string
         </b>
       ) : null}
       <p className="ag-rev-tile-text">
-        {noteText(note, taxCurrency, t, lang)}
+        {prose(noteText(note, taxCurrency, t, lang))}
         {help ? <Help text={help} /> : null}
       </p>
     </li>
@@ -526,7 +527,7 @@ function MixTile({ note, taxCurrency }: { note: ReviewNote; taxCurrency: string 
         }).format((weight - target) * 100);
   return (
     <li className="ag-rev-tile ag-rev-tile-mix">
-      <span className="ag-sr">{noteText(note, taxCurrency, t, lang)}</span>
+      <span className="ag-sr">{prose(noteText(note, taxCurrency, t, lang))}</span>
       <span className="ag-rev-tile-kind" aria-hidden="true">
         {t("review.mix_title")}
         {note.bucket ? ` · ${t(`profile.plan_bucket_${note.bucket}`)}` : ""}

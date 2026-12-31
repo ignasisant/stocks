@@ -24,8 +24,7 @@ import { Fold } from "../../ui/Fold";
 import type { CalendarDividend, EventPick } from "./data";
 import { days, longDate, plain } from "./format";
 import type { T } from "./format";
-import { num } from "../../shell/numbers";
-import { DASH, moneyIn, shares as formatShares } from "../../shell/format";
+import { DASH, money, price, shares as formatShares } from "../../shell/format";
 
 /** Cash in the dividend's own currency; a bare figure when Yahoo named none. */
 export function cash(
@@ -33,15 +32,21 @@ export function cash(
   value: number | null,
   currency: string | null,
 ): string {
-  if (value === null) return DASH;
-  return currency
-    ? (moneyIn(lang, currency)(value, { digits: 2 }) ?? DASH)
-    : num(value, 2);
+  return money(value, { lang, currency: currency || undefined, digits: 2 }) ?? DASH;
+}
+
+/** What one share pays or cost, which says nothing of how many are held. */
+export function perShare(
+  lang: string,
+  value: number | null,
+  currency: string | null,
+): string {
+  return price(value, { lang, currency: currency || undefined, digits: 2 }) ?? DASH;
 }
 
 function breakdown(dividend: CalendarDividend, lang: string, t: T): string {
   return t("earnings.div_breakdown", {
-    per_share: cash(lang, dividend.per_share, dividend.currency),
+    per_share: perShare(lang, dividend.per_share, dividend.currency),
     shares: formatShares(dividend.shares, { lang }) ?? DASH,
     amount: cash(lang, dividend.amount, dividend.currency),
   });
@@ -147,7 +152,7 @@ export function DividendTable({ dividends }: { dividends: CalendarDividend[] }) 
                       {mark(d, t)}
                       {longDate(d.date, t)}
                     </td>
-                    <td>{cash(lang, d.per_share, d.currency)}</td>
+                    <td>{perShare(lang, d.per_share, d.currency)}</td>
                     <td title={breakdown(d, lang, t)}>
                       {cash(lang, d.amount, d.currency)}
                     </td>

@@ -36,7 +36,7 @@ import { cashTotals, daysLeft, RENEW_WINDOW, renewable, usedPercent } from "./co
 import "./bank.css";
 import { Badge } from "../../ui/Badge";
 import { toast } from "../../ui/toast";
-import { formatter } from "../../shell/numbers";
+import { money } from "../../shell/format";
 import { calendarDay } from "../../shell/dates";
 
 /** Countries Enable Banking covers that this app is likely to be used from;
@@ -123,20 +123,7 @@ function Balance({
 }) {
   const cls = stale ? "bk-balance bk-stale" : "bk-balance";
   if (amount === null) return <span className={cls}>—</span>;
-  const text = (() => {
-    try {
-      return formatter(lang, {
-        style: "currency",
-        currency: currency || "EUR",
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }).format(amount);
-    } catch {
-      // A bank can report a currency Intl does not know; the figure is still
-      // worth printing and the code trails it.
-      return `${amount.toFixed(2)} ${currency}`.trim();
-    }
-  })();
+  const text = money(amount, { currency: currency || "EUR", lang, digits: 2 });
   return <span className={cls}>{text}</span>;
 }
 

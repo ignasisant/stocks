@@ -16,8 +16,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("fillAssistant", () => {
   it("keeps the stem for the composer, once, and sends nothing", () => {
-    fillAssistant("  I hold: 10 NVDA at 120  ");
-    expect(takeDraft()).toBe("I hold: 10 NVDA at 120");
+    // The space at the end is where the reader types on.
+    fillAssistant("  About NVDA: ");
+    expect(takeDraft()).toBe("About NVDA: ");
     expect(takeDraft()).toBeNull();
   });
 

@@ -5,7 +5,7 @@
 
 import { useState } from "react";
 import { useLang, useT } from "../../shell/i18n";
-import { DASH, decimal, isNum, compactMoneyIn } from "../../shell/format";
+import { DASH, decimal, isNum, compactPriceIn } from "../../shell/format";
 import { Kpi, KpiGrid } from "../../ui/Kpi";
 import { Card } from "./ui";
 import type { About } from "./types";
@@ -26,7 +26,7 @@ export function AboutSection({ data }: { data: About }) {
   const where = [data.city, data.country].filter(Boolean).join(", ");
   const perHead =
     isNum(data.revenue_per_employee) && data.currency
-      ? (compactMoneyIn(lang, data.currency)(data.revenue_per_employee) ?? DASH)
+      ? (compactPriceIn(lang, data.currency)(data.revenue_per_employee) ?? DASH)
       : DASH;
   return (
     <Card fold="about" title={t("ticker.about_title")} note={t("ticker.about_caption")}>

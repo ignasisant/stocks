@@ -27,6 +27,8 @@ import {
 import { createPortal } from "react-dom";
 import { get, send } from "../shell/api";
 import { askAssistant, tickerTopic, useAssistantChanges } from "../shell/assistant";
+import { money } from "../shell/format";
+import { prose } from "../shell/privacy";
 import { useLang, useT } from "../shell/i18n";
 import { Link } from "../shell/router";
 import { useCurrency } from "../shell/session";
@@ -294,15 +296,7 @@ function figure(
     case "pp":
       return `${value > 0 ? "+" : ""}${num(value, 1)} pp`;
     case "money":
-      try {
-        return formatter(lang, {
-          style: "currency",
-          currency,
-          maximumFractionDigits: 0,
-        }).format(value);
-      } catch {
-        return `${Math.round(value)} ${currency}`;
-      }
+      return money(value, { currency, lang });
     case "price":
       return num(value, 2);
     default:
@@ -500,7 +494,7 @@ function Row({
       <span className="ag-jr-line">
         <span className="ag-jr-text">
           {(entry.type === "criterion" ? ruleText(t, entry, lang) : "") ||
-            entry.line ||
+            (entry.line && prose(entry.line)) ||
             entry.reasons.map((code) => reasonLabel(t, entry, code)).join(" · ") ||
             "—"}
         </span>

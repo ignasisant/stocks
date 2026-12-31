@@ -283,6 +283,15 @@ function useAnchor(id: string | null): string | null {
 }
 
 /**
+ * The control a news card is about, when it is on every page and marked with
+ * the card's own slug (`data-news`): nearer than the section it is filed under.
+ */
+function aimOf(card: Card, step: Step | undefined): string | null {
+  const own = `[data-news="${card.slug}"]`;
+  return aimAt(own) ? own : aimFor(step);
+}
+
+/**
  * What a news card points at: its section's entry in the menu (the assistant's
  * launcher for a card about the assistant; the phone bar's "More" for a
  * section kept in its sheet), or null where there is nothing to point at.
@@ -561,7 +570,7 @@ export function Tour() {
     // Every card with somewhere to point, in the menu, makes the list a
     // spotlight; one without (a phone's bar hides the extra sections) leaves
     // the plain dialog, so no card loses its words.
-    const aims = state.news.map((card) => aimFor(stepOf(card)));
+    const aims = state.news.map((card) => aimOf(card, stepOf(card)));
     if (aims.every((aim) => aim !== null)) {
       const card = state.news[at]!;
       const progress = t("tour.news_step", { n: at + 1, total: state.news.length });
