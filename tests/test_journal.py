@@ -472,10 +472,13 @@ def test_history_lines_say_what_was_proposed_and_what_came_of_it(path):
 
 
 def test_the_chat_proposal_tool_reads_what_was_proposed_before(path):
+    # The tool reads back from today, so the showing is dated against today:
+    # a fixed day falls out of the HISTORY_DAYS window as the calendar moves.
+    shown = date.today() - timedelta(days=1)
     journal.settle(path, journal.Shown(source="chat", subject="p1", action="watch",
-                                       ticker="ASML"), "declined", DAY)
+                                       ticker="ASML"), "declined", shown)
     note = toolbox._proposed_before(toolbox.Context(journal=path), "ASML.AS")
-    assert "ASML: watch (chat, 2026-10-01) · the user declined" in note
+    assert f"ASML: watch (chat, {shown.isoformat()}) · the user declined" in note
     assert "not pressed again" in note
     assert toolbox._proposed_before(toolbox.Context(), "ASML") == ""
     assert toolbox._proposed_before(toolbox.Context(journal=path), "NVDA") == ""
