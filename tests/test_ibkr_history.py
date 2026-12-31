@@ -477,3 +477,42 @@ def test_two_real_fills_of_the_same_size_in_one_file_are_both_kept():
         "2026-12-09,U***1,NVIDIA,Buy,NVDA,5,129.99,USD,-650,-1,-651",
     ))
     assert len(validate.validate(two, []).fresh) == 2
+
+
+def test_a_history_that_left_out_only_cash_and_applied_tax_is_not_a_failure():
+    """Every trade read, and beside them only rows with nothing to do: it was
+    filed as a failed import, so the account was flagged for no reason."""
+    from stocks.portfolio import diagnostics
+    from stocks.web.tx_text import skip_reason
+
+    text = HISTORY + (
+        "Transaction History,Data,2026-11-21,U***1,FX Translations P&L,"
+        "Adjustment,-,-,-,-,1.5,-,1.5\n"
+        "Transaction History,Data,2026-11-22,U***1,Funds,Withdrawal,-,-,-,-,"
+        "-50,-,-50\n"
+        "Transaction History,Data,2026-11-23,U***1,Interest,Credit Interest,"
+        "-,-,-,-,0.75,-,0.75\n"
+    )
+    result = ibkr.parse_csv(text)
+    assert {s["type"] for s in result.skipped} == {
+        "adjustment", "deposit", "withdrawal", "credit interest", "withholding tax"}
+    # Each is named in the reader's language, with no step left for them.
+    for row in result.skipped:
+        stem, by_hand = skip_reason(row["reason"])
+        assert stem and not by_hand, row["reason"]
+    fp = diagnostics.fingerprint("ibkr", "h.csv", text.encode(), result)
+    assert fp["routine"] == fp["skipped"] == 5
+    assert not diagnostics.failed(fp)
+
+
+def test_a_history_with_a_tax_left_to_set_by_hand_is_still_a_failure():
+    from stocks.portfolio import diagnostics
+
+    text = HISTORY + (
+        "Transaction History,Data,2026-10-05,U***1,KO(US1912161007) Dividendo "
+        "en efectivo - US Impuestos,Foreign Tax Withholding,KO,-,-,-,-0.40,-,"
+        "-0.40\n"
+    )
+    result = ibkr.parse_csv(text)
+    assert diagnostics.failed(
+        diagnostics.fingerprint("ibkr", "h.csv", text.encode(), result))

@@ -147,6 +147,10 @@ REVERSAL_IN_BOOK = (
     "dividend by hand"
 )
 TAX_REVERSED = "withholding tax — reversed by the broker; not applied"
+TAX_APPLIED = (
+    "withholding tax — applied as the fee on that day's dividend, for the "
+    "double-tax credit"
+)
 
 # Two-letter country code, nine alphanumerics, check digit.
 _ISIN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
@@ -805,10 +809,7 @@ def _pair_withholding(result: ParseResult) -> None:
         if amount <= 0:
             continue
         paid[0].fee = amount
-        rows[0]["reason"] = (
-            f"withholding tax — applied as the fee on that day's {key[0]} "
-            "dividend, for the double-tax credit"
-        )
+        rows[0]["reason"] = TAX_APPLIED
 
 
 def _corporate_row(

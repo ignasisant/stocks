@@ -229,6 +229,12 @@ ROUTINE_SKIPS = frozenset({
     "account fee — no position to book it on",
     "dividend reversal — cancels a payment in this file; neither is booked",
     "withholding tax — reversed by the broker; not applied",
+    "withholding tax — applied as the fee on that day's dividend, for the "
+    "double-tax credit",
+    "deposit — cash into the account, not a position move",
+    "withdrawal — cash out of the account, not a position move",
+    "interest on the cash balance — not a position move",
+    "adjustment — a cash-account correction, not a position move",
     "cash deposit, nothing to book",
     "cash withdrawal, nothing to book",
     "cash fee, nothing to book",

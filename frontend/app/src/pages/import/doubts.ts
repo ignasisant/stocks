@@ -280,3 +280,29 @@ export function spanOf(rows: Row[]): { from: string; to: string } | null {
   const days = rows.map((row) => row.date.slice(0, 10)).sort();
   return days.length ? { from: days[0]!, to: days[days.length - 1]! } : null;
 }
+
+/** A company of the file whose trades the book has under another ticker. */
+export type Former = {
+  ticker: string;
+  known: string;
+  /** Going in again all the same: a later sale of the file needs their shares. */
+  needed: boolean;
+  rows: Row[];
+};
+
+export function formerTickers(rows: Row[]): Former[] {
+  const found = new Map<string, Former>();
+  for (const row of rows) {
+    const told = row.issues.find((issue) => issue.key.startsWith("validate.renamed_"));
+    if (!told) continue;
+    const company = found.get(row.ticker) ?? {
+      ticker: row.ticker,
+      known: String(told.params.known ?? ""),
+      needed: told.key === "validate.renamed_needed",
+      rows: [],
+    };
+    company.rows.push(row);
+    found.set(row.ticker, company);
+  }
+  return [...found.values()];
+}

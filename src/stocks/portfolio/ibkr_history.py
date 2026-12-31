@@ -104,6 +104,8 @@ _TYPES = {
     "componente de operaciones de divisas": "forex trade component",
 }
 
+# Routine skips (diagnostics.ROUTINE_SKIPS), worded for the reader in
+# web/tx_text.py SKIP_REASONS.
 _NOT_POSITIONS = {
     "deposit": "deposit — cash into the account, not a position move",
     "withdrawal": "withdrawal — cash out of the account, not a position move",

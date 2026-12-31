@@ -41,6 +41,7 @@ import {
   confirmed,
   doubtsOf,
   dropped,
+  formerTickers,
   merged,
   opened,
   positionsOf,
@@ -351,6 +352,7 @@ export function Review({
 
   // ---------------------------------------------------------------- the check
   const dupes = batch.importable.filter((row) => row.duplicate);
+  const renamed = formerTickers(batch.importable);
   const span = spanOf(going);
   const money = batch.base ? moneyOf(going) : null;
   const manual = batch.skipped.filter((row) => row.manual === true).length;
@@ -467,6 +469,20 @@ export function Review({
 
       <div className="ims-more">
         {readAs}
+        {renamed.map((company) => (
+          <div className="ims-dupes" key={`${company.ticker}:${company.known}`}>
+            <p className="im-line-warn">
+              {vocab.tn(
+                company.needed ? "import.rv_renamed_needed" : "import.rv_renamed",
+                company.rows.length,
+                { known: company.known, ticker: company.ticker },
+              )}
+            </p>
+            <Under title={vocab.tn("import.rv_all_rows", company.rows.length)}>
+              {() => <RowTable brief rows={company.rows} />}
+            </Under>
+          </div>
+        ))}
         {dupes.length > 0 && (
           <div className="ims-dupes">
             {going.length > 0 && (
