@@ -42,7 +42,8 @@ def key(account) -> str:
     "/progress", response_model=ImportProgress, summary="How far the reading is"
 )
 def import_progress(account: Account, response: Response) -> ImportProgress:
-    """The step `POST /import/preview` is on for this account. A dict read."""
+    """The step `POST /import/preview`, or `POST /chat/attachments`, is on for
+    this account. A dict read."""
     response.headers["Cache-Control"] = "no-store"
     job = progress.snapshot(key(account))
     if job is None:
