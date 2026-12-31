@@ -27,6 +27,7 @@ import { holdScroll } from "../shell/settle";
 import { reportProblem } from "../shell/report";
 import { Skeleton } from "../shell/Layout";
 import { Moves } from "../pages/import/Moves";
+import { Reading } from "../pages/import/Reading";
 import "../pages/import/import.css";
 import { Attachment } from "./Attachment";
 import { ImportReceipt } from "./Receipt";
@@ -972,10 +973,7 @@ export default function Panel({
                     can take a model call on an unknown format, and the clip
                     going grey is all that would happen otherwise. */}
                 {chat.work?.kind === "reading" && (
-                  <Status
-                    patient
-                    label={t("chat.work_reading", { filename: chat.work.filename })}
-                  />
+                  <Reading filename={chat.work.filename} />
                 )}
                 {/* An answer taking a while is when "tell me when it's ready"
                     means something; the offer waits for that itself. */}

@@ -47,11 +47,11 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Header, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 
-from stocks import accounts, i18n, obs
+from stocks import accounts, i18n, obs, progress
 from stocks.accounts import UserPaths
 from stocks.api.deps import ChatTurn, Writer
 from stocks.api.routes import import_statement as page
-from stocks.api.routes.import_statement import doubts
+from stocks.api.routes.import_statement import doubts, reading
 from stocks.chat import a2ui
 from stocks.jsonsafe import num as _num
 from stocks.notify import import_alert
@@ -343,6 +343,7 @@ def _with_money(txs: list[Transaction], base: str) -> list[Row]:
         if traded
         else {}
     )
+    progress.step("totals")
     money = _within(
         lambda: _money(rows, prices, base),
         MONEY_BUDGET_S,
@@ -458,7 +459,15 @@ def attach(
     and `_validated`), live symbol lookups included: they are bounded by the
     batch budget, and without them the same statement warned here and read
     clean on the page.
+
+    `GET /import/progress` says which step it is on while it runs, as it does
+    for the page.
     """
+    with progress.job(reading.key(paths), "read"):
+        return _attach(body, paths, page._held(x_chat_provider, x_chat_key))
+
+
+def _attach(body: Attachment, paths: UserPaths, session_key) -> AttachmentPreview:
     try:
         raw = _decode(body.content)
     except HTTPException as exc:
@@ -478,10 +487,11 @@ def attach(
             paths,
             body.filename,
             raw,
-            held=page._held(x_chat_provider, x_chat_key),
+            held=session_key,
             mapping=body.mapping,
         )
         checked, _disowned = page._validated(paths, found.result)
+        progress.step("prices")
         # The page's doubt on a name the model gave, so the statement does
         # not warn there and read clean here. The question itself is the
         # page's (`/import/ticker`); here the row says why and can be left out.
