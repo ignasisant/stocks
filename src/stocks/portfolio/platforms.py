@@ -83,6 +83,12 @@ def _parse_revolut(filename: str, data: bytes) -> ParseResult:
     return revolut.parse_csv(statement.decode(data))
 
 
+def _parse_revolut_crypto(filename: str, data: bytes) -> ParseResult:
+    if filename.lower().endswith(".pdf"):
+        return revolut_crypto.parse_pdf(data, _valuer())
+    return revolut_crypto.parse_csv(statement.decode(data), _valuer())
+
+
 def _parse_trade_republic(filename: str, data: bytes) -> ParseResult:
     if filename.lower().endswith(".pdf"):
         return trade_republic_pdf.parse_pdf(data)
@@ -114,16 +120,14 @@ PLATFORMS: tuple[Platform, ...] = (
     Platform(
         key="revolut_crypto",
         label="Revolut crypto",
-        file_types=("csv",),
+        file_types=("csv", "pdf"),
         hint=(
-            "Export from Revolut → Crypto → statement (CSV). Coins import as "
+            "Export from Revolut → Crypto → statement (CSV or PDF). Coins import as "
             "Yahoo pairs in the statement currency (BTC → BTC-EUR); staking "
             "and learn rewards import as a buy at that day's price, and "
             "transfers and coin-to-coin exchanges are listed as skipped."
         ),
-        parse=lambda filename, data: revolut_crypto.parse_csv(
-            statement.decode(data), _valuer()
-        ),
+        parse=_parse_revolut_crypto,
         domain="revolut.com",
     ),
     Platform(

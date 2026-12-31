@@ -186,6 +186,14 @@ export function merged(before: Preview, after: Preview): Preview {
       return issue ? [[`${row.ticker}|${row.currency}`, issue] as const] : [];
     }),
   );
+  const said = (batch: Preview, code: string) =>
+    rowsOf(batch)
+      .filter((row) => row.ticker === code)
+      .map(rowKey)
+      .sort()
+      .join("\n");
+  const same = (code: string) => said(before, code) === said(after, code);
+  const unsettled = (before.unsettled ?? []).filter(same);
   return {
     ...after,
     platform: before.platform,
@@ -193,6 +201,11 @@ export function merged(before: Preview, after: Preview): Preview {
     unavailable: before.unavailable,
     skipped: before.skipped,
     columns: before.columns,
+    // Only the file knows its totals: what was off stays off for the names
+    // the correction did not touch. That it added up is not said again.
+    settled: unsettled.length > 0 ? false : null,
+    unsettled,
+    earlier: (before.earlier ?? []).filter(same),
     doubted,
     importable: after.importable.map((row) => {
       const issue = issues.get(`${row.ticker}|${row.currency}`);

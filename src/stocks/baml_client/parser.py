@@ -107,6 +107,12 @@ class LlmResponseParser:
         __result__ = self.__options.merge_options(baml_options).parse_response(function_name="ProposePeers", llm_response=llm_response, mode="request")
         return typing.cast(types.PeerPicks, __result__)
 
+    def RereadTypes(
+        self, llm_response: str, baml_options: BamlCallOptions = {},
+    ) -> typing.Dict[str, typing.Optional[str]]:
+        __result__ = self.__options.merge_options(baml_options).parse_response(function_name="RereadTypes", llm_response=llm_response, mode="request")
+        return typing.cast(typing.Dict[str, typing.Optional[str]], __result__)
+
     def ResolveSymbols(
         self, llm_response: str, baml_options: BamlCallOptions = {},
     ) -> typing.Dict[str, typing.Optional[str]]:
@@ -228,6 +234,12 @@ class LlmStreamParser:
     ) -> stream_types.PeerPicks:
         __result__ = self.__options.merge_options(baml_options).parse_response(function_name="ProposePeers", llm_response=llm_response, mode="stream")
         return typing.cast(stream_types.PeerPicks, __result__)
+
+    def RereadTypes(
+        self, llm_response: str, baml_options: BamlCallOptions = {},
+    ) -> typing.Dict[str, typing.Optional[str]]:
+        __result__ = self.__options.merge_options(baml_options).parse_response(function_name="RereadTypes", llm_response=llm_response, mode="stream")
+        return typing.cast(typing.Dict[str, typing.Optional[str]], __result__)
 
     def ResolveSymbols(
         self, llm_response: str, baml_options: BamlCallOptions = {},

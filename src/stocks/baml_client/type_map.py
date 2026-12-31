@@ -49,6 +49,9 @@ type_map = {
     "types.CriterionRule": types.CriterionRule,
     "stream_types.CriterionRule": stream_types.CriterionRule,
 
+    "types.CryptoBalance": types.CryptoBalance,
+    "stream_types.CryptoBalance": stream_types.CryptoBalance,
+
     "types.CryptoColumns": types.CryptoColumns,
     "stream_types.CryptoColumns": stream_types.CryptoColumns,
 

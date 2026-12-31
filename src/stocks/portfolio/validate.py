@@ -36,6 +36,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
+from stocks import obs
 from stocks.config import DATA_DIR, WATCHLIST_FILE, load_watchlist, ticker_aliases
 from stocks.data.crypto import crypto_name, is_crypto, is_currency_pair
 from stocks.data.symbols import is_nav_line, resolved_codes
@@ -45,6 +46,7 @@ from stocks.portfolio import (
     ledger,
     lexicon,
     mergers,
+    reconcile,
     renames,
     revolut_crypto,
     transfers,
@@ -188,6 +190,12 @@ ISSUE_TEXT = {
         "to {held} — a split or a trade is probably missing; check before "
         "importing"
     ),
+    # The same check on a statement that prints what came in and went out.
+    "validate.moved_mismatch": (
+        "your statement says your {ticker} changed by {stated} but the rows we "
+        "read add up to {held} — some are missing or misread; check before "
+        "importing"
+    ),
     "validate.total_mismatch": (
         "shares × price never matches the total on your {currency} trades — "
         "check that {currency} is the currency of the price"
@@ -249,6 +257,15 @@ class Validation:
     # (stocks.portfolio.venue); the caller that writes the batch moves the
     # book's own rows with it, or one company is two positions.
     relabeled: dict[tuple[str, str], str] = field(default_factory=dict)
+    # What the statement's own totals make of the rows (reconcile). True: the
+    # book ends where the statement does. False: `unsettled` names what was
+    # misread or is missing. None: it prints no totals, or its rows were read
+    # right and still leave the book short, for a reason told elsewhere (a
+    # refused row, a coin with no price) or in `earlier`: tickers the statement
+    # opens with that the book does not hold.
+    settled: bool | None = None
+    unsettled: list[str] = field(default_factory=list)
+    earlier: list[str] = field(default_factory=list)
 
     @property
     def importable(self) -> list[Transaction]:
@@ -365,10 +382,33 @@ def validate(
         _check_arrived_as_transfer(c, arrivals)
         _check_snapshot(c, prior)
         _check_renamed(c, former, twins)
+    _check_reward_income(checked, prior)
     _rescue_fills(checked, prior)
     _check_oversells(checked, prior, splits)
     _check_positions(checked, result)
-    return Validation(checked=checked)
+    return _settle(Validation(checked=checked), result, prior)
+
+
+def _settle(done: Validation, result: ParseResult,
+            prior: list[Transaction]) -> Validation:
+    """`done` with what the statement's totals say of it (`Validation.settled`)."""
+    if not result.moved or not done.checked:
+        return done
+    done.unsettled = sorted(reconcile.gaps(
+        (c.tx for c in done.checked), result.moved, result.unpriced))
+    first = min(c.tx.date for c in done.checked)
+    before = reconcile.movements(t for t in prior if t.date < first)
+    for ticker, opened in result.opening.items():
+        held = before.get(ticker, (0.0, 0.0))[0]
+        if opened > held and reconcile.off(held, opened, opened):
+            done.earlier.append(ticker)
+    if done.unsettled:
+        done.settled = False
+    elif not (done.earlier or done.rejected or result.unpriced):
+        done.settled = True
+    obs.event("import.reconcile", settled=done.settled, holdings=len(result.moved),
+              off=len(done.unsettled), earlier=len(done.earlier))
+    return done
 
 
 def _check_positions(checked: list[Checked], result: ParseResult) -> None:
@@ -407,6 +447,15 @@ def _check_positions(checked: list[Checked], result: ParseResult) -> None:
                 )
             )
     txs = [c.tx for c in checked]
+    for ticker, (stated, held) in reconcile.gaps(
+            txs, result.moved, result.unpriced).items():
+        # A coin none of whose rows could be read has no row to hang it on:
+        # its skips are listed, and `Validation.unsettled` names it.
+        if c := last.get(ticker.upper()):
+            c.issues.append(Issue(
+                "warning", "quantity", "validate.moved_mismatch",
+                {"ticker": ticker, "stated": f"{stated:+.8g}", "held": f"{held:+.8g}"},
+            ))
     for code, stated in result.holdings.items():
         c = last.get(code.upper())
         if c is None:
@@ -732,6 +781,27 @@ def _check_duplicate(
     seen.add(key)
     if _quantified(c.tx):
         similar.add(_loose_key(c.tx))
+
+
+def _check_reward_income(checked: list[Checked], prior: list[Transaction]) -> None:
+    """The income row of a crypto reward whose coins the ledger already has.
+
+    A reward is two rows, its coins and what they were worth. The coins are
+    known again at any price; the income row is nothing but a price, and a
+    reward of the last day is priced at a close still moving. Imported again an
+    hour later it would count the same income twice.
+    """
+    def key(t: Transaction) -> tuple:
+        return (t.date, _label(t.ticker), t.note)
+
+    def income(t: Transaction) -> bool:
+        return t.action == "dividend" and not t.quantity and "reward" in t.note
+
+    booked = {key(t) for t in prior if income(t)}
+    again = {key(c.tx) for c in checked if c.tx.action == "buy" and c.duplicate}
+    for c in checked:
+        if income(c.tx) and not c.duplicate and key(c.tx) in booked & again:
+            c.issues.append(Issue("warning", DUPLICATE, "validate.duplicate"))
 
 
 def _check_rebooked(c: Checked, booked: Counter) -> None:

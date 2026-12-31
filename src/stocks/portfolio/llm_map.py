@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING
 from stocks import llm, obs
 from stocks.data import crypto, named_funds
 from stocks.llm import structured
-from stocks.portfolio import instruments, lexicon, platforms, upload_guard
+from stocks.portfolio import instruments, lexicon, pdf_table, platforms, upload_guard
 from stocks.portfolio.ledger import ACTIONS, RETURN_OF_CAPITAL, Transaction
 from stocks.portfolio.statement import ParseResult
 
@@ -297,25 +297,7 @@ def _words_grid(page, ytol: float = 3.0, xgap: float = 6.0) -> list[list[str]]:
     lands on its own row here; the mapping downstream skips such rows with a
     reason rather than mangling them.
     """
-    lines: dict[int, list] = {}
-    for word in page.extract_words():
-        lines.setdefault(round(word["top"] / ytol), []).append(word)
-
-    grid = []
-    for key in sorted(lines):
-        cells: list[str] = []
-        current: list[str] = []
-        prev_right = None
-        for word in sorted(lines[key], key=lambda w: w["x0"]):
-            if prev_right is not None and word["x0"] - prev_right > xgap:
-                cells.append(" ".join(current))
-                current = []
-            current.append(word["text"])
-            prev_right = word["x1"]
-        if current:
-            cells.append(" ".join(current))
-        grid.append(cells)
-    return grid
+    return [[c.text for c in row] for row in pdf_table.rows_of(page, ytol, xgap)]
 
 
 def _ruled_tables(page) -> list[list[list[str]]]:
@@ -2366,7 +2348,8 @@ def extract(filename: str, data: bytes, provider: Provider | None,
         return _remap(filename, data, provider, api_key, mapping)
     grid = _safe_grid(filename, data)
     if len(grid) >= 2:
-        found = _crypto(grid, provider, api_key, fiat) or _holdings(grid)
+        found = ((_crypto_pdf(data, provider, api_key, fiat) if pdf else None)
+                 or _crypto(grid, provider, api_key, fiat) or _holdings(grid))
         if found is not None:
             return found
 
@@ -2484,14 +2467,33 @@ def _as_text(data: bytes, provider: Provider, api_key: str) -> Extraction | None
     return _resolve_holdings(found, provider, api_key)
 
 
+def _crypto_pdf(data: bytes, provider: Provider | None, api_key: str,
+                fiat: str) -> Extraction | None:
+    """A crypto statement's PDF read by its table, or None.
+
+    The pages as rows of cells start with the statement's summary, so a model
+    shown the first of them never saw a column name and passed on the file.
+    """
+    try:
+        found = pdf_table.read(data)
+    except Exception as exc:  # noqa: BLE001 — the page text is still to be read
+        obs.event("import.llm_map.unreadable", error=type(exc).__name__)
+        return None
+    if found is None:
+        return None
+    return _crypto(found.grid, provider, api_key, fiat, before=found.before)
+
+
 def _crypto(grid: list[list[str]], provider: Provider | None, api_key: str,
-            fiat: str) -> Extraction | None:
+            fiat: str, before: list[list[str]] | None = None) -> Extraction | None:
     """The file read as a crypto export (crypto_map), or None to read it as shares.
 
     A header we know is read with no model at all. Otherwise the model is
     asked only when the file shows coins, and its reading is kept only when
     it books something: a mapping that books nothing, a model that declines
     or one that is down all leave the file to the share mapping, as before.
+    `before` is what a PDF prints above the table: the totals its rows are
+    held to, and read again when they miss (`crypto_map.settle`).
     """
     from stocks.portfolio import crypto_map
 
@@ -2499,14 +2501,17 @@ def _crypto(grid: list[list[str]], provider: Provider | None, api_key: str,
         return None
     spec, via = crypto_map.preset_spec(grid), "preset"
     if spec is None:
-        if provider is None or not crypto_map.looks_crypto(grid):
+        if provider is None or not crypto_map.looks_crypto([*(before or []), *grid]):
             return None
         try:
-            spec, via = crypto_map.map_crypto(provider, api_key, grid), "model"
+            spec, via = crypto_map.map_crypto(
+                provider, api_key, grid, before), "model"
         except ProviderUnavailable:
             return None
         if spec is None:
             return None
+    if spec.stated:
+        spec = crypto_map.settle(grid, spec, provider, api_key)
     result = crypto_map.apply(grid, spec, fiat_hint=fiat)
     obs.event("import.crypto.read", via=via, layout=spec.layout,
               exchange=spec.exchange or "unknown",

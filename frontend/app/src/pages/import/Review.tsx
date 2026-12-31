@@ -391,6 +391,17 @@ export function Review({
       {staged.example && <p className="ims-note">{t("portfolio.demo_banner")}</p>}
       {batch.unavailable && <p className="ims-note">{t("import.read_model_off")}</p>}
       {money && batch.base && <Money base={batch.base} figures={money} />}
+      {batch.settled && <p className="ims-note">{t("import.rv_settled")}</p>}
+      {!!batch.earlier?.length && (
+        <p className="im-line-warn">
+          {t("import.rv_earlier", { names: batch.earlier.join(", ") })}
+        </p>
+      )}
+      {batch.settled === false && (
+        <p className="im-line-warn">
+          {t("import.rv_unsettled", { names: (batch.unsettled ?? []).join(", ") })}
+        </p>
+      )}
       {positions.length > 0 && (
         <Choices label={t("import.rv_companies")}>{positions.map(company)}</Choices>
       )}
