@@ -188,3 +188,27 @@ def test_the_holdings_table_quantity_is_read_for_the_check():
     ]
     assert revolut_pdf._holdings(lines) == {"LYP5": 1586.95270276}
     assert revolut_pdf._holdings(lines + lines) == {}  # printed twice: no reference
+
+
+def test_a_code_of_digits_after_a_whole_date_is_the_ticker():
+    # A code printed as bare digits (German lines such as 639) read as part of
+    # the date, so every one of its rows was skipped as "unrecognised date
+    # '99 Aaa 9999 999'" (prod 2026-12-30, import.parse, revolut pdf, ×6).
+    lines = [
+        "01 Dec 2025 14:31:21 GMT 639 Trade - Market 10 €12.00 €120.00 Buy €0.00 €0.00",
+        "13 feb. 2025 639 BUY - MARKET 10 12,00 € 120,00 € EUR 1,0000",
+        "2025-03-07 639 SELL - MARKET 4 US$15.00 US$60.00 USD 1.0893",
+    ]
+    res = parse_lines(lines)
+    assert res.skipped == []
+    assert [(t.date, t.ticker, t.action) for t in res.transactions] == [
+        ("2025-12-01", "639", "buy"),
+        ("2025-02-13", "639", "buy"),
+        ("2025-03-07", "639", "sell"),
+    ]
+
+
+def test_a_year_is_still_never_read_as_a_ticker():
+    res = parse_lines(["24 Feb 2025 DIVIDEND US$2.46 USD 1.0964"])
+    assert res.skipped[0]["date"] == "2025-02-24"
+    assert res.skipped[0]["reason"] == "missing ticker"

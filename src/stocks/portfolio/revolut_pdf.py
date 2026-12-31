@@ -216,17 +216,23 @@ def _row_from_line(line: str, m: re.Match) -> dict:
         rtype = side.group(1).upper() + rtype[len("TRADE"):]
 
     # Left side: "<date> <TICKER>" — ticker only when the trailing token looks
-    # like one AND isn't the tail of the date (month names, 4-digit years).
+    # like one AND isn't the tail of the date (month names, 4-digit years). A
+    # code of bare digits (639) is the ticker once the tokens before it already
+    # make a whole date; otherwise it is the year.
     date_part, ticker = left, ""
     tokens = left.split()
     if tokens:
         tail = tokens[-1]
+        head = " ".join(tokens[:-1])
         if (
             _TICKER_RE.match(tail)
             and tail.lower().rstrip(".") not in _MONTHS
-            and not re.fullmatch(r"\d{1,4}", tail)
+            and (
+                not re.fullmatch(r"\d{1,4}", tail)
+                or re.fullmatch(r"\d{4}-\d{2}-\d{2}", _to_iso(head))
+            )
         ):
-            ticker, date_part = tail, " ".join(tokens[:-1])
+            ticker, date_part = tail, head
 
     money, money_spans = _money_tokens(right)
     plain = [
