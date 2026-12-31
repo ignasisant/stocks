@@ -155,6 +155,25 @@ describe("the lot as it changes", () => {
     expect(now).toMatchObject({ label: "Revolut", doubted: ["AMT"] });
     expect(now.importable[0]!.issues).toHaveLength(1);
   });
+
+  it("keeps a total that was off until its own rows are corrected", () => {
+    const before = batch({
+      importable: [row("ADA-EUR"), row("DOT-EUR")],
+      settled: false,
+      unsettled: ["ADA-EUR", "DOT-EUR"],
+      earlier: ["DOT-EUR"],
+    });
+    const one = batch({
+      importable: [row("ADA-EUR", { quantity: 9 }), row("DOT-EUR")],
+    });
+    expect(merged(before, one)).toMatchObject({
+      settled: false,
+      unsettled: ["DOT-EUR"],
+      earlier: ["DOT-EUR"],
+    });
+    const both = batch({ importable: [row("ADA-EUR", { quantity: 9 })] });
+    expect(merged(before, both)).toMatchObject({ settled: null, unsettled: [] });
+  });
 });
 
 describe("coinOf", () => {

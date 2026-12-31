@@ -115,6 +115,16 @@ class CryptoColumns {
   note int?
 }
 
+// What the statement itself prints of one coin over its period. Copied, never
+// worked out: Python holds the rows to it (portfolio/reconcile.py).
+class CryptoBalance {
+  asset string?
+  opening (float | string)? @description("held at the start, as printed")
+  closing (float | string)? @description("held at the end, as printed")
+  received (float | string)? @description("total that came in, as printed")
+  spent (float | string)? @description("total that went out, as printed")
+}
+
 class CryptoMap {
   exchange string? @description("the platform's name, when the file shows it")
   layout CryptoLayout? @description("null when the file is not a crypto transaction list")
@@ -124,9 +134,17 @@ class CryptoMap {
   decimal string? @description("the decimal separator, '.' or ','")
   thousands string? @description("the thousands separator, or an empty string")
   type_map map<string, string>? @description("the exact text in the type column -> buy, sell, trade, convert, reward, receive, send, move, fee or ignore")
+  balances CryptoBalance[]? @description("per coin, only when the text above the table prints them; else null")
 }
 
 function MapCrypto(instructions: string, input: string) -> CryptoMap {
+  client Wire
+  prompt #"{{ Frame(instructions, input) }}"#
+}
+
+// The types of a statement whose rows do not add up to its own totals, read
+// again with the difference in view (crypto_map.settle).
+function RereadTypes(instructions: string, input: string) -> map<string, string?> {
   client Wire
   prompt #"{{ Frame(instructions, input) }}"#
 }

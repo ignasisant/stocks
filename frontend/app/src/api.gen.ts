@@ -1959,6 +1959,9 @@ export type ImportPreview = {
   "new_positions": string[];
   "replaces": string[];
   "base": string;
+  "settled": boolean | null;
+  "unsettled": string[];
+  "earlier": string[];
   "unlisted": string[];
   "doubted": string[];
   "prices_unasked": boolean;

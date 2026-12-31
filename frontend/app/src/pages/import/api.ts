@@ -148,6 +148,13 @@ export type Preview = {
    * is asked (`Tickers.tsx`). Optional for an older server.
    */
   doubted?: string[];
+  /** Whether saving leaves each holding where the statement says it ends;
+   *  null when nothing can tell. Optional for an older server. */
+  settled?: boolean | null;
+  /** With `settled` false, the tickers that do not add up. */
+  unsettled?: string[];
+  /** Tickers the statement starts out holding and the book does not. */
+  earlier?: string[];
   /** With `kind` "positions", what the report says is held, undated. Each is
    *  a buy once the reader dates it. Optional for an older server. */
   holdings?: Holding[];
