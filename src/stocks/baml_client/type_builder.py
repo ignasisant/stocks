@@ -20,7 +20,7 @@ from .globals import DO_NOT_USE_DIRECTLY_UNLESS_YOU_KNOW_WHAT_YOURE_DOING_RUNTIM
 class TypeBuilder(type_builder.TypeBuilder):
     def __init__(self):
         super().__init__(classes=set(
-          ["ActionCall","AlertRule","AnalysisPoint","AnalysisReply","AnswerJudged","BriefSection","CardLine","CardReply","ColumnMap","Columns","CriterionRule","CryptoColumns","CryptoMap","Dossier","ExitEventVerdict","GoalJudged","LessonOp","LessonOps","MarketNote","MarketReply","PeerPicks","PillarVerdict","QueryPlan","ReviewOp","ReviewOps","RoutineAnswer","RoutinePlan","RoutinePlans","ScopeVerdict","ScoreJudged","SectionNote","SkillPick","StatementHolding","StatementPage","StatementRow","ThesisVerdict",]
+          ["ActionCall","AlertRule","AnalysisPoint","AnalysisReply","AnswerJudged","BriefSection","CardLine","CardReply","ColumnMap","Columns","CriterionRule","CryptoBalance","CryptoColumns","CryptoMap","Dossier","ExitEventVerdict","GoalJudged","LessonOp","LessonOps","MarketNote","MarketReply","PeerPicks","PillarVerdict","QueryPlan","ReviewOp","ReviewOps","RoutineAnswer","RoutinePlan","RoutinePlans","ScopeVerdict","ScoreJudged","SectionNote","SkillPick","StatementHolding","StatementPage","StatementRow","ThesisVerdict",]
         ), enums=set(
           ["AssetClass","CryptoLayout","DocumentKind",]
         ), runtime=DO_NOT_USE_DIRECTLY_UNLESS_YOU_KNOW_WHAT_YOURE_DOING_RUNTIME)
@@ -43,7 +43,7 @@ class TypeBuilder(type_builder.TypeBuilder):
 
 
     # #########################################################################
-    # Generated classes 36
+    # Generated classes 37
     # #########################################################################
 
     @property
@@ -89,6 +89,10 @@ class TypeBuilder(type_builder.TypeBuilder):
     @property
     def CriterionRule(self) -> "CriterionRuleViewer":
         return CriterionRuleViewer(self)
+
+    @property
+    def CryptoBalance(self) -> "CryptoBalanceViewer":
+        return CryptoBalanceViewer(self)
 
     @property
     def CryptoColumns(self) -> "CryptoColumnsViewer":
@@ -332,7 +336,7 @@ class DocumentKindValues:
 
 
 # #########################################################################
-# Generated classes 36
+# Generated classes 37
 # #########################################################################
 
 class ActionCallAst:
@@ -980,6 +984,61 @@ class CriterionRuleProperties:
     
 
 
+class CryptoBalanceAst:
+    def __init__(self, tb: type_builder.TypeBuilder):
+        _tb = tb._tb # type: ignore (we know how to use this private attribute)
+        self._bldr = _tb.class_("CryptoBalance")
+        self._properties: typing.Set[str] = set([  "asset",  "opening",  "closing",  "received",  "spent",  ])
+        self._props = CryptoBalanceProperties(self._bldr, self._properties)
+
+    def type(self) -> baml_py.FieldType:
+        return self._bldr.field()
+
+    @property
+    def props(self) -> "CryptoBalanceProperties":
+        return self._props
+
+
+class CryptoBalanceViewer(CryptoBalanceAst):
+    def __init__(self, tb: type_builder.TypeBuilder):
+        super().__init__(tb)
+
+    
+    def list_properties(self) -> typing.List[typing.Tuple[str, type_builder.ClassPropertyViewer]]:
+        return [(name, type_builder.ClassPropertyViewer(self._bldr.property(name))) for name in self._properties]
+    
+
+
+class CryptoBalanceProperties:
+    def __init__(self, bldr: baml_py.ClassBuilder, properties: typing.Set[str]):
+        self.__bldr = bldr
+        self.__properties = properties # type: ignore (we know how to use this private attribute) # noqa: F821
+
+    
+    
+    @property
+    def asset(self) -> type_builder.ClassPropertyViewer:
+        return type_builder.ClassPropertyViewer(self.__bldr.property("asset"))
+    
+    @property
+    def opening(self) -> type_builder.ClassPropertyViewer:
+        return type_builder.ClassPropertyViewer(self.__bldr.property("opening"))
+    
+    @property
+    def closing(self) -> type_builder.ClassPropertyViewer:
+        return type_builder.ClassPropertyViewer(self.__bldr.property("closing"))
+    
+    @property
+    def received(self) -> type_builder.ClassPropertyViewer:
+        return type_builder.ClassPropertyViewer(self.__bldr.property("received"))
+    
+    @property
+    def spent(self) -> type_builder.ClassPropertyViewer:
+        return type_builder.ClassPropertyViewer(self.__bldr.property("spent"))
+    
+    
+
+
 class CryptoColumnsAst:
     def __init__(self, tb: type_builder.TypeBuilder):
         _tb = tb._tb # type: ignore (we know how to use this private attribute)
@@ -1103,7 +1162,7 @@ class CryptoMapAst:
     def __init__(self, tb: type_builder.TypeBuilder):
         _tb = tb._tb # type: ignore (we know how to use this private attribute)
         self._bldr = _tb.class_("CryptoMap")
-        self._properties: typing.Set[str] = set([  "exchange",  "layout",  "header_row",  "columns",  "date_format",  "decimal",  "thousands",  "type_map",  ])
+        self._properties: typing.Set[str] = set([  "exchange",  "layout",  "header_row",  "columns",  "date_format",  "decimal",  "thousands",  "type_map",  "balances",  ])
         self._props = CryptoMapProperties(self._bldr, self._properties)
 
     def type(self) -> baml_py.FieldType:
@@ -1162,6 +1221,10 @@ class CryptoMapProperties:
     @property
     def type_map(self) -> type_builder.ClassPropertyViewer:
         return type_builder.ClassPropertyViewer(self.__bldr.property("type_map"))
+    
+    @property
+    def balances(self) -> type_builder.ClassPropertyViewer:
+        return type_builder.ClassPropertyViewer(self.__bldr.property("balances"))
     
     
 

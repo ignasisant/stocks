@@ -60,6 +60,15 @@ class ParseResult:
     # code -> shares the statement itself says are held at its end (a holdings
     # table). What the trades must add up to: validate() warns when they do not.
     holdings: dict[str, float] = field(default_factory=dict)
+    # ticker -> how much the statement itself says the holding changed over its
+    # period (reconcile.Stated.net). Unlike `holdings`, true of a statement
+    # that opens with coins already held.
+    moved: dict[str, float] = field(default_factory=dict)
+    # ticker -> what it says was held when that period began.
+    opening: dict[str, float] = field(default_factory=dict)
+    # ticker -> coins read right and still left out, no price being known for
+    # their day: missing from the book, but not from the reading.
+    unpriced: dict[str, float] = field(default_factory=dict)
     # Logical key -> the header it was linked to by likeness, not by name.
     linked: dict[str, str] = field(default_factory=dict)
     # Logical key -> the header expected for it, where a file that is otherwise

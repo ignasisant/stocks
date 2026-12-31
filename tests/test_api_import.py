@@ -172,6 +172,25 @@ def test_a_preview_writes_no_rows(client, account, signed_in):
     assert not account.last_import.exists()
 
 
+def test_a_preview_says_whether_the_statement_adds_up(
+    client, account, signed_in, monkeypatch
+):
+    from stocks.portfolio import autodetect
+
+    read = autodetect.read
+
+    def stated(*args, **kwargs):
+        found = read(*args, **kwargs)
+        found.result.moved = {found.result.transactions[0].ticker: 9999.0}
+        return found
+
+    payload = signed_in.post("/v1/import/preview", json=body()).json()
+    assert (payload["settled"], payload["unsettled"]) == (None, [])
+    monkeypatch.setattr(autodetect, "read", stated)
+    payload = signed_in.post("/v1/import/preview", json=body()).json()
+    assert payload["settled"] is False and len(payload["unsettled"]) == 1
+
+
 def test_a_preview_hands_back_a_digest_of_what_it_read(client, account, signed_in):
     payload = signed_in.post("/v1/import/preview", json=body()).json()
     assert payload["digest"] == hashlib.sha256(CLEAN.encode()).hexdigest()

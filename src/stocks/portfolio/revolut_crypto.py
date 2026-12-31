@@ -1,4 +1,4 @@
-"""Parse a Revolut crypto account-statement CSV into ledger Transactions.
+"""Parse a Revolut crypto account statement (CSV or PDF) into Transactions.
 
 Revolut's crypto statement is a flat CSV like the stock one (one row per
 event) but differs in three ways this parser absorbs:
@@ -31,18 +31,27 @@ can price stays skipped. Everything else — send/receive, exchanges
 (coin-to-coin) — is reported as skipped with a reason, never silently
 dropped: transfers carry no cost basis.
 
+The PDF is the same statement with the same seven columns, so its table goes
+through the CSV's pipeline (`parse_pdf`): a trade reads the same from either
+file and importing both adds nothing. It also prints what each coin gained and
+lost, which the rows are held to (`reconcile`).
+
 Nothing here writes to the ledger; the Import page previews and commits.
 """
 
 from __future__ import annotations
 
+import csv
+import io
+import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
 
 from stocks.data.crypto import to_pair
-from stocks.portfolio import lexicon, statement
+from stocks.portfolio import lexicon, pdf_table, statement
 from stocks.portfolio.ledger import Transaction
+from stocks.portfolio.reconcile import Stated
 from stocks.portfolio.statement import CsvFormat, ParseResult, Row
 
 # Logical key -> accepted header names (lowercased); exports drift across
@@ -103,6 +112,80 @@ def parse_csv(text: str, valuer=None) -> ParseResult:
         result.transactions = _income(result.transactions)
     _sweep(result.transactions)
     return result
+
+
+# The PDF's columns, in the order every language prints them.
+_PDF_HEADER = ("Symbol", "Type", "Quantity", "Price", "Value", "Fees", "Date")
+_PDF_BRAND = "revolut digital assets"
+_AMOUNT = re.compile(r"(?<![\w.,])(\d[\d.,]*) ([A-Z0-9]{2,12})(?!\S)")
+_COIN = re.compile(r"[A-Z0-9]{2,12}")
+
+
+def parse_pdf(data: bytes, valuer=None) -> ParseResult:
+    """Parse the statement's PDF; no rows when it is not one.
+
+    `final` when it is: every line of the table is a row or a skip with its
+    reason, and a model reading the same pages as shares books the coins put
+    into staking as bought.
+    """
+    table = pdf_table.read(data, only_if=_PDF_BRAND)
+    if table is None or len(table.grid[0]) != len(_PDF_HEADER):
+        return ParseResult()
+    if not all(_COIN.fullmatch(row[0]) for row in table.grid[1:]):
+        return ParseResult()
+    rows, before = _in_us_figures(table.grid[1:], table.before)
+    out = io.StringIO()
+    csv.writer(out).writerows([_PDF_HEADER, *rows])
+    result = parse_csv(out.getvalue(), valuer)
+    fiat = _fiat_of(result)
+    for coin, stated in _stated(before).items():
+        if stated.net is not None:
+            result.moved[to_pair(coin, fiat)] = stated.net
+            result.opening[to_pair(coin, fiat)] = stated.opening or 0.0
+    for entry in result.skipped:
+        if entry["reason"] == _REWARD_REASON:
+            pair = to_pair(entry["ticker"], fiat)
+            result.unpriced[pair] = result.unpriced.get(pair, 0.0) + entry["quantity"]
+    result.final = True
+    return result
+
+
+_COMMA_CENTS = re.compile(r"\d,\d{2}(?!\d)")
+_POINT_CENTS = re.compile(r"\d\.\d{2}(?!\d)")
+_SWAP = str.maketrans(".,", ",.")
+
+
+def _in_us_figures(rows: list[list[str]], before: list[list[str]],
+                   ) -> tuple[list[list[str]], list[list[str]]]:
+    """The figures as the CSV writes them, whichever way the PDF's language
+    does: "1.500,00 €" read as written is one euro and a half. The money
+    columns settle it, printed to the cent on every row that has any."""
+    money = [c for row in rows for c in row[3:6] if c]
+    commas = sum(bool(_COMMA_CENTS.search(c)) for c in money)
+    if commas <= sum(bool(_POINT_CENTS.search(c)) for c in money):
+        return rows, before
+    return ([[*row[:2], *(c.translate(_SWAP) for c in row[2:6]), *row[6:]]
+             for row in rows],
+            [[c.translate(_SWAP) for c in row] for row in before])
+
+
+def _stated(before: list[list[str]]) -> dict[str, Stated]:
+    """What the summary above the table says of each coin.
+
+    Two lines a coin, each with two amounts of it: what it opened and closed
+    at, then what was spent and what was received.
+    """
+    pairs: dict[str, list[tuple[float, float]]] = {}
+    for row in before:
+        found = _AMOUNT.findall(" ".join(row))[-2:]
+        if len(found) == 2 and found[0][1] == found[1][1]:
+            first, second = (statement.money(n) for n, _ in found)
+            pairs.setdefault(found[0][1], []).append((first, second))
+    return {
+        coin: Stated(opening=lines[0][0], closing=lines[0][1],
+                     spent=lines[1][0], received=lines[1][1])
+        for coin, lines in pairs.items() if len(lines) == 2
+    }
 
 
 def _fiat_of(result: ParseResult) -> str:

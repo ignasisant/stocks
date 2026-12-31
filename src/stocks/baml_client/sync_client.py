@@ -290,6 +290,20 @@ class BamlSyncClient:
                 "instructions": instructions,"input": input,
             })
             return typing.cast(types.PeerPicks, __result__.cast_to(types, types, stream_types, False, __runtime__))
+    def RereadTypes(self, instructions: str,input: str,
+        baml_options: BamlCallOptions = {},
+    ) -> typing.Dict[str, typing.Optional[str]]:
+        # Check if on_tick is provided
+        if 'on_tick' in baml_options:
+            __stream__ = self.stream.RereadTypes(instructions=instructions,input=input,
+                baml_options=baml_options)
+            return __stream__.get_final_response()
+        else:
+            # Original non-streaming code
+            __result__ = self.__options.merge_options(baml_options).call_function_sync(function_name="RereadTypes", args={
+                "instructions": instructions,"input": input,
+            })
+            return typing.cast(typing.Dict[str, typing.Optional[str]], __result__.cast_to(types, types, stream_types, False, __runtime__))
     def ResolveSymbols(self, instructions: str,input: str,
         baml_options: BamlCallOptions = {},
     ) -> typing.Dict[str, typing.Optional[str]]:
@@ -537,6 +551,18 @@ class BamlStreamClient:
           lambda x: typing.cast(types.PeerPicks, x.cast_to(types, types, stream_types, False, __runtime__)),
           __ctx__,
         )
+    def RereadTypes(self, instructions: str,input: str,
+        baml_options: BamlCallOptions = {},
+    ) -> baml_py.BamlSyncStream[typing.Dict[str, typing.Optional[str]], typing.Dict[str, typing.Optional[str]]]:
+        __ctx__, __result__ = self.__options.merge_options(baml_options).create_sync_stream(function_name="RereadTypes", args={
+            "instructions": instructions,"input": input,
+        })
+        return baml_py.BamlSyncStream[typing.Dict[str, typing.Optional[str]], typing.Dict[str, typing.Optional[str]]](
+          __result__,
+          lambda x: typing.cast(typing.Dict[str, typing.Optional[str]], x.cast_to(types, types, stream_types, True, __runtime__)),
+          lambda x: typing.cast(typing.Dict[str, typing.Optional[str]], x.cast_to(types, types, stream_types, False, __runtime__)),
+          __ctx__,
+        )
     def ResolveSymbols(self, instructions: str,input: str,
         baml_options: BamlCallOptions = {},
     ) -> baml_py.BamlSyncStream[typing.Dict[str, typing.Optional[str]], typing.Dict[str, typing.Optional[str]]]:
@@ -703,6 +729,13 @@ class BamlHttpRequestClient:
             "instructions": instructions,"input": input,
         }, mode="request")
         return __result__
+    def RereadTypes(self, instructions: str,input: str,
+        baml_options: BamlCallOptions = {},
+    ) -> baml_py.baml_py.HTTPRequest:
+        __result__ = self.__options.merge_options(baml_options).create_http_request_sync(function_name="RereadTypes", args={
+            "instructions": instructions,"input": input,
+        }, mode="request")
+        return __result__
     def ResolveSymbols(self, instructions: str,input: str,
         baml_options: BamlCallOptions = {},
     ) -> baml_py.baml_py.HTTPRequest:
@@ -841,6 +874,13 @@ class BamlHttpStreamRequestClient:
         baml_options: BamlCallOptions = {},
     ) -> baml_py.baml_py.HTTPRequest:
         __result__ = self.__options.merge_options(baml_options).create_http_request_sync(function_name="ProposePeers", args={
+            "instructions": instructions,"input": input,
+        }, mode="stream")
+        return __result__
+    def RereadTypes(self, instructions: str,input: str,
+        baml_options: BamlCallOptions = {},
+    ) -> baml_py.baml_py.HTTPRequest:
+        __result__ = self.__options.merge_options(baml_options).create_http_request_sync(function_name="RereadTypes", args={
             "instructions": instructions,"input": input,
         }, mode="stream")
         return __result__

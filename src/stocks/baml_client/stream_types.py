@@ -23,7 +23,7 @@ class StreamState(BaseModel, typing.Generic[StreamStateValueT]):
     value: StreamStateValueT
     state: typing_extensions.Literal["Pending", "Incomplete", "Complete"]
 # #########################################################################
-# Generated classes (36)
+# Generated classes (37)
 # #########################################################################
 
 class ActionCall(BaseModel):
@@ -113,6 +113,13 @@ class CriterionRule(BaseModel):
     quarters: typing.Optional[int] = Field(default=None, description='fundamental rules only: how many quarters in a row, 1 to 4')
     pillars: typing.Optional[typing.List[str]] = Field(default=None, description='thesis rule only: one to three reasons the business is held, each a fact that would break the case if it stopped being true')
 
+class CryptoBalance(BaseModel):
+    asset: typing.Optional[str] = None
+    opening: typing.Optional[typing.Union[float, str]] = Field(default=None, description='held at the start, as printed')
+    closing: typing.Optional[typing.Union[float, str]] = Field(default=None, description='held at the end, as printed')
+    received: typing.Optional[typing.Union[float, str]] = Field(default=None, description='total that came in, as printed')
+    spent: typing.Optional[typing.Union[float, str]] = Field(default=None, description='total that went out, as printed')
+
 class CryptoColumns(BaseModel):
     date: typing.Optional[int] = None
     type: typing.Optional[int] = None
@@ -145,6 +152,7 @@ class CryptoMap(BaseModel):
     decimal: typing.Optional[str] = Field(default=None, description='the decimal separator, \'.\' or \',\'')
     thousands: typing.Optional[str] = Field(default=None, description='the thousands separator, or an empty string')
     type_map: typing.Optional[typing.Dict[str, str]] = Field(default=None, description='the exact text in the type column -> buy, sell, trade, convert, reward, receive, send, move, fee or ignore')
+    balances: typing.Optional[typing.List["CryptoBalance"]] = Field(default=None, description='per coin, only when the text above the table prints them; else null')
 
 class Dossier(BaseModel):
     business: typing.Optional[str] = Field(default=None, description='what it sells, to whom and how it earns, one sentence')
@@ -264,7 +272,7 @@ class ThesisVerdict(BaseModel):
 
 
 # #########################################################################
-# Model rebuilds (36)
+# Model rebuilds (37)
 # #########################################################################
 # Resolve string forward references now that every model above is defined so
 # class declaration order never breaks Pydantic construction (issue #793).
@@ -281,6 +289,7 @@ CardReply.model_rebuild()
 ColumnMap.model_rebuild()
 Columns.model_rebuild()
 CriterionRule.model_rebuild()
+CryptoBalance.model_rebuild()
 CryptoColumns.model_rebuild()
 CryptoMap.model_rebuild()
 Dossier.model_rebuild()
