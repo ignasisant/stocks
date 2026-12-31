@@ -128,6 +128,10 @@ def test_escape_in_the_search_box_leaves_the_guide_up(page: Page, sign_in):
     page.goto("/home?tour=1")
     card = _card(page)
     expect(card).to_contain_text("Step 1 of")
+    # The first stop moves the page, and the move takes focus: typing before
+    # it lands sends the Escape to the card instead of the field.
+    expect(page).to_have_url(re.compile(r"/import$"))
+    expect(page.get_by_role("heading", name="Import transactions")).to_be_visible()
     field = page.get_by_label("Search ticker or name…").first
     field.fill("AAP")
     field.press("Escape")
