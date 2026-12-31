@@ -12,7 +12,7 @@
 import { useT } from "../../shell/i18n";
 import { Link } from "../../shell/router";
 import { useApi } from "../../shell/useApi";
-import { DASH, money, percent } from "../../shell/format";
+import { DASH, price as money, percent } from "../../shell/format";
 import { buyRule, liveRule, type JournalEntry } from "../../ui/Journal";
 import type { Mine } from "./Actions";
 import { getEntryFit } from "./data";

@@ -47,7 +47,7 @@ import { entryFigure, entryText } from "../../ui/holdingReads";
 import { score, verdictTone } from "../review/format";
 import { useHelp } from "../review/lines";
 import { calendarDay } from "../../shell/dates";
-import { DASH, compact, decimal, money, percent } from "../../shell/format";
+import { DASH, compact, decimal, price as money, percent } from "../../shell/format";
 
 // ------------------------------------------------------------------ KPI grid
 

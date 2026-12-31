@@ -10,7 +10,7 @@
  */
 
 import { useT } from "../../shell/i18n";
-import { DASH, money, percent } from "../../shell/format";
+import { DASH, price as money, percent } from "../../shell/format";
 import { Card, Note } from "./ui";
 import type { Analysts, Comparables, Dcf } from "./types";
 import { peerBars, worthAxis, worthRows, type WorthRow } from "./worthmath";

@@ -35,8 +35,8 @@ import { calendarDay } from "../../shell/dates";
 import { Icon } from "../../shell/Icon";
 import { Loaded, Skeleton } from "../../shell/Layout";
 import { useT } from "../../shell/i18n";
-import { oddsLabel, percent } from "../../shell/format";
-import { formatter, num, numberLang, typed } from "../../shell/numbers";
+import { money as asMoney, oddsLabel, percent } from "../../shell/format";
+import { num, typed } from "../../shell/numbers";
 import { Link } from "../../shell/router";
 import { useApi } from "../../shell/useApi";
 import { dropDraft, readDraft, writeDraft } from "../../shell/draft";
@@ -227,12 +227,7 @@ export function PlanForm({ stored }: { stored: InvestorPlan }) {
     BUCKETS.some((bucket) => targets[bucket] !== null) &&
     Math.abs(sum - 100) > SLACK_PP;
   const priced = BUCKETS.some((bucket) => plan.actual[bucket] !== undefined);
-  const money = (amount: number) =>
-    formatter(numberLang(), {
-      style: "currency",
-      currency: plan.currency,
-      maximumFractionDigits: 0,
-    }).format(amount);
+  const money = (amount: number) => asMoney(amount, { currency: plan.currency });
 
   const limit = (key: keyof Limits) => (value: number | null) =>
     value !== plan.limits[key] &&
@@ -559,6 +554,7 @@ export function PlanForm({ stored }: { stored: InvestorPlan }) {
                 label={t("profile.plan_investable")}
                 value={plan.cash?.investable ?? null}
                 placeholder="—"
+                money
                 max={1e12}
                 suffix={plan.currency}
                 onCommit={cash("investable")}
@@ -572,6 +568,7 @@ export function PlanForm({ stored }: { stored: InvestorPlan }) {
                 label={t("profile.plan_cushion")}
                 value={plan.cash?.cushion ?? null}
                 placeholder="—"
+                money
                 max={1e12}
                 suffix={plan.currency}
                 onCommit={cash("cushion")}
@@ -855,12 +852,7 @@ function Leads({ data }: { data: Projection }) {
     points.at(-1),
   );
   if (median === undefined || low === undefined || high === undefined) return null;
-  const money = (value: number) =>
-    formatter(numberLang(), {
-      style: "currency",
-      currency: data.base,
-      maximumFractionDigits: 0,
-    }).format(value);
+  const money = (value: number) => asMoney(value, { currency: data.base });
   return (
     <p className="pl-sum pl-leads">
       {t(data.years === 1 ? "profile.plan_leads_one" : "profile.plan_leads", {
@@ -885,15 +877,10 @@ function GoalOdds({ data }: { data: Projection }) {
   const t = useT();
   const end = data.dates.at(-1);
   if (data.target === null || data.target_probability === null || !end) return null;
-  const money = formatter(numberLang(), {
-    style: "currency",
-    currency: data.base,
-    maximumFractionDigits: 0,
-  });
   return (
     <p className="pl-sum pl-leads">
       {t("profile.plan_goal_odds", {
-        target: money.format(data.target),
+        target: asMoney(data.target, { currency: data.base }),
         year: end.slice(0, 4),
         odds: oddsLabel(data.target_probability, (fraction) =>
           percent(fraction, { digits: 0 }),
@@ -1142,6 +1129,7 @@ function FigureField({
           className="pr-input pl-num"
           whole={whole}
           enterKeyHint="done"
+          data-own-amount={money ? "" : undefined}
           aria-label={label}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? id : undefined}

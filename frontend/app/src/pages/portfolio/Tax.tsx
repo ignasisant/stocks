@@ -42,6 +42,7 @@ import type { Column } from "./ui";
 import {
   compactMoneyIn,
   moneyIn,
+  priceIn,
   percent,
   shares as formatShares,
 } from "../../shell/format";
@@ -684,7 +685,7 @@ function SalesTable({ report, sales }: { report: TaxReport; sales: TaxSale[] }) 
               : t("portfolio.tax_leg", {
                   side: t(side),
                   date,
-                  price: money(price, { digits: 2 }) ?? "",
+                  price: priceIn(lang, report.currency)(price, { digits: 2 }) ?? "",
                 });
           return [
             leg("portfolio.col_bought", row.buy_date, each.buy),

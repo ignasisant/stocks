@@ -8,7 +8,7 @@
  */
 
 import { useLang, useT } from "../../shell/i18n";
-import { DASH, compactMoneyIn, decimal, isNum } from "../../shell/format";
+import { DASH, compactPriceIn, decimal, isNum } from "../../shell/format";
 import { Kpi, KpiGrid, type Tone } from "../../ui/Kpi";
 import { Card, Note, Scroll } from "./ui";
 import type { FinancialHealth, Margins, StockPay } from "./types";
@@ -105,7 +105,7 @@ export function StockPaySection({ data }: { data: StockPay }) {
   const t = useT();
   const lang = useLang();
   if (!data.rows.length) return null;
-  const money = data.currency ? compactMoneyIn(lang, data.currency) : null;
+  const money = data.currency ? compactPriceIn(lang, data.currency) : null;
   const cash = (value: number | null) => (money ? (money(value) ?? DASH) : DASH);
   const latest = data.rows[data.rows.length - 1]!;
   const dilution = latest.shares_change_pct;

@@ -5,7 +5,7 @@
  */
 
 import { useLang, useT } from "../../shell/i18n";
-import { DASH, decimal, isNum, moneyIn } from "../../shell/format";
+import { DASH, decimal, isNum, priceIn } from "../../shell/format";
 import { calendarDay } from "../../shell/dates";
 import { majorUnit } from "./AddTrade";
 import { Card, Tag } from "./ui";
@@ -53,7 +53,7 @@ export function LevelsSection({
     const unit = majorUnit(currency, v);
     return (
       (unit.currency
-        ? moneyIn(lang, unit.currency)(unit.price ?? v, { digits: 2 })
+        ? priceIn(lang, unit.currency)(unit.price ?? v, { digits: 2 })
         : decimal(unit.price ?? v, { digits: 2 })) ?? DASH
     );
   };

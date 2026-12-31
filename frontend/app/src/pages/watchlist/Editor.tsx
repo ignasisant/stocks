@@ -382,6 +382,7 @@ function RowEditor({
               <NumberInput
                 className="pr-input pr-input-sm"
                 enterKeyHint="done"
+                data-own-amount=""
                 placeholder="0"
                 value={shares}
                 onChange={(event) => {

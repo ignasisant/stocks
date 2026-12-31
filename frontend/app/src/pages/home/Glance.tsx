@@ -39,7 +39,7 @@ import type {
   Summary,
   Transactions,
 } from "./types";
-import { decimal, money, percent } from "../../shell/format";
+import { decimal, money, percent, price } from "../../shell/format";
 import { TickerCell, useTickerProfile } from "../../shell/tickers";
 import { currencySymbol } from "../ticker/format";
 import { custodyText } from "../portfolio/format";
@@ -986,13 +986,13 @@ function MoverTable({
       </div>
     );
   }
-  const price = (row: MoverRow) => {
+  const quoted = (row: MoverRow) => {
     // A watched name's last close, bare as the Watchlist card prints it: no
     // position says which currency it trades in.
     if (row.watched)
       return decimal(row.close, { lang, digits: priceDigits(row.close) });
     const position = held.get(row.ticker);
-    return money(atQuote(position?.price, row), {
+    return price(atQuote(position?.price, row), {
       currency: position?.currency || currency,
       lang,
       digits: priceDigits(position?.price),
@@ -1053,7 +1053,7 @@ function MoverTable({
                     </td>
                     {/* In the currency the name trades in — a share price is
                     quoted by its own market, unlike the value beside it. */}
-                    <td className="hm-num">{price(row) ?? na}</td>
+                    <td className="hm-num">{quoted(row) ?? na}</td>
                     <td className="hm-num">
                       {own(row, money(position?.value, { currency, lang }))}
                     </td>
@@ -1099,7 +1099,7 @@ function MoverTable({
               badge: (row) => <MoveChip row={row} text={move(row)} />,
               value: (row) =>
                 row.watched
-                  ? price(row)
+                  ? quoted(row)
                   : money(held.get(row.ticker)?.value, { currency, lang }),
               delta: (row) =>
                 row.watched ? null : (
@@ -1113,7 +1113,7 @@ function MoverTable({
                   ];
                 const position = held.get(row.ticker);
                 return [
-                  price(row),
+                  quoted(row),
                   percent(position?.weight, { lang, digits: 1 }),
                   position ? custodyText(position.custody, t, lang, false) : null,
                 ];

@@ -28,6 +28,7 @@
 import { Fragment, useCallback, useEffect, useId, useState } from "react";
 import { ApiError } from "../shell/api";
 import { NumbersIn, useLang, useT } from "../shell/i18n";
+import { prose } from "../shell/privacy";
 import { Glyph } from "../ui/Glyph";
 import { Markdown } from "./markdown";
 import { Status } from "../ui/Status";
@@ -1051,7 +1052,7 @@ function Folded({ text }: { text: string }) {
         className={open || clipped === false ? undefined : "ag-chat-fold"}
         data-clipped={!open && clipped === true ? "" : undefined}
       >
-        <Markdown text={text} />
+        <Markdown text={prose(text)} />
       </div>
       {(open || clipped === true) && (
         <button
@@ -1428,7 +1429,7 @@ export function Turn({
             <div aria-live="polite" aria-busy={!!turn.pending}>
               {turn.content ? (
                 <Markdown
-                  text={turn.guide ? unshortcode(turn.content) : turn.content}
+                  text={turn.guide ? unshortcode(turn.content) : prose(turn.content)}
                 />
               ) : turn.stopped ? (
                 // Stopped before a single word arrived. The thread on disk holds

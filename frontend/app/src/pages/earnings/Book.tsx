@@ -20,7 +20,7 @@ import { useTickerProfile } from "../../shell/tickers";
 import { DenseRows } from "../../ui/Rows";
 import { Fold } from "../../ui/Fold";
 import type { CalendarPayment, CalendarTrade, EventPick, MarketHoliday } from "./data";
-import { cash } from "./Dividends";
+import { cash, perShare } from "./Dividends";
 import { longDate, plain, tone } from "./format";
 import type { T } from "./format";
 import { DASH, moneyIn, shares as formatShares } from "../../shell/format";
@@ -45,7 +45,7 @@ function tradeTitle(
     t(`earnings.trade_${trade.side}`),
     t("earnings.trade_breakdown", {
       shares: formatShares(trade.quantity, { lang }) ?? DASH,
-      price: cash(lang, trade.price, trade.currency),
+      price: perShare(lang, trade.price, trade.currency),
     }),
   ];
   if (trade.gain !== null) bits.push(gainText(lang, trade));

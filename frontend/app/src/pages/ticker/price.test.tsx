@@ -540,8 +540,10 @@ describe("the holder's strip", () => {
   it("reads the price, the value, the gain and the weight in one card", () => {
     const html = strip();
     expect(html).toContain("tk-hold-level");
-    expect(html).toContain("Position value");
-    expect(html).toContain("Unsold gain");
+    // The last word of a label is glued to its "?", so read it without the tags.
+    const text = html.replace(/<[^>]+>/g, "");
+    expect(text).toContain("Position value");
+    expect(text).toContain("Unsold gain");
     expect(html).toContain("ticker.pct_portfolio");
     // The day's move is named as pre-market, not passed off as the session's.
     expect(html).toContain("ticker.session_pre");

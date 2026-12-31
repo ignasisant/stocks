@@ -7,7 +7,7 @@
 
 import { get } from "../../shell/api";
 import { Icon } from "../../shell/Icon";
-import { money } from "../../shell/format";
+import { price as money } from "../../shell/format";
 import { useLang, useT } from "../../shell/i18n";
 import { Link } from "../../shell/router";
 import { TickerCell } from "../../shell/tickers";

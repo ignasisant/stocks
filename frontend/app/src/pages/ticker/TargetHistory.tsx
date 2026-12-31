@@ -5,7 +5,7 @@
  */
 
 import { useLang, useT } from "../../shell/i18n";
-import { DASH, decimal, isNum, moneyIn } from "../../shell/format";
+import { DASH, decimal, isNum, priceIn } from "../../shell/format";
 import { calendarDay } from "../../shell/dates";
 import { chart as palette, series as seriesHues } from "../../shell/theme";
 import { useWidth } from "../../shell/useWidth";
@@ -43,7 +43,7 @@ export function TargetHistorySection({
   const last = months[months.length - 1] as TargetMonth;
   const money = (v: number) =>
     (currency
-      ? moneyIn(lang, currency)(v, { digits: 0 })
+      ? priceIn(lang, currency)(v, { digits: 0 })
       : decimal(v, { digits: 0 })) ?? DASH;
   const box = frame({
     width: measured,

@@ -22,9 +22,8 @@ import type { EventLine } from "./events";
 import { sellLine } from "./events";
 import { type Translate } from "./format";
 import type { Trade } from "./types";
-import { num } from "../../shell/numbers";
 import { calendarDay } from "../../shell/dates";
-import { DASH, compact, decimal, money } from "../../shell/format";
+import { DASH, compact, decimal, price as money, shares } from "../../shell/format";
 
 /** A run of text inside a row, and how it is set. */
 export type TipPart = { text: string; bold?: boolean; tone?: "up" | "down" | "dim" };
@@ -273,7 +272,7 @@ export function fillRows(
   t: Translate,
 ): HoverRow[] {
   const { last, avgCost, swatch } = args;
-  const qty = num(fill.quantity, 4);
+  const qty = shares(fill.quantity, { fixed: true }) ?? DASH;
   if (fill.action === "sell") {
     return rows(
       sellLine(

@@ -1678,6 +1678,8 @@ async def asset(request: Request) -> Response:
     target = (_ASSETS / name).resolve()
     if _ASSETS.resolve() not in target.parents or not target.is_file():
         return Response("Not found", status_code=404, media_type="text/plain")
+    if target.suffix == ".webmanifest":
+        return _install_manifest(request, target)
     return FileResponse(
         target,
         # A content-hashed name (the webfonts) never changes under it; the
@@ -1686,11 +1688,27 @@ async def asset(request: Request) -> Response:
             "Cache-Control": _IMMUTABLE if _HASHED.search(target.name)
             else "public, max-age=3600"
         },
+    )
+
+
+def _install_manifest(request: Request, target: Path) -> Response:
+    """The app's manifest, its icon shortcuts named in the browser's language.
+
+    The file names them by catalog key. The language is the browser's and not
+    the account's: a phone fetches a manifest without the session.
+    """
+    from stocks.i18n import negotiated, translate
+
+    lang = negotiated(None, request.headers.get("accept-language"))
+    manifest = json.loads(target.read_text(encoding="utf-8"))
+    for shortcut in manifest["shortcuts"]:
+        shortcut["name"] = translate(shortcut["name"], lang)
+    return Response(
+        json.dumps(manifest, ensure_ascii=False),
         # Starlette guesses nothing for it; Chrome only installs a manifest
         # it was told is one.
-        media_type="application/manifest+json"
-        if target.suffix == ".webmanifest"
-        else None,
+        media_type="application/manifest+json",
+        headers={"Cache-Control": "public, max-age=3600", "Vary": "Accept-Language"},
     )
 
 

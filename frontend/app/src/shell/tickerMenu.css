@@ -1,0 +1,41 @@
+/* The held ticker's menu (`TickerMenu`): rows the height of a finger, in the
+   shared panel. */
+.ag-hold-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -8px;
+}
+
+.ag-hold-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--ag-radius-sm);
+  background: none;
+  color: var(--ag-text-primary);
+  font: inherit;
+  font-size: var(--ag-fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ag-hold-item:active {
+  background: var(--ag-surface-hover);
+}
+
+.ag-hold-item:disabled {
+  color: var(--ag-text-muted);
+}
+
+.ag-hold-item .ag-icon {
+  color: var(--ag-text-muted);
+}
+
+.ag-hold .ag-tick {
+  color: var(--ag-text-primary);
+  font-weight: 600;
+  text-decoration: none;
+}

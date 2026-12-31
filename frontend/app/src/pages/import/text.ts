@@ -11,6 +11,7 @@
 
 import { known, useLang, useT } from "../../shell/i18n";
 import type { Issue, Row } from "./api";
+import { money as asMoney } from "../../shell/format";
 import { formatter } from "../../shell/numbers";
 
 export function useVocabulary() {
@@ -80,21 +81,8 @@ export function useVocabulary() {
 
   /**
    * An amount in whole units of `currency`, as the Portfolio tiles print it.
-   * A code `Intl` rejects prints beside the number rather than throwing inside
-   * render, which would blank the page.
    */
-  const money = (value: number, currency: string) => {
-    const shape = { minimumFractionDigits: 0, maximumFractionDigits: 0 };
-    try {
-      return formatter(lang, {
-        style: "currency",
-        currency,
-        ...shape,
-      }).format(value);
-    } catch {
-      return `${formatter(lang, shape).format(value)} ${currency}`;
-    }
-  };
+  const money = (value: number, currency: string) => asMoney(value, { currency, lang });
 
   /** A share's price or a payment, to the cent and no further than it needs. */
   const price = (value: number, currency: string) => {

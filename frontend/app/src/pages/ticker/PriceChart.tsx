@@ -71,7 +71,7 @@ import {
 import { fitHeight } from "../../ui/chart/fit";
 import type { Marker, Overlay } from "./layout";
 import type { Bars, CycleEvent, EarningsEvent, Trade } from "./types";
-import { DASH, decimal, money, percent } from "../../shell/format";
+import { DASH, decimal, price as money, percent } from "../../shell/format";
 
 const ALL_OVERLAYS: readonly Overlay[] = ["SMA20", "SMA50", "SMA200"];
 const ALL_MARKERS: readonly Marker[] = ["results", "dividends"];
