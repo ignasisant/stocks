@@ -726,7 +726,7 @@ export function ValuationChart({
       placeFills(
         trades,
         kept.map((row) => row.day),
-      ).filter((fill) => isNum(kept[fill.index]?.value)),
+      ).filter((fill) => !fill.trade.reward && isNum(kept[fill.index]?.value)),
     [trades, kept],
   );
 
@@ -1049,7 +1049,6 @@ export function ValuationChart({
                   key={`f-${fill.index}-${at}`}
                   x={xOf(fill.index)}
                   y={y(kept[fill.index]?.value as number)}
-                  buy={fill.trade.action === "buy"}
                   color={
                     fill.trade.action === "buy" ? colors.candleUp : colors.candleDown
                   }
@@ -1117,7 +1116,7 @@ export function ValuationChart({
                         {
                           label: t("ticker.my_buys"),
                           color: colors.candleUp,
-                          mark: "up" as const,
+                          mark: "dot" as const,
                         },
                       ]
                     : []),
@@ -1126,7 +1125,7 @@ export function ValuationChart({
                         {
                           label: t("ticker.my_sells"),
                           color: colors.candleDown,
-                          mark: "down" as const,
+                          mark: "dot" as const,
                         },
                       ]
                     : []),

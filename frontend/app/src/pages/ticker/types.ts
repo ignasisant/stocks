@@ -101,6 +101,8 @@ export type Trade = {
   /** Already split-adjusted, so a pre-split buy plots where it belongs. */
   price: number;
   quantity: number;
+  /** A staking or learn reward, not a purchase. */
+  reward?: boolean;
 };
 
 export type Custodian = {

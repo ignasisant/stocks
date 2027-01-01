@@ -14,6 +14,7 @@ const row = (id: number, date: string, action = "buy"): RowChange => {
     currency: "EUR",
     fee: 0,
     note: "ibkr",
+    reward: false,
     amount: null,
     moved: null,
     basis: null,

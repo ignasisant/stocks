@@ -46,6 +46,7 @@ const row = (over: Partial<Transaction>): Transaction => ({
   currency: "EUR",
   fee: 1,
   note: "myinvestor aportación",
+  reward: false,
   amount: 801,
   moved: null,
   basis: null,
@@ -98,6 +99,7 @@ describe("transaction figures", () => {
       mergedIn: 0,
       mergedOut: 0,
       income: 15,
+      rewards: 0,
       unconverted: 1,
     });
   });
@@ -225,6 +227,7 @@ describe("merger rows", () => {
       mergedIn: 1100,
       mergedOut: 0,
       income: 0,
+      rewards: 0,
       unconverted: 0,
     });
     const gone = row({ ...arrived, action: "merger_out" });
@@ -254,6 +257,7 @@ describe("merger rows", () => {
       mergedIn: 0,
       mergedOut: 0,
       income: 0,
+      rewards: 0,
       unconverted: 0,
     });
     expect(rowReturns([bare], { price: 40, currency: "USD" }).size).toBe(0);

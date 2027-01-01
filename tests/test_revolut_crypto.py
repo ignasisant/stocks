@@ -2,6 +2,7 @@
 
 import pytest
 
+from stocks.portfolio.ledger import Transaction
 from stocks.portfolio.revolut_crypto import parse_csv
 
 HEADER = "Symbol,Type,Quantity,Price,Value,Fees,Date\n"
@@ -268,3 +269,24 @@ def test_staking_moves_and_rewards_are_told_apart():
     moved, reward = result.skipped
     assert "moved in or out of staking" in moved["reason"]
     assert "reward" in reward["reason"]
+
+
+def test_a_reward_is_no_money_put_in():
+    """Coins nobody paid for are return, not a deposit; their cost basis stays."""
+    from stocks.analysis.portfolio import flow_series, injected_series
+    from stocks.portfolio.ledger import is_reward
+
+    def tx(action, quantity, price, note):
+        return Transaction("2026-01-05", "SOL-EUR", action, quantity, price, "EUR",
+                           note=note)
+
+    bought = tx("buy", 2.0, 50.0, "revolut crypto SOL net")
+    rewards = [tx("buy", 0.1, 50.0, "revolut crypto SOL reward"),
+               tx("buy", 0.1, 50.0, "coinbase reward staking income"),
+               tx("dividend", 0.0, 5.0, "revolut crypto SOL reward")]
+    assert not is_reward(bought) and all(map(is_reward, rewards))
+    book = [bought, *rewards]
+    same = lambda amount, currency, day: amount  # noqa: E731
+    assert flow_series(book, same).sum() == 100.0
+    assert injected_series(book, same).iloc[-1] == 100.0
+    assert injected_series(book, same, rewards=True).iloc[-1] == 110.0

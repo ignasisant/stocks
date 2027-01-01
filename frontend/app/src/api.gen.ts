@@ -4651,6 +4651,7 @@ export type Trade = {
   "action": string;
   "price": number;
   "quantity": number;
+  "reward": boolean;
 };
 
 export type Transaction = {
@@ -4663,6 +4664,7 @@ export type Transaction = {
   "currency": string;
   "fee": number;
   "note": string;
+  "reward": boolean;
   "amount": number | null;
   "moved": number | null;
   "basis": number | null;

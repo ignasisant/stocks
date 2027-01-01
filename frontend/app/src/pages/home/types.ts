@@ -322,6 +322,8 @@ export type Transaction = {
    * for a split or transfer (no cash) and for a date with no rate.
    */
   amount?: number | null;
+  /** A staking or learn reward, not a purchase. */
+  reward?: boolean;
 };
 
 export type Transactions = {

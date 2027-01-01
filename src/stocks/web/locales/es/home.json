@@ -91,6 +91,7 @@
   "home.estimated": "estimado",
   "home.estimated_hint": "No está en tus extractos importados: se calcula con las acciones que tenías el día antes de la fecha ex y el dividendo por acción de la empresa. Bruto, antes de retenciones, y con la fecha ex en vez del día en que llega el dinero. Importa un extracto más reciente para ver el importe cobrado.",
   "home.dividends": "dividendos",
+  "home.reward": "Recompensa",
   "home.owed_payments": "{n} pagos",
   "home.owed_show": "Ver los {n} dividendos estimados",
   "home.owed_hide": "Ocultar los dividendos estimados",
