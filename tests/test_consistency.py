@@ -266,6 +266,18 @@ def test_crypto_trades_any_day(lines):
     assert lines == []
 
 
+def test_a_crypto_series_missing_a_day_is_not_a_holiday(lines):
+    # Prod 2026-12-31: ETH-EUR, SOL-EUR and METIS-EUR fills of 12-30 flagged
+    # trade_off_calendar on every replay, a series through 12-31 with no bar
+    # for 12-30. A coin trades every day: a hole is the feed's, not a closed
+    # market, and no parser moved the fill.
+    book = [Transaction("2026-12-30", "ETH-EUR", "buy", 0.1, 2500.0, "EUR")]
+    days = pd.date_range("2026-12-01", "2026-12-31").drop(pd.Timestamp("2026-12-30"))
+    closes = {"ETH-EUR": pd.Series(2500.0, index=days)}
+    plausible_closes(closes, book, {"ETH-EUR": ("EUR", 1.0)})
+    assert lines == []
+
+
 def test_a_book_that_triples_in_a_day_is_said_once_with_its_worst_day(lines):
     days = pd.bdate_range("2025-03-03", periods=5)
     twr = pd.Series([0.01, 2.5, -0.02, 0.0], index=days[1:])
