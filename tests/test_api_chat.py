@@ -2599,15 +2599,19 @@ def test_a_window_press_that_cannot_be_charted_is_refused(
 def book(account, monkeypatch):
     """A 1,000 EUR gain booked this year, TTD 500 under its cost and WIN over
     it, priced by a Home frame rather than a download."""
+    from datetime import date
+
     import pandas as pd
 
     from stocks.analysis import portfolio
     from stocks.portfolio.ledger import Transaction, add_many
 
     account.prefs.write_text(json.dumps({**PREFS, "tax_residence": "ES"}))
+    # The first of January, never in the future and always this tax year.
+    sold = date.today().replace(month=1, day=1).isoformat()
     add_many([
         Transaction("2025-01-02", "AAPL", "buy", 10, 100.0, "EUR"),
-        Transaction("2026-03-02", "AAPL", "sell", 10, 200.0, "EUR"),
+        Transaction(sold, "AAPL", "sell", 10, 200.0, "EUR"),
         Transaction("2025-02-03", "TTD", "buy", 10, 100.0, "EUR"),
         Transaction("2025-02-03", "WIN", "buy", 10, 50.0, "EUR"),
     ], account.db)
