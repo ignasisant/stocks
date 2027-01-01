@@ -122,11 +122,17 @@ function screen(): string {
 // Every navigation announces itself as `popstate` (`router.announce`), and
 // synchronously — so this runs before the new screen's first request goes
 // out. A tab or a range switched in place keeps the screen, and its count.
+let visit = 0;
+
 if (typeof window !== "undefined") {
   let at = screen();
   window.addEventListener("popstate", () => {
     const now = screen();
-    if (now !== at) forget();
+    if (now !== at) {
+      visit += 1;
+      forget();
+      listeners.forEach((fn) => fn());
+    }
     at = now;
   });
 }
@@ -144,4 +150,10 @@ function subscribe(fn: () => void): () => void {
 
 export function useActivity(): Activity {
   return useSyncExternalStore(subscribe, current);
+}
+
+/** Which screen visit this is: goes up each time the reader moves to another
+ * screen. What they closed on the last one (`shell/Loading`) is due again. */
+export function useVisit(): number {
+  return useSyncExternalStore(subscribe, () => visit);
 }
