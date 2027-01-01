@@ -10,6 +10,7 @@ import {
   localDay,
   majorUnit,
   recentDays,
+  sellLimit,
   tradeRow,
 } from "./AddTrade";
 
@@ -220,5 +221,61 @@ describe("the day's close", () => {
       "tk-trade-use",
     );
     expect(form()).not.toContain("tk-trade-use");
+  });
+});
+
+describe("sellLimit", () => {
+  const sale = (quantity: string, date = "2026-11-18") =>
+    draft({ side: "sell", quantity, date });
+
+  it("refuses more than is held today", () => {
+    expect(sellLimit(sale("10,5"), 10, "2026-11-18")?.over).toBe(true);
+    expect(sellLimit(sale("1"), 0, "2026-11-18")?.over).toBe(true);
+  });
+  it("takes all of it, float dust included", () => {
+    expect(sellLimit(sale("0,3"), 0.1 + 0.2, "2026-11-18")?.over).toBe(false);
+  });
+  it("leaves an earlier day to the plan", () => {
+    expect(sellLimit(sale("99", "2026-11-02"), 10, "2026-11-18")).toEqual({
+      held: 10,
+      now: false,
+      over: false,
+    });
+  });
+  it("says nothing of a buy, or of a holding not read yet", () => {
+    expect(sellLimit(draft(), 10, "2026-11-18")).toBeNull();
+    expect(sellLimit(sale("99"), null, "2026-11-18")).toBeNull();
+  });
+});
+
+describe("TradeForm on a sale", () => {
+  const form = (quantity: string, held: number | null) =>
+    renderToStaticMarkup(
+      <TradeForm
+        draft={draft({ side: "sell", quantity })}
+        defaults={{ currency: "EUR", price: 300, held }}
+        today="2026-11-18"
+        ready
+        onDraft={() => {}}
+        onReview={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+  it("says what is held and offers parts of it", () => {
+    const html = form("", 40);
+    expect(html).toContain("ticker.trade_have");
+    expect(html).toContain("ticker.trade_all");
+  });
+  it("marks an oversell and holds the review back", () => {
+    const html = form("41", 40);
+    expect(html).toContain("ticker.trade_over");
+    expect(html).toContain('aria-invalid="true"');
+    expect(html).toMatch(/type="submit"[^>]*disabled/);
+  });
+  it("locks nothing while the holding is unknown", () => {
+    const html = form("41", null);
+    expect(html).not.toContain("tk-trade-held");
+    expect(html).not.toMatch(/type="submit"[^>]*disabled/);
   });
 });
