@@ -24,7 +24,16 @@ import { reportProblem } from "../../shell/report";
 import { useAccount } from "../../shell/session";
 import { Status } from "../../ui/Status";
 import { answerTicker, note, recheck, written } from "./api";
-import type { Platform, Preview, Result, Row, Staged } from "./api";
+import type {
+  Ask,
+  Meaning,
+  Outcome,
+  Platform,
+  Preview,
+  Result,
+  Row,
+  Staged,
+} from "./api";
 import { BrokerField } from "./Broker";
 import { Refused, useWrite } from "./Commit";
 import { CompanyName, Mark, useCompany } from "./Company";
@@ -39,13 +48,16 @@ import { names } from "./repairs";
 import {
   coinOf,
   confirmed,
+  costless,
   doubtsOf,
   dropped,
   formerTickers,
   merged,
+  misread,
   opened,
   positionsOf,
   repriced,
+  reread as readAgain,
   rowKey,
   rowsOf,
   spanOf,
@@ -77,6 +89,7 @@ const NEXT: At = { on: "next" };
 export function Review({
   preview: read,
   reading,
+  reread,
   platforms,
   staged,
   wipe,
@@ -89,6 +102,11 @@ export function Review({
   preview: Preview;
   /** What this review is of, for the way back to it (`kept`). */
   reading: string;
+  /** The same file read again, with what the reader said its words mean. */
+  reread: (
+    said: Record<string, Meaning>,
+    recipe: Preview["recipe"],
+  ) => Promise<Outcome<Preview>>;
   platforms: Platform[];
   staged: Staged;
   wipe: WipeChoice;
@@ -105,13 +123,16 @@ export function Review({
   const t = useT();
   const vocab = useVocabulary();
   const me = useAccount();
-  const [left] = useState(() => reviewOf(reading));
+  const [left] = useState(() => reviewOf(reading, read));
   const [state, setState] = useState<State>(() => left?.state ?? opened(read));
   const doubts = useMemo(() => doubtsOf(state), [state]);
   // How many there were, so "2 of 3" counts up while the list runs down.
   const [total, setTotal] = useState(left?.total ?? doubts.length);
   useEffect(() => setTotal((n) => Math.max(n, doubts.length)), [doubts.length]);
-  useEffect(() => keepReview(reading, state, total), [reading, state, total]);
+  useEffect(
+    () => keepReview(reading, read, state, total),
+    [reading, read, state, total],
+  );
   const [at, setAt] = useState<At>(NEXT);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -148,6 +169,23 @@ export function Review({
     }
   };
 
+  /** A word of the statement explained: the file is read again with it. */
+  const tell = async (ask: Ask, meaning: Meaning) => {
+    note("doubt", `word:${meaning}`, batch.digest);
+    const said = { ...state.said, [ask.word]: meaning };
+    setBusy(true);
+    setProblem(null);
+    try {
+      const outcome = await reread(said, batch.recipe);
+      if (outcome.ok) settle(readAgain(state, outcome.value, said));
+      else setProblem(t("import.rv_recheck_failed"));
+    } catch {
+      setProblem(t("import.rv_recheck_failed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const leave = (rows: Row[]) => {
     note("doubt", "left_out", batch.digest);
     // A refused row held nothing up; one that was going in may have.
@@ -155,7 +193,8 @@ export function Review({
     if (rows.every((row) => refused.has(rowKey(row)))) settle(dropped(state, rows));
     else
       void change(rows.reduce(without, rowsOf(batch)), {
-        ...state,
+        // What it cost was never in the file: leaving it out faults no reading.
+        ...(rows.every(costless) ? state : misread(state)),
         out: [...state.out, ...rows],
       });
   };
@@ -173,7 +212,8 @@ export function Review({
   const save = (row: Row, from: Row | null) => {
     note("edited", from ? "row" : "new", batch.digest);
     const rest = from ? without(rowsOf(batch), from) : rowsOf(batch);
-    void change([...rest, row]);
+    // One added is one the file never had; one changed is one it was misread in.
+    void change([...rest, row], from && !costless(from) ? misread(state) : state);
   };
 
   const discard = () => go({ on: "discard", back: at });
@@ -233,7 +273,7 @@ export function Review({
           n: vocab.num(n, 0),
           total: vocab.num(Math.max(total, doubts.length), 0),
         })}
-        onAnswer={{ change, edit, leave, rename, settle, go }}
+        onAnswer={{ change, edit, leave, rename, settle, tell, go }}
         onDiscard={discard}
         platforms={platforms}
         problem={problem}
@@ -560,8 +600,9 @@ function Under({
 
 /** What tells one question from the next, for the screen to start over. */
 function keyOf(doubt: Doubt): string {
+  if (doubt.kind === "word") return `word:${doubt.ask.word}`;
   if (doubt.kind === "sold") return `sold:${doubt.ticker}`;
-  if (doubt.kind === "price" || doubt.kind === "refused")
+  if (doubt.kind === "price" || doubt.kind === "cost" || doubt.kind === "refused")
     return `${doubt.kind}:${rowKey(doubt.row)}`;
   return doubt.kind;
 }
@@ -572,6 +613,7 @@ type Answers = {
   leave: (rows: Row[]) => void;
   rename: (fix: Fix) => void;
   settle: (next: State) => void;
+  tell: (ask: Ask, meaning: Meaning) => Promise<void>;
   go: (to: At) => void;
 };
 
@@ -603,7 +645,7 @@ function Question({
   const about =
     doubt.kind === "sold"
       ? doubt.ticker
-      : doubt.kind === "price" || doubt.kind === "refused"
+      : doubt.kind === "price" || doubt.kind === "cost" || doubt.kind === "refused"
         ? doubt.row.ticker
         : "";
   const company = useCompany(about);
@@ -629,6 +671,35 @@ function Question({
       )}
     </Step>
   );
+
+  if (doubt.kind === "word") {
+    const { ask } = doubt;
+    return frame(
+      t("import.rv_word_q", { word: ask.word }),
+      vocab.tn(ask.date ? "import.rv_word_lede" : "import.rv_word_undated", ask.rows, {
+        what: `${vocab.shares(ask.quantity)} ${ask.asset}`,
+        date: ask.date ? calendarDay(ask.date) : "",
+      }),
+      <Choices>
+        {ask.options.map((meaning) => (
+          <Choice
+            key={meaning}
+            onClick={() => void onAnswer.tell(ask, meaning)}
+            sub={t(`import.rv_word_${meaning}_sub`)}
+            title={t(`import.rv_word_${meaning}`)}
+          />
+        ))}
+        <Choice
+          onClick={() => {
+            note("doubt", "word:unsure", batch.digest);
+            onAnswer.settle({ ...state, unknown: [...state.unknown, ask.word] });
+          }}
+          sub={t("import.rv_word_unsure_sub")}
+          title={t("import.rv_unsure")}
+        />
+      </Choices>,
+    );
+  }
 
   if (doubt.kind === "tickers") {
     const askable = doubt.codes.filter((code) =>
@@ -729,6 +800,38 @@ function Question({
             type="button"
           >
             {t("import.rv_sold_leave_all", { n: vocab.num(others.length, 0) })}
+          </button>
+        )}
+      </>,
+    );
+  }
+
+  if (doubt.kind === "cost") {
+    const { row, others } = doubt;
+    return frame(
+      t("import.rv_cost_q", { company }),
+      t("import.rv_cost_lede"),
+      <>
+        <Said row={row} />
+        <Choices>
+          <Choice
+            onClick={() => onAnswer.edit(row)}
+            sub={t("import.rv_cost_add_sub")}
+            title={t("import.rv_cost_add")}
+          />
+          <Choice
+            onClick={() => onAnswer.leave([row])}
+            sub={t("import.rv_refused_leave_sub")}
+            title={t("import.rv_unsure")}
+          />
+        </Choices>
+        {others.length > 1 && (
+          <button
+            className="ims-quiet"
+            onClick={() => onAnswer.leave(others)}
+            type="button"
+          >
+            {t("import.rv_cost_leave_all", { n: vocab.num(others.length, 0) })}
           </button>
         )}
       </>,

@@ -18,7 +18,7 @@ from collections.abc import Iterable
 
 from stocks.i18n import has
 from stocks.i18n import translate as _t
-from stocks.portfolio import degiro, ibkr, ibkr_cells, trade_republic
+from stocks.portfolio import degiro, formats, ibkr, ibkr_cells, trade_republic
 from stocks.portfolio.validate import SPLIT_BOOKED
 
 
@@ -53,6 +53,7 @@ SKIP_REASONS: dict[str, tuple[str, bool]] = {
     "currency conversion — not position-affecting": ("import.skip_fx", False),
     "fee row — add manually if you want it in cost basis": ("import.skip_fee", False),
     "unrecognised type — not imported": ("import.skip_unknown", False),
+    formats.SET_ASIDE: ("import.skip_set_aside", False),
     "not a stock/ETF trade": ("import.skip_not_stock", False),
     "moved in or out of staking — the same coins, no acquisition and no "
     "disposal; nothing to import": ("import.skip_staking", False),

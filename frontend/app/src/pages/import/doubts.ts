@@ -14,13 +14,14 @@
  * refused sale good and one taken out can break another.
  */
 
-import type { Issue, Preview, Row } from "./api";
+import type { Ask, Issue, Meaning, Preview, Row } from "./api";
 import { soldAll } from "../../ui/dust";
 import { inDoubt } from "./fixes";
 
 const PRICE = "validate.price_doubt";
 const OVERSOLD = "validate.oversell";
 const TICKER = "validate.ticker_doubt";
+const NO_COST = "validate.no_cost";
 
 /** Past this many refused rows the file is misread whole, or carries a kind of
  *  row nothing here reads: one screen lists them, not a screen each. */
@@ -38,11 +39,16 @@ export type Review = {
   broker: string;
   /** Write the rows the book already holds too. */
   keep: boolean;
+  /** What the reader said the statement's words mean, and those they could not. */
+  said: Record<string, Meaning>;
+  unknown: string[];
 };
 
 export type Doubt =
+  | { kind: "word"; ask: Ask }
   | { kind: "tickers"; codes: string[] }
   | { kind: "sold"; ticker: string; rows: Row[]; selling: number; held: number }
+  | { kind: "cost"; row: Row; others: Row[] }
   | { kind: "price"; row: Row; close: number; fixed: number | null }
   | { kind: "refused"; row: Row }
   | { kind: "refusals"; rows: Row[] }
@@ -56,6 +62,8 @@ export const opened = (batch: Preview): Review => ({
   placed: false,
   broker: "",
   keep: false,
+  said: {},
+  unknown: [],
 });
 
 /** A row by what it says: the same row read again is the same row. */
@@ -73,6 +81,9 @@ export const rowKey = (row: Row): string =>
 
 const find = (row: Row, key: string): Issue | undefined =>
   row.issues.find((issue) => issue.key === key);
+
+/** It arrived, and the statement does not say what it had cost. */
+export const costless = (row: Row): boolean => find(row, NO_COST) !== undefined;
 
 const byDate = (a: Row, b: Row) => a.date.localeCompare(b.date);
 
@@ -95,6 +106,9 @@ const asNumber = (value: unknown): number | null => {
 export function doubtsOf(review: Review): Doubt[] {
   const { batch, sure } = review;
   const doubts: Doubt[] = [];
+  // First: its answer reads the file again, and every other doubt with it.
+  for (const ask of batch.asks ?? [])
+    if (!review.unknown.includes(ask.word)) doubts.push({ kind: "word", ask });
   if (batch.doubted?.length) doubts.push({ kind: "tickers", codes: batch.doubted });
 
   // One question a company, whose missing purchase is one however many sales
@@ -124,6 +138,11 @@ export function doubtsOf(review: Review): Doubt[] {
     if (!issue || close === null || sure.includes(rowKey(row))) continue;
     doubts.push({ kind: "price", row, close, fixed: asNumber(issue.params.fixed) });
   }
+  // Shares that came in with no cost: at 0 all they are worth is a gain. A
+  // parser's are its own business; these are here on the reader's word.
+  const free = batch.platform === "llm" ? batch.importable.filter(costless) : [];
+  for (const row of free)
+    if (!row.duplicate || review.keep) doubts.push({ kind: "cost", row, others: free });
   if (refused.length > MANY) doubts.push({ kind: "refusals", rows: refused });
   else doubts.push(...refused.map((row): Doubt => ({ kind: "refused", row })));
   if (batch.unlisted?.length && !review.placed)
@@ -133,6 +152,22 @@ export function doubtsOf(review: Review): Doubt[] {
     doubts.push({ kind: "broker" });
   return doubts;
 }
+
+/** The file read again with a word explained: every other doubt starts over. */
+export const reread = (
+  review: Review,
+  batch: Preview,
+  said: Record<string, Meaning>,
+): Review => ({ ...opened(batch), said, unknown: review.unknown });
+
+/** A row was put right by hand, so the reading that gave it is not one to keep. */
+export const misread = (review: Review): Review => ({
+  ...review,
+  batch: {
+    ...review.batch,
+    recipe: review.batch.recipe && { ...review.batch.recipe, wrong: true },
+  },
+});
 
 /** Leave refused rows out: nothing leaned on them, so nothing is asked again. */
 export function dropped(review: Review, rows: Row[]): Review {
@@ -169,7 +204,7 @@ export function repriced(review: Review, row: Row, price: number): Review {
   const at = review.batch.importable.findIndex((r) => rowKey(r) === rowKey(row));
   if (at < 0) return review;
   const importable = review.batch.importable.map((r, i) => (i === at ? next : r));
-  return { ...review, batch: { ...review.batch, importable } };
+  return misread({ ...review, batch: { ...review.batch, importable } });
 }
 
 /**
@@ -201,6 +236,9 @@ export function merged(before: Preview, after: Preview): Preview {
     unavailable: before.unavailable,
     skipped: before.skipped,
     columns: before.columns,
+    asks: before.asks,
+    recipe: before.recipe,
+    recalled: before.recalled,
     // Only the file knows its totals: what was off stays off for the names
     // the correction did not touch. That it added up is not said again.
     settled: unsettled.length > 0 ? false : null,

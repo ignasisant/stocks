@@ -49,7 +49,14 @@ from typing import TYPE_CHECKING
 from stocks import llm, obs
 from stocks.data import crypto, named_funds
 from stocks.llm import structured
-from stocks.portfolio import instruments, lexicon, pdf_table, platforms, upload_guard
+from stocks.portfolio import (
+    formats,
+    instruments,
+    lexicon,
+    pdf_table,
+    platforms,
+    upload_guard,
+)
 from stocks.portfolio.ledger import ACTIONS, RETURN_OF_CAPITAL, Transaction
 from stocks.portfolio.statement import ParseResult
 
@@ -157,6 +164,13 @@ class Extraction:
     label: str = ""
     # A holdings snapshot's lines (`holdings_rows`): what is held, undated.
     holdings: tuple[dict, ...] = ()
+    # The reading itself (`formats.recipe`), to apply again with an answer in
+    # it or to keep; None for text the model extracted, which has no columns.
+    recipe: dict | None = None
+    # The words only the reader can explain, and whether the reading came from
+    # an earlier statement of the same format.
+    asks: tuple[formats.Ask, ...] = ()
+    recalled: bool = False
 
 
 # --------------------------------------------------------------- file to grid
@@ -1400,6 +1414,53 @@ def _sentence_parts(text: str, decimal: str, thousands: str
             lexicon.currency_of(ccy) or (ccy.upper() if len(ccy) == 3 else ""))
 
 
+UNREAD_ACTION = "action not recognised"
+
+# The reader's answers as ledger actions; "ignore" is none of them.
+_SAID = {"buy": "buy", "sell": "sell", "dividend": "dividend", "reward": "dividend",
+         "in": "transfer_in", "out": "transfer_out"}
+
+
+def _asks(grid: list[list[str]], mapping: dict, result: ParseResult
+          ) -> tuple[formats.Ask, ...]:
+    """The action words nobody could read, on rows that look like they moved
+    shares: they name a security and how many. A deposit names neither."""
+    cols = mapping["columns"]
+    if cols.get("action") is None or mapping.get("sentence"):
+        return ()
+
+    def cell(row: list[str], name: str) -> str:
+        i = cols.get(name)
+        return row[i].strip() if i is not None and i < len(row) else ""
+
+    def figure(row: list[str], name: str) -> float:
+        return abs(_number(cell(row, name), mapping["decimal"], mapping["thousands"])
+                   or 0.0)
+
+    found: dict[str, formats.Ask] = {}
+    for skip in result.skipped:
+        if skip.get("reason") != UNREAD_ACTION or not 0 < skip["row"] <= len(grid):
+            continue
+        row = grid[skip["row"] - 1]
+        ticker, quantity = " ".join(cell(row, "ticker").split()), figure(row, "quantity")
+        if (not quantity or not any(c.isalnum() for c in ticker)
+                or ticker.upper() in crypto.FIAT or crypto.is_currency_pair(ticker)):
+            continue
+        word = formats.flat(skip["type"])
+        if (seen := found.get(word)) is not None:
+            found[word] = replace(seen, rows=seen.rows + 1)
+            continue
+        paid = figure(row, "price") or figure(row, "amount")
+        found[word] = formats.Ask(
+            skip["type"], 1,
+            ("buy", "sell", "in", "out", "dividend", "ignore") if paid
+            else ("in", "out", "ignore"),
+            _date(cell(row, "date"), mapping["date_format"],
+                  mapping.get("dayfirst")) or "",
+            ticker, quantity)
+    return formats.ranked(list(found.values()))
+
+
 def apply_mapping(grid: list[list[str]], mapping: dict) -> ParseResult:
     """Turn every data row into a Transaction using the mapping. No LLM here."""
     result = ParseResult()
@@ -1411,6 +1472,7 @@ def apply_mapping(grid: list[list[str]], mapping: dict) -> ParseResult:
     sniffed = _sniff_currency(grid, mapping)
     default_currency = sniffed or "USD"
     actions = mapping["action_map"]
+    meant = mapping.get("said") or {}  # the reader's own word for each type
     phrases = _action_phrases(actions)
     decimal, thousands = mapping["decimal"], mapping["thousands"]
     debit, credit = mapping.get("debit"), mapping.get("credit")
@@ -1487,10 +1549,15 @@ def apply_mapping(grid: list[list[str]], mapping: dict) -> ParseResult:
             action = "buy" if amount < 0 else "sell"
         else:
             action = "buy"
+        if answer := meant.get(formats.flat(raw_action)):
+            action = _SAID.get(answer, "")
+            if not action:
+                result.skipped.append({
+                    "row": lineno, "type": raw_action, "reason": formats.SET_ASIDE})
+                continue
         if not action:
             result.skipped.append({
-                "row": lineno, "type": raw_action or "?",
-                "reason": "action not recognised",
+                "row": lineno, "type": raw_action or "?", "reason": UNREAD_ACTION,
             })
             continue
 
@@ -2151,37 +2218,43 @@ def _resolve_holdings(found: Extraction, provider: Provider,
     return replace(found, holdings=tuple(held))
 
 
-def _resolve_symbols(result: ParseResult, provider: Provider,
-                     api_key: str) -> None:
+def _resolve_symbols(result: ParseResult, provider: Provider | None, api_key: str,
+                     told: dict[str, str] | None = None) -> dict[str, str]:
     """Rewrite every row's label into its ticker, in one extra call.
 
     Runs on the finished ParseResult rather than per row so a nine-page
     statement asks about its five holdings once. A label the model won't name
     is left as the document wrote it: validate.py then rejects that row by
     name, which is what puts it in front of the user.
+
+    `told` are the names already settled for this file, which are not asked
+    again; what it answers is those and the new ones.
     """
+    told = dict(told or {})
     if not result.transactions:
-        return
+        return told
+    # A pair is already the ticker the app prices with; asking the model to
+    # "resolve" BTC-EUR invites it to answer with a company.
+    labels = [] if provider is None else [
+        tx.ticker for tx in result.transactions
+        if not crypto.is_crypto(tx.ticker) and tx.ticker not in told]
 
     def ask(system: str, content: str) -> str:
         # One retry, because this call arrives right behind the extraction
         # calls and the free chain's limits are per-minute: losing it costs
         # every row in the file, which is far worse than a few seconds' wait.
+        assert provider is not None  # no labels without one
         try:
             return _send(provider, api_key, system, content)
         except ProviderUnavailable:
             time.sleep(RESOLVE_RETRY_SECONDS)
             return _send(provider, api_key, system, content)
 
-    # A pair is already the ticker the app prices with; asking the model to
-    # "resolve" BTC-EUR invites it to answer with a company.
-    labels = [tx.ticker for tx in result.transactions
-              if not crypto.is_crypto(tx.ticker)]
-    if not labels:
-        return
     try:
-        with _replying(provider):
-            mapping = instruments.resolve(labels, provider, api_key, ask=ask)
+        if labels and provider is not None:
+            with _replying(provider):
+                named = instruments.resolve(labels, provider, api_key, ask=ask)
+            told.update({label: name for label, name in named.items() if name})
     except ProviderUnavailable as exc:
         # Nothing is guessed at — but every unresolved row is about to be
         # rejected as a "malformed ticker", which reads as a broken statement
@@ -2190,14 +2263,14 @@ def _resolve_symbols(result: ParseResult, provider: Provider,
             "row": 0, "type": "file",
             "reason": f"symbols could not be looked up: {exc}",
         })
-        return
     for tx in result.transactions:
-        if ticker := mapping.get(tx.ticker):
+        if ticker := told.get(tx.ticker):
             if " " in tx.ticker.strip():
                 # The company's own words: what the right line is searched by
                 # when the prices say the model named another one.
                 result.names.setdefault(ticker, tx.ticker)
             tx.ticker = ticker
+    return told
 
 
 # ------------------------------------------------------------------ entry
@@ -2330,7 +2403,7 @@ def _with_guess(mapping: dict, guess: dict) -> dict:
 
 def extract(filename: str, data: bytes, provider: Provider | None,
             api_key: str = "", mapping: dict | None = None,
-            fiat: str = "") -> Extraction:
+            fiat: str = "", using: formats.Using | None = None) -> Extraction:
     """Read one unrecognised export, by whichever route its format needs.
 
     `mapping` is one the reader corrected (`Extraction.mapping`, edited): it
@@ -2342,14 +2415,31 @@ def extract(filename: str, data: bytes, provider: Provider | None,
     With no provider at all the file is still read, from its headers and
     cells (`guess_mapping`) — a PDF's table included. The model is what reads
     the files the guess cannot, never what the guess has to wait for.
+
+    `using` is what the read starts out knowing: the reader's answers about
+    this file, and the formats they imported before (`formats`). Either way
+    the columns are not asked of the model again.
     """
     pdf = _is_pdf(filename, data)
     if mapping is not None and not pdf:
         return _remap(filename, data, provider, api_key, mapping)
+    from stocks.portfolio import crypto_map
+
+    using = using or formats.Using()
     grid = _safe_grid(filename, data)
+    said = formats.answers(using.said)
     if len(grid) >= 2:
-        found = ((_crypto_pdf(data, provider, api_key, fiat) if pdf else None)
-                 or _crypto(grid, provider, api_key, fiat) or _holdings(grid))
+        if not pdf and (hit := using.recipe or formats.find(grid, using.known)):
+            said = {**formats.answers(hit.get("said")), **said}
+            if hit.get("route") == formats.COLUMNS and (
+                    using.recipe is not None or crypto_map.preset_spec(grid) is None):
+                found = _recalled(grid, hit, said, provider, api_key,
+                                  again=using.recipe is not None)
+                if found is not None:
+                    return found
+        found = ((_crypto_pdf(data, provider, api_key, fiat, using) if pdf else None)
+                 or _crypto(grid, provider, api_key, fiat, using=using)
+                 or _holdings(grid))
         if found is not None:
             return found
 
@@ -2378,12 +2468,15 @@ def extract(filename: str, data: bytes, provider: Provider | None,
         # No model to ask, or the model already read this PDF and found
         # nothing: the table on its pages is the last word.
         result, guess = _guessed(grid)
-        if result.transactions:
+        asked = not pdf and guess is not None and _asks(grid, guess, result)
+        if result.transactions or asked:
             obs.event("import.llm_map.guessed", rows=len(result.transactions),
                       pdf=pdf, model=provider is not None)
+            if not pdf:
+                return _read_with(grid, guess, result, provider, api_key)
             if provider is not None:
                 _resolve_symbols(result, provider, api_key)
-            return Extraction(result, KIND_TRADES, mapping=None if pdf else guess,
+            return Extraction(result, KIND_TRADES,
                               columns=columns(grid, guess["header_row"]) if guess else ())
         if model_pdf is not None:
             return model_pdf
@@ -2401,6 +2494,8 @@ def extract(filename: str, data: bytes, provider: Provider | None,
     # file, and when its mapping turns out to convert nothing — three
     # failures that would otherwise end the import.
     guess = guess_mapping(grid)
+    if guess:
+        guess["said"] = said
 
     down = ""
     try:
@@ -2416,6 +2511,8 @@ def extract(filename: str, data: bytes, provider: Provider | None,
             # book every sale as a buy. With no guess to take over, a mapping
             # with no action column stands (a buys-only or signed file).
             mapping = guess
+    if mapping:
+        mapping["said"] = said
     result = apply_mapping(grid, mapping) if mapping else ParseResult()
     used = mapping
     if not result.transactions and guess and guess != mapping:
@@ -2426,7 +2523,7 @@ def extract(filename: str, data: bytes, provider: Provider | None,
                       ("no_mapping" if mapping is None else "no_rows"))
             result, used = rescued, guess
 
-    if not result.transactions:
+    if not result.transactions and not (used and _asks(grid, used, result)):
         if down:
             return Extraction(ParseResult(skipped=[{
                 "row": 0, "type": "file",
@@ -2441,12 +2538,72 @@ def extract(filename: str, data: bytes, provider: Provider | None,
                 "reason": "the columns could not be matched to date/symbol/action",
             }]))
 
-    _resolve_symbols(result, provider, api_key)
+    return _read_with(grid, used, result, provider, api_key)
+
+
+def _read_with(grid: list[list[str]], mapping: dict | None, result: ParseResult,
+               provider: Provider | None, api_key: str, *,
+               told: dict[str, str] | None = None, recalled: bool = False) -> Extraction:
+    """The rows a column mapping gave, named, with the reading they came from."""
+    names = _resolve_symbols(result, provider, api_key, told)
+    kind = KIND_TRADES if result.transactions else KIND_NONE
+    if mapping is None:
+        return Extraction(result, kind)
+    head = grid[mapping["header_row"]]
+    how = {k: v for k, v in mapping.items() if k != "said"}
+    if how.get("dayfirst") is None:
+        # Which of 03/04 is the month: told by this file's other dates, and
+        # remembered for the one that has no date to tell it by.
+        how["dayfirst"] = _dates_say(grid, mapping)
     return Extraction(
-        result, KIND_TRADES if result.transactions else KIND_NONE,
-        mapping=used,
-        columns=columns(grid, used["header_row"]) if used else (),
-    )
+        result, kind, mapping=mapping, columns=columns(grid, mapping["header_row"]),
+        recipe=formats.recipe(formats.COLUMNS, how, head, mapping.get("said") or {},
+                              names=names),
+        asks=_asks(grid, mapping, result), recalled=recalled)
+
+
+def _dates_say(grid: list[list[str]], mapping: dict) -> bool | None:
+    i = mapping["columns"]["date"]
+    return _day_order([r[i] for r in grid[mapping["header_row"] + 1:] if i < len(r)])
+
+
+def _recalled(grid: list[list[str]], recipe: dict, said: dict[str, str],
+              provider: Provider | None, api_key: str, *, again: bool
+              ) -> Extraction | None:
+    """The file read by a reading worked out before, or None to read it anew.
+
+    `again` is this same file's own reading, with the reader's answer in it.
+    A remembered one has to fit: the header is the same, and still a figure
+    written the other way round, or a word that was never explained, says this
+    is not quite that format, and then the model reads it.
+    """
+    how = recipe["how"] if isinstance(recipe.get("how"), dict) else {}
+    mapping = _mapping_from(how, grid)
+    if mapping is None:
+        return None
+    mapping["said"] = said
+    if not again:
+        shown = _data_rows(grid, mapping["header_row"], _SNIFF_ROWS)
+        decimal, thousands = _sniff_separators(
+            shown, [mapping["columns"][f] for f in ("price", "amount", "quantity", "fee")]
+            + [mapping["debit"], mapping["credit"]])
+        if thousands and decimal != mapping["decimal"]:
+            return None
+        order = _dates_say(grid, mapping)
+        if order is not None:
+            mapping["dayfirst"] = order
+    result = apply_mapping(grid, mapping)
+    if not again and (not result.transactions or _asks(grid, mapping, result)
+                      or any(str(s.get("reason", "")).startswith("unreadable date")
+                             for s in result.skipped)):
+        return None
+    names = recipe.get("names")
+    told = {k: v for k, v in names.items() if isinstance(k, str) and isinstance(v, str)
+            } if isinstance(names, dict) else None
+    obs.event("import.format.again" if again else "import.format.recalled",
+              route=formats.COLUMNS, rows=len(result.transactions), said=len(said))
+    return _read_with(grid, mapping, result, provider, api_key, told=told,
+                      recalled=not again)
 
 
 def _as_text(data: bytes, provider: Provider, api_key: str) -> Extraction | None:
@@ -2468,7 +2625,7 @@ def _as_text(data: bytes, provider: Provider, api_key: str) -> Extraction | None
 
 
 def _crypto_pdf(data: bytes, provider: Provider | None, api_key: str,
-                fiat: str) -> Extraction | None:
+                fiat: str, using: formats.Using | None = None) -> Extraction | None:
     """A crypto statement's PDF read by its table, or None.
 
     The pages as rows of cells start with the statement's summary, so a model
@@ -2481,11 +2638,13 @@ def _crypto_pdf(data: bytes, provider: Provider | None, api_key: str,
         return None
     if found is None:
         return None
-    return _crypto(found.grid, provider, api_key, fiat, before=found.before)
+    return _crypto(found.grid, provider, api_key, fiat, before=found.before,
+                   using=using)
 
 
 def _crypto(grid: list[list[str]], provider: Provider | None, api_key: str,
-            fiat: str, before: list[list[str]] | None = None) -> Extraction | None:
+            fiat: str, before: list[list[str]] | None = None,
+            using: formats.Using | None = None) -> Extraction | None:
     """The file read as a crypto export (crypto_map), or None to read it as shares.
 
     A header we know is read with no model at all. Otherwise the model is
@@ -2494,12 +2653,26 @@ def _crypto(grid: list[list[str]], provider: Provider | None, api_key: str,
     or one that is down all leave the file to the share mapping, as before.
     `before` is what a PDF prints above the table: the totals its rows are
     held to, and read again when they miss (`crypto_map.settle`).
+    `using` is as in `extract`.
     """
     from stocks.portfolio import crypto_map
 
     if len(grid) < 2:
         return None
+    using = using or formats.Using()
+    said = formats.answers(using.said)
+    hit = using.recipe or formats.find(grid, using.known)
+    if hit is not None:
+        said = {**formats.answers(hit.get("said")), **said}
     spec, via = crypto_map.preset_spec(grid), "preset"
+    # A header the app knows is read by what the app knows of it, not by what
+    # it once had to work out.
+    if (hit is not None and hit.get("route") == formats.CRYPTO
+            and (spec is None or using.recipe is not None)):
+        found = _crypto_recalled(grid, hit, said, provider, api_key, fiat, before,
+                                 again=using.recipe is not None)
+        if found is not None:
+            return found
     if spec is None:
         if provider is None or not crypto_map.looks_crypto([*(before or []), *grid]):
             return None
@@ -2510,16 +2683,60 @@ def _crypto(grid: list[list[str]], provider: Provider | None, api_key: str,
             return None
         if spec is None:
             return None
+    return _crypto_read(grid, spec, said, provider, api_key, fiat, via)
+
+
+def _crypto_read(grid: list[list[str]], spec, said: dict[str, str],
+                 provider: Provider | None, api_key: str, fiat: str, via: str,
+                 ) -> Extraction | None:
+    from stocks.portfolio import crypto_map
+
+    spec = crypto_map.answered(spec, said)
     if spec.stated:
         spec = crypto_map.settle(grid, spec, provider, api_key)
     result = crypto_map.apply(grid, spec, fiat_hint=fiat)
+    asks = crypto_map.asks(grid, spec, result)
     obs.event("import.crypto.read", via=via, layout=spec.layout,
               exchange=spec.exchange or "unknown",
               rows=len(result.transactions), skipped=len(result.skipped))
-    if not result.transactions and via == "model":
+    if not result.transactions and via == "model" and not asks:
         return None
     return Extraction(result, KIND_TRADES if result.transactions else KIND_NONE,
-                      label=crypto_map.label(spec.exchange))
+                      label=crypto_map.label(spec.exchange),
+                      recipe=crypto_map.recipe(grid, spec, said), asks=asks,
+                      recalled=via == "recalled")
+
+
+def _crypto_recalled(grid: list[list[str]], recipe: dict, said: dict[str, str],
+                     provider: Provider | None, api_key: str, fiat: str,
+                     before: list[list[str]] | None, *, again: bool
+                     ) -> Extraction | None:
+    """`_recalled` for a crypto export. A statement's totals are its own, so a
+    remembered reading of a PDF still asks the model for those, and does
+    without when it is down."""
+    from stocks.portfolio import crypto_map
+
+    if not isinstance(recipe.get("how"), dict):
+        return None
+    spec = crypto_map.recalled(recipe, grid)
+    if spec is None:
+        return None
+    if again:
+        # No model: its second opinion was heard before the reader was asked.
+        return _crypto_read(grid, spec, said, None, "", fiat, "again")
+    if before and provider is not None:
+        try:
+            told = crypto_map.map_crypto(provider, api_key, grid, before)
+        except ProviderUnavailable:
+            told = None
+        if told is not None:
+            spec = replace(spec, stated=told.stated, opening=told.opening)
+    found = _crypto_read(grid, spec, said, provider, api_key, fiat, "recalled")
+    if found is None or not found.result.transactions or found.asks:
+        return None
+    obs.event("import.format.recalled", route=formats.CRYPTO,
+              rows=len(found.result.transactions), said=len(said))
+    return found
 
 
 def preset_read(filename: str, data: bytes, fiat: str = "") -> Extraction | None:

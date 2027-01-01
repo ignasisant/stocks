@@ -229,6 +229,7 @@ _ABOUT = {
     "shares.json": "the answers you shared by link",
     "alerts_state.json": "which of your alerts already fired, and when",
     "grants.json": "who you let read your portfolio, and what each may see",
+    "import_formats.json": "how your statements' formats are read (no trades in it)",
 }
 
 
@@ -242,6 +243,7 @@ def bundled(paths: UserPaths) -> dict[str, Path]:
         paths.watchlist, paths.prefs, paths.chat, paths.learnings, paths.journal,
         paths.action, paths.verdicts, paths.last_import, paths.bank, paths.devices,
         paths.push_log, paths.shares, paths.alerts_state, paths.grants,
+        paths.import_formats,
     )
     return {path.name: path for path in files}
 

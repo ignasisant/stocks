@@ -20,6 +20,7 @@ export function ReadAs({
   platforms,
   override,
   onChange,
+  onFresh,
   onReplace,
 }: {
   preview: Preview;
@@ -27,6 +28,8 @@ export function ReadAs({
   /** The platform the reader forced, "" when the file was left to say. */
   override: string;
   onChange: (key: string) => void;
+  /** Read it as new, not as the last one with these columns was. */
+  onFresh: () => void;
   /** Open the file dialog for another statement. */
   onReplace: () => void;
 }) {
@@ -43,7 +46,12 @@ export function ReadAs({
           {/* A holdings report has no columns to check: its rows are dated below. */}
           {preview.kind !== "positions" && (
             <p className="im-readas-line">
-              <strong>{t("import.read_ai_title")}</strong> {t("import.read_ai_body")}
+              <strong>
+                {t(
+                  preview.recalled ? "import.read_known_title" : "import.read_ai_title",
+                )}
+              </strong>{" "}
+              {t(preview.recalled ? "import.read_known_body" : "import.read_ai_body")}
             </p>
           )}
           {columns.length > 0 && (
@@ -61,6 +69,18 @@ export function ReadAs({
             </ul>
           )}
           <div className="im-readas-actions">
+            {preview.recalled && (
+              <button
+                className="im-btn im-btn-outline"
+                onClick={() => {
+                  note("override", "recalled>fresh", preview.digest);
+                  onFresh();
+                }}
+                type="button"
+              >
+                {t("import.read_fresh")}
+              </button>
+            )}
             <button
               className="im-btn im-btn-outline"
               onClick={() => {

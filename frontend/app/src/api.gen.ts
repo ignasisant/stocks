@@ -691,6 +691,13 @@ export type Commit = {
   "content"?: string;
   "surface"?: "import" | "paste";
   "wipe"?: boolean;
+  "said"?: {
+    [key: string]: "buy" | "sell" | "dividend" | "reward" | "in" | "out" | "ignore";
+  };
+  "recipe"?: {
+    [key: string]: unknown;
+  } | null;
+  "fresh"?: boolean;
   "rows"?: StatementRow[] | null;
   "held"?: StatementRow[];
   "keep_duplicates"?: boolean;
@@ -1889,6 +1896,15 @@ export type ImpliedVol = {
   "week_ago": number | null;
 };
 
+export type ImportAsk = {
+  "word": string;
+  "rows": number;
+  "options": ("buy" | "sell" | "dividend" | "reward" | "in" | "out" | "ignore")[];
+  "date": string;
+  "asset": string;
+  "quantity": number;
+};
+
 export type ImportBroker = {
   "key": string;
   "label": string;
@@ -1956,6 +1972,11 @@ export type ImportPreview = {
   "brokers": ImportBroker[];
   "holdings": ImportHolding[];
   "columns": ImportColumn[];
+  "asks": ImportAsk[];
+  "recipe": {
+    [key: string]: unknown;
+  } | null;
+  "recalled": boolean;
   "new_positions": string[];
   "replaces": string[];
   "base": string;
@@ -4772,6 +4793,13 @@ export type Upload = {
   "content": string;
   "surface"?: "import" | "paste";
   "wipe"?: boolean;
+  "said"?: {
+    [key: string]: "buy" | "sell" | "dividend" | "reward" | "in" | "out" | "ignore";
+  };
+  "recipe"?: {
+    [key: string]: unknown;
+  } | null;
+  "fresh"?: boolean;
 };
 
 export type UrlSource = {
