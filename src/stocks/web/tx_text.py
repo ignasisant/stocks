@@ -18,7 +18,14 @@ from collections.abc import Iterable
 
 from stocks.i18n import has
 from stocks.i18n import translate as _t
-from stocks.portfolio import degiro, formats, ibkr, ibkr_cells, trade_republic
+from stocks.portfolio import (
+    degiro,
+    formats,
+    ibkr,
+    ibkr_cells,
+    revolut,
+    trade_republic,
+)
 from stocks.portfolio.validate import SPLIT_BOOKED
 
 
@@ -88,10 +95,8 @@ SKIP_REASONS: dict[str, tuple[str, bool]] = {
         True,
     ),
     SPLIT_BOOKED: ("import.skip_split_booked", False),
-    "dividend tax correction — arrives in +/- pairs, review manually": (
-        "import.skip_div_tax",
-        True,
-    ),
+    revolut.DIV_TAX: ("import.skip_div_tax", True),
+    revolut.DIV_TAX_PAIRED: ("import.skip_div_tax_paired", False),
     "result adjustment — review manually": ("import.skip_adjustment", True),
     "reward — an acquisition at market value (taxable income in Spain); add "
     "manually as a buy at the reward-day price": ("import.skip_coin_reward", True),

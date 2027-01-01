@@ -44,6 +44,7 @@ from typing import TYPE_CHECKING
 from stocks import atomic, obs, storage
 from stocks.config import DATA_DIR
 from stocks.portfolio import statement
+from stocks.portfolio.revolut import DIV_TAX_PAIRED
 from stocks.portfolio.validate import SPLIT_BOOKED
 
 if TYPE_CHECKING:
@@ -242,6 +243,7 @@ ROUTINE_SKIPS = frozenset({
     "currency exchange, no crypto",
     "moves coins inside the exchange, nothing to book",
     SPLIT_BOOKED,
+    DIV_TAX_PAIRED,
 })
 
 

@@ -700,3 +700,24 @@ def test_a_hong_kong_number_booked_short_is_the_padded_row():
     v = validate(_result([_buy(ticker="0700.HK")]), held,
                  known={"0700.HK"}, today=TODAY)
     assert len(v.duplicates) == 1
+
+
+@pytest.mark.parametrize("stated,warns", [(30.0, False), (12.0, True)])
+def test_holdings_are_compared_with_a_booked_split_applied(stated, warns):
+    """The statement prints the split row, the book already holds the split:
+    the row is left out of the batch and its shares still count."""
+    buy = _buy(day="2025-01-03", qty=5.0)
+    split = Transaction(
+        date="2025-03-31", ticker="AAPL", action="split", quantity=6.0,
+        currency="USD",
+    )
+    result = _result(
+        [buy],
+        [{"row": 3, "type": "STOCK SPLIT", "reason": "stock split",
+          "date": "2025-03-31", "ticker": "AAPL", "quantity": 25.0}],
+    )
+    result.holdings = {"AAPL": stated}
+    v = validate(result, [buy, split], known={"AAPL"}, today=date(2025, 6, 1))
+    assert result.skipped[0]["reason"] == SPLIT_BOOKED
+    keys = [i.key for c in v.checked for i in c.issues]
+    assert ("validate.holdings_mismatch" in keys) is warns
