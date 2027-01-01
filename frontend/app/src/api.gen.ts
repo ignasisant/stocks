@@ -683,6 +683,12 @@ export type CoinHarvest = {
   "blocked": boolean;
   "window": string | null;
   "clear_on": string | null;
+  "swap": CoinSwap | null;
+};
+
+export type CoinSwap = {
+  "ticker": string;
+  "correlation": number;
 };
 
 export type Commit = {
@@ -3627,6 +3633,7 @@ export type ReviewNote = {
   "amount": number | null;
   "tickers": string[];
   "day": string | null;
+  "crypto_day": string | null;
   "country": string | null;
   "currency": string | null;
   "bucket": string | null;

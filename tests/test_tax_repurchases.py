@@ -215,6 +215,10 @@ def test_ireland_and_canada_defer_the_same_proportion():
 
 
 def test_a_crypto_buy_back_defers_nothing_where_the_rule_names_securities():
+    from datetime import date
+
+    from stocks.portfolio.tax.base import window_end
+
     """Spain's "valores o participaciones" and the US "stock or securities"
     leave a coin out: sold at a loss and bought straight back, the loss
     counts. Ireland's rule is not narrowed here and still defers it."""
@@ -234,6 +238,11 @@ def test_a_crypto_buy_back_defers_nothing_where_the_rule_names_securities():
     )
     assert not tax.get("es").window_reaches(coin)
     assert tax.get("es").window_reaches("MSFT")
+    # Warned about all the same: a year in Spain, nothing in the US.
+    assert tax.get("es").warning_window(coin) == "1y"
+    assert tax.get("es").warning_window("MSFT") == "2m"
+    assert tax.get("us").warning_window(coin) == ""
+    assert window_end(date(2027, 1, 1), "1y") == date(2028, 1, 2)
 
 
 # ---------------------------------------------------------------- open windows

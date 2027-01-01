@@ -59,6 +59,7 @@
   "review.ccy_tag_help": "Quoted in {currency}: its value in your currency also moves with the exchange rate.",
   "review.note_tax_offset": "Also selling {tickers}, now at a loss, would cut the plan's tax by about {amount}.",
   "review.note_tax_offset_window": "Buy it back before {date} and the loss does not count.",
+  "review.note_tax_offset_crypto": "Buy the crypto back before {date} and its loss likely does not count yet (not confirmed for crypto).",
   "review.note_plan_over": "{bucket} is {weight} of your book, over the {target} your plan gives it.",
   "review.note_plan_over_help": "Past its target plus your plan's drift; cash, past your reserve. If it's stocks, no new company is bought and new money waits.",
   "review.note_plan_under": "{bucket} is {weight} of your book, under the {target} your plan gives it.",

@@ -426,6 +426,16 @@ class CryptoPositioning(BaseModel):
     as_of: str
 
 
+class CoinSwap(BaseModel):
+    """Another coin to hold instead: a different asset, so buying it with the
+    proceeds defers nothing. A measurement, not a recommendation."""
+
+    ticker: str
+    correlation: float = Field(
+        description="Of daily returns with the coin sold, over the last year."
+    )
+
+
 class CoinHarvest(BaseModel):
     """Selling the whole coin today: the loss it books and the tax it saves."""
 
@@ -438,10 +448,16 @@ class CoinHarvest(BaseModel):
     )
     window: str | None = Field(
         default=None,
-        description='The repurchase window as the engine labels it: "2m", "30d".',
+        description='The repurchase window as the engine labels it: "2m", "30d",'
+        ' or "1y" (crypto in Spain: likely, no ruling confirms it).',
     )
     clear_on: str | None = Field(
         default=None, description="First day a buy-back no longer defers the loss."
+    )
+    swap: CoinSwap | None = Field(
+        default=None,
+        description="The large coin that moves most like it, never one whose own "
+        "loss a purchase would defer. None where no window applies.",
     )
 
 

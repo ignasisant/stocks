@@ -1962,6 +1962,8 @@ class Note:
     tickers: tuple[str, ...] = ()
     #: ISO day a repurchase no longer undoes the loss, where a window applies.
     day: str | None = None
+    #: The same for the crypto among them, where only a likely rule reaches it.
+    crypto_day: str | None = None
     #: Yahoo's country name (English), for `country_heavy`.
     country: str | None = None
     #: ISO quote currency, for `currency_heavy`.

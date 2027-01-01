@@ -38,6 +38,7 @@ const row = (ticker: string, shares: number): HarvestCandidate => ({
   saving: 95,
   blocked: 0,
   free: false,
+  caution: false,
 });
 
 const draw = (candidates: HarvestCandidate[]) => {
@@ -53,6 +54,7 @@ const draw = (candidates: HarvestCandidate[]) => {
     year: "2026",
     window: "",
     clear: "",
+    crypto_clear: "",
   };
   return renderToStaticMarkup(<Harvest />);
 };

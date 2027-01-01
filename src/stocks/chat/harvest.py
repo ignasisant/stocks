@@ -79,6 +79,7 @@ class Candidate:
     saving: float  # this year's bill without the sale minus with it
     blocked: float  # of the loss, deferred by a purchase inside the window
     free: bool = False  # outside the repurchase rule: buy it back at once
+    caution: bool = False  # crypto under the likely one-year rule
 
 
 @dataclass(frozen=True)
@@ -98,6 +99,7 @@ class Harvest:
     year: str
     window: str  # "2m", "30d", "28d" or ""
     clear: str  # ISO day a repurchase stops touching a sale made today
+    crypto_clear: str = ""  # the same, for the `caution` candidates
     base: float = 0.0  # the net base this year's estimate is charged on
     dividends: float = 0.0  # of that base, dividends (0 where taxed apart)
     costs: float = 0.0  # custody charges the base deducts from them
@@ -142,6 +144,13 @@ class Harvest:
                 if x.free and self.window in _WINDOW_EN:
                     row += (" (crypto: outside the repurchase rule here, so it "
                             "can be bought straight back without losing the loss)")
+                if x.caution:
+                    row += (" (crypto: not a security, but the one-year rule for "
+                            "other assets likely applies; no tax ruling on crypto "
+                            "confirms it. Buying it back before "
+                            f"{self.crypto_clear} would likely defer the loss; buying a "
+                            "different coin would not, unless that one was also sold "
+                            "at a loss within the year)")
                 rows.append(row)
             years = ("indefinitely" if self.carry_years is None
                      else f"for {self.carry_years} years")
@@ -166,7 +175,9 @@ class Harvest:
                 rows.append("- nothing is realised to offset yet this year, so a "
                             "loss now saves nothing this year; it only carries "
                             "forward")
-        if self.window in _WINDOW_EN and self.clear:
+        securities = any(not (x.free or x.caution) for x in self.candidates)
+        if self.window in _WINDOW_EN and self.clear and (
+                securities or not self.candidates):
             rows.append(
                 f"- repurchase rule: buying the same security within "
                 f"{_WINDOW_EN[self.window]} of the sale, before or after, defers "
@@ -174,7 +185,7 @@ class Harvest:
                 f"window passing does not release it); sold today, a repurchase "
                 f"is clear from {self.clear}"
                 + ("; it covers shares and funds, not crypto"
-                   if any(x.free for x in self.candidates) else "")
+                   if any(x.free or x.caution for x in self.candidates) else "")
             )
         return (
             "\n\n---\nTax-loss harvesting worked out by the app's own tax engine "
@@ -206,13 +217,20 @@ def build(book: Replay | None, tbl: pd.DataFrame | None) -> Harvest | None:
         if sale is None or sale.gain >= 0:
             continue
         sales.append((held.ticker, held.quantity, price, book.currency))
+        reached = book.jurisdiction.window_reaches(held.ticker)
+        warned = book.jurisdiction.warning_window(held.ticker)
         out.append(Candidate(held.ticker, held.quantity, sale.gain,
                              -sale.extra_tax, sale.blocked,
-                             not book.jurisdiction.window_reaches(held.ticker)))
+                             free=not warned,
+                             caution=bool(warned) and not reached))
     before = book.before
     after = book.after(sales)[1] if sales else before
     window = book.jurisdiction.repurchase_window or ""
     clear = _window_end(date.fromisoformat(book.day), window) if window else None
+    crypto_clear = None
+    if any(x.caution for x in out):
+        crypto_clear = _window_end(date.fromisoformat(book.day),
+                                   book.jurisdiction.crypto_window)
     obs.event("chat.harvest", jurisdiction=book.code, candidates=len(out))
     return Harvest(
         candidates=tuple(out), gains=before.realized_gain,
@@ -222,6 +240,7 @@ def build(book: Replay | None, tbl: pd.DataFrame | None) -> Harvest | None:
         carry_years=book.jurisdiction.carryforward_years,
         currency=book.currency, jurisdiction=book.code, year=book.year_label,
         window=window, clear=clear.isoformat() if clear else "",
+        crypto_clear=crypto_clear.isoformat() if crypto_clear else "",
         base=before.net_taxable, dividends=before.dividends,
         costs=float(getattr(before, "custody_costs", 0.0) or 0.0),
     )
@@ -264,7 +283,11 @@ def surface(h: Harvest, translate, lang: str = "en") -> list[dict]:
                            tone="up" if x.saving > 0 else "flat", hint=hint),
         ]
     note = translate("chat.harvest_note")
-    if h.window in _WINDOW_EN and h.clear:
+    if h.crypto_clear:
+        note = translate("chat.harvest_window_crypto",
+                         day=calendar_day(h.crypto_clear, lang)) + " " + note
+    if h.window in _WINDOW_EN and h.clear and any(
+            not (x.free or x.caution) for x in h.candidates):
         note = translate(f"chat.harvest_window_{h.window}",
                          day=calendar_day(h.clear, lang)) + " " + note
     parts.append(a2ui.component("note", "Text", text=note, variant="caption"))

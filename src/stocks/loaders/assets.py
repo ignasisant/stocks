@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from stocks import obs
-from stocks.cache import ttl_cache
-from stocks.loaders.bars import price_bars
+from stocks.cache import carried, ttl_cache
+from stocks.loaders.bars import daily_closes, price_bars
 from stocks.loaders.keys import _LEDGER_TTL, _QUOTES_TTL
 
 
@@ -258,3 +258,20 @@ def crypto_replay(db: str, mtime: float, prefs: str, prefs_mtime: float):
     from stocks.portfolio import whatif
 
     return whatif.replay(db=Path(db), prefs_path=Path(prefs))
+
+
+@ttl_cache(_LEDGER_TTL, max_entries=64)
+def crypto_twins(coin: str) -> list[tuple[str, float]]:
+    """The large coins that moved most like `coin` over the last year, closest
+    first (`analysis.crypto_swap.rank`). An hour and not a day, though a year's
+    correlation barely moves: a failed download reads as no history, and that
+    should not hide a coin until tomorrow."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from stocks.analysis.crypto_swap import POOL, rank
+
+    coins = list(dict.fromkeys((coin, *POOL)))
+    with ThreadPoolExecutor(max_workers=len(coins)) as pool:
+        closes = list(pool.map(
+            carried(lambda c: daily_closes(f"{c}-USD", "2y")), coins))
+    return rank(coin, dict(zip(coins, closes, strict=True)))

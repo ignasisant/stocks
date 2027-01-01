@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 from stocks import accounts
 from stocks.api.app import app as fastapi_app
 from stocks.data.crypto_market import Positioning
+from stocks.portfolio.positions import RealizedSale
 from tests.patching import patch_loaders
 
 TOKEN = "s3cret-token"
@@ -264,6 +265,12 @@ class FakeBook:
     class jurisdiction:
         repurchase_window = "2m"
 
+        @staticmethod
+        def warning_window(ticker):
+            return "1y"
+
+    realized = ()
+
     def held(self, symbol):
         return FakeHeld(symbol, 2.0) if symbol == "ETH-EUR" else None
 
@@ -285,11 +292,28 @@ def test_holding_reads_the_coin_against_the_crypto_sleeve(client, account, monke
 def test_a_coin_at_a_loss_carries_the_engine_harvest(client, account, monkeypatch):
     patch_loaders(monkeypatch, "positions_table", lambda db, m, base: _book())
     patch_loaders(monkeypatch, "crypto_replay", lambda *a: FakeBook())
+    patch_loaders(monkeypatch, "crypto_twins",
+                  lambda coin: [("BTC", 0.891), ("SOL", 0.88)])
     body = client.get("/v1/ticker/ETH-EUR/crypto/holding",
                       params={"account": EMAIL}, headers=AUTH).json()
     harvest = body["harvest"]
     assert (harvest["loss"], harvest["saving"]) == (-1000.0, 190.0)
-    assert harvest["window"] == "2m" and harvest["clear_on"] == "2026-12-05"
+    assert harvest["window"] == "1y" and harvest["clear_on"] == "2027-10-05"
+    assert harvest["swap"] == {"ticker": "BTC-EUR", "correlation": 0.89}
+
+
+def test_the_swap_skips_a_coin_sold_at_a_loss_within_the_year(
+        client, account, monkeypatch):
+    book = FakeBook()
+    book.realized = (RealizedSale("BTC-USD", "2025-01-02", "2026-03-01", 1, 900, 500,
+                                  "EUR"),)
+    patch_loaders(monkeypatch, "positions_table", lambda db, m, base: _book())
+    patch_loaders(monkeypatch, "crypto_replay", lambda *a: book)
+    patch_loaders(monkeypatch, "crypto_twins",
+                  lambda coin: [("BTC", 0.89), ("SOL", 0.88)])
+    body = client.get("/v1/ticker/ETH-EUR/crypto/holding",
+                      params={"account": EMAIL}, headers=AUTH).json()
+    assert body["harvest"]["swap"]["ticker"] == "SOL-EUR"
 
 
 def test_a_coin_not_in_the_book_is_not_held(client, account, monkeypatch):

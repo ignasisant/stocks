@@ -19,6 +19,23 @@ if TYPE_CHECKING:
 
 
 
+def _crypto_rule(jur) -> str:
+    """The sentence on crypto, where the securities rule does not name it."""
+    if jur.window_reaches("BTC-EUR"):
+        return ""
+    if jur.crypto_window:
+        return (" That rule covers shares and funds, not crypto. A coin likely "
+                "falls under the one-year rule for other assets instead: bought "
+                "back within a year after the sale, its loss would be deferred. "
+                "No tax ruling on crypto confirms it, so say it is likely. Each "
+                "coin is its own asset, so moving into a different one (SOL to "
+                "ETH) does not defer the loss; the swap is itself a taxable "
+                "sale, and going back to a coin sold at a loss within the year "
+                "does defer that loss.")
+    return (" The rule covers shares and funds, not crypto: a coin sold at a "
+            "loss can be bought straight back.")
+
+
 def _fmt_money(x, currency: str = "EUR") -> str:
     sym = currency_symbol(currency)
     # x == x screens NaN
@@ -292,9 +309,7 @@ def tax_rules(prefs: dict, today: date | None = None) -> str:
             "A loss is deferred, not deductible that year, when the same "
             f"security is also bought within {window[:-1]} "
             f"{_WINDOW_UNIT_EN[window[-1]]} of the sale."
-            + ("" if jur.window_reaches("BTC-EUR") else
-               " The rule covers shares and funds, not crypto: a coin sold at "
-               "a loss can be bought straight back.")
+            + _crypto_rule(jur)
         )
     alone = (
         " The app sets them off by itself, from this ledger's trades only."

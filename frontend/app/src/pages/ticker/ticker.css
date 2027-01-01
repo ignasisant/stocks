@@ -597,6 +597,18 @@
   color: var(--ag-text-primary);
 }
 
+/* The line under the harvest banner: a sentence ending in a coin's mark. */
+.tk-swap {
+  margin: 0;
+  color: var(--ag-text-secondary);
+  font-size: var(--ag-fs-sm);
+  line-height: 1.5;
+}
+
+.tk-swap .ag-tick {
+  vertical-align: middle;
+}
+
 /* ------------------------------------------------------------------- charts */
 
 .tk-plot {

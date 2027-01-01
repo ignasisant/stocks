@@ -21,6 +21,7 @@ export type HarvestCandidate = {
   saving: number;
   blocked: number;
   free: boolean;
+  caution: boolean;
 };
 
 export type HarvestData = {
@@ -35,6 +36,7 @@ export type HarvestData = {
   year: string;
   window: string;
   clear: string;
+  crypto_clear: string;
 };
 
 /** Candidates that would change the bill, biggest saving first. */
@@ -86,14 +88,18 @@ export default function Harvest() {
                   : t("portfolio.harvest_saves", {
                       value: money(Math.max(row.saving, 0)) ?? "",
                     })}
+              {row.caution ? ` · ${t("portfolio.harvest_caution")}` : ""}
             </span>
           </li>
         ))}
       </ul>
       <Caption>
         {t("portfolio.harvest_note")}
-        {data.window && data.clear
+        {data.window && data.clear && rows.some((row) => !row.free && !row.caution)
           ? ` ${t("portfolio.harvest_window", { date: calendarDay(data.clear, lang) })}`
+          : ""}
+        {data.crypto_clear
+          ? ` ${t("portfolio.harvest_window_crypto", { date: calendarDay(data.crypto_clear, lang) })}`
           : ""}
       </Caption>
     </Card>

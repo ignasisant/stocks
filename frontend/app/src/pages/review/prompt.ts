@@ -103,9 +103,14 @@ export function noteText(
     bucket: note.bucket ? t(`profile.plan_bucket_${note.bucket}`) : "",
     target: percent(note.target ?? null, { lang }) ?? na,
   });
-  return note.day
-    ? `${text} ${t(`review.note_${note.key}_window`, { date: note.day })}`
-    : text;
+  const parts = [text];
+  if (note.day) {
+    parts.push(t(`review.note_${note.key}_window`, { date: note.day }));
+  }
+  if (note.crypto_day) {
+    parts.push(t(`review.note_${note.key}_crypto`, { date: note.crypto_day }));
+  }
+  return parts.join(" ");
 }
 
 /**

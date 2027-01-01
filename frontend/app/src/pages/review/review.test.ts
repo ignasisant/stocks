@@ -219,6 +219,7 @@ describe("review prompt", () => {
             amount: 152,
             tickers: ["INTC"],
             day: "2026-12-12",
+            crypto_day: "2027-10-03",
           },
         ],
       },
@@ -227,6 +228,7 @@ describe("review prompt", () => {
     );
     expect(text).toMatch(/review\.note_tax_offset\(1,,.*,INTC,/);
     expect(text).toContain("review.note_tax_offset_window(2026-12-12)");
+    expect(text).toContain("review.note_tax_offset_crypto(2027-10-03)");
   });
 
   it("tags a row quoted in another currency, and only that one", () => {

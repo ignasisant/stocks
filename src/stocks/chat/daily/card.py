@@ -103,7 +103,7 @@ EARNINGS_DAYS = 14
 _LANG_NAME = {"en": "English", "es": "Spanish", "it": "Italian"}
 # Repurchase-window tokens the card knows how to phrase (tax.Jurisdiction
 # .repurchase_window). An unknown token is dropped rather than printed raw.
-_WINDOW_KEYS = ("2m", "30d", "28d")
+_WINDOW_KEYS = ("2m", "30d", "28d", "1y")
 _SOURCE_LLM = "llm"
 _SOURCE_COMPUTED = "computed"
 # `build_facts` takes a parameter named after the signals module.
