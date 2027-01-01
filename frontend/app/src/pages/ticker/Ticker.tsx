@@ -715,7 +715,8 @@ export default function Page() {
   // else the account's. The live price only pre-fills a field in its currency.
   const quoted = majorUnit(live?.currency ?? null, live?.price ?? null);
   const tradeCurrency = held?.currency || quoted.currency || base;
-  const heldShares = held?.held ? held.shares : null;
+  // 0 is a book that was read and holds none; null is one not read yet.
+  const heldShares = held ? (held.held ? held.shares : 0) : null;
   const trade = useMemo<TradeDefaults | null>(
     () =>
       shape.holdable && !absent && tradeCurrency

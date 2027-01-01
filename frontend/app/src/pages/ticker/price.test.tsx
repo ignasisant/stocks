@@ -617,14 +617,16 @@ describe("one price, and what the day's move starts from", () => {
   it("names the close a weekend or holiday move starts from", () => {
     dom();
     column.phone = true;
+    // This year's, which the hero prints without it.
+    const closed = `${new Date().getFullYear()}-11-21`;
     const old: Quote = {
       ...quote,
       session: null,
-      ref_close: "2026-11-21",
+      ref_close: closed,
       ref_close_note: true,
     };
     const html = render(null, old);
-    const date = calendarDay("2026-11-21");
+    const date = calendarDay(closed, undefined, false);
     expect(html).toContain(`day move since the ${date} close`);
   });
 

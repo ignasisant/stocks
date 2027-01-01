@@ -1892,7 +1892,29 @@
   content: "";
 }
 
-/* The days most trades are written down on, one press each. */
+/* What a sale can take from, right under the field it limits. */
+.tk-trade-held {
+  margin: 0;
+  color: var(--ag-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-trade-held.tk-is-red {
+  color: var(--ag-down);
+}
+
+.tk-trade-field .tk-field[aria-invalid="true"] {
+  border-color: var(--ag-critical-fill);
+}
+
+/* The number pad offers these same parts above its keys. */
+[data-pad] .tk-trade-parts {
+  display: none;
+}
+
+/* The days most trades are written down on, and the parts of a holding most
+   sales take: one press each. */
+.tk-trade-parts,
 .tk-trade-days {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
