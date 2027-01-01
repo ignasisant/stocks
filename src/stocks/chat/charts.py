@@ -44,7 +44,7 @@ import pandas as pd
 from stocks import obs
 from stocks.chat import a2ui, market
 from stocks.data import indices
-from stocks.formatting import fmt_num, fmt_pct
+from stocks.formatting import calendar_day, fmt_num, fmt_pct
 
 SURFACE_ID = "chart"
 ACTION = "rechart"
@@ -776,13 +776,14 @@ def view(c: Chart, translate, lang: str = "en") -> dict:
                      if ln.index else
                      translate("chat.chart_fed_hint", currency=ln.currency)
                      if ln.fed else _num(ln.last, lang) + ccy),
-            "last_hint": ln.last_on[:10],
+            "last_hint": calendar_day(ln.last_on, lang),
             "change": fmt_pct(ln.change, 2, lang, signed=True),
             "tone": _tone(ln.change),
             "change_hint": translate("chat.chart_since", value=_num(ln.first, lang)),
             "range": f"{_num(ln.low, lang)} – {_num(ln.high, lang)}",
-            "range_hint": translate("chat.chart_range_hint", low=ln.low_on[:10],
-                                    high=ln.high_on[:10]),
+            "range_hint": translate("chat.chart_range_hint",
+                                    low=calendar_day(ln.low_on, lang),
+                                    high=calendar_day(ln.high_on, lang)),
         }
     return out
 

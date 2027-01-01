@@ -266,7 +266,9 @@ fixed meaning — they are not a series palette.
   (mouse/pen button 0) takes `setPointerCapture`; touch stays free to scroll.
   Lines are named at their ends (`EndLabels` + `spreadLabels`, ≤4, not narrow)
   instead of colour-only legends; dashes only for what was not
-  reported (rule 5 above). Up candles hollow
+  reported (rule 5 above). One exception on the names: the assistant's chart
+  (`chat/chart.tsx`) keeps them at any width, the drawer being narrow most of
+  the time. Up candles hollow
   once the body is ≥4px. Axis digits come from the tick step (`tickDigits`).
   The loading slot reserves the plot's height (`PriceChartWait`, Home spark
   56px, chat `min-height: 160px`).

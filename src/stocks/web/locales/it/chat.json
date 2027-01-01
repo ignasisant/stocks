@@ -434,6 +434,8 @@
   "chat.chart_since": "da {value}",
   "chat.chart_range": "Minimo – massimo",
   "chat.chart_range_hint": "{low} · {high}",
+  "chat.chart_data": "Mostra i dati",
+  "chat.chart_date": "Data",
   "chat.chart_note": "Chiusure da Yahoo Finance, disegnate dall'app — non dal modello.",
   "chat.chart_title_book": "Il tuo portafoglio · {window}",
   "chat.chart_title_book_vs": "Il tuo portafoglio vs {others} · {window}",

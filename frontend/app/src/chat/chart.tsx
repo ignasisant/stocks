@@ -27,7 +27,7 @@
  * the two; a measured span, what each made net of that money.
  */
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   Chart,
   EndLabels,
@@ -47,7 +47,7 @@ import "../pages/ticker/ticker.css";
 import { useLang, useT } from "../shell/i18n";
 import { chart as palette, seriesColors } from "../shell/theme";
 import { useWidth } from "../shell/useWidth";
-import { DOT, LINE } from "../ui/chart/marks";
+import { AREA, DOT, LINE } from "../ui/chart/marks";
 import { num } from "../shell/numbers";
 import { money } from "../shell/format";
 import { MASK, amountsHidden } from "../shell/privacy";
@@ -71,6 +71,9 @@ export type Line = {
 };
 
 const named = (line: Line) => line.label || line.symbol;
+
+/** The most points a chart also offers as a table. */
+const TABLE_MAX = 40;
 
 /** What the chart is drawn at before it has been measured, and on the server. */
 const FALLBACK = 360;
@@ -171,11 +174,20 @@ export function LineChart({
         .filter((line) => line.raw.length >= 2),
     [series, rebased],
   );
-  // Each line in its series hue, which stays apart for every kind of colour
-  // vision; an index keeps its own slot, so SPY reads as SPY here too. Solid
-  // throughout: a dash says forecast, and every line here is a record.
+  const fadeId = `ag-chat-fade-${useId().replace(/[^\w-]/g, "")}`;
+  // One price takes its move's sign over the window, as everywhere a price is
+  // drawn. Several are told apart instead, each in its series hue, which holds
+  // up for every kind of colour vision; an index keeps its own slot, so SPY
+  // reads as SPY here too. Solid throughout: a dash says forecast, and every
+  // line here is a record.
   const byName = seriesColors(lines.map((line) => line.symbol));
-  const hue = (line: { symbol: string }) => byName[line.symbol] ?? colors.textMuted;
+  const hue = (line: (typeof lines)[number]) => {
+    if (lines.length === 1 && !line.index && !line.money) {
+      const up = (line.raw[line.raw.length - 1] as number) >= (line.raw[0] as number);
+      return up ? colors.candleUp : colors.candleDown;
+    }
+    return byName[line.symbol] ?? colors.textMuted;
+  };
   const range = useMemo(() => bounds(lines.map((line) => line.ys)), [lines]);
   const first = lines[0];
   if (!first || !range) return null;
@@ -349,7 +361,40 @@ export function LineChart({
     return { x: (xs[0] as number[])[i] as number, stamp: first.dates[i] as string };
   });
 
-  return (
+  // The same numbers as a table, for a chart short enough to be read as one:
+  // a day a row, a line a column, the lines' days merged.
+  const stamps = [...new Set(lines.flatMap((line) => line.dates))].sort(
+    (a, b) => time(a) - time(b),
+  );
+  const columns =
+    stamps.length > TABLE_MAX
+      ? []
+      : lines.flatMap((line) => {
+          const at = new Map(line.dates.map((stamp, i) => [stamp, i]));
+          const column = (head: string, read: (i: number) => string) => ({
+            head,
+            read: (stamp: string) => {
+              const i = at.get(stamp);
+              return i === undefined ? "—" : read(i);
+            },
+          });
+          const value = column(named(line), (i) => {
+            const raw = line.raw[i] as number;
+            if (line.money) return cash(raw, line);
+            return rebased || line.index
+              ? change(raw / (line.raw[0] as number) - 1, 1, lang)
+              : price(raw, lang);
+          });
+          const put = line.injected;
+          return put
+            ? [
+                value,
+                column(t("home.chart_injected"), (i) => cash(put[i] as number, line)),
+              ]
+            : [value];
+        });
+
+  const plot = (
     <div className="tk-plot ag-a2ui-chart" ref={node}>
       <Chart
         frame={box}
@@ -405,7 +450,17 @@ export function LineChart({
             .map((line) => `${line.symbol}-${line.dates[0]}-${line.dates.length}`)
             .join("|")}
         >
-          {area ? <path d={area} fill={colors.accentArea} stroke="none" /> : null}
+          {area ? (
+            <>
+              <defs>
+                <linearGradient id={fadeId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stopColor={hue(first)} stopOpacity={AREA.top} />
+                  <stop offset="1" stopColor={hue(first)} stopOpacity={AREA.bottom} />
+                </linearGradient>
+              </defs>
+              <path d={area} fill={`url(#${fadeId})`} stroke="none" />
+            </>
+          ) : null}
           {lines.map((line, at) => (
             <polyline
               key={line.symbol}
@@ -436,7 +491,9 @@ export function LineChart({
             items={lines.map((line) => ({
               y: y(line.ys[line.ys.length - 1] as number),
               text: named(line),
-              color: hue(line),
+              // Words in the text's ink; the line's dot beside them says whose.
+              // The variable, not its value: it follows a theme switch.
+              color: "var(--ag-text-primary)",
             }))}
           />
         ) : null}
@@ -533,5 +590,43 @@ export function LineChart({
         />
       ) : null}
     </div>
+  );
+
+  return (
+    <>
+      {plot}
+      {columns.length ? (
+        // Outside the plot, whose touch rule would hold a wide table still.
+        <details className="ag-a2ui-data">
+          <summary>{t("chat.chart_data")}</summary>
+          <div className="ag-chat-tablewrap">
+            <table className="ag-chat-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t("chat.chart_date")}</th>
+                  {columns.map((column, i) => (
+                    <th key={i} scope="col" className="ag-chat-right">
+                      {column.head}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {stamps.map((stamp) => (
+                  <tr key={stamp}>
+                    <td>{dates.long(stamp)}</td>
+                    {columns.map((column, i) => (
+                      <td key={i} className="ag-chat-right">
+                        {column.read(stamp)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      ) : null}
+    </>
   );
 }

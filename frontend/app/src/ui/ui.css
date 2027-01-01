@@ -976,9 +976,14 @@
 }
 
 @media (hover: hover) {
-  .ag-seg-opt:not([aria-pressed="true"]):hover {
+  .ag-seg-opt:not([aria-pressed="true"], :disabled):hover {
     color: var(--ag-text-primary);
   }
+}
+
+.ag-seg-opt:disabled {
+  cursor: default;
+  opacity: 0.55;
 }
 
 .ag-seg-opt:focus-visible {
