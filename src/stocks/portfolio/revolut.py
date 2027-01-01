@@ -105,12 +105,35 @@ def _map_action(rtype: str) -> str | None:
 _TAX = re.compile(r"\b(tax|impuesto|retencion|withholding|quellensteuer|ritenuta)\b")
 
 
+# A withholding correction on its own, and one half of a pair whose other half
+# takes it back. Only the first leaves the reader something to check.
+DIV_TAX = "dividend tax correction — arrives in +/- pairs, review manually"
+DIV_TAX_PAIRED = "dividend tax correction — the pair cancels out, nothing to book"
+
+
+def _settle_corrections(result: ParseResult) -> ParseResult:
+    """Relabel the corrections that cancel: same name, day and currency, the
+    same amount with the opposite sign. An unmatched one keeps its reason."""
+    waiting: dict[tuple, list[dict]] = {}
+    for s in result.skipped:
+        cents = round(s.get("amount", 0.0) * 100)
+        if s.get("reason") != DIV_TAX or not cents:
+            continue
+        key = (str(s.get("date", ""))[:10], s.get("ticker"), s.get("currency"))
+        opposite = waiting.get((*key, -cents))
+        if opposite:
+            opposite.pop()["reason"] = s["reason"] = DIV_TAX_PAIRED
+        else:
+            waiting.setdefault((*key, cents), []).append(s)
+    return result
+
+
 def _skip_reason(rtype: str) -> str:
     t = rtype.upper()
     if "SPLIT" in t:
         return "stock split — ratio derived at validation, or add manually"
     if "DIVIDEND" in t and "TAX" in t:
-        return "dividend tax correction — arrives in +/- pairs, review manually"
+        return DIV_TAX
     if "REWARD" in t:
         return "reward — cash credit, not position-affecting"
     if "FEE" in t:
@@ -123,7 +146,7 @@ def _skip_reason(rtype: str) -> str:
     if named == "fee":
         return "fee row — add manually if you want it in cost basis"
     if named == "dividend":
-        return "dividend tax correction — arrives in +/- pairs, review manually"
+        return DIV_TAX
     return "unrecognised type — not imported"
 
 
@@ -231,7 +254,7 @@ FORMAT = CsvFormat(
 
 def parse_csv(text: str) -> ParseResult:
     """Parse Revolut statement CSV text into a ParseResult (no side effects)."""
-    return statement.parse_csv(text, FORMAT)
+    return _settle_corrections(statement.parse_csv(text, FORMAT))
 
 
 def parse_rows(rows: list[dict], col: dict[str, str] | None = None) -> ParseResult:
@@ -241,5 +264,5 @@ def parse_rows(rows: list[dict], col: dict[str, str] | None = None) -> ParseResu
     header names (identity mapping when None — used by the PDF extractor,
     which already emits canonical keys).
     """
-    return statement.parse_rows(rows, FORMAT, col)
+    return _settle_corrections(statement.parse_rows(rows, FORMAT, col))
 

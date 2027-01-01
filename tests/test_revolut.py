@@ -185,3 +185,54 @@ def test_dividend_tax_correction_skipped_not_imported():
     res = revolut.parse_csv(csv)
     assert res.transactions == []
     assert all("tax correction" in s["reason"] for s in res.skipped)
+
+
+_HEAD = "Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate\n"
+
+
+def _correction(day, ticker, amount, currency="USD"):
+    row = "DIVIDEND TAX (CORRECTION),,"
+    return f"{day}T06:00:00.000Z,{ticker},{row},{amount},{currency},\n"
+
+
+def test_a_correction_and_its_reversal_leave_nothing_to_check():
+    result = revolut.parse_csv(
+        _HEAD
+        + _correction("2025-07-02", "AAPL", "-$0.31")
+        + _correction("2025-07-02", "AAPL", "$0.31")
+    )
+    assert [s["reason"] for s in result.skipped] == [revolut.DIV_TAX_PAIRED] * 2
+
+
+def test_an_unmatched_correction_still_asks_for_a_look():
+    """Alone, another name, another day, another currency, another amount, or
+    the same sign twice: none of them cancels."""
+    result = revolut.parse_csv(
+        _HEAD
+        + _correction("2025-07-02", "AAPL", "-$0.31")
+        + _correction("2025-07-02", "MSFT", "$0.31")
+        + _correction("2025-07-03", "AAPL", "$0.31")
+        + _correction("2025-07-02", "AAPL", "€0.31", "EUR")
+        + _correction("2025-07-02", "AAPL", "$0.30")
+        + _correction("2025-07-02", "AAPL", "-$0.31")
+    )
+    assert {s["reason"] for s in result.skipped} == {revolut.DIV_TAX}
+
+
+def test_one_reversal_settles_only_one_of_two_equal_corrections():
+    result = revolut.parse_csv(
+        _HEAD
+        + _correction("2025-07-02", "AAPL", "-$0.31")
+        + _correction("2025-07-02", "AAPL", "-$0.31")
+        + _correction("2025-07-02", "AAPL", "$0.31")
+    )
+    assert sorted(s["reason"] for s in result.skipped) == sorted(
+        [revolut.DIV_TAX, revolut.DIV_TAX_PAIRED, revolut.DIV_TAX_PAIRED]
+    )
+
+
+def test_cancelled_corrections_do_not_file_the_import_as_failed():
+    from stocks.portfolio import diagnostics
+
+    assert revolut.DIV_TAX_PAIRED in diagnostics.ROUTINE_SKIPS
+    assert revolut.DIV_TAX not in diagnostics.ROUTINE_SKIPS

@@ -465,6 +465,7 @@ def test_a_slow_book_keeps_its_foreign_names(client, returns_offline, monkeypatc
     that landed without a currency: 16 of 86 came back "missing" with their
     closes in hand (prod 2026-12-28)."""
     import threading
+    from concurrent.futures import ThreadPoolExecutor
 
     from stocks import loaders
     from stocks.views import review as view
@@ -473,19 +474,23 @@ def test_a_slow_book_keeps_its_foreign_names(client, returns_offline, monkeypatc
 
     def closes(ticker, days):
         if ticker.startswith("SLOW"):
-            # Never on to the real loader: these threads outlive the test,
-            # and would download under whatever the next one has patched in.
             gate.wait(10)
             return pd.Series(dtype=float)
         return fetch(ticker, days)
 
     patch_loaders(monkeypatch, "window_closes", closes)
     monkeypatch.setattr(view, "GATHER_BUDGET_S", 0.5)
+    # Its own pool, emptied before the patches come off: half of these lookups
+    # are still queued when the answer is out, and on the shared pool they ran
+    # the real loader inside whichever test came next.
+    pool = ThreadPoolExecutor(max_workers=6)
+    monkeypatch.setattr(view, "_RETURNS_POOL", pool)
     slow = [f"SLOW{i}" for i in range(12)]
     try:
         body = ask_returns(client, ",".join(["SAN.MC", *slow])).json()
     finally:
         gate.set()
+        pool.shutdown(wait=True)
     assert [row["ticker"] for row in body["names"]] == ["SAN.MC"]
     assert body["pending"] == len(slow)
     assert body["missing"] == []

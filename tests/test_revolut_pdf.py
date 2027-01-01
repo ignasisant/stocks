@@ -5,6 +5,7 @@ tests feed it statement-shaped text lines in the renderings Revolut uses
 (ISO dates, en/es month names, US and European number formats).
 """
 
+from stocks.portfolio import revolut
 from stocks.portfolio.revolut_pdf import _normalize_number, _to_iso, parse_lines
 
 
@@ -221,3 +222,12 @@ def test_a_year_is_still_never_read_as_a_ticker():
     res = parse_lines(["24 Feb 2025 DIVIDEND US$2.46 USD 1.0964"])
     assert res.skipped[0]["date"] == "2025-02-24"
     assert res.skipped[0]["reason"] == "missing ticker"
+
+
+def test_a_printed_correction_pair_cancels_out():
+    """The PDF writes the minus before the symbol, a path of its own."""
+    result = parse_lines([
+        "02 Jul 2025 05:55:05 GMT AAPL Dividend tax (correction) -US$0.31 US$0 US$0",
+        "02 Jul 2025 05:55:05 GMT AAPL Dividend tax (correction) US$0.31 US$0 US$0",
+    ])
+    assert [s["reason"] for s in result.skipped] == [revolut.DIV_TAX_PAIRED] * 2
