@@ -573,7 +573,7 @@ fixed meaning — they are not a series palette.
   frame and at the row height of the real thing, with `label` when the wait has
   words of its own. The `Status` line (✻) is for a press being carried out:
   saving, deleting, importing, scanning, an answer being written. Bars are
-  `--ag-skeleton`, never `--ag-surface-sunken` (1.1:1 on the dark page).
+  `--skeleton`, never `--ag-surface-sunken` (1.1:1 on the dark page).
 - **Page loading card** (`PageLoading`, Home): a page whose whole first
   screen is waiting shows one card instead of a wall of skeletons — title,
   "n of N" + seconds, a bar that never sits at zero, steps in the page's own

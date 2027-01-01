@@ -13,7 +13,7 @@
      on the dark page it came to 1.1:1, and a block on its way looked like an
      empty one with a spinner beside it. Mixed from the ink, so it shows on the
      page and on a card alike, in either theme. */
-  --ag-skeleton: color-mix(in srgb, var(--ag-text-primary) 16%, transparent);
+  --skeleton: color-mix(in srgb, var(--ag-text-primary) 16%, transparent);
   /* `color-scheme` comes with the tokens (`ds.ds_vars_text`): dark by
      default, light under the reader's Apariencia choice. */
   /* iOS inflates text when a phone turns sideways; the layout already sizes
@@ -579,7 +579,7 @@ body {
 .ag-skeleton-row {
   height: 1.6rem;
   border-radius: var(--ag-radius-xs, 4px);
-  background: var(--ag-skeleton);
+  background: var(--skeleton);
   animation: ag-pulse 1.4s ease-in-out infinite;
 }
 
@@ -627,7 +627,7 @@ body {
 .ag-skeleton-row[data-cells] > span {
   height: 0.9rem;
   border-radius: var(--ag-radius-xs, 4px);
-  background: var(--ag-skeleton);
+  background: var(--skeleton);
 }
 
 .ag-skeleton-row[data-cells] > span:not(:first-child) {
@@ -636,7 +636,7 @@ body {
 }
 
 /* A list row: the mark, a name over a line, and what trails them. The row is as
-   tall as the one it stands in for: `--ag-skeleton-item` where that is not
+   tall as the one it stands in for: `--skeleton-item` where that is not
    the usual one. */
 .ag-skeleton[data-shape="list"] {
   gap: 0;
@@ -647,7 +647,7 @@ body {
   gap: 12px;
   align-items: center;
   box-sizing: border-box;
-  height: var(--ag-skeleton-item, 56px);
+  height: var(--skeleton-item, 56px);
   padding: 0 10px;
 }
 
@@ -743,7 +743,7 @@ body {
    of a table. */
 .ag-skeleton[data-shape="list"] > .ag-skeleton-cap {
   left: 50px;
-  min-height: var(--ag-skeleton-item, 56px);
+  min-height: var(--skeleton-item, 56px);
   padding: 0;
 }
 
@@ -784,7 +784,7 @@ body {
   height: 0.9em;
   vertical-align: middle;
   border-radius: var(--ag-radius-xs, 4px);
-  background: var(--ag-skeleton);
+  background: var(--skeleton);
   animation: ag-pulse 1.4s ease-in-out infinite;
 }
 
@@ -1822,7 +1822,7 @@ body {
 }
 
 .ag-search-wait > .ag-skeleton[data-shape="list"] {
-  --ag-skeleton-item: 36px;
+  --skeleton-item: 36px;
 }
 
 /* A result is one line: the mark, the symbol, the kind. */

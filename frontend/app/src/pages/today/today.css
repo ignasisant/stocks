@@ -1007,7 +1007,7 @@
 .td-chart-wait {
   height: 260px;
   border-radius: var(--ag-radius-md, 12px);
-  background: var(--ag-skeleton);
+  background: var(--skeleton);
   animation: td-wait 1.4s ease-in-out infinite;
 }
 

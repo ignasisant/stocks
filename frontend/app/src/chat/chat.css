@@ -1098,7 +1098,7 @@
 
 /* The memories on their way: cards of a line and its date, with no mark. */
 .ag-chat-memory > .ag-skeleton[data-shape="list"] {
-  --ag-skeleton-item: 62px;
+  --skeleton-item: 62px;
 
   gap: 8px;
 }

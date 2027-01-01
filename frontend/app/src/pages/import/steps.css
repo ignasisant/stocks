@@ -573,7 +573,7 @@ input.ims-input {
 }
 
 .ims-rows > .ag-skeleton {
-  --ag-skeleton-item: 64px;
+  --skeleton-item: 64px;
 }
 
 .ims-sure {
