@@ -1048,7 +1048,8 @@ def _trades(db: str, mtime: float, ticker: str, code: str | None = None) -> list
 
     rows = restate_trades(loaders.ledger_state(db, mtime).txs, ticker, code)
     return [
-        Trade(date=f.date, action=f.action, price=f.price, quantity=f.quantity)
+        Trade(date=f.date, action=f.action, price=f.price, quantity=f.quantity,
+              reward=f.reward)
         for f in own_fills(rows, ticker)
     ]
 

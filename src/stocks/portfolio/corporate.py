@@ -47,7 +47,7 @@ from dataclasses import dataclass
 
 from stocks import obs
 from stocks.portfolio import consistency, mergers
-from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT, Transaction
+from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT, Transaction, is_reward
 from stocks.portfolio.positions import replay_order
 
 # splits(ticker) -> [(YYYY-MM-DD, ratio), …]; see data.fetch.splits.
@@ -491,6 +491,7 @@ class Fill:
     action: str
     price: float
     quantity: float
+    reward: bool = False
 
 
 def own_fills(transactions: list[Transaction], ticker: str) -> list[Fill]:
@@ -525,5 +526,7 @@ def own_fills(transactions: list[Transaction], ticker: str) -> list[Fill]:
     scaled = []
     for fill in sorted(fills, key=lambda tx: (tx.date, tx.id or 0)):
         price, quantity = on_market_scale(fill, factors)
-        scaled.append(Fill(fill.date, fill.action, price, quantity))
+        scaled.append(
+            Fill(fill.date, fill.action, price, quantity, is_reward(fill))
+        )
     return scaled

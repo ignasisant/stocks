@@ -111,6 +111,16 @@ function LogoStack({ tickers }: { tickers: string[] }) {
   );
 }
 
+/** A reward's income row says again what its coin row says. One with no coin
+ *  row beside it is the only trace of that money, and stays. */
+export function withoutRewardTwins(rows: Transaction[]): Transaction[] {
+  const day = (tx: Transaction) => `${tx.ticker} ${tx.date}`;
+  const coins = new Set(rows.filter((tx) => tx.reward && tx.action === "buy").map(day));
+  return rows.filter(
+    (tx) => !(tx.reward && tx.action === "dividend" && coins.has(day(tx))),
+  );
+}
+
 export function RecentTransactions({ query }: { query: Query<Transactions> }) {
   const t = useT();
   const lang = useLang();
@@ -126,7 +136,7 @@ export function RecentTransactions({ query }: { query: Query<Transactions> }) {
       {(data) => {
         const estimates = owed.state === "loaded" ? owed.data : null;
         const rows = recentRows(
-          data.transactions.slice(0, SHOWN),
+          withoutRewardTwins(data.transactions).slice(0, SHOWN),
           estimates?.payments ?? [],
           SHOWN,
         );
@@ -136,7 +146,9 @@ export function RecentTransactions({ query }: { query: Query<Transactions> }) {
         const kind = (row: RecentRow) =>
           row.kind === "owed"
             ? t("home.dividends")
-            : verb(row.kind === "ledger" ? row.tx.action : "dividend");
+            : row.kind === "ledger" && row.tx.reward
+              ? t("home.reward")
+              : verb(row.kind === "ledger" ? row.tx.action : "dividend");
         const badge = (row: RecentRow) =>
           row.kind === "ledger" ? null : (
             <Badge tone="brand" title={t("home.estimated_hint")}>

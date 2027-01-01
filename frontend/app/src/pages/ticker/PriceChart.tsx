@@ -39,6 +39,7 @@ import {
   eventRows,
   fillRows,
   hoverTitle,
+  fillLayer,
   placeFills,
   priceRows,
   rsiBand,
@@ -383,10 +384,11 @@ export function PriceChart({
   const [pick, setPick] = useState<{ a: number; b: number } | null>(null);
   const [wrap, width] = useWidth(FALLBACK_WIDTH);
   // What the reader switched off in the legend: overlay keys and marker kinds.
-  // The 200-day average starts off on a phone, where three lines and the price
-  // are more than a 350px plot can carry.
+  // Rewards start off: a staking book has one most days, which strings them
+  // along the whole price line. The 200-day average starts off on a phone,
+  // where three lines and the price are more than a 350px plot can carry.
   const [hidden, setHidden] = useState<ReadonlySet<string>>(
-    () => new Set(mobile ? ["SMA200"] : []),
+    () => new Set(mobile ? ["rewards", "SMA200"] : ["rewards"]),
   );
   // The average a legend entry is pointed at: drawn up, the others faded, so
   // one of three thin lines can be followed across the plot.
@@ -495,10 +497,7 @@ export function PriceChart({
   // The legend switches the reader's own buys and sells on and off like any
   // other layer; a hidden side leaves the plot, the readout and the y range.
   const fills = useMemo(
-    () =>
-      placed.filter(
-        (fill) => !hidden.has(fill.trade.action === "buy" ? "buys" : "sells"),
-      ),
+    () => placed.filter((fill) => !hidden.has(fillLayer(fill.trade))),
     [placed, hidden],
   );
 
@@ -876,13 +875,23 @@ export function PriceChart({
     ...(rsiPresent
       ? [{ key: "RSI", label: t("ticker.rsi_label"), color: rsiColor }]
       : []),
-    ...(placed.some((fill) => fill.trade.action === "buy")
+    ...(placed.some((fill) => fillLayer(fill.trade) === "buys")
       ? [
           {
             key: "buys",
             label: t("ticker.my_buys"),
             color: colors.candleUp,
-            mark: "up" as const,
+            mark: "dot" as const,
+          },
+        ]
+      : []),
+    ...(placed.some((fill) => fillLayer(fill.trade) === "rewards")
+      ? [
+          {
+            key: "rewards",
+            label: t("ticker.my_rewards"),
+            color: colors.brandAccent,
+            mark: "dot" as const,
           },
         ]
       : []),
@@ -892,7 +901,7 @@ export function PriceChart({
             key: "sells",
             label: t("ticker.my_sells"),
             color: colors.candleDown,
-            mark: "down" as const,
+            mark: "dot" as const,
           },
         ]
       : []),
@@ -1039,7 +1048,11 @@ export function PriceChart({
           {
             last: lastClose,
             avgCost,
-            swatch: fill.trade.action === "buy" ? colors.candleUp : colors.candleDown,
+            swatch: fill.trade.reward
+              ? colors.brandAccent
+              : fill.trade.action === "buy"
+                ? colors.candleUp
+                : colors.candleDown,
           },
           t,
         ),
@@ -1346,19 +1359,31 @@ export function PriceChart({
             read for, above any average. */}
           {fills
             .filter((fill) => fill.index >= from && fill.index <= to)
-            .map((fill, at) => (
-              <FillMark
-                key={`f-${fill.index}-${at}`}
-                x={xOf(fill.index)}
-                y={y(fill.trade.price)}
-                buy={fill.trade.action === "buy"}
-                color={
-                  fill.trade.action === "buy" ? colors.candleUp : colors.candleDown
-                }
-                ring={colors.surfacePage}
-                active={hover === fill.index}
-              />
-            ))}
+            .map((fill, at) =>
+              // A reward is a dot: a staking book gets one a week or a day,
+              // and full marks would bury the buys the reader chose to make.
+              fill.trade.reward ? (
+                <circle
+                  key={`f-${fill.index}-${at}`}
+                  aria-hidden="true"
+                  cx={xOf(fill.index)}
+                  cy={y(fill.trade.price)}
+                  r={hover === fill.index ? 4.5 : 2.5}
+                  fill={colors.brandAccent}
+                />
+              ) : (
+                <FillMark
+                  key={`f-${fill.index}-${at}`}
+                  x={xOf(fill.index)}
+                  y={y(fill.trade.price)}
+                  color={
+                    fill.trade.action === "buy" ? colors.candleUp : colors.candleDown
+                  }
+                  ring={colors.surfacePage}
+                  active={hover === fill.index}
+                />
+              ),
+            )}
         </g>
 
         {/* The lines' names at their right ends: three averages in three hues

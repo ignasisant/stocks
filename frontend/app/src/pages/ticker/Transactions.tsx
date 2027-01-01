@@ -48,6 +48,12 @@ const KINDS = {
 } as const;
 type Kind = "all" | keyof typeof KINDS;
 
+/** Whether the filter lists a row. A reward is income, never a buy. */
+function ofKind(tx: Transaction, kind: keyof typeof KINDS): boolean {
+  if (tx.reward) return kind === "income";
+  return (KINDS[kind] as readonly string[]).includes(tx.action);
+}
+
 /**
  * The factor that turns each row's price into today's shares: the product of
  * the splits dated after it. Keyed by the row's place in `rows`.
@@ -121,6 +127,8 @@ export type Totals = {
   mergedOut: number;
   /** Dividends and returns of capital. */
   income: number;
+  /** Staking and learn rewards: income, and never money put in. */
+  rewards: number;
   /** Rows the sums above had to leave out: no rate for their day. */
   unconverted: number;
 };
@@ -132,6 +140,7 @@ export function totals(rows: Transaction[]): Totals {
     mergedIn: 0,
     mergedOut: 0,
     income: 0,
+    rewards: 0,
     unconverted: 0,
   };
   for (const tx of rows) {
@@ -143,8 +152,11 @@ export function totals(rows: Transaction[]): Totals {
       else out[into] += moved.basisAmount;
       continue;
     }
-    const into =
-      tx.action === "buy"
+    // The coin row of a reward repeats its income row, which is counted.
+    if (tx.reward && tx.action === "buy") continue;
+    const into = tx.reward
+      ? "rewards"
+      : tx.action === "buy"
         ? "invested"
         : tx.action === "sell"
           ? "withdrawn"
@@ -335,21 +347,22 @@ function Rows({
   // The kinds this holding has rows of; the filter only earns its place once
   // the table folds.
   const kinds = (Object.keys(KINDS) as (keyof typeof KINDS)[]).filter((one) =>
-    rows.some((tx) => (KINDS[one] as readonly string[]).includes(tx.action)),
+    rows.some((tx) => ofKind(tx, one)),
   );
   const filtered = rows.length > FOLD_ROWS && kinds.length > 1;
   const active: Kind = filtered ? kind : "all";
   const wanted = rows
     .map((tx, at) => ({ tx, at }))
-    .filter(
-      ({ tx }) =>
-        active === "all" || (KINDS[active] as readonly string[]).includes(tx.action),
-    );
+    .filter(({ tx }) => active === "all" || ofKind(tx, active));
   const shown = open ? wanted : wanted.slice(0, FOLD_ROWS);
   const verb = (action: string) => {
     const word = VERBS.has(action) ? t(`import.action_${action}`) : action;
     return word.charAt(0).toUpperCase() + word.slice(1);
   };
+  const kindOf = (tx: Transaction) =>
+    tx.reward
+      ? t(tx.action === "buy" ? "ticker.tx_reward" : "ticker.tx_reward_income")
+      : verb(tx.action);
   const brands = new Map(position.custody.map((one) => [one.broker, one.name]));
   const broker = (tx: Transaction) => {
     const key = brokerKey(tx.note);
@@ -467,6 +480,9 @@ function Rows({
             note={t("ticker.tx_merged_note")}
           />
         ) : null}
+        {sum.rewards ? (
+          <Metric label={t("ticker.tx_rewards")} value={inBase(sum.rewards)} />
+        ) : null}
         {sum.income ? (
           <Metric label={t("ticker.tx_income")} value={inBase(sum.income)} />
         ) : null}
@@ -488,7 +504,7 @@ function Rows({
           {shown.map(({ tx, at: index }) => (
             <div className="tk-stack-card" key={key(tx, index)}>
               <p className="tk-stack-title">
-                <span className={tone(tx)}>{verb(tx.action)}</span>
+                <span className={tone(tx)}>{kindOf(tx)}</span>
                 {" · "}
                 {calendarDay(tx.date, lang)}
               </p>
@@ -535,7 +551,7 @@ function Rows({
               {shown.map(({ tx, at: index }) => (
                 <tr key={key(tx, index)}>
                   <td>{calendarDay(tx.date, lang)}</td>
-                  <td className={tone(tx)}>{verb(tx.action)}</td>
+                  <td className={tone(tx)}>{kindOf(tx)}</td>
                   <td className="tk-tx-num">{quantity(tx)}</td>
                   <td className="tk-tx-num">
                     {price(tx)}

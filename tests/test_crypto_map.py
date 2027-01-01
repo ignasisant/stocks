@@ -305,3 +305,15 @@ def test_a_declined_crypto_mapping_falls_back_to_the_share_mapper(prices):
     found = autodetect.read("movimientos.csv", UNKNOWN.encode(), provider)
     assert found.label == ""
     assert any(crypto_map._SYSTEM in system for system in provider.calls)
+
+
+def test_the_rewards_it_writes_read_as_rewards(prices):
+    """Behind whatever platform name the note starts with."""
+    from stocks.portfolio import ledger, platforms
+
+    found = autodetect.read("movimientos.csv", UNKNOWN.encode(),
+                            _StubProvider(CRYPTO_REPLY), "key")
+    txs = found.result.transactions
+    for book in (txs, platforms.stamp_broker(txs, "coinbase")):
+        rewards = [t.action for t in book if ledger.is_reward(t)]
+        assert sorted(rewards) == ["buy", "dividend"]

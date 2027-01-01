@@ -33,6 +33,19 @@ ACTIONS = {"buy", "sell", "dividend", "fee", "split",
            "transfer_in", "transfer_out", RETURN_OF_CAPITAL,
            MERGER_OUT, MERGER_IN}
 
+
+
+def is_reward(tx) -> bool:
+    """A staking or learn reward: coins that arrived for free. The ledger holds
+    it as a buy at that day's value (the cost basis) plus a zero-quantity
+    dividend (the income), told apart by the note alone — `revolut crypto SOL
+    reward`, or `reward <what the export said>` behind the platform's name
+    (`coinbase reward staking income`)."""
+    words = tx.note.lower().split()
+    return (tx.action in ("buy", "dividend") and bool(words)
+            and "reward" in (*words[:2], words[-1]))
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS transactions (
     id       INTEGER PRIMARY KEY AUTOINCREMENT,

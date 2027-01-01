@@ -996,20 +996,16 @@
   background: none !important;
 }
 
-/* A marker series' swatch: the triangle it is drawn with, pointing the same
-   way, so buys and sells in one colour still read apart. */
+/* A marker series' swatch: the shape it is drawn with, not a line. */
 .tk-swatch-mark {
   width: 9px;
   height: 8px;
   border-radius: 0;
 }
 
-.tk-swatch-up {
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-}
-
-.tk-swatch-down {
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
+.tk-swatch-dot {
+  height: 9px;
+  border-radius: var(--ag-radius-pill);
 }
 
 /* An event's swatch is the diamond it is drawn with, not a line: its vertical

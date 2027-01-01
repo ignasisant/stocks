@@ -502,7 +502,7 @@ function LastBuy({
   // The latest-DATED priced buy, not the last in ledger order: an import
   // appends an older statement's rows.
   const latestBuy = (position?.trades ?? [])
-    .filter((fill) => fill.action === "buy" && fill.price)
+    .filter((fill) => fill.action === "buy" && !fill.reward && fill.price)
     .reduce<Trade | undefined>(
       (best, fill) => (!best || fill.date > best.date ? fill : best),
       undefined,

@@ -91,6 +91,7 @@
   "home.estimated": "stimato",
   "home.estimated_hint": "Non presente nei tuoi estratti importati: calcolato dalle azioni che detenevi il giorno prima dello stacco e dal dividendo per azione della società. Lordo, prima della ritenuta, datato allo stacco anziché al giorno dell'accredito. Importa un estratto più recente per l'importo contabilizzato.",
   "home.dividends": "dividendi",
+  "home.reward": "Premio",
   "home.owed_payments": "{n} pagamenti",
   "home.owed_show": "Mostra i {n} dividendi stimati",
   "home.owed_hide": "Nascondi i dividendi stimati",
