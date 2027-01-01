@@ -15,6 +15,7 @@
 
 import { DASH, isNum, percent } from "../../shell/format";
 import { useT } from "../../shell/i18n";
+import { Pending } from "../../shell/Layout";
 import { ratingLabel, ratingTone } from "./Analysts";
 import { cell, isoToday } from "./Price";
 import { jumpTo, sectionId, type SectionKey } from "./SectionTabs";
@@ -31,6 +32,9 @@ import type {
   Trend,
   Valuation,
 } from "./types";
+
+/** A tile whose feed has not answered: drawn as a bar, never as text. */
+const PENDING = "\u0000pending";
 
 /** undefined: not answered yet; null: the feed has nothing. */
 type Maybe<T> = T | null | undefined;
@@ -130,7 +134,7 @@ export function readingFigures(
       .join(" · ");
   }
   if (data.insiders !== undefined) {
-    out.insiders = insiderText(t, data.insiders, "");
+    out.insiders = insiderText(t, data.insiders);
   }
   const pe = cell("pe", {
     bars: null,
@@ -174,12 +178,11 @@ export function ReadingSection({
   judgedRoom?: boolean;
 }) {
   const t = useT();
-  const pending = t("ticker.read_pending");
   // A tile with nothing to say is not drawn, and three to a row on a phone
   // that is a row less: a feed that has not answered yet keeps its tile, or
   // the card shrinks by that row and grows it back when the answer lands.
   const awaited = (still: boolean | undefined, value: string) =>
-    still && value === DASH ? pending : value;
+    still && value === DASH ? PENDING : value;
   const shared = {
     bars: null,
     live: quote?.price ?? trend?.price ?? null,
@@ -213,7 +216,7 @@ export function ReadingSection({
       label: t("ticker.read_business"),
       value:
         moat === undefined
-          ? pending
+          ? PENDING
           : moat?.rating_key
             ? capital(t(moat.rating_key))
             : DASH,
@@ -245,7 +248,7 @@ export function ReadingSection({
       label: t("ticker.read_analysts"),
       value:
         analysts === undefined
-          ? pending
+          ? PENDING
           : !analysts?.covered
             ? t("ticker.read_uncovered")
             : ratingLabel(t, analysts.rating),
@@ -260,7 +263,7 @@ export function ReadingSection({
     {
       key: "insiders",
       label: t("ticker.read_insiders"),
-      value: insiderText(t, insiders, pending),
+      value: insiderText(t, insiders),
       sub: "",
       glyph: "person",
       // Only buying reads as a signal: insiders sell for a hundred reasons
@@ -307,7 +310,9 @@ export function ReadingSection({
                 <Glyph name={one.glyph} />
                 <span className="ag-kpi-link-label">{one.label}</span>
               </span>
-              <span className="ag-kpi-link-value">{one.value}</span>
+              <span className="ag-kpi-link-value">
+                {one.value === PENDING ? <Pending /> : one.value}
+              </span>
               {one.sub ? <span className="ag-kpi-link-sub">{one.sub}</span> : null}
             </a>
           </li>
@@ -336,12 +341,8 @@ export function JudgedWait() {
   );
 }
 
-function insiderText(
-  t: ReturnType<typeof useT>,
-  insiders: Maybe<Insiders>,
-  pending: string,
-): string {
-  if (insiders === undefined) return pending;
+function insiderText(t: ReturnType<typeof useT>, insiders: Maybe<Insiders>): string {
+  if (insiders === undefined) return PENDING;
   const summary = insiders?.summary;
   if (!insiders?.source || !summary)
     return t(

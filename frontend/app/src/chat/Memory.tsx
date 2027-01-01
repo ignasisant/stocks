@@ -22,6 +22,7 @@ import { useEffect, useState } from "react";
 import { ApiError, scoped } from "../shell/api";
 import { dropDraft, readDraft, writeDraft } from "../shell/draft";
 import { useLang, useT } from "../shell/i18n";
+import { Skeleton } from "../shell/Loading";
 import { Status } from "../ui/Status";
 import { inView } from "./inView";
 import { SubHead } from "./SubHead";
@@ -678,7 +679,9 @@ export function MemoryView({
         )}
       </div>
 
-      {!read && !failed && <Status label={t("chat.mem_loading")} />}
+      {!read && !failed && (
+        <Skeleton shape="list" rows={4} label={t("chat.mem_loading")} />
+      )}
       {failed && <p className="ag-chat-note">{t("chat.api_error")}</p>}
 
       {read && (

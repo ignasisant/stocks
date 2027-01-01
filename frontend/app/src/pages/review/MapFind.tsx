@@ -17,6 +17,7 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { findTickers } from "../../shell/findTickers";
 import { useT } from "../../shell/i18n";
+import { Skeleton } from "../../shell/Loading";
 import { useTickerProfile } from "../../shell/tickers";
 import { useDebounced } from "../../shell/useDebounced";
 import type { SearchMatch } from "../ticker/types";
@@ -113,12 +114,19 @@ export function MapFind({
     onAdd?.(match.ticker);
   };
   let panel: ReactNode = null;
-  if (shown) {
+  if (shown && market.busy && count === 0 && off.length === 0) {
+    // Not a listbox yet: one may hold only options, and this is a status.
+    panel = (
+      <div className="ag-search-panel ag-rev-map-list ag-search-wait">
+        <Skeleton shape="list" rows={3} label={t("widgets.searching")} />
+      </div>
+    );
+  } else if (shown) {
     panel = (
       <ul id={list} className="ag-search-panel ag-rev-map-list" role="listbox">
         {rows.length === 0 && off.length === 0 && market.rows.length === 0 ? (
           <li className="ag-search-caption" role="presentation">
-            {market.busy ? t("widgets.searching") : t("review.find_none", { query })}
+            {t("review.find_none", { query })}
           </li>
         ) : null}
         {rows.map((row, index) => (

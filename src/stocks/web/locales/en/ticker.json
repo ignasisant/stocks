@@ -785,7 +785,6 @@
   "ticker.tab_market": "Market",
   "ticker.tab_compare": "Compare",
   "ticker.reading": "The read",
-  "ticker.read_pending": "Loading…",
   "ticker.read_business": "Business",
   "ticker.read_price": "Price",
   "ticker.read_analysts": "Analysts",

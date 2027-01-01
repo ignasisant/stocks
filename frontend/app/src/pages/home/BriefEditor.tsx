@@ -25,6 +25,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, get, scoped, send } from "../../shell/api";
 import { useT } from "../../shell/i18n";
+import { Skeleton } from "../../shell/Loading";
 import { Status } from "../../ui/Status";
 import { Glyph } from "../../ui/Glyph";
 import type { Translate } from "./format";
@@ -274,7 +275,12 @@ export function BriefEditor({ onClose }: { onClose: (changed: boolean) => void }
         </button>
       </div>
       <p className="hm-note">{t("home.brief_explain")}</p>
-      {!read && !loadFailed ? <Status label={t("home.brief_loading")} /> : null}
+      {!read && !loadFailed ? (
+        // The box and the row of templates under it, on their way.
+        <div className="hm-br-wait">
+          <Skeleton rows={2} label={t("home.brief_loading")} />
+        </div>
+      ) : null}
       {loadFailed ? <p className="hm-note">{t("home.brief_load_error")}</p> : null}
       {read ? (
         <form

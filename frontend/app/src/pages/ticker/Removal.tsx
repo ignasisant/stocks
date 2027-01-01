@@ -17,6 +17,7 @@ import type { EditPlan } from "../../api.gen";
 import { DASH, money } from "../../shell/format";
 import { useT } from "../../shell/i18n";
 import { SidePanel } from "../../ui/SidePanel";
+import { Skeleton } from "../../shell/Loading";
 import { Status } from "../../ui/Status";
 import { toast } from "../../ui/toast";
 import { commitPlan, planRemoval, undoChange } from "./data";
@@ -135,7 +136,7 @@ export function usePositionRemoval(
   const panel = open ? (
     <SidePanel label={title} onClose={close} className="tk-remove">
       {planned.state === "loading" ? (
-        <Status label={t("ticker.remove_checking")} />
+        <PlanWait />
       ) : planned.state === "failed" ? (
         <p className="tk-remove-bad">{t("common.failed")}</p>
       ) : (
@@ -151,6 +152,21 @@ export function usePositionRemoval(
   ) : null;
 
   return { offered: inBook, label: title, open: show, panel };
+}
+
+/** The plan on its way: its lines and its two buttons, in the room they take,
+ * so the sheet does not grow under the thumb when it lands. */
+export function PlanWait() {
+  const t = useT();
+  return (
+    <div className="tk-remove-body">
+      <Skeleton shape="text" rows={4} label={t("ticker.remove_checking")} />
+      <div className="tk-remove-actions" aria-hidden="true">
+        <span className="ag-skeleton-row tk-remove-wait" />
+        <span className="ag-skeleton-row tk-remove-wait" />
+      </div>
+    </div>
+  );
 }
 
 export function RemovalPlan({

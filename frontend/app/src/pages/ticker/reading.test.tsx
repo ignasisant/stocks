@@ -72,7 +72,7 @@ const insiders: Insiders = {
 describe("ReadingSection", () => {
   it("says loading for every card that has not answered", () => {
     const html = render();
-    expect(html.match(/ticker\.read_pending/g)).toHaveLength(3);
+    expect(html.match(/class="ag-pending"/g)).toHaveLength(3);
   });
 
   it("links each line to the section that holds it", () => {
@@ -88,7 +88,7 @@ describe("ReadingSection", () => {
     const html = render();
     expect(html).not.toContain('href="#tk-s-valuation"');
     expect(html).not.toContain('href="#tk-s-price"');
-    expect(html).toContain("ticker.read_pending");
+    expect(html).toContain('class="ag-pending"');
   });
 
   it("takes the moat's band and tone", () => {
@@ -163,7 +163,7 @@ describe("ReadingSection", () => {
 
   it("draws nothing pending once every card has answered, even with nothing", () => {
     const html = render({ metrics: null, analysts: null, insiders: null, moat: null });
-    expect(html).not.toContain("ticker.read_pending");
+    expect(html).not.toContain('class="ag-pending"');
   });
 });
 
