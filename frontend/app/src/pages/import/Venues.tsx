@@ -22,6 +22,7 @@ import { calendarDay } from "../../shell/dates";
 import { useT } from "../../shell/i18n";
 import { renew, TickerCell } from "../../shell/tickers";
 import { useApi } from "../../shell/useApi";
+import { Skeleton } from "../../shell/Loading";
 import { Status } from "../../ui/Status";
 import { pickVenue, venueOptions } from "./api";
 import type { PickSource, Row } from "./api";
@@ -277,7 +278,9 @@ export function Lines({
         </button>
       </form>
 
-      {found.state === "loading" && <Status label={t("import.work_venues")} />}
+      {found.state === "loading" && (
+        <Skeleton shape="list" rows={3} label={t("import.work_venues")} />
+      )}
       {found.state === "failed" && <p className="im-bad">{t("common.failed")}</p>}
 
       {ask && options && lines.length === 0 && (

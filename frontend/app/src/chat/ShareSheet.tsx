@@ -22,7 +22,7 @@ import { useEffect, useState } from "react";
 import { useT } from "../shell/i18n";
 import { ShareDialog } from "../share/ShareDialog";
 import { clip, sharedLink } from "../share/link";
-import { Status } from "../ui/Status";
+import { Skeleton } from "../shell/Loading";
 import { shareTurn, unshare } from "./api";
 import { SharedBody } from "./SharedPanel";
 import type { SharedAnswer, ShareLink } from "./types";
@@ -152,7 +152,7 @@ export function ShareSheet({
         {preview ? (
           <SharedBody share={preview} onLeave={onClose} />
         ) : failed ? null : (
-          <Status label={t("common.loading")} />
+          <Skeleton shape="thread" rows={1} />
         )}
       </div>
 

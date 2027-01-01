@@ -21,6 +21,7 @@ import { assetLabel } from "./assets";
 import { findTickers } from "./findTickers";
 import { useLang, useT } from "./i18n";
 import { onIdle } from "./idle";
+import { Skeleton } from "./Loading";
 import { BASE, navigate } from "./router";
 import { useTickerProfile } from "./tickers";
 import { TYPING_MS } from "./useDebounced";
@@ -410,9 +411,9 @@ function Found({
   const t = useT();
   if (busy && rows.length === 0 && !analyze) {
     return (
-      <p className="ag-search-caption" role="status">
-        {t("widgets.searching")}
-      </p>
+      <div className="ag-search-wait">
+        <Skeleton shape="list" rows={4} label={t("widgets.searching")} />
+      </div>
     );
   }
   if (rows.length === 0 && !analyze) {

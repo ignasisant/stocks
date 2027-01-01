@@ -15,6 +15,7 @@
 import { type ReactNode, createContext, useContext, useEffect, useState } from "react";
 import { get } from "../../shell/api";
 import { useLang, useT } from "../../shell/i18n";
+import { Pending } from "../../shell/Layout";
 import { useRoute } from "../../shell/router";
 import { useApi } from "../../shell/useApi";
 import { Segmented } from "../../ui/Segmented";
@@ -202,7 +203,7 @@ export function ReturnCells({ symbol, na }: { symbol: string; na: string }) {
       <>
         {[0, 1, 2].map((i) => (
           <td key={i} className="ag-rev-wait" aria-busy="true">
-            …
+            <Pending />
           </td>
         ))}
       </>

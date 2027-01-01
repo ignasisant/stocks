@@ -334,7 +334,15 @@
   box-sizing: border-box;
 }
 .tk-tabs-wait {
+  display: flex;
+  align-items: center;
+  gap: 20px;
   height: 45px;
+}
+
+.tk-tabs-wait > .ag-skeleton-row {
+  width: 4.5rem;
+  height: 0.8rem;
 }
 @media (min-width: 641px) {
   .tk-tabs-wait {
@@ -1802,6 +1810,12 @@
   flex-wrap: wrap;
   gap: 8px;
   padding-top: 4px;
+}
+
+.tk-remove-wait {
+  width: 8.5rem;
+  height: 44px;
+  border-radius: var(--ag-radius-sm);
 }
 
 /* ------------------------------------------------- typing a trade by hand */
@@ -3507,6 +3521,10 @@
 /* The price figure's room while the bars are on their way: 74px on a phone,
    the KPI row's 89 on a desktop. */
 .tk-hero-wait {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
   height: 74px;
 }
 @media (min-width: 641px) {
@@ -3518,8 +3536,10 @@
 /* A phone's holding strip, held for a name that was held last time. */
 .tk-hold-wait {
   height: 119px;
+  border-radius: var(--ag-radius-lg);
 }
 /* A desktop's position card, the same. */
 .tk-position-wait {
   height: 195px;
+  border-radius: var(--ag-radius-lg);
 }

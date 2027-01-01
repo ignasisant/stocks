@@ -9,6 +9,11 @@
  */
 
 :root {
+  /* The bars of a skeleton. The sunken surface is a quarter-strength grey:
+     on the dark page it came to 1.1:1, and a block on its way looked like an
+     empty one with a spinner beside it. Mixed from the ink, so it shows on the
+     page and on a card alike, in either theme. */
+  --skeleton: color-mix(in srgb, var(--ag-text-primary) 16%, transparent);
   /* `color-scheme` comes with the tokens (`ds.ds_vars_text`): dark by
      default, light under the reader's Apariencia choice. */
   /* iOS inflates text when a phone turns sideways; the layout already sizes
@@ -574,7 +579,7 @@ body {
 .ag-skeleton-row {
   height: 1.6rem;
   border-radius: var(--ag-radius-xs, 4px);
-  background: var(--ag-surface-sunken);
+  background: var(--skeleton);
   animation: ag-pulse 1.4s ease-in-out infinite;
 }
 
@@ -622,12 +627,95 @@ body {
 .ag-skeleton-row[data-cells] > span {
   height: 0.9rem;
   border-radius: var(--ag-radius-xs, 4px);
-  background: var(--ag-surface-sunken);
+  background: var(--skeleton);
 }
 
 .ag-skeleton-row[data-cells] > span:not(:first-child) {
   justify-self: end;
   width: 70%;
+}
+
+/* A list row: the mark, a name over a line, and what trails them. The row is as
+   tall as the one it stands in for: `--skeleton-item` where that is not
+   the usual one. */
+.ag-skeleton[data-shape="list"] {
+  gap: 0;
+}
+
+.ag-skeleton-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--skeleton-item, 56px);
+  padding: 0 10px;
+}
+
+.ag-skeleton-lines {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ag-skeleton-row[data-w="mark"] {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--ag-radius-sm);
+}
+
+.ag-skeleton-row[data-w="name"] {
+  width: 38%;
+  height: 0.8rem;
+}
+
+.ag-skeleton-row[data-w="line"] {
+  width: 64%;
+  height: 0.65rem;
+}
+
+.ag-skeleton-row[data-w="tail"] {
+  width: 3.5rem;
+  height: 1.4rem;
+  flex: none;
+}
+
+/* A paragraph's lines, each a little different, the last one short. */
+.ag-skeleton-row[data-w="text"] {
+  height: 0.8rem;
+}
+
+.ag-skeleton-row[data-w="text"]:nth-child(3n + 2) {
+  width: 92%;
+}
+
+.ag-skeleton-row[data-w="text"]:last-child:not(:first-child) {
+  width: 58%;
+}
+
+.ag-skeleton[data-shape="text"] > .ag-skeleton-lines,
+.ag-skeleton-turn > .ag-skeleton-lines {
+  gap: 0.65rem;
+}
+
+/* A conversation: the question to the right, the answer the full width. */
+.ag-skeleton[data-shape="thread"] {
+  gap: 1.5rem;
+}
+
+.ag-skeleton-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.ag-skeleton-row[data-w="asked"] {
+  align-self: flex-end;
+  width: 62%;
+  height: 2.5rem;
+  border-radius: var(--ag-radius-md);
 }
 
 /* What the bars are waiting for, after a few seconds of them: on the first
@@ -650,6 +738,36 @@ body {
   animation: ag-skel-in var(--ag-dur-move) var(--ag-ease-out) backwards;
 }
 
+/* Where the bars are thinner than the words, the words take their place: the
+   first row's name on a list, the first line of a paragraph, the first cell
+   of a table. */
+.ag-skeleton[data-shape="list"] > .ag-skeleton-cap {
+  left: 50px;
+  min-height: var(--skeleton-item, 56px);
+  padding: 0;
+}
+
+.ag-skeleton[data-shape="text"] > .ag-skeleton-cap {
+  min-height: 0.8rem;
+  padding: 0;
+}
+
+.ag-skeleton[data-shape="table"] > .ag-skeleton-cap {
+  min-height: 2.25rem;
+}
+
+.ag-skeleton[data-shape="list"]:has(> .ag-skeleton-cap)
+  > .ag-skeleton-item:nth-child(2)
+  > .ag-skeleton-lines,
+.ag-skeleton[data-shape="text"]:has(> .ag-skeleton-cap)
+  > .ag-skeleton-lines
+  > :first-child,
+.ag-skeleton[data-shape="table"]:has(> .ag-skeleton-cap)
+  > .ag-skeleton-row:nth-child(2)
+  > :first-child {
+  visibility: hidden;
+}
+
 .ag-skeleton-secs {
   font-variant-numeric: tabular-nums;
 }
@@ -666,7 +784,7 @@ body {
   height: 0.9em;
   vertical-align: middle;
   border-radius: var(--ag-radius-xs, 4px);
-  background: var(--ag-surface-sunken);
+  background: var(--skeleton);
   animation: ag-pulse 1.4s ease-in-out infinite;
 }
 
@@ -1696,6 +1814,29 @@ body {
   .ag-search-row:hover {
     background: var(--ag-surface-hover);
   }
+}
+
+/* The rows a search is about to draw, as tall as they land. */
+.ag-search-wait {
+  padding: 0 8px;
+}
+
+.ag-search-wait > .ag-skeleton[data-shape="list"] {
+  --skeleton-item: 36px;
+}
+
+/* A result is one line: the mark, the symbol, the kind. */
+.ag-search-wait .ag-skeleton-row[data-w="line"] {
+  display: none;
+}
+
+.ag-search-wait .ag-skeleton-row[data-w="mark"] {
+  width: 20px;
+  height: 20px;
+}
+
+.ag-search-wait .ag-skeleton-row[data-w="tail"] {
+  height: 0.9rem;
 }
 
 .ag-search-mark {

@@ -11,9 +11,8 @@ import { useContext, useState } from "react";
 import type { ReactNode } from "react";
 import { calendarDay } from "../../shell/dates";
 import { useT } from "../../shell/i18n";
-import { useQuietBanner } from "../../shell/Loading";
+import { Skeleton, useQuietBanner } from "../../shell/Loading";
 import { useApi } from "../../shell/useApi";
-import { Status } from "../../ui/Status";
 import { venueOptions } from "./api";
 import { Mark, Printed } from "./Company";
 import { once } from "./lines";
@@ -92,7 +91,7 @@ export function Suggest({
     <div className="im-venue-body">
       {!answer && !nothing && (
         <div className="ims-rows ims-rows-wait">
-          <Status label={t("import.work_suggest")} />
+          <Skeleton shape="list" rows={1} label={t("import.work_suggest")} />
         </div>
       )}
       {offers.length > 0 && (

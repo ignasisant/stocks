@@ -363,13 +363,16 @@ export function PriceSection({
       {positionBlock ??
         // Held, and the chart its figures arrive with is still on its way.
         (!mobile && (positionRoom || (held && query.state === "loading")) ? (
-          <div className="tk-position-wait" aria-hidden="true" />
+          <div className="ag-skeleton-row tk-position-wait" aria-hidden="true" />
         ) : null)}
       <Card>
         {!drawable ? (
           // The figure arrives with the bars: its room is held until then.
           query.state === "loading" ? (
-            <div className="tk-hero-wait" aria-hidden="true" />
+            <div className="tk-hero-wait" aria-hidden="true">
+              <span className="ag-skeleton-row" data-w="name" />
+              <span className="ag-skeleton-row" data-w="label" />
+            </div>
           ) : null
         ) : mobile ? (
           <Hero

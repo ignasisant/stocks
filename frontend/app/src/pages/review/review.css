@@ -391,8 +391,8 @@
   margin: 0;
 }
 
-.ag-rev-wait {
-  color: var(--ag-text-muted);
+.ag-rev-wait .ag-pending {
+  width: 3em;
 }
 
 .ag-rev-find .ag-search-field {

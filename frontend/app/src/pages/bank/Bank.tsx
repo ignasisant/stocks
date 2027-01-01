@@ -28,7 +28,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { ApiError, get, send } from "../../shell/api";
 import { useLang, useT } from "../../shell/i18n";
-import { Loaded } from "../../shell/Layout";
+import { Loaded, Skeleton } from "../../shell/Layout";
 import { Link, useRoute } from "../../shell/router";
 import { useApi } from "../../shell/useApi";
 import type { BankAuth, BankChoice, BankConnection, BankState } from "./types";
@@ -456,6 +456,10 @@ function AddBank({
                   {matches.length === 0 && banks.state === "loaded" ? (
                     <li className="bk-note bk-nores">
                       {t("bank.no_match", { q: needle.trim() })}
+                    </li>
+                  ) : banks.state === "loading" ? (
+                    <li>
+                      <Skeleton shape="list" rows={4} />
                     </li>
                   ) : (
                     matches.map((bank) => (

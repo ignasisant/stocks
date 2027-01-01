@@ -28,6 +28,7 @@ import { Segmented } from "../../ui/Segmented";
 import { SidePanel } from "../../ui/SidePanel";
 import { Status } from "../../ui/Status";
 import { toast } from "../../ui/toast";
+import { PlanWait } from "./Removal";
 import {
   checkPrice,
   commitPlan,
@@ -335,7 +336,7 @@ export function useTradeEntry(
             onCancel={close}
           />
         ) : stage.state === "planning" ? (
-          <Status label={t("ticker.remove_checking")} />
+          <PlanWait />
         ) : stage.state === "failed" ? (
           <div className="tk-remove-body">
             <p className="tk-remove-bad">{t("common.failed")}</p>

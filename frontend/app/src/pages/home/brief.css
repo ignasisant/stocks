@@ -44,6 +44,17 @@
   gap: 0.25rem;
 }
 
+/* The brief on its way: the box, then the templates. */
+.hm-br-wait .ag-skeleton-row:nth-of-type(1) {
+  height: 6.5rem;
+  border-radius: var(--ag-radius-sm);
+}
+
+.hm-br-wait .ag-skeleton-row:nth-of-type(2) {
+  width: 80%;
+  height: 2.75rem;
+}
+
 /* Grows with what is written, from four lines to about fourteen; past that
    it scrolls. A browser without field-sizing keeps the four rows and the
    grip. The line breaks are the reader's: each is a section. */

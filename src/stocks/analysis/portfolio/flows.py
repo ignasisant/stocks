@@ -211,13 +211,18 @@ def _off_calendar(
 
     Only inside the series' own span: before the first bar is history the
     feed does not carry, not a holiday. A Saturday fill counts on Friday's
-    bar, since a US after-hours fill is stamped the next day in UTC; a market
-    open every day — crypto — never lands here. Only fills in the listing's
-    currency `ccy`: a US name bought in euros traded on a European venue,
-    open on US holidays.
+    bar, since a US after-hours fill is stamped the next day in UTC. A market
+    open every day — crypto — is never asked: it has no holiday, so a day
+    missing from its series is the feed's hole, not a date a parser shifted.
+    Only fills in the listing's currency `ccy`: a US name bought in euros
+    traded on a European venue, open on US holidays.
     """
     from datetime import date, timedelta
 
+    from stocks.data.crypto import is_crypto
+
+    if is_crypto(ticker):
+        return []
     bars = px.dropna().index
     if bars.empty:
         return []
