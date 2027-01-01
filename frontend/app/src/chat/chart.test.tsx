@@ -7,6 +7,7 @@
  * to "no token set", so the palette falls back to its defaults.
  */
 
+import { chart } from "../shell/theme";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -70,7 +71,7 @@ const surface = (data: object): A2uiMessage[] => [
 ];
 
 describe("a chart surface", () => {
-  it("draws the server's closes as a labelled line, and the windows as chips", () => {
+  it("draws the server's closes as a labelled line, and the windows as one control", () => {
     const out = renderToStaticMarkup(
       <Surface messages={surface({ window: "1y", chart: [eurusd] })} />,
     );
@@ -83,11 +84,35 @@ describe("a chart surface", () => {
     // One line is drawn with its area under it, and needs no legend.
     expect(out).toContain("<path");
     expect(out).not.toContain("tk-legend");
-    // The window in the data is the chip that is on, and only that one.
-    expect(out.match(/ag-toggle-on/g)).toHaveLength(1);
-    expect(out).toMatch(/ag-toggle ag-toggle-on"[^>]*>1Y</);
-    // Chips, not the dropdown a plain ChoicePicker is.
+    // The window in the data is the option pressed, and only that one.
+    expect(out.match(/aria-pressed="true"/g)).toHaveLength(1);
+    expect(out).toMatch(/aria-pressed="true"[^>]*>1Y</);
+    // One track, not the dropdown a plain ChoicePicker is.
     expect(out).not.toContain("<select");
+  });
+
+  it("colours one price by its move, and several by series", () => {
+    const flip = { ...eurusd, values: [...eurusd.values].reverse() };
+    const draw = (chart: unknown[]) =>
+      renderToStaticMarkup(<Surface messages={surface({ window: "1y", chart })} />);
+    const stroke = (out: string) => out.match(/<polyline[^>]*stroke="([^"]+)"/)?.[1];
+    const { candleUp, candleDown } = chart();
+    expect(stroke(draw([eurusd]))).toBe(candleUp);
+    expect(stroke(draw([flip]))).toBe(candleDown);
+    const two = draw([eurusd, { ...flip, symbol: "GBPUSD=X" }]);
+    expect(two).not.toContain(candleDown);
+  });
+
+  it("offers a short chart as a table, and a long one as the drawing alone", () => {
+    const draw = (chart: unknown[]) =>
+      renderToStaticMarkup(<Surface messages={surface({ window: "1m", chart })} />);
+    const short = draw([eurusd]);
+    expect(short.match(/<tr>/g)).toHaveLength(eurusd.dates.length + 1);
+    const days = Array.from({ length: 41 }, (_, i) =>
+      new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+    );
+    const long = draw([{ ...eurusd, dates: days, values: days.map((_, i) => 1 + i) }]);
+    expect(long).not.toContain("<table");
   });
 
   it("draws nothing for a chart with no closes", () => {
@@ -95,7 +120,7 @@ describe("a chart surface", () => {
       <Surface messages={surface({ window: "1y", chart: [] })} />,
     );
     expect(out).not.toContain("<svg");
-    expect(out).toContain("ag-toggle");
+    expect(out).toContain("ag-seg-opt");
   });
 });
 

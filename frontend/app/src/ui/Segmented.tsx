@@ -95,6 +95,7 @@ export function Segmented<T extends string>({
   onPick,
   label,
   className,
+  disabled,
 }: {
   items: readonly SegItem<T>[];
   /** The option pressed; null presses none and hides the thumb. */
@@ -104,6 +105,8 @@ export function Segmented<T extends string>({
   label: string;
   /** Layout only — where the page places the track, never its look. */
   className?: string;
+  /** Shows the pick and takes no other: a surface the thread moved past. */
+  disabled?: boolean;
 }) {
   const track = useThumb<HTMLDivElement>(value);
   return (
@@ -119,6 +122,7 @@ export function Segmented<T extends string>({
           key={item.id}
           type="button"
           className="ag-seg-opt"
+          disabled={disabled}
           aria-pressed={item.id === value}
           aria-label={item.name}
           title={item.name}

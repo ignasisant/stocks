@@ -7,6 +7,7 @@
  */
 
 import { known } from "../shell/i18n";
+import { num } from "../shell/numbers";
 
 type T = (key: string, slots?: Record<string, string | number>) => string;
 
@@ -22,7 +23,7 @@ export function clock(ts: number | undefined, lang: string): string {
 /** How long an answer took: 8.4s inside a minute, then 1m 12s. */
 export function took(seconds: number | undefined): string {
   if (!seconds || seconds < 0) return "";
-  if (seconds < 60) return `${seconds.toFixed(1)}s`;
+  if (seconds < 60) return `${num(seconds, 1)}s`;
   return `${Math.floor(seconds / 60)}m ${String(Math.floor(seconds % 60)).padStart(2, "0")}s`;
 }
 

@@ -740,12 +740,15 @@ export function MemoryView({
                   </option>
                 ))}
               </select>
-            ) : (
+            ) : shown.length > 0 && shown.length < list.length ? (
+              // Only when it says something the count above does not.
               <p className="ag-chat-group">
                 {t(shown.length === 1 ? "chat.mem_shown_one" : "chat.mem_shown", {
                   n: shown.length,
                 })}
               </p>
+            ) : (
+              <span />
             )}
             {list.length > 0 && !confirming && (
               <button

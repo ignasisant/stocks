@@ -434,6 +434,8 @@
   "chat.chart_since": "from {value}",
   "chat.chart_range": "Low – high",
   "chat.chart_range_hint": "{low} · {high}",
+  "chat.chart_data": "Show data",
+  "chat.chart_date": "Date",
   "chat.chart_note": "Closes from Yahoo Finance, drawn by the app — not by the model.",
   "chat.chart_title_book": "Your portfolio · {window}",
   "chat.chart_title_book_vs": "Your portfolio vs {others} · {window}",

@@ -621,11 +621,10 @@ export default function Panel({
               {named || t("chat.untitled")}
             </span>
             {/* A phone's second line: the status row folded under the title,
-                since that row is hidden there to keep the thread's height. */}
+                since that row is hidden there to keep the thread's height. One
+                of the two: both do not fit beside the buttons. */}
             {provider && (
-              <span className="ag-chat-head-sub">
-                {quota ? `${provider.label} · ${quota}` : provider.label}
-              </span>
+              <span className="ag-chat-head-sub">{quota ?? provider.label}</span>
             )}
           </span>
         </button>

@@ -24,11 +24,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLang } from "../shell/i18n";
 import { numeric } from "../shell/numbers";
+import { Segmented } from "../ui/Segmented";
 import { TickerCell } from "../shell/tickers";
 import { Kpi, type Tone, toneOf } from "../ui/Kpi";
 import { soldAll } from "../ui/dust";
 import { NumberInput } from "../ui/NumPad";
-import { ToggleChip, ToggleRow } from "../ui/Toggle";
 import { type Line, LineChart } from "./chart";
 import { AllocationDonut } from "./donut";
 import { moneyIn, percent, priceIn, shares } from "../shell/format";
@@ -199,25 +199,21 @@ function Chips({ part, data, set, fire, disabled }: Draw) {
   const picked = str(resolve(part.value, data));
   const label = part.label === undefined ? undefined : str(resolve(part.label, data));
   const row = (
-    <ToggleRow className="ag-a2ui-chips" label={label}>
-      {options.map((option) => {
-        const value = str(option.value);
-        return (
-          <ToggleChip
-            key={value}
-            on={value === picked}
-            disabled={disabled || !bound}
-            onClick={() => {
-              if (!bound || value === picked) return;
-              set(bound, value);
-              if (part.action) fire(part.action, write(data, bound, value) as Data);
-            }}
-          >
-            {str(resolve(option.label, data))}
-          </ToggleChip>
-        );
-      })}
-    </ToggleRow>
+    <Segmented
+      className="ag-a2ui-seg"
+      label={label ?? ""}
+      value={picked}
+      disabled={disabled || !bound}
+      items={options.map((option) => ({
+        id: str(option.value),
+        label: str(resolve(option.label, data)),
+      }))}
+      onPick={(value) => {
+        if (!bound || value === picked) return;
+        set(bound, value);
+        if (part.action) fire(part.action, write(data, bound, value) as Data);
+      }}
+    />
   );
   // A labelled row is a question (the plan builder's), and a question that
   // is not on screen leaves the reader with three answers to guess at. The

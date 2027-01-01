@@ -445,6 +445,10 @@
 }
 
 .ag-chat-handle {
+  /* The top of the sheet, above the header, whose rule then borders what
+     scrolls. */
+  order: -1;
+  flex: none;
   width: 44px;
   height: 4px;
   margin: 6px auto 2px;
@@ -762,6 +766,13 @@
 
 /* An answer's thumbs ride the end of its foot; a thumbs-down asks why under
    it. Quiet until pressed: they sit under every answer. */
+/* `.ag-chat-link` sits at the start of a column elsewhere; in these rows it is
+   centred with the rest. */
+.ag-chat-foot > .ag-chat-link,
+.ag-chat-report > .ag-chat-link {
+  align-self: center;
+}
+
 .ag-chat-thumbs {
   display: inline-flex;
   gap: 2px;
@@ -1218,6 +1229,11 @@
   .ag-chat-memory-until input {
     font-size: 16px;
   }
+
+  /* The card's foot is a row of 44px targets: their slack is its padding. */
+  .ag-chat-memo-acts {
+    margin-bottom: -8px;
+  }
 }
 
 /* Forget-all sits on the list's own header: a quiet link until pressed, and
@@ -1530,6 +1546,12 @@
   color: var(--ag-down);
 }
 
+/* The colours are the answer saying which way; a question is only typed. */
+.ag-chat-mine .ag-chat-rise,
+.ag-chat-mine .ag-chat-fall {
+  color: inherit;
+}
+
 .ag-chat-list {
   margin: 0 0 8px;
   padding-left: 20px;
@@ -1548,6 +1570,8 @@
 
 .ag-chat-a {
   color: var(--ag-brand-accent);
+  /* A bare address is one long word: it breaks rather than running off. */
+  overflow-wrap: anywhere;
 }
 
 /* A ticker the answer names: its mark and the symbol in the text's own
@@ -4240,8 +4264,7 @@ a.ag-chat-btn {
      44px: no "Assistant" — the lit tab already says where this is. */
   .ag-chat-head {
     gap: 4px;
-    padding: 4px 4px 0 6px;
-    border-bottom: 0;
+    padding: 0 4px 4px 6px;
   }
   .ag-chat-head .ag-chat-thread-btn {
     max-width: none;
@@ -4390,6 +4413,43 @@ a.ag-chat-btn {
   min-width: 0;
 }
 
+/* A surface's head: each ticker as wide as itself, and the title beside them
+   on a line of its own once they leave it less than it takes to read in one.
+   Two or more are named by symbol alone. */
+.ag-a2ui-row:has(> div > .ag-a2ui-h3) > div:has(> a.ag-tick) {
+  flex: 0 1 auto;
+}
+
+.ag-a2ui-row > div:has(> a.ag-tick) ~ div:has(> .ag-a2ui-h3) {
+  flex-basis: 12rem;
+}
+
+.ag-a2ui-row:has(> div > .ag-a2ui-h3):has(> div:nth-child(2) > a.ag-tick)
+  > div
+  > a.ag-tick
+  .ag-tick-name {
+  display: none;
+}
+
+/* A row that compares one name by figures gives the name its own line, so the
+   figures stay side by side under it instead of the last one falling alone. */
+.ag-a2ui-row:not(:has(.ag-a2ui-h3)) > div:has(.ag-tick) {
+  flex-basis: 100%;
+}
+
+/* A ticker on a surface is the page's link, not a browser's: ink, and the
+   symbol underlined only under a pointer. */
+.ag-a2ui a.ag-tick {
+  color: var(--ag-text-primary);
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .ag-a2ui a.ag-tick:hover .ag-tick-sym {
+    text-decoration: underline;
+  }
+}
+
 .ag-a2ui-align-end {
   align-items: flex-end;
 }
@@ -4456,6 +4516,42 @@ a.ag-chat-btn {
   touch-action: pan-y;
 }
 
+/* A short chart's numbers, folded under it (`chart.tsx`). */
+.ag-a2ui-data {
+  min-width: 0;
+  font-size: var(--ag-fs-xs);
+}
+
+.ag-a2ui-data > summary {
+  width: fit-content;
+  color: var(--ag-brand-accent);
+  cursor: pointer;
+}
+
+.ag-a2ui-data .ag-chat-table {
+  width: 100%;
+}
+
+/* A long one scrolls inside itself: what is under it stays within reach. */
+.ag-a2ui-data .ag-chat-tablewrap {
+  max-height: 16rem;
+  margin: 0;
+  overflow: auto;
+}
+
+.ag-a2ui-data thead th {
+  position: sticky;
+  top: 0;
+  background: var(--ag-surface-raised);
+}
+
+@media (pointer: coarse) {
+  .ag-a2ui-data > summary {
+    min-height: 44px;
+    align-content: center;
+  }
+}
+
 /* An allocation (`chat/donut.tsx`): the Risk tab's donut, ring beside its
    legend so a ten-slice split still fits the drawer's height. The surface's
    own title names it, so the donut's heading is left to the ring's label. */
@@ -4474,13 +4570,28 @@ a.ag-chat-btn {
   margin: 0;
 }
 
-/* A chart's windows: six chips that fit one row of the narrowest drawer. */
-.ag-a2ui-chips {
-  gap: 4px;
+/* A choice on a surface (a chart's windows, a mix's splits): as wide as its
+   options, not as the column. */
+.ag-a2ui-seg {
+  align-self: flex-start;
 }
 
-.ag-a2ui-chips .ag-toggle {
-  padding: 3px 10px;
+/* A chart's six windows fit one row of the narrowest drawer. */
+.ag-a2ui-seg > .ag-seg-opt {
+  padding-inline: 8px;
+}
+
+/* A question's answers are phrases, which a row wraps raggedly in a drawer:
+   two to a line, an odd last one across both. The thumb is out of flow, so
+   the first option is the track's second child. */
+.ag-a2ui-field > .ag-a2ui-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-self: stretch;
+}
+
+.ag-a2ui-field > .ag-a2ui-seg > .ag-seg-opt:last-child:nth-child(even) {
+  grid-column: 1 / -1;
 }
 
 /* A panel the model composed (`draw_layout`, `a2ui.tsx` Box). Every value
