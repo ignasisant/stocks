@@ -21,6 +21,7 @@ import { useT } from "../../shell/i18n";
 import { TickerCell } from "../../shell/tickers";
 import { useInView } from "../../shell/useInView";
 import { useApi } from "../../shell/useApi";
+import { Skeleton } from "../../shell/Loading";
 import { Status } from "../../ui/Status";
 import { buyDates, like } from "./api";
 import type { BuyDates, Holding, Preview } from "./api";
@@ -343,7 +344,11 @@ function Likely({
   const options = found.state === "loaded" ? found.data : null;
   return (
     <div className="im-hold-likely" ref={ref}>
-      {found.state === "loading" && <Status label={t("import.work_suggest")} />}
+      {found.state === "loading" && (
+        <div className="ims-rows">
+          <Skeleton shape="list" rows={2} label={t("import.work_suggest")} />
+        </div>
+      )}
       {options && options.length > 0 && (
         <>
           <p className="im-fine">{t("import.suggest_which")}</p>

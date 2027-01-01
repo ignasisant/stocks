@@ -42,4 +42,21 @@ describe("the skeleton", () => {
     expect(out).not.toMatch(/class="ag-skeleton"[^>]*aria-hidden/);
     expect(out.match(/ag-skeleton-row/g)).toHaveLength(2);
   });
+
+  it("draws the shape of a list, one mark and two lines a row", () => {
+    const out = renderToStaticMarkup(<Skeleton shape="list" rows={3} />);
+    expect(out.match(/data-w="mark"/g)).toHaveLength(3);
+    expect(out.match(/data-w="(name|line)"/g)).toHaveLength(6);
+  });
+
+  it("draws the shape of a conversation, a question over its answer", () => {
+    const out = renderToStaticMarkup(<Skeleton shape="thread" rows={2} />);
+    expect(out.match(/data-w="asked"/g)).toHaveLength(2);
+  });
+
+  it("says the wait in the block's own words when it is given them", () => {
+    const out = renderToStaticMarkup(<Skeleton label="Reading the memory" />);
+    expect(out).toContain("Reading the memory");
+    expect(out).not.toContain("common.loading");
+  });
 });

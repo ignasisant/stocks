@@ -847,7 +847,7 @@ export default function Page() {
             shape.holdable &&
             wasHeld &&
             (position.state === "loading" || quote.state === "loading") ? (
-              <div className="tk-hold-wait" aria-hidden="true" />
+              <div className="ag-skeleton-row tk-hold-wait" aria-hidden="true" />
             ) : null}
             {mobile && shape.holdable ? (
               <HoldingStrip
@@ -1408,7 +1408,11 @@ function ReadingWait({ judged }: { judged: boolean }) {
   const t = useT();
   return (
     <>
-      <div className="tk-tabs-wait" aria-hidden="true" />
+      <div className="tk-tabs-wait" aria-hidden="true">
+        {Array.from({ length: 4 }, (_, index) => (
+          <span className="ag-skeleton-row" key={index} />
+        ))}
+      </div>
       <section className="tk-sec" aria-hidden="true">
         <Card title={t("ticker.reading")}>
           <ul className="tk-signals">

@@ -624,7 +624,7 @@ describe("one price, and what the day's move starts from", () => {
       ref_close_note: true,
     };
     const html = render(null, old);
-    const date = calendarDay("2026-11-21", undefined, false);
+    const date = calendarDay("2026-11-21");
     expect(html).toContain(`day move since the ${date} close`);
   });
 

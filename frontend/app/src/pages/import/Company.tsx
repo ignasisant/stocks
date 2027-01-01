@@ -7,6 +7,7 @@
 import { createContext, useContext, useEffect, useId, useState } from "react";
 import { findTickers } from "../../shell/findTickers";
 import { useT } from "../../shell/i18n";
+import { Skeleton } from "../../shell/Loading";
 import { TickerMark, useTickerProfile } from "../../shell/tickers";
 import { useDebounced } from "../../shell/useDebounced";
 
@@ -153,7 +154,9 @@ export function Company({
       />
       <div aria-live="polite" id={`${id}-said`}>
         {typed.length >= MIN_QUERY && !shown && (
-          <p className="ims-note">{t("common.loading")}</p>
+          <div className="ims-rows">
+            <Skeleton shape="list" rows={3} />
+          </div>
         )}
         {shown && !shown.matches && <p className="ims-note">{t("common.offline")}</p>}
         {shown?.matches?.length === 0 && (

@@ -1096,6 +1096,26 @@
   align-items: flex-start;
 }
 
+/* The memories on their way: cards of a line and its date, with no mark. */
+.ag-chat-memory > .ag-skeleton[data-shape="list"] {
+  --ag-skeleton-item: 62px;
+
+  gap: 8px;
+}
+
+.ag-chat-memory > .ag-skeleton > .ag-skeleton-item {
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-md);
+}
+
+.ag-chat-memory .ag-skeleton-row[data-w="mark"] {
+  display: none;
+}
+
+.ag-chat-memory > .ag-skeleton[data-shape="list"] > .ag-skeleton-cap {
+  left: 11px;
+}
+
 .ag-chat-memory-body {
   display: flex;
   min-width: 0;

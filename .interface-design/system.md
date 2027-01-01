@@ -568,6 +568,12 @@ fixed meaning — they are not a series palette.
   row tools) is visible on touch.
 - **Loading:** skeletons keep their final height from the first frame and
   fade in after `calc(var(--ag-dur-move) * 2)`, so a fast load never flashes.
+- **Skeleton or status line:** content being read is a `Skeleton` in the shape
+  of what lands (`kpis`, `table`, `chart`, `list`, `text`, `thread`), in the
+  frame and at the row height of the real thing, with `label` when the wait has
+  words of its own. The `Status` line (✻) is for a press being carried out:
+  saving, deleting, importing, scanning, an answer being written. Bars are
+  `--ag-skeleton`, never `--ag-surface-sunken` (1.1:1 on the dark page).
 - **Page loading card** (`PageLoading`, Home): a page whose whole first
   screen is waiting shows one card instead of a wall of skeletons — title,
   "n of N" + seconds, a bar that never sits at zero, steps in the page's own

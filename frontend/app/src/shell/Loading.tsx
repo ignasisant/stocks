@@ -498,6 +498,17 @@ function useArrivalFade(ref: React.RefObject<HTMLElement | null>, since: number)
   }, [ref, since]);
 }
 
+/** A paragraph on its way: its last line stops short, as a paragraph's does. */
+function Lines({ rows }: { rows: number }) {
+  return (
+    <div className="ag-skeleton-lines">
+      {Array.from({ length: rows }, (_, i) => (
+        <div className="ag-skeleton-row" data-w="text" key={i} />
+      ))}
+    </div>
+  );
+}
+
 /**
  * A block of the page that is still loading — the shape of what is coming.
  *
@@ -506,14 +517,20 @@ function useArrivalFade(ref: React.RefObject<HTMLElement | null>, since: number)
  * where the block will land. Past a few seconds the bars say what they are
  * waiting for ("Downloading prices…"), and past a few more how long it has
  * been: a block that has said nothing for ten seconds looks broken. `shape`
- * lays the bars out like what they stand in for (`ag-skeleton-*` classes).
+ * lays the bars out like what they stand in for (`ag-skeleton-*` classes):
+ * `list` is rows of a mark, a name over a line and what trails them; `text` is
+ * a paragraph; `thread` is questions and answers. `label` says the wait in the
+ * block's own words ("Reading the memory…") where the request has no name in
+ * `activity.*`.
  */
 export function Skeleton({
   rows = 3,
   shape,
+  label,
 }: {
   rows?: number;
-  shape?: "kpis" | "table" | "chart";
+  shape?: "kpis" | "table" | "chart" | "list" | "text" | "thread";
+  label?: string;
 }) {
   const t = useT();
   const ready = useStringsReady();
@@ -530,7 +547,7 @@ export function Skeleton({
   useLayoutEffect(() => watch?.(kind), [watch, kind]);
   return (
     <div className="ag-skeleton" role="status" ref={ref} data-shape={shape}>
-      <span className="ag-sr">{t("common.loading")}</span>
+      <span className="ag-sr">{label ?? t("common.loading")}</span>
       {shape === "kpis" ? (
         <div className="ag-skeleton-kpis">
           {Array.from({ length: rows }, (_, i) => (
@@ -542,6 +559,26 @@ export function Skeleton({
         </div>
       ) : shape === "chart" ? (
         <div className="ag-skeleton-row" data-w="chart" />
+      ) : shape === "list" ? (
+        Array.from({ length: rows }, (_, i) => (
+          <div className="ag-skeleton-item" key={i}>
+            <span className="ag-skeleton-row" data-w="mark" />
+            <span className="ag-skeleton-lines">
+              <span className="ag-skeleton-row" data-w="name" />
+              <span className="ag-skeleton-row" data-w="line" />
+            </span>
+            <span className="ag-skeleton-row" data-w="tail" />
+          </div>
+        ))
+      ) : shape === "thread" ? (
+        Array.from({ length: rows }, (_, i) => (
+          <div className="ag-skeleton-turn" key={i}>
+            <div className="ag-skeleton-row" data-w="asked" />
+            <Lines rows={4} />
+          </div>
+        ))
+      ) : shape === "text" ? (
+        <Lines rows={rows} />
       ) : (
         Array.from({ length: rows }, (_, i) => (
           <div
@@ -564,7 +601,7 @@ export function Skeleton({
       {seconds >= CAPTION_S && ready ? (
         <span className="ag-skeleton-cap" aria-hidden="true">
           <span className="ag-work-glyph">✻</span>
-          {t("common.waiting_for", { what })}
+          {label ?? t("common.waiting_for", { what })}
           {seconds >= COUNT_S ? (
             <span className="ag-skeleton-secs">
               {t("common.seconds", { s: seconds })}

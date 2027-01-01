@@ -570,7 +570,10 @@ input.ims-input {
   /* An offer's height on a phone, so the codes below stay put. */
   min-height: 88px;
   justify-content: center;
-  padding: 10px 14px;
+}
+
+.ims-rows > .ag-skeleton {
+  --ag-skeleton-item: 64px;
 }
 
 .ims-sure {
