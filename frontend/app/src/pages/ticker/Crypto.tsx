@@ -21,6 +21,7 @@
 
 import { calendarDay } from "../../shell/dates";
 import { useT } from "../../shell/i18n";
+import { TickerCell } from "../../shell/tickers";
 import { Kpi, bandTone } from "../../ui/Kpi";
 import { type Translate, currencySymbol } from "./format";
 import { Banner, Card, Metric, Metrics, Note } from "./ui";
@@ -196,9 +197,23 @@ export function HoldingSection({
                   }) ?? DASH,
               })}
           {!harvest.blocked && harvest.clear_on
-            ? ` ${t("ticker.harvest_window", { date: calendarDay(harvest.clear_on) })}`
+            ? ` ${t(
+                harvest.window === "1y"
+                  ? "ticker.harvest_window_1y"
+                  : "ticker.harvest_window",
+                { date: calendarDay(harvest.clear_on) },
+              )}`
             : ""}
         </Banner>
+      ) : null}
+      {harvest?.swap ? (
+        <p className="tk-swap">
+          {t("ticker.harvest_swap", {
+            coin,
+            corr: num(harvest.swap.correlation, 2),
+          })}{" "}
+          <TickerCell ticker={harvest.swap.ticker} name={false} />
+        </p>
       ) : null}
     </Card>
   );

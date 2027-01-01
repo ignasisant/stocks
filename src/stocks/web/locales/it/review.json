@@ -59,6 +59,7 @@
   "review.ccy_tag_help": "Quotato in {currency}: il suo valore nella tua valuta si muove anche con il cambio.",
   "review.note_tax_offset": "Vendere anche {tickers}, ora in perdita, ridurrebbe le tasse del piano di circa {amount}.",
   "review.note_tax_offset_window": "Ricompralo prima del {date} e la perdita non conta.",
+  "review.note_tax_offset_crypto": "Ricompra la cripto prima del {date} e la sua perdita probabilmente non conta ancora (non confermato per le cripto).",
   "review.note_plan_over": "{bucket} è il {weight} del tuo portafoglio, sopra il {target} che gli assegna il tuo piano.",
   "review.note_plan_over_help": "Oltre l'obiettivo più lo scarto del piano; la liquidità, oltre la riserva. Se sono azioni, nessuna società nuova e il nuovo denaro aspetta.",
   "review.note_plan_under": "{bucket} è il {weight} del tuo portafoglio, sotto il {target} che gli assegna il tuo piano.",

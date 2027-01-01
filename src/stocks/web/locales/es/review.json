@@ -59,6 +59,7 @@
   "review.ccy_tag_help": "Cotiza en {currency}: su valor en tu moneda también se mueve con el cambio.",
   "review.note_tax_offset": "Vender también {tickers}, ahora en pérdidas, rebajaría el impuesto del plan en unos {amount}.",
   "review.note_tax_offset_window": "Si lo recompras antes del {date}, la pérdida no cuenta.",
+  "review.note_tax_offset_crypto": "Si recompras la cripto antes del {date}, es probable que su pérdida aún no cuente (sin confirmar para cripto).",
   "review.note_plan_over": "{bucket} es el {weight} de tu cartera, por encima del {target} que le da tu plan.",
   "review.note_plan_over_help": "Supera su objetivo más el desvío de tu plan; la liquidez, tu reserva. Si son acciones, no se compra ninguna empresa nueva y el dinero nuevo espera.",
   "review.note_plan_under": "{bucket} es el {weight} de tu cartera, por debajo del {target} que le da tu plan.",

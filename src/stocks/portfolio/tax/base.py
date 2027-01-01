@@ -494,6 +494,8 @@ def window_end(sell: date, window: str) -> date | None:
     """
     if window == "2m":
         return shift_months(sell, 2) + timedelta(days=1)
+    if window == "1y":
+        return shift_months(sell, 12) + timedelta(days=1)
     if window in ("30d", "28d"):
         return sell + timedelta(days=int(window[:-1]) + 1)
     return None

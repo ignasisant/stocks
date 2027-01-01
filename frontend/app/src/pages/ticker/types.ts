@@ -293,6 +293,8 @@ type CoinHarvest = {
   blocked: boolean;
   window: string | null;
   clear_on: string | null;
+  /** A coin that moves like it and defers nothing. Absent on an older server. */
+  swap?: { ticker: string; correlation: number } | null;
 };
 
 export type CryptoHolding = {

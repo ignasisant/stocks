@@ -484,6 +484,7 @@
   "chat.harvest_window_2m": "Sold today, a repurchase is clear from {day}: buying it back within two months defers the loss.",
   "chat.harvest_window_30d": "Sold today, a repurchase is clear from {day}: buying it back within 30 days defers the loss.",
   "chat.harvest_window_28d": "Sold today, a repurchase is clear from {day}: buying it back within 28 days defers the loss.",
+  "chat.harvest_window_crypto": "Crypto: buying it back before {day} would likely defer the loss (one-year rule, not confirmed for crypto).",
   "chat.harvest_note": "An estimate at today's prices from the Tax tab's engine, each candidate sold whole. Nothing is sold.",
   "chat.step_income": "{count} years of dividends",
   "chat.step_reports": "{count} dated in {days} days",

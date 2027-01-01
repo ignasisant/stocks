@@ -484,6 +484,7 @@
   "chat.harvest_window_2m": "Se la vendi oggi, puoi ricomprarla dal {day}: riacquistarla entro due mesi differisce la perdita.",
   "chat.harvest_window_30d": "Se la vendi oggi, puoi ricomprarla dal {day}: riacquistarla entro 30 giorni differisce la perdita.",
   "chat.harvest_window_28d": "Se la vendi oggi, puoi ricomprarla dal {day}: riacquistarla entro 28 giorni differisce la perdita.",
+  "chat.harvest_window_crypto": "Cripto: ricomprare prima del {day} probabilmente rinvia la perdita (regola di un anno, non confermata per le cripto).",
   "chat.harvest_note": "Una stima ai prezzi di oggi con il motore della scheda Tasse, ogni candidata venduta per intero. Non viene venduto nulla.",
   "chat.step_income": "{count} anni di dividendi",
   "chat.step_reports": "{count} con data entro {days} giorni",

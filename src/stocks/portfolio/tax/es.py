@@ -83,8 +83,13 @@ CROSS_OFFSET = 0.25
 # Two calendar months either side of the sale (art. 33.5.f).
 WINDOW = months_window(2)
 # Which assets it reaches: "valores o participaciones homogéneos", so not a
-# crypto coin — sold at a loss, it can be bought straight back.
+# crypto coin (DGT V0525-25: not a security).
 REACHES = securities_only
+# A coin likely falls under art. 33.5.e instead — any other asset bought back
+# within the year *after* the sale — as DGT V1613-25 applies it to foreign
+# currency. No ruling says so for crypto, so it is warned about and never
+# applied in the replay.
+CRYPTO_WINDOW = "1y"
 
 
 def brackets_for(year: int) -> list[tuple[float, float]]:

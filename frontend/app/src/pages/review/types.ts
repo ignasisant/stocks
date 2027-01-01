@@ -139,6 +139,8 @@ export type ReviewNote = {
   tickers: string[];
   /** ISO day a repurchase stops undoing the loss. */
   day: string | null;
+  /** The same for crypto, under a likely rule. Optional for an older server. */
+  crypto_day?: string | null;
   /** The plan's bucket (`plan_over`/`plan_under`): stocks, cash… */
   bucket?: string | null;
   /** That bucket's target, a fraction like `weight`. */

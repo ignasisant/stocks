@@ -78,7 +78,8 @@ _EVIDENCE = (
     "median), `peers_median` the peers' median of each figure.\n"
     "- tax: selling today — the offset, the tax it saves on the savings scale "
     "(`saving`), and `clear_if_sold_today`, the first day a repurchase would "
-    "no longer defer the loss.\n"
+    "no longer defer the loss (a year off means crypto under a rule no "
+    "ruling confirms: say likely).\n"
     "- history: the last earnings prints — EPS against the estimate, the "
     "surprise, and `move_pct`, the stock's move from the close before the "
     "report to the close after it. outlook: the consensus for the quarter "
@@ -513,7 +514,8 @@ def _tax_text(evidence: dict, ccy: str, lang: str) -> str:
             )
         )
     if tax.get("clear_if_sold_today"):
-        parts.append(_t("tax_clear", lang, date=_day(tax["clear_if_sold_today"])))
+        key = "tax_clear_1y" if tax.get("repurchase_window") == "1y" else "tax_clear"
+        parts.append(_t(key, lang, date=_day(tax["clear_if_sold_today"])))
     return _join(parts)
 
 
@@ -873,7 +875,9 @@ def tables(card: daily.DailyAction, key: str, evidence: dict, lang: str) -> list
                 )
             )
         if tax.get("clear_if_sold_today"):
-            rows.append(_row(_t("row_clear", lang), [_day(tax["clear_if_sold_today"])]))
+            label = ("row_clear_1y" if tax.get("repurchase_window") == "1y"
+                     else "row_clear")
+            rows.append(_row(_t(label, lang), [_day(tax["clear_if_sold_today"])]))
         note = "tax" if tax.get("saving") is not None else ""
         out.append(_table("tax", ["concept", "amount"], rows, lang, note))
 

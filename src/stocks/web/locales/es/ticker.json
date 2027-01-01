@@ -475,6 +475,8 @@
   "ticker.custody": "Custodia",
   "ticker.harvest_line": "Venderla hoy realizaría {loss} de pérdida y ahorraría unos {saving} en impuestos este año.",
   "ticker.harvest_window": "Si la recompras antes del {date}, la pérdida se difiere.",
+  "ticker.harvest_swap": "Otra cripto no aplaza la pérdida. La que más se ha movido como {coin} en un año (correlación {corr}):",
+  "ticker.harvest_window_1y": "Si la recompras antes del {date}, es probable que la pérdida se difiera (regla de un año; Hacienda no lo ha aclarado para cripto).",
   "ticker.harvest_blocked": "Venderla hoy realizaría {loss} de pérdida, pero compraste dentro del plazo de recompra: la pérdida se difiere, no se compensa.",
   "ticker.cycle_title": "Ciclo",
   "ticker.cycle_as_of": "datos de mercado {date}",

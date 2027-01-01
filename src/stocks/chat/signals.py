@@ -969,11 +969,12 @@ def _window_end(sell: date, window: str) -> date | None:
 
 
 def _window_for(jurisdiction, ticker: str) -> str:
-    """The repurchase window a loss on `ticker` is under; "" where the rule
-    does not reach it (a crypto pair in Spain or the US)."""
-    window = getattr(jurisdiction, "repurchase_window", "") or ""
-    reaches = getattr(jurisdiction, "window_reaches", None)
-    return window if reaches is None or reaches(ticker) else ""
+    """The repurchase window to warn about on a loss on `ticker`: "1y" for a
+    coin in Spain, "" where none is (a coin in the US)."""
+    warning = getattr(jurisdiction, "warning_window", None)
+    if warning is not None:
+        return warning(ticker)
+    return getattr(jurisdiction, "repurchase_window", "") or ""
 
 
 def _year_end(jurisdiction, today: date) -> date:
@@ -1092,7 +1093,8 @@ def _tax_signals(
         elif sold == mine.sold:
             latest[sale.ticker] = _Loss(sold, mine.loss - sale.gain)
     for ticker, loss in sorted(latest.items()):
-        if not _window_for(jurisdiction, ticker):
+        # Securities' rule only: `clear` below is dated with its window.
+        if _window_for(jurisdiction, ticker) != window:
             continue
         clear = _window_end(loss.sold, window)
         if clear is None:

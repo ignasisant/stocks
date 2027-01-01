@@ -484,6 +484,7 @@
   "chat.harvest_window_2m": "Si vendes hoy, puedes recomprar desde el {day}: recomprar en menos de dos meses aplaza la pérdida.",
   "chat.harvest_window_30d": "Si vendes hoy, puedes recomprar desde el {day}: recomprar en menos de 30 días aplaza la pérdida.",
   "chat.harvest_window_28d": "Si vendes hoy, puedes recomprar desde el {day}: recomprar en menos de 28 días aplaza la pérdida.",
+  "chat.harvest_window_crypto": "Cripto: si recompras antes del {day}, es probable que la pérdida se difiera (regla de un año, sin confirmar para cripto).",
   "chat.harvest_note": "Estimación a precios de hoy con el motor de la pestaña fiscal, vendiendo cada candidata entera. No se vende nada.",
   "chat.step_income": "{count} años de dividendos",
   "chat.step_reports": "{count} con fecha en {days} días",

@@ -475,6 +475,8 @@
   "ticker.custody": "Custodito presso",
   "ticker.harvest_line": "Venderla oggi realizzerebbe {loss} e farebbe risparmiare circa {saving} di imposte quest'anno.",
   "ticker.harvest_window": "Ricomprarla prima del {date} rinvierebbe la perdita invece.",
+  "ticker.harvest_swap": "Un'altra cripto non rinvia la perdita. Quella che si è mossa di più come {coin} in un anno (correlazione {corr}):",
+  "ticker.harvest_window_1y": "Ricomprarla prima del {date} probabilmente rinvierebbe la perdita (regola di un anno; nessun parere fiscale sulle cripto).",
   "ticker.harvest_blocked": "Venderla oggi realizzerebbe {loss}, ma hai comprato dentro la finestra di riacquisto: la minusvalenza sarebbe rinviata, non dedotta.",
   "ticker.cycle_title": "Ciclo",
   "ticker.cycle_as_of": "dati di mercato {date}",

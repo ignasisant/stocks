@@ -175,10 +175,11 @@ def test_a_coin_is_bought_straight_back_without_losing_the_loss(tmp_path):
     frame = pd.DataFrame({"shares": [2000.0], "value": [400.0], "pnl": [-900.0]},
                          index=["MOODENG-EUR"])
     (coin,) = harvest.build(book, frame).candidates
-    assert coin.free and coin.blocked == 0
+    assert coin.caution and not coin.free and coin.blocked == 0
     line = harvest.build(book, frame).line()
-    assert "crypto: outside the repurchase rule" in line
-    assert "it covers shares and funds, not crypto" in line
+    assert "one-year rule for other assets likely applies" in line
+    assert "would likely defer the loss" in line
+    assert "sold today, a repurchase is clear from" not in line
 
 
 def test_a_deferred_part_of_a_loss_is_named(book, tbl):

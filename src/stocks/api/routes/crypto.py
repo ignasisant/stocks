@@ -25,6 +25,7 @@ from fastapi import APIRouter
 
 from stocks import loaders, obs
 from stocks.analysis import crypto_market as cm
+from stocks.analysis import crypto_swap
 from stocks.analysis.portfolio import value_weights
 from stocks.api.deps import Account, Base, reporting_currency
 from stocks.api.routes.ticker import _GENERIC_BROKERS, Symbol
@@ -34,6 +35,7 @@ from stocks.portfolio.custody import mix as custody_mix
 from stocks.schemas import (
     Banded,
     CoinHarvest,
+    CoinSwap,
     CryptoCycle,
     CryptoHolding,
     CryptoOnchain,
@@ -256,7 +258,7 @@ def _harvest(account, db: str, mtime: float, ticker: str,
         return None
     from stocks.portfolio.tax.base import window_end
 
-    window = book.jurisdiction.repurchase_window or None
+    window = book.jurisdiction.warning_window(ticker) or None
     clear = window_end(date.fromisoformat(book.day), window) if window else None
     return CoinHarvest(
         loss=sale.gain,
@@ -265,4 +267,20 @@ def _harvest(account, db: str, mtime: float, ticker: str,
         blocked=sale.blocked > 0,
         window=window,
         clear_on=clear.isoformat() if clear else None,
+        swap=_swap(book, ticker) if window and not sale.blocked else None,
     )
+
+
+def _swap(book, ticker: str) -> CoinSwap | None:
+    """The large coin that moves most like this one and can be bought with the
+    proceeds without touching any loss; None when there is none."""
+    coin, quote = split_pair(ticker) or ("", "")
+    if not coin or coin in STABLECOINS:
+        return None
+    with obs.swallow("api.crypto_swap", ticker=ticker):
+        out = crypto_swap.barred(book.realized, book.jurisdiction,
+                                 date.fromisoformat(book.day))
+        for other, corr in loaders.crypto_twins(coin):
+            if other not in out:
+                return CoinSwap(ticker=f"{other}-{quote}", correlation=round(corr, 2))
+    return None

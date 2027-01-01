@@ -174,6 +174,10 @@ class ReviewNote(BaseModel):
     day: str | None = Field(
         default=None, description="ISO day a repurchase stops undoing the loss."
     )
+    crypto_day: str | None = Field(
+        default=None,
+        description="The same for crypto, under a rule no ruling confirms yet.",
+    )
     country: str | None = Field(default=None, description="Yahoo's country, English.")
     currency: str | None = Field(default=None, description="ISO quote currency.")
     bucket: str | None = Field(

@@ -317,14 +317,20 @@ def _offset(book, plan: list, losers: list, floor: float) -> engine.Note | None:
         saving = planned - tax_of([*plan, *kept])
         if saving < floor:
             return None
-        window = book.jurisdiction.repurchase_window or ""
-        clear = _window_end(date.fromisoformat(book.day), window) if window else None
+        jur = book.jurisdiction
+        today = date.fromisoformat(book.day)
+        named = [o[0] for o in kept if jur.window_reaches(o[0])]
+        likely = [o[0] for o in kept
+                  if jur.warning_window(o[0]) and o[0] not in named]
+        clear = _window_end(today, jur.repurchase_window) if named else None
+        crypto = _window_end(today, jur.crypto_window) if likely else None
         return engine.Note(
             engine.N_TAX_OFFSET,
             count=len(kept),
             amount=saving,
             tickers=tuple(o[0] for o in kept),
             day=clear.isoformat() if clear else None,
+            crypto_day=crypto.isoformat() if crypto else None,
         )
     return None
 

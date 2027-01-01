@@ -475,6 +475,8 @@
   "ticker.custody": "Held at",
   "ticker.harvest_line": "Selling it today would realise {loss} and save about {saving} in tax this year.",
   "ticker.harvest_window": "Buying it back before {date} would defer the loss instead.",
+  "ticker.harvest_swap": "Another coin does not defer the loss. Moved most like {coin} over the past year ({corr} correlation):",
+  "ticker.harvest_window_1y": "Buying it back before {date} would likely defer the loss (one-year rule; no tax ruling on crypto yet).",
   "ticker.harvest_blocked": "Selling it today would realise {loss}, but you bought inside the repurchase window: the loss would be deferred, not deducted.",
   "ticker.cycle_title": "Cycle",
   "ticker.cycle_as_of": "market data {date}",

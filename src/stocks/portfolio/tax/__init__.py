@@ -23,6 +23,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 
+from stocks.data.crypto import is_crypto
 from stocks.portfolio.positions import POOLED_MODES, RealizedSale, replay_order
 from stocks.portfolio.tax import ae, au, ca, ch, de, es, fr, ie, it, pt, uk, us
 from stocks.portfolio.tax.base import (
@@ -113,6 +114,10 @@ class Jurisdiction:
     # Which tickers that rule reaches, where it is narrower than everything:
     # Spain's and the US's name securities, so a crypto pair is outside them.
     _reaches: Reaches | None = None
+    # The window a crypto buy-back is *likely* under where the rule above does
+    # not name it (Spain's "1y"): a warning for the reader, not a deferral the
+    # replay applies.
+    crypto_window: str = ""
     # Sale by sale, what the rule defers and unlocks (`deferrals`), where it is
     # not `base.repurchases` that decides: Canada's joins an averaged cost.
     _deferrals: DeferralsFn | None = None
@@ -318,6 +323,14 @@ class Jurisdiction:
             for s in realized
         }
 
+    def warning_window(self, ticker: str) -> str:
+        """The window to warn about before buying `ticker` back after a loss
+        sale; "" where none is. Wider than `window_reaches`: it includes
+        `crypto_window`, which no figure here defers."""
+        if self.window_reaches(ticker):
+            return self.repurchase_window
+        return self.crypto_window if is_crypto(ticker) else ""
+
     def window_reaches(self, ticker: str) -> bool:
         """Whether a buy-back of `ticker` around a loss sale defers the loss."""
         return bool(self.repurchase_window) and (
@@ -336,6 +349,7 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
         repurchase_window="2m",
         _window=es.WINDOW,
         _reaches=es.REACHES,
+        crypto_window=es.CRYPTO_WINDOW,
         _settle=es.settle,
         dividends_in_base=True,
         defers_fund_switches=True,
