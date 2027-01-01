@@ -132,6 +132,65 @@
   display: block;
 }
 
+/* The ✕ on both corner cards. Small to look at, so it adds no height; the
+   press area around it is the 44px one on a coarse pointer. */
+.ag-status-close {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ag-text-muted);
+  cursor: pointer;
+}
+
+.ag-status-close::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+@media (pointer: coarse) {
+  .ag-status-close::after {
+    inset: -12px;
+  }
+}
+
+@media (hover: hover) {
+  .ag-status-close:hover {
+    color: var(--ag-text-primary);
+  }
+}
+
+.ag-status-close:focus-visible {
+  outline: 2px solid var(--ag-brand-accent);
+}
+
+.ag-activity-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* In the corner of the line's card, clear of its sentence. */
+.ag-stale {
+  position: relative;
+}
+
+.ag-stale .ag-status-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.ag-stale:not([data-mode="fresh"]) {
+  padding-right: 34px;
+}
+
 /* The "figures are from <when>" line (shell/Loading.tsx StaleNotice): muted,
    gone the moment the source answers again. In the page column only where no
    status corner is mounted. */
