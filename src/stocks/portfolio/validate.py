@@ -391,7 +391,7 @@ def validate(
     _check_reward_income(checked, prior)
     _rescue_fills(checked, prior)
     _check_oversells(checked, prior, splits)
-    _check_positions(checked, result)
+    _check_positions(checked, result, prior)
     return _settle(Validation(checked=checked), result, prior)
 
 
@@ -417,7 +417,9 @@ def _settle(done: Validation, result: ParseResult,
     return done
 
 
-def _check_positions(checked: list[Checked], result: ParseResult) -> None:
+def _check_positions(
+    checked: list[Checked], result: ParseResult, prior: list[Transaction]
+) -> None:
     """Say so when the statement's own numbers and its trades disagree.
 
     A split row left skipped changes no row, so the preview counted zero
@@ -462,11 +464,12 @@ def _check_positions(checked: list[Checked], result: ParseResult) -> None:
                 "warning", "quantity", "validate.moved_mismatch",
                 {"ticker": ticker, "stated": f"{stated:+.8g}", "held": f"{held:+.8g}"},
             ))
+    held_txs = txs + _booked_splits(result, prior, txs)
     for code, stated in result.holdings.items():
         c = last.get(code.upper())
         if c is None:
             continue
-        held = _held_at(txs, c.tx.ticker, "9999-12-31")
+        held = _held_at(held_txs, c.tx.ticker, "9999-12-31")
         if abs(held - stated) > max(0.005 * stated, 1e-4):
             c.issues.append(
                 Issue(
@@ -483,6 +486,25 @@ def _check_positions(checked: list[Checked], result: ParseResult) -> None:
 
 
 # ------------------------------------------------------------------ split rows
+def _booked_splits(
+    result: ParseResult, prior: list[Transaction], batch: list[Transaction]
+) -> list[Transaction]:
+    """The ledger's own splits that stand for rows this statement prints: left
+    out of the batch as already booked, they still restate its share counts."""
+    rows = [
+        (s["ticker"], _iso_date(s.get("date", "")))
+        for s in result.skipped
+        if s.get("reason") == SPLIT_BOOKED
+    ]
+    return [
+        t
+        for t in prior
+        if t.action == "split"
+        and any(_split_near([t], ticker, day) for ticker, day in rows)
+        and not _split_near(batch, t.ticker, t.date)
+    ]
+
+
 def _split_row(rtype: str) -> bool:
     """A skipped row's type names a split: "STOCK SPLIT", "StockSplit", or the
     word in a language the vocabulary knows ("Desdoblamiento")."""
