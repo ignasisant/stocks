@@ -334,7 +334,15 @@
   box-sizing: border-box;
 }
 .tk-tabs-wait {
+  display: flex;
+  align-items: center;
+  gap: 20px;
   height: 45px;
+}
+
+.tk-tabs-wait > .ag-skeleton-row {
+  width: 4.5rem;
+  height: 0.8rem;
 }
 @media (min-width: 641px) {
   .tk-tabs-wait {
@@ -996,20 +1004,16 @@
   background: none !important;
 }
 
-/* A marker series' swatch: the triangle it is drawn with, pointing the same
-   way, so buys and sells in one colour still read apart. */
+/* A marker series' swatch: the shape it is drawn with, not a line. */
 .tk-swatch-mark {
   width: 9px;
   height: 8px;
   border-radius: 0;
 }
 
-.tk-swatch-up {
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-}
-
-.tk-swatch-down {
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
+.tk-swatch-dot {
+  height: 9px;
+  border-radius: var(--ag-radius-pill);
 }
 
 /* An event's swatch is the diamond it is drawn with, not a line: its vertical
@@ -1806,6 +1810,12 @@
   flex-wrap: wrap;
   gap: 8px;
   padding-top: 4px;
+}
+
+.tk-remove-wait {
+  width: 8.5rem;
+  height: 44px;
+  border-radius: var(--ag-radius-sm);
 }
 
 /* ------------------------------------------------- typing a trade by hand */
@@ -3511,6 +3521,10 @@
 /* The price figure's room while the bars are on their way: 74px on a phone,
    the KPI row's 89 on a desktop. */
 .tk-hero-wait {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
   height: 74px;
 }
 @media (min-width: 641px) {
@@ -3522,8 +3536,10 @@
 /* A phone's holding strip, held for a name that was held last time. */
 .tk-hold-wait {
   height: 119px;
+  border-radius: var(--ag-radius-lg);
 }
 /* A desktop's position card, the same. */
 .tk-position-wait {
   height: 195px;
+  border-radius: var(--ag-radius-lg);
 }

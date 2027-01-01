@@ -128,6 +128,12 @@ export function hoverTitle(stamp: string, intraday: boolean): string {
  */
 export type Fill = { index: number; trade: Trade };
 
+/** The legend layer a fill belongs to. */
+export function fillLayer(trade: Trade): "buys" | "rewards" | "sells" {
+  if (trade.action !== "buy") return "sells";
+  return trade.reward ? "rewards" : "buys";
+}
+
 export function placeFills(trades: Trade[], days: string[]): Fill[] {
   const first = days[0];
   if (first === undefined) return [];
@@ -273,6 +279,16 @@ export function fillRows(
 ): HoverRow[] {
   const { last, avgCost, swatch } = args;
   const qty = shares(fill.quantity, { fixed: true }) ?? DASH;
+  if (fill.reward) {
+    return rows(
+      t("ticker.hover_reward", {
+        qty,
+        price: money(fill.price, { digits: 2 }) ?? DASH,
+        date: calendarDay(fill.date),
+      }),
+      swatch,
+    );
+  }
   if (fill.action === "sell") {
     return rows(
       sellLine(

@@ -48,7 +48,7 @@ from stocks.data.funds import is_fund
 from stocks.jsonsafe import num as _num
 from stocks.portfolio import dividends as dividend_book
 from stocks.portfolio import tax, transfers
-from stocks.portfolio.ledger import RETURN_OF_CAPITAL
+from stocks.portfolio.ledger import RETURN_OF_CAPITAL, is_reward
 from stocks.portfolio.tax import deadlines
 from stocks.portfolio.tax import prefs as tax_prefs
 from stocks.schemas import (
@@ -404,7 +404,7 @@ def _book(
             if tx.date < since:
                 continue
             until = (date.fromisoformat(tx.date) - today).days
-            if tx.action in ("buy", "sell"):
+            if tx.action in ("buy", "sell") and not is_reward(tx):
                 key = (tx.ticker, tx.date, tx.action)
                 row = days.get(key)
                 if row is None:

@@ -14,6 +14,8 @@
  * - `StaleNotice`: figures older than they look — the server's stale answers,
  *   and the last visit's figures drawn while the live ones are out — with the
  *   re-ask counting down, then the press to ask again once nothing will.
+ *   Both corner cards close with an ✕, until the reader changes screen: on a
+ *   phone they cover what is being read.
  * - `Skeleton`: a block on its way, captioned with what it waits for after a
  *   few seconds, and whatever replaces it faded in.
  * - `PageLoading`: one card in place of a whole page of skeletons, while
@@ -37,7 +39,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useStringsReady, useT } from "./i18n";
-import { kindOf, useActivity } from "./activity";
+import { kindOf, useActivity, useVisit } from "./activity";
+import { Icon } from "./Icon";
 import { barShare, useServerProgress } from "./progress";
 import { useKeptSince, useRetry, useStaleSince, useUpdatingSince } from "./freshness";
 import { retryNow } from "./useApi";
@@ -120,6 +123,21 @@ export function hintFor(seconds: number, expected: number | null): string | null
   return HINTS.find(([at]) => seconds >= at)?.[1] ?? null;
 }
 
+/** The ✕ on a corner card. */
+function Close({ onPress }: { onPress: () => void }) {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      className="ag-status-close"
+      aria-label={t("common.close")}
+      onClick={onPress}
+    >
+      <Icon name="close" size={16} />
+    </button>
+  );
+}
+
 /**
  * The corner banner: what is taking a while, how long it has, and how far
  * along it is.
@@ -138,6 +156,11 @@ function Banner() {
   // screen: two progress reports for one wait is one too many.
   const held = useActivityHeld();
   const busy = activity.slow.length > 0 && !held;
+  // Closed by the reader: stays closed for this screen, over the gaps between
+  // one wave of requests and the next.
+  const visit = useVisit();
+  const [closedAt, setClosedAt] = useState<number | null>(null);
+  const closed = closedAt === visit;
   // Nothing slow left. A reader who left the screen (`activity.forget`, which
   // zeroes the count) did not see anything finish; anything else did — even
   // if the content that landed has fired a few quick requests of its own.
@@ -159,7 +182,7 @@ function Banner() {
     const id = window.setTimeout(() => setDone(false), DONE_MS);
     return () => window.clearTimeout(id);
   }, [busy, finished]);
-  const { mounted, leaving } = usePresence(busy || done);
+  const { mounted, leaving } = usePresence((busy || done) && !closed);
   const job = useServerProgress(busy);
   const now = useNow(busy ? 1000 : null);
   // "Loading data" under the title "Loading" says it twice: only the kinds
@@ -192,8 +215,11 @@ function Banner() {
           {t(finishing ? "activity.done" : "activity.title")}
         </span>
         {finishing ? null : (
-          <span className="ag-activity-count" aria-hidden="true">
-            {t("common.seconds", { s: seconds })}
+          <span className="ag-activity-side">
+            <span className="ag-activity-count" aria-hidden="true">
+              {t("common.seconds", { s: seconds })}
+            </span>
+            <Close onPress={() => setClosedAt(visit)} />
           </span>
         )}
       </div>
@@ -371,7 +397,12 @@ export function StaleNotice() {
 
   const stale = since !== null;
   const keptLine = !stale && kept !== null && keptShown;
-  const open = stale || keptLine || fresh;
+  // Closed by the reader: stays closed for this screen. Pulling to refresh
+  // still asks again where the line's own press is gone with it.
+  const visit = useVisit();
+  const [closedAt, setClosedAt] = useState<number | null>(null);
+  const closed = closedAt === visit;
+  const open = (stale || keptLine || fresh) && !closed;
   const { mounted, leaving } = usePresence(open);
   const last = useRef<"stale" | "updating" | "kept" | "fresh">("fresh");
   if (stale) last.current = refused !== null ? "stale" : "updating";
@@ -387,6 +418,7 @@ export function StaleNotice() {
       data-mode={mode}
       data-leaving={leaving || undefined}
     >
+      {mode === "fresh" ? null : <Close onPress={() => setClosedAt(visit)} />}
       {(mode === "stale" || mode === "updating") && since !== null ? (
         <>
           <span>
@@ -498,6 +530,17 @@ function useArrivalFade(ref: React.RefObject<HTMLElement | null>, since: number)
   }, [ref, since]);
 }
 
+/** A paragraph on its way: its last line stops short, as a paragraph's does. */
+function Lines({ rows }: { rows: number }) {
+  return (
+    <div className="ag-skeleton-lines">
+      {Array.from({ length: rows }, (_, i) => (
+        <div className="ag-skeleton-row" data-w="text" key={i} />
+      ))}
+    </div>
+  );
+}
+
 /**
  * A block of the page that is still loading — the shape of what is coming.
  *
@@ -506,14 +549,20 @@ function useArrivalFade(ref: React.RefObject<HTMLElement | null>, since: number)
  * where the block will land. Past a few seconds the bars say what they are
  * waiting for ("Downloading prices…"), and past a few more how long it has
  * been: a block that has said nothing for ten seconds looks broken. `shape`
- * lays the bars out like what they stand in for (`ag-skeleton-*` classes).
+ * lays the bars out like what they stand in for (`ag-skeleton-*` classes):
+ * `list` is rows of a mark, a name over a line and what trails them; `text` is
+ * a paragraph; `thread` is questions and answers. `label` says the wait in the
+ * block's own words ("Reading the memory…") where the request has no name in
+ * `activity.*`.
  */
 export function Skeleton({
   rows = 3,
   shape,
+  label,
 }: {
   rows?: number;
-  shape?: "kpis" | "table" | "chart";
+  shape?: "kpis" | "table" | "chart" | "list" | "text" | "thread";
+  label?: string;
 }) {
   const t = useT();
   const ready = useStringsReady();
@@ -530,7 +579,7 @@ export function Skeleton({
   useLayoutEffect(() => watch?.(kind), [watch, kind]);
   return (
     <div className="ag-skeleton" role="status" ref={ref} data-shape={shape}>
-      <span className="ag-sr">{t("common.loading")}</span>
+      <span className="ag-sr">{label ?? t("common.loading")}</span>
       {shape === "kpis" ? (
         <div className="ag-skeleton-kpis">
           {Array.from({ length: rows }, (_, i) => (
@@ -542,6 +591,26 @@ export function Skeleton({
         </div>
       ) : shape === "chart" ? (
         <div className="ag-skeleton-row" data-w="chart" />
+      ) : shape === "list" ? (
+        Array.from({ length: rows }, (_, i) => (
+          <div className="ag-skeleton-item" key={i}>
+            <span className="ag-skeleton-row" data-w="mark" />
+            <span className="ag-skeleton-lines">
+              <span className="ag-skeleton-row" data-w="name" />
+              <span className="ag-skeleton-row" data-w="line" />
+            </span>
+            <span className="ag-skeleton-row" data-w="tail" />
+          </div>
+        ))
+      ) : shape === "thread" ? (
+        Array.from({ length: rows }, (_, i) => (
+          <div className="ag-skeleton-turn" key={i}>
+            <div className="ag-skeleton-row" data-w="asked" />
+            <Lines rows={4} />
+          </div>
+        ))
+      ) : shape === "text" ? (
+        <Lines rows={rows} />
       ) : (
         Array.from({ length: rows }, (_, i) => (
           <div
@@ -564,7 +633,7 @@ export function Skeleton({
       {seconds >= CAPTION_S && ready ? (
         <span className="ag-skeleton-cap" aria-hidden="true">
           <span className="ag-work-glyph">✻</span>
-          {t("common.waiting_for", { what })}
+          {label ?? t("common.waiting_for", { what })}
           {seconds >= COUNT_S ? (
             <span className="ag-skeleton-secs">
               {t("common.seconds", { s: seconds })}

@@ -124,7 +124,7 @@ PLATFORMS: tuple[Platform, ...] = (
         hint=(
             "Export from Revolut → Crypto → statement (CSV or PDF). Coins import as "
             "Yahoo pairs in the statement currency (BTC → BTC-EUR); staking "
-            "and learn rewards import as a buy at that day's price, and "
+            "and learn rewards import as rewards, valued at that day's price, and "
             "transfers and coin-to-coin exchanges are listed as skipped."
         ),
         parse=_parse_revolut_crypto,

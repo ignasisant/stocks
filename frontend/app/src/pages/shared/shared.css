@@ -381,7 +381,7 @@
   height: 0.7em;
   margin-right: 0.4rem;
   border-radius: 999px;
-  background: var(--ag-surface-hover);
+  background: var(--skeleton);
   vertical-align: middle;
 }
 

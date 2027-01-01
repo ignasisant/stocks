@@ -249,6 +249,9 @@ class Trade(BaseModel):
         )
     )
     quantity: float = Field(description="Scaled inversely, so the money is unchanged.")
+    reward: bool = Field(
+        default=False, description="A staking or learn reward, not a purchase."
+    )
 
 
 class AssetStats(BaseModel):

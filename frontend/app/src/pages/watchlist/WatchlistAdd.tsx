@@ -15,6 +15,7 @@
 import { useEffect, useState } from "react";
 import { findTickers } from "../../shell/findTickers";
 import { useT } from "../../shell/i18n";
+import { Skeleton } from "../../shell/Loading";
 import { Link } from "../../shell/router";
 import { useDebounced } from "../../shell/useDebounced";
 import { TickerMark, useTickerProfile } from "../../shell/tickers";
@@ -182,9 +183,7 @@ export function WatchlistAdd({
 
         {typed.length < MIN_QUERY ? (
           <p className="pr-hint wl-addhint">{t("watchlist.add_hint")}</p>
-        ) : shown === null ? (
-          <p className="pr-hint wl-addhint">{t("common.loading")}</p>
-        ) : shown.length === 0 ? (
+        ) : shown?.length === 0 ? (
           <p className="pr-hint wl-addhint">{t("watchlist.add_none")}</p>
         ) : (
           <>
@@ -230,17 +229,25 @@ export function WatchlistAdd({
                 </ToggleChip>
               </div>
             </div>
-            <ul className="wl-results">
-              {shown.map((match) => (
-                <ResultRow
-                  key={match.ticker}
-                  match={match}
-                  already={listed.has(match.ticker.toUpperCase())}
-                  busy={busy}
-                  onPick={() => pick(match)}
-                />
-              ))}
-            </ul>
+            {/* The groups above stay up while the matches are out, so the
+                rows land where their skeleton was. */}
+            {shown === null ? (
+              <div className="wl-results">
+                <Skeleton shape="list" rows={4} />
+              </div>
+            ) : (
+              <ul className="wl-results">
+                {shown.map((match) => (
+                  <ResultRow
+                    key={match.ticker}
+                    match={match}
+                    already={listed.has(match.ticker.toUpperCase())}
+                    busy={busy}
+                    onPick={() => pick(match)}
+                  />
+                ))}
+              </ul>
+            )}
           </>
         )}
       </div>

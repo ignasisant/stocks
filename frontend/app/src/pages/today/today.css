@@ -1007,7 +1007,7 @@
 .td-chart-wait {
   height: 260px;
   border-radius: var(--ag-radius-md, 12px);
-  background: var(--ag-surface-card);
+  background: var(--skeleton);
   animation: td-wait 1.4s ease-in-out infinite;
 }
 
@@ -1460,6 +1460,17 @@
 /* The headline's slot holds two lines while the card is being written. */
 .td-headline-wait {
   min-height: 3.4rem;
+}
+
+.td-headline-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  max-width: 34rem;
+}
+
+.td-headline-bars > :last-child {
+  width: 62%;
 }
 
 /* The routines past the first four, behind one button that names them. */

@@ -512,6 +512,12 @@ export default function Today() {
         >
           {headline && !regenerating ? (
             <p className="td-headline">{prose(headline)}</p>
+          ) : busy ? (
+            // The line under the slot says what is being written.
+            <div className="td-headline-bars" aria-hidden="true">
+              <span className="ag-skeleton-row" />
+              <span className="ag-skeleton-row" />
+            </div>
           ) : null}
         </div>
         {writing || regenerating ? (

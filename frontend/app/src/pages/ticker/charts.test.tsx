@@ -226,21 +226,20 @@ describe("P/E chart fills", () => {
       <ValuationChart data={lossy} fundamentalPe={20} trades={trades} />,
     );
 
-  it("marks buys and sells on the line, each with its own triangle", () => {
+  it("marks buys and sells on the line with a dot in the legend", () => {
     dom();
     const html = draw([
       { date: "2026-02-01", action: "buy", price: 10, quantity: 1 },
       { date: "2026-03-01", action: "sell", price: 12, quantity: 1 },
     ]);
-    expect(html).toContain("tk-swatch-up");
-    expect(html).toContain("tk-swatch-down");
+    expect(html).toContain("tk-swatch-dot");
   });
 
   it("leaves out a fill with no multiple to sit on", () => {
     dom();
     // Past the window's last P/E: the stretch is loss-making, so nothing to mark.
     const html = draw([{ date: "2026-09-01", action: "buy", price: 10, quantity: 1 }]);
-    expect(html).not.toContain("tk-swatch-up");
+    expect(html).not.toContain("tk-swatch-dot");
     expect(html).not.toContain("tk-legend");
   });
 });

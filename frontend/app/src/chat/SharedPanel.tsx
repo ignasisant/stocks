@@ -23,7 +23,7 @@ import { calendarDay } from "../shell/dates";
 import { Link } from "../shell/router";
 import { TickerCell } from "../shell/tickers";
 import { NumbersIn, useLang, useT } from "../shell/i18n";
-import { Status } from "../ui/Status";
+import { Skeleton } from "../shell/Loading";
 import { continueShare, followShare, readShare, unshare } from "./api";
 import { Debate } from "./Debate";
 import { figuresIn, skillName } from "./format";
@@ -265,7 +265,7 @@ export function SharedPanel({
         ) : share ? (
           <SharedBody share={share} onLeave={onLeave} />
         ) : (
-          <Status label={t("common.loading")} />
+          <Skeleton shape={list ? "list" : "thread"} rows={list ? 5 : 1} />
         )}
       </div>
       {share && (

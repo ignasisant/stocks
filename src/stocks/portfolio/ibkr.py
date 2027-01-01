@@ -20,7 +20,9 @@ under stricter rules: see `ibkr_cells`.
 
 This parser stays strict about shape: it refuses the whole file unless some
 section it understands turns up with the columns IBKR emits, so a statement
-from another broker can never be half-imported by accident.
+from another broker can never be half-imported by accident. Trades under
+columns it cannot make out refuse the file as well: the dividends alone would
+pass for the whole book.
 
 What imports, and how:
 
@@ -113,7 +115,10 @@ from stocks.portfolio.transfers import TRANSFER_IN
 # An activity statement whose period saw nothing. Said here and to no other
 # reader: from one empty day the model made up five holdings (2026-12-25).
 EMPTY = "empty IBKR statement — no trades, dividends or open positions in its period"
-_TITLES = ("activity statement", "informe de actividad")
+_TITLES = (
+    "activity statement", "informe de actividad", "resumen de actividad",
+    "extracto de actividad",
+)
 
 # Note an open-positions holding is booked under. Validation reads it back to
 # tell a balance that is already in the book from a new arrival.
@@ -123,7 +128,10 @@ SNAPSHOT_NOTE = "ibkr snapshot"
 _DESC_TICKER = re.compile(r"^([A-Z0-9.\- ]+?)\s*\(")
 
 # "AAPL(US0378331005) Split 4 for 1 (AAPL, APPLE INC, US0378331005)"
-_SPLIT = re.compile(r"\)\s+Split\s+\d+\s+for\s+\d+\b", re.I)
+# and in Spanish "… Desdoblamiento 4 para 1 (…)"
+_SPLIT = re.compile(
+    r"\)\s+(?:Split|Desdoblamiento)\s+\d+\s+(?:for|para)\s+\d+\b", re.I
+)
 # "CHL(US16941M1099) Merged(Liquidation) FOR USD 30.20446 PER SHARE (CHL, …)"
 _CASH_MERGER = re.compile(
     r"\)\s+Merged\(Liquidation\)\s+FOR\s+([A-Z]{3})\s+([0-9.]+)\s+PER\s+SHARE\b", re.I
@@ -151,6 +159,9 @@ TAX_APPLIED = (
     "withholding tax — applied as the fee on that day's dividend, for the "
     "double-tax credit"
 )
+
+# A Tokyo code as `_symbol` leaves it: "3328-T", or "285A-T".
+_TOKYO = re.compile(r"\d[0-9A-Z]{3}-T")
 
 # Two-letter country code, nine alphanumerics, check digit.
 _ISIN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
@@ -184,7 +195,9 @@ _TRADE_ALIASES: dict[str, tuple[str, ...]] = {
     "symbol": ("symbol", "simbolo"),
     "date": ("date/time", "fecha/hora"),
     "quantity": ("quantity", "cantidad"),
-    "price": ("t price", "t precio", "precio t"),
+    # "Precio trans." is what IBKR prints; the other two Spanish ones are older
+    # guesses kept because nothing else could be meant by them.
+    "price": ("t price", "precio trans", "t precio", "precio t"),
     "fee": ("comm/fee", "comm/fee in eur", "tarifa/com", "comision", "tarifa/comision"),
     "proceeds": ("proceeds", "productos", "beneficios"),
 }
@@ -234,7 +247,8 @@ _VENUE_SUFFIX: dict[str, str] = {
     "lse": ".L", "lseetf": ".L",
     "ebs": ".SW", "vse": ".VI",
     "sfb": ".ST", "cph": ".CO", "hex": ".HE", "ose": ".OL",
-    "sehk": ".HK", "tsej": ".T", "tse": ".TO", "asx": ".AX",
+    "sehk": ".HK", "tsej": ".T", "tse": ".TO", "venture": ".V",
+    "asx": ".AX",
 }
 _CORPORATE_ALIASES: dict[str, tuple[str, ...]] = {
     "category": ("asset category", "categoria de activo"),
@@ -257,7 +271,7 @@ _TRANSFER_ALIASES: dict[str, tuple[str, ...]] = {
     "currency": ("currency", "divisa"),
     "symbol": ("symbol", "simbolo"),
     "date": ("date", "fecha"),
-    "quantity": ("qty", "quantity", "cantidad"),
+    "quantity": ("qty", "quantity", "cant", "cantidad"),
     "amount": ("market value", "valor de mercado"),
 }
 _ALIASES = {
@@ -394,6 +408,7 @@ def parse_csv(text: str) -> ParseResult:
     reversals: list[dict] = []
     dates: dict[str, str] = {}  # "period" / "generated" / "only" -> ISO day
     titled = asked = False  # an activity statement; it has a section we read
+    unread = False  # trades under columns we cannot make out
     isins: dict[str, str] = {}  # symbol -> ISIN, from the instrument table
     venues: dict[str, str] = {}  # symbol -> Yahoo suffix for its listing
 
@@ -426,6 +441,8 @@ def parse_csv(text: str) -> ParseResult:
                 _norm(rest[0]) in ("title", "titulo")
                 and _norm(" ".join(rest[1:])) in _TITLES
             )
+        elif section.key == "trades" and not section.cols:
+            unread = True
         elif section.key == "trades":
             _trade_row(i, section, rest, result)
         elif section.key == "dividends":
@@ -454,7 +471,9 @@ def parse_csv(text: str) -> ParseResult:
             "row": 1, "type": "", "reason": EMPTY,
             "date": dates.get("only", ""),
         }])
-    if not recognised:
+    # Dividends or holdings without the trades beside them are half a book that
+    # looks whole, so trades it cannot read turn the file down too.
+    if unread or not recognised:
         return ParseResult(
             skipped=[{
                 "row": 1,
@@ -504,6 +523,9 @@ def _qualify_listings(result: ParseResult, venues: dict[str, str]) -> None:
         suffix = venues.get(ticker.upper())
         if not suffix or ticker.upper().endswith(suffix):
             return ticker
+        # IBKR prints a Tokyo code with its suffix on: 3328.T, here 3328-T.
+        if suffix == ".T" and _TOKYO.fullmatch(ticker):
+            ticker = ticker[:-2]
         # Yahoo lists a Hong Kong number as four digits: 700 is 0700.HK.
         if suffix == ".HK" and ticker.isdigit():
             ticker = ticker.zfill(4)
@@ -602,7 +624,7 @@ def _trade_row(
 
 # How a Dividends line says the payment was capital, not income — matched
 # against _norm(description), so unaccented.
-_CAPITAL_RETURN = ("return of capital", "devolucion de capital")
+_CAPITAL_RETURN = ("return of capital", "devolucion de capital", "retorno del capital")
 
 
 def _dividend_row(

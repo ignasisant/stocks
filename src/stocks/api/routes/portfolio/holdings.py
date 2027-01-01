@@ -26,6 +26,7 @@ from stocks.jsonsafe import num as _num
 from stocks.portfolio import demo, edits, fees
 from stocks.portfolio.custody import UNKNOWN as BROKER_UNKNOWN
 from stocks.portfolio.custody import mix as custody_mix
+from stocks.portfolio.ledger import is_reward
 from stocks.portfolio.platforms import broker_label
 from stocks.schemas import (
     Custodian,
@@ -362,6 +363,7 @@ def transactions(
                 currency=t.currency,
                 fee=t.fee,
                 note=t.note,
+                reward=is_reward(t),
                 amount=_cash_in(t, ccy),
                 **moves.get(t.id, {}),
             )

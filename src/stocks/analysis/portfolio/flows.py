@@ -20,7 +20,7 @@ from stocks.data.fx import ToBase, converter
 from stocks.data.listing import price_units
 from stocks.frames import naive_dates
 from stocks.portfolio import consistency, mergers, transfers
-from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT
+from stocks.portfolio.ledger import MERGER_IN, MERGER_OUT, is_reward
 
 # (amount, currency, iso_date) -> the reporting currency, injectable so tests
 # skip the network. The live one is stocks.data.fx.converter(base).
@@ -79,19 +79,22 @@ def shares_frame(transactions, end: str | None = None) -> pd.DataFrame:
 
 
 def injected_series(
-    transactions, to_base: ToBaseFn = None, base: str = "EUR"
+    transactions, to_base: ToBaseFn = None, base: str = "EUR",
+    *, rewards: bool = False,
 ) -> pd.Series:
     """Cumulative net cash put in, in `base` at each transaction date's rate.
 
     Buys add cost incl. commission; sells subtract net proceeds. Dividends and
     standalone fees don't move contributed capital, and neither does a transfer
     between brokers — only shares arriving from a book that never held them
-    count, at the basis their statement reports. Index = transaction dates.
+    count, at the basis their statement reports. A staking reward is no money
+    put in either (`rewards=True` counts it, for carrying an unpriced coin at
+    its cost). Index = transaction dates.
     """
     to_base = to_base or converter(base)
     flows: dict[str, float] = {}
     for t in sorted(transfers.normalize(transactions), key=lambda t: (t.date, t.id or 0)):
-        if t.action == "buy":
+        if t.action == "buy" and (rewards or not is_reward(t)):
             amt = to_base(t.quantity * t.price + t.fee, t.currency, t.date)
         elif t.action == "sell":
             amt = -to_base(t.quantity * t.price - t.fee, t.currency, t.date)
@@ -123,7 +126,7 @@ def _cost_path(
         and t.ticker.upper() in partners
     ]
     path = (
-        injected_series(own + pair_rows, to_base, base)
+        injected_series(own + pair_rows, to_base, base, rewards=True)
         .reindex(idx)
         .ffill()
         .fillna(0.0)
@@ -208,13 +211,18 @@ def _off_calendar(
 
     Only inside the series' own span: before the first bar is history the
     feed does not carry, not a holiday. A Saturday fill counts on Friday's
-    bar, since a US after-hours fill is stamped the next day in UTC; a market
-    open every day — crypto — never lands here. Only fills in the listing's
-    currency `ccy`: a US name bought in euros traded on a European venue,
-    open on US holidays.
+    bar, since a US after-hours fill is stamped the next day in UTC. A market
+    open every day — crypto — is never asked: it has no holiday, so a day
+    missing from its series is the feed's hole, not a date a parser shifted.
+    Only fills in the listing's currency `ccy`: a US name bought in euros
+    traded on a European venue, open on US holidays.
     """
     from datetime import date, timedelta
 
+    from stocks.data.crypto import is_crypto
+
+    if is_crypto(ticker):
+        return []
     bars = px.dropna().index
     if bars.empty:
         return []
@@ -608,7 +616,8 @@ def flow_series(
     A broker transfer is not cash at
     all: matched legs net out (stocks.portfolio.transfers) so the
     return is untouched by the move, and an unmatched arrival reads as the
-    contribution it is. Leave `tickers` unset when
+    contribution it is. A staking reward is no flow: nobody paid for those
+    coins, so their value is return. Leave `tickers` unset when
     the value path carries unpriced names at cost (injected_vs_value); only
     restrict it when those names are absent from the value entirely, otherwise
     their buys read as instant losses in the TWR.
@@ -618,7 +627,7 @@ def flow_series(
     for t in transfers.normalize(transactions):
         if tickers is not None and t.ticker not in tickers:
             continue
-        if t.action == "buy":
+        if t.action == "buy" and not is_reward(t):
             amt = to_base(t.quantity * t.price + t.fee, t.currency, t.date)
         elif t.action == "sell":
             amt = -to_base(t.quantity * t.price - t.fee, t.currency, t.date)

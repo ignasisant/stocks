@@ -216,6 +216,13 @@ class Transaction(BaseModel):
     currency: str
     fee: float
     note: str
+    reward: bool = Field(
+        default=False,
+        description=(
+            "A staking or learn reward: a `buy` row nobody paid for, or the "
+            "`dividend` row carrying its income."
+        ),
+    )
     amount: float | None = Field(
         default=None,
         description=(
