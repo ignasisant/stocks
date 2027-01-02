@@ -290,7 +290,14 @@ def _apply(
             changes.append(RowChange(tx_id, _fields(tx), _fields(now)))
     for tx_id in sorted((k for k in book if k < 0), reverse=True):
         changes.append(RowChange(tx_id, None, _fields(book[tx_id])))
-    after = sorted(book.values(), key=lambda t: (t.date, abs(t.id or 0)))
+    # A new row replays after the day's others, where the id it is given on
+    # commit puts it: every replay orders a day by id, and a negative one sold
+    # the shares before the same day's buy.
+    top = max(original, default=0)
+    after = sorted(
+        (replace(t, id=top - k) if k < 0 else t for k, t in book.items()),
+        key=lambda t: (t.date, t.id or 0),
+    )
     return after, changes
 
 
