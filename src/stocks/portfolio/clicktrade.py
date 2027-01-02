@@ -29,8 +29,10 @@ Shape notes this parser absorbs:
   account currency and the fee imports as 0 rather than mixing currencies.
 * Non-stock rows (FxSpot, CFDs, futures…) are listed as skipped when the
   report carries an instrument-type column.
-* Dividends are NOT in this report (they live in the account statement) —
-  import them via the generic CSV or add manually.
+* Dividends are NOT in this report: they are in the other one ClickTrade
+  offers, "Transacciones / Transactions", which has its own reader
+  (`saxo_transactions`) because its trades are written in a text. `parse`
+  takes either and tells them apart by their header.
 
 Nothing here writes to the ledger; the Import page previews and commits.
 """
@@ -41,8 +43,9 @@ import csv
 import io
 import unicodedata
 from datetime import date, datetime
+from functools import partial
 
-from stocks.portfolio import statement, upload_guard
+from stocks.portfolio import saxo_transactions, statement, upload_guard
 from stocks.portfolio.degiro import _num, _other_reading, decimal_mark
 from stocks.portfolio.ledger import Transaction
 from stocks.portfolio.statement import ParseResult
@@ -101,26 +104,55 @@ EXCHANGE_SUFFIX = {
     "xtse": ".TO", "xhkg": ".HK", "xtks": ".T", "xjpx": ".T",
 }
 
+# A report of either kind with its header and no rows: the period chosen on
+# download holds nothing. No other reader can find more in it.
+EMPTY = "empty ClickTrade/Saxo report — no movements in the dates it covers"
+
 _BUY_PREFIXES = ("b", "comp")
 _SELL_PREFIXES = ("s", "vend", "vent")
 
 
 def parse(filename: str, data: bytes) -> ParseResult:
-    """Parse a ClickTrade/Saxo trades report (xlsx or csv) — no side effects."""
+    """Parse a ClickTrade/Saxo report (xlsx or csv) — no side effects."""
     if filename.lower().endswith(".xlsx"):
-        rows = _xlsx_rows(data)
+        sheets = _xlsx_sheets(data)
     else:
-        rows = _csv_rows(statement.decode(data))
-    return _parse_rows(rows)
+        sheets = [_csv_rows(statement.decode(data))]
+    refused = ParseResult()
+    for rows in sheets:
+        at, idx, reader = _find_report(rows)
+        if idx is None:
+            refused = refused if refused.skipped else _parse_rows(rows)
+            continue
+        if not any(c.strip() for row in rows[at + 1:] for c in row):
+            return ParseResult(final=True, skipped=[{
+                "row": at + 1, "type": "header", "reason": EMPTY}])
+        return reader(rows)
+    return refused
 
 
-def _xlsx_rows(data: bytes) -> list[list[str]]:
+def _find_report(rows: list[list[str]]):
+    """(header row, its columns, the reader) of whichever report this is; no
+    columns when it is neither."""
+    at, idx = _find_header(rows)
+    if idx is not None:
+        return at, idx, _parse_rows
+    for pos, row in enumerate(rows[:30]):
+        found = saxo_transactions.find([_norm(c) for c in row])
+        if found is not None:
+            return pos, found, partial(saxo_transactions.parse, header_at=pos, idx=found)
+    return 0, None, None
+
+
+def _xlsx_sheets(data: bytes) -> list[list[list[str]]]:
     import openpyxl  # deferred: only xlsx uploads pay the import
 
     upload_guard.check(data)
     wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     try:
-        return [[_cell_text(c) for c in row] for row in wb.worksheets[0].iter_rows()]
+        # Saxo's detail sheets follow the one that lists the movements.
+        return [[[_cell_text(c) for c in row] for row in sheet.iter_rows()]
+                for sheet in wb.worksheets]
     finally:
         wb.close()
 

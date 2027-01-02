@@ -34,8 +34,12 @@ Shape notes this parser absorbs:
   re-booking imports.
 * A bond's coupon is an INTEREST_PAYMENT on its ISIN and imports as that
   bond's dividend; interest on cash does not. A maturity is two rows — the
-  position leaving (CORPORATE_ACTION REDEMPTION) and the payout (CASH
-  FINAL_MATURITY); the payout books the sale, the other is reported.
+  position leaving (CORPORATE_ACTION REDEMPTION or FINAL_MATURITY) and the
+  payout (CASH FINAL_MATURITY); the payout books the sale, the other is
+  reported. The payout may print no quantity: it is then the other row's.
+* A bond's `amount` carries the interest accrued since its last coupon, which
+  `price` leaves out (4% more on one real buy). It is booked at what was paid,
+  since the coupon that gives it back is booked whole.
 * Card payments, transfers, Saveback, Vorabpauschale and other tax bookings
   are skipped with a reason, never silently dropped. A repeated
   `transaction_id` is the same booking twice and is dropped.
@@ -48,6 +52,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+from collections.abc import Iterable
 
 from stocks.data import crypto
 from stocks.portfolio import statement
@@ -89,6 +94,7 @@ SPLIT = "stock split — ratio derived at validation, or add manually"
 TAX = "tax booking — not position-affecting"
 REDEMPTION = "redemption — the payout row books the sale"
 REVERSED = "dividend reversed by the broker — neither row is booked"
+EMPTY = "empty Trade Republic export — no movements in the dates it covers"
 UNKNOWN = "unrecognised type — not imported"
 
 _DIVIDEND = {"DIVIDEND", "DISTRIBUTION", "DIVIDEND_EQUIVALENT_PAYMENT"}
@@ -108,6 +114,10 @@ _CASH = {
     "REFERRAL", "KINDERGELD_BONUS", "PEA_MARKETING", "COMPENSATION", "FEE",
     "CARD_ORDERING_FEE",
 }
+
+# Accrued interest a bond trade can carry over its clean price: under a year's
+# coupon.
+_MAX_ACCRUED = 0.12
 
 _ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}\d$")
 
@@ -189,6 +199,15 @@ def _note(row: Row) -> str:
     return f"{NOTE} {row.text('name')}".strip()[:120]
 
 
+def owns(text: str) -> bool:
+    """Whether `text` opens with this export's own header."""
+    head = text.splitlines()[0] if text.strip() else ""
+    names = next(csv.reader([head], delimiter=statement.sniff_delimiter(head, _COLS)),
+                 [])
+    col = statement.resolve_columns(names, _COLS)
+    return all(k in col for k in _REQUIRED)
+
+
 def _trade(row: Row, action: str) -> Transaction:
     ticker = _ticker(row)
     if not ticker:
@@ -200,6 +219,9 @@ def _trade(row: Row, action: str) -> Transaction:
     price = abs(_num(row.text("price"))) or amount / qty
     if price <= 0:
         raise ValueError(f"{action} row has no price")
+    if (row.upper("asset_class") == "BOND"
+            and 1 < amount / (qty * price) <= 1 + _MAX_ACCRUED):
+        price = amount / qty
     statement.check_consistency(action, qty, price, amount, ticker)
     return Transaction(
         date=_date(row), ticker=ticker, action=action, quantity=qty,
@@ -225,10 +247,13 @@ def _income(row: Row) -> Transaction:
     )
 
 
-def _maturity(row: Row) -> Transaction:
-    """A bond paid back: the payout is the sale of the whole position."""
+def _maturity(row: Row, left: list[float]) -> Transaction:
+    """A bond paid back: the payout is the sale of the whole position. `left`
+    is what the file says left the account under that ISIN."""
     ticker = _ticker(row)
     qty = abs(_num(row.text("shares")))
+    if not qty and len(left) == 1:  # two, and whose payout this is is a guess
+        qty = left[0]
     amount = abs(_num(row.text("amount")))
     if not ticker or qty <= 0 or amount <= 0:
         raise ValueError("maturity row without its symbol, quantity or payout")
@@ -238,6 +263,18 @@ def _maturity(row: Row) -> Transaction:
         fee=abs(_num(row.text("fee"))), note=_note(row),
         ref=row.text("id"),
     )
+
+
+def _redeemed(rows: Iterable[Row]) -> dict[str, list[float]]:
+    """ISIN -> the quantity of each redemption row, one per booking."""
+    found: dict[str, dict[str, float]] = {}
+    for row in rows:
+        kind = _kind(row.upper("category"), row.upper("type"))
+        qty = abs(_num(row.text("shares")))
+        if kind == REDEMPTION and qty:
+            booking = row.text("id") or str(row.number)
+            found.setdefault(row.upper("symbol"), {})[booking] = qty
+    return {symbol: list(each.values()) for symbol, each in found.items()}
 
 
 def _skip(result: ParseResult, row: Row, rtype: str, reason: str) -> None:
@@ -261,14 +298,20 @@ def parse_csv(text: str) -> ParseResult:
         }], missing=missing if statement.nearly(list(missing), _REQUIRED) else {},
             used=frozenset(col.values()))
 
-    result = ParseResult()
+    # The header is Trade Republic's own and every line below is booked or left
+    # out for a reason. An export with no trades in its dates is all card
+    # payments and transfers, which a reader by columns takes for buys and
+    # sells of "CASH" at price 0.
+    result = ParseResult(final=True)
     seen: set[str] = set()
     # Index into result.transactions of each dividend still standing, by
     # (ticker, amount, withholding): what a reversal row cancels.
     dividends: dict[tuple, list[int]] = {}
     cancelled: set[int] = set()
     lines: dict[int, int] = {}  # transaction index -> its line in the file
-    for number, raw in enumerate(reader, start=2):
+    lines_read = list(enumerate(reader, start=2))
+    redeemed = _redeemed(Row(raw, col, number) for number, raw in lines_read)
+    for number, raw in lines_read:
         row = Row(raw, col, number)
         if row.empty(("category", "type", "datetime")):
             continue
@@ -284,7 +327,8 @@ def parse_csv(text: str) -> ParseResult:
             if what in ("buy", "sell"):
                 result.transactions.append(_trade(row, what))
             elif what == "maturity":
-                result.transactions.append(_maturity(row))
+                result.transactions.append(
+                    _maturity(row, redeemed.get(row.upper("symbol"), [])))
             elif what == "coupon" and not _ISIN_RE.match(row.upper("symbol")):
                 _skip(result, row, rtype, INTEREST)
             elif what in ("dividend", "coupon"):
@@ -315,4 +359,6 @@ def parse_csv(text: str) -> ParseResult:
                 "date": tx.date, "ticker": tx.ticker, "quantity": 0.0,
                 "amount": tx.price, "currency": tx.currency,
             })
+    if not result.transactions and not result.skipped:
+        result.skipped.append({"row": 1, "type": "header", "reason": EMPTY})
     return result

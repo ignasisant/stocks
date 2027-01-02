@@ -1,0 +1,7 @@
+Cliente ID,Fecha de transacción,Fecha valor,Tipo,Instrumento,Instrument ISIN,Divisa del instrumento,Centro de negociación,Símbolo del instrumento,Evento,Importe liquidado,ID de orden,Tipo de cambio,De Derivative,Tipo de activo subyacente
+1000001,2026-06-18,2026-06-18,Acción corporativa,Sample Pharma SA,ES0000000018,EUR,BME,SMP:xmce,Dividendo en efectivo,84.5,,1,No,
+1000001,2026-05-29,2026-05-29,Transferencia de efectivo,,,EUR,,,Retirada,-750,,1,No,
+1000001,2026-05-20,2026-05-20,Importe en efectivo,,,USD,,,Acciones corporativas: comisión,-4.3,,0.86123457,No,
+1000001,2026-04-15,2026-04-17,Operar,Sample Homes SA,ES0000000026,EUR,BME,SHM:xmce,Venta -1200 @ 9.50 EUR,11392,70001,1,No,
+1000001,2026-03-11,2026-03-13,Operar,Sample Chips Inc.,US0000000034,USD,NASDAQ,SCHP:xnas,Compra 130 @ 70.00 USD,-7845.07,70002,0.86123457,No,
+1000001,2026-02-02,2026-02-04,Operar,Sample Homes SA,ES0000000026,EUR,BME,SHM:xmce,Compra 1200 @ 8.75 EUR,-10508,70003,1,No,
