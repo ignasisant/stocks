@@ -19,6 +19,7 @@ from collections.abc import Iterable
 from stocks.i18n import has
 from stocks.i18n import translate as _t
 from stocks.portfolio import (
+    clicktrade,
     degiro,
     formats,
     ibkr,
@@ -111,6 +112,8 @@ SKIP_REASONS: dict[str, tuple[str, bool]] = {
     degiro.ACCOUNT_TRADE: ("import.skip_degiro_trade", True),
     degiro.DIVIDEND_UNSETTLED: ("import.skip_div_unsettled", True),
     ibkr.EMPTY: ("import.skip_ibkr_empty", True),
+    clicktrade.EMPTY: ("import.skip_empty_report", True),
+    trade_republic.EMPTY: ("import.skip_empty_report", True),
     ibkr_cells.MIXED: ("import.skip_ibkr_mixed", True),
     ibkr_cells.AMBIGUOUS: ("import.skip_ibkr_ambiguous", True),
     trade_republic.TAX: ("import.skip_tax", False),

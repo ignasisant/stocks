@@ -39,6 +39,7 @@ from stocks.portfolio.ledger import Transaction, all_transactions
 # The real one, held before the suite's conftest swaps `venue.pick` out for
 # every test: the relabel tests below put it back.
 from stocks.portfolio.venue import pick as _real_pick
+from tests import import_samples
 from tests.patching import patch_import, patch_loaders
 
 # Likewise the pricing of a model's names, which conftest keeps off.
@@ -2675,3 +2676,71 @@ def test_a_new_book_is_not_told_to_delete_anything(client, account, signed_in):
     ).json()
     assert _reversal(payload)["reason_key"] == "import.skip_reversal"
     assert [r["price"] for r in payload["importable"]] == [2.5]
+
+
+# ------------------------------------------- a statement with no trades in it
+
+TR_HEAD = ("datetime,date,account_type,category,type,asset_class,name,symbol,"
+           "shares,price,amount,fee,tax,currency,description,transaction_id\n")
+SAXO_HEAD = ["Fecha de transacción", "Tipo", "Instrumento", "Divisa del instrumento",
+             "Símbolo del instrumento", "Evento", "Importe liquidado",
+             "Tipo de cambio"]
+
+
+def _workbook(*rows) -> dict:
+    import io
+
+    buf = io.BytesIO()
+    pd.DataFrame(rows, columns=SAXO_HEAD).to_excel(buf, index=False)
+    return body() | {"filename": "Transactions_1_2026.xlsx",
+                     "content": base64.b64encode(buf.getvalue()).decode()}
+
+
+def test_an_export_of_card_payments_previews_no_trades(client, account, signed_in):
+    """Money that only moves is no buy and no sell."""
+    text = TR_HEAD + "".join(
+        f"2026-03-0{n}T10:00:00Z,2026-03-0{n},DEFAULT,CASH,CARD_TRANSACTION,,Shop,,"
+        f",,-{n}.50,,,EUR,Shop,id{n}\n" for n in range(1, 5))
+    got = client.post("/v1/import/preview",
+                      json=body(text, filename="Transaction export.csv"))
+
+    assert got.status_code == 200
+    said = got.json()
+    assert said["platform"] == "trade_republic"
+    assert said["importable"] == []
+    assert {s["reason"] for s in said["skipped"]} == {
+        "cash movement — not position-affecting"}
+
+
+def test_a_saxo_transactions_report_previews_its_trade(client, account, signed_in):
+    got = client.post("/v1/import/preview", json=_workbook(
+        ["2026-03-02", "Operar", "Molino NV", "EUR", "MOLI:xams",
+         "Compra 15 @ 28.00 EUR", -424.0, 1]))
+
+    assert got.status_code == 200
+    (row,) = got.json()["importable"]
+    assert (row["ticker"], row["action"], row["quantity"], row["price"]) == (
+        "MOLI.AS", "buy", 15.0, 28.0)
+
+
+def test_an_empty_saxo_report_is_answered_not_refused(client, account, signed_in):
+    got = client.post("/v1/import/preview", json=_workbook())
+
+    assert got.status_code == 200
+    said = got.json()
+    assert said["importable"] == []
+    assert "empty ClickTrade/Saxo report" in said["skipped"][0]["reason"]
+
+
+@pytest.mark.parametrize("sample", import_samples.REAL, ids=import_samples.name)
+def test_a_whole_export_previews_as_its_broker(client, account, signed_in, sample):
+    got = client.post("/v1/import/preview", json=body(
+        platform="", filename=sample.filename,
+        content=base64.b64encode(sample.data).decode()))
+
+    assert got.status_code == 200
+    said = got.json()
+    assert said["platform"] == sample.platform
+    assert {(r["action"], r["ticker"], r["quantity"] or 0.0, r["currency"])
+            for r in said["importable"]} == sample.books
+    assert said["rejected"] == []

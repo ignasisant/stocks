@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from stocks.portfolio import autodetect, platforms, trade_republic
+from stocks.portfolio import (
+    autodetect,
+    platforms,
+    trade_republic,
+    trade_republic_pdf,
+)
 
 HEADER = (
     "datetime,date,account_type,category,type,asset_class,name,symbol,shares,"
@@ -192,3 +197,64 @@ def test_a_reverse_split_keeps_its_sign_and_its_broker():
     split = next(c.tx for c in checked if c.tx.action == "split")
     assert split.quantity == 0.5
     assert split.note.startswith("trade_republic split")
+
+
+def test_an_export_of_card_payments_offers_no_trades():
+    rows = [
+        _row("CASH", "CARD_TRANSACTION", name="Shop", amount="-12.50",
+             description="Shop", tid=f"c{n}")
+        for n in range(3)
+    ] + [_row("CASH", "TRANSFER_INSTANT_INBOUND", amount="100.00", tid="in"),
+         _row("CORPORATE_ACTION", "MIGRATION", name="Apple", tid="m")]
+    found = autodetect.read("Transaction export.csv", _csv(*rows).encode())
+
+    assert found.platform == "trade_republic"
+    assert found.result.transactions == []
+    assert [s["reason"] for s in found.result.skipped] == [
+        *[trade_republic.CASH] * 4, trade_republic.UNKNOWN]
+
+
+def test_an_export_with_no_movements_says_so():
+    found = autodetect.read("Transaction export.csv", _csv().encode())
+    assert [s["reason"] for s in found.result.skipped] == [trade_republic.EMPTY]
+
+
+def test_a_bond_held_to_maturity_books_what_was_paid_and_what_came_back():
+    """As a real export has it: accrued interest in the amount, and a payout
+    with no quantity of its own."""
+    bond = dict(asset="BOND", name="Feb. 2030", symbol="DE0001102333")
+    out = _row("CORPORATE_ACTION", "FINAL_MATURITY", **bond, shares="-500.25",
+               day="2026-06-01", tid="out")
+    paid = _row("CASH", "FINAL_MATURITY", **bond, amount="500.25",
+                day="2026-06-01", tid="paid")
+    result = trade_republic.parse_csv(_csv(
+        paid, out,
+        _row("TRADING", "BUY", **bond, shares="500.25", price="1.002",
+             amount="-521.30", fee="-1.00", tid="buy")))
+
+    sale, buy = result.transactions
+    assert (buy.quantity, buy.fee) == (500.25, 1.0)
+    assert round(buy.quantity * buy.price, 2) == 521.30
+    assert (sale.action, sale.quantity, sale.price) == ("sell", 500.25, 1.0)
+    assert [s["reason"] for s in result.skipped] == [trade_republic.REDEMPTION]
+
+
+def test_a_share_whose_total_does_not_add_up_is_still_left_out():
+    result = trade_republic.parse_csv(_csv(_row(
+        "TRADING", "BUY", **APPLE, shares="2", price="150", amount="-312")))
+    assert result.transactions == []
+
+
+def test_a_trades_own_description_does_not_send_the_csv_to_the_pdf_reader():
+    """Prod, 2027-01-02: it did, that reader found nothing, and the fallback
+    offered the file's card payments as buys and sells."""
+    rows = [_row("CASH", "CARD_TRANSACTION", amount="-9.99", tid="c"),
+            _row("TRADING", "BUY", **APPLE, shares="2", price="150",
+                 amount="-300", tid="b",
+                 description="Buy trade US0378331005 APPLE INC., quantity: 2")]
+    text = _csv(*rows)
+    assert trade_republic_pdf.is_copied(text)  # the trap is set
+
+    found = autodetect.read("Transaction export.csv", text.encode())
+    assert found.platform == "trade_republic"
+    assert [t.ticker for t in found.result.transactions] == ["US0378331005"]

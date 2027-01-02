@@ -94,7 +94,10 @@ def _parse_trade_republic(filename: str, data: bytes) -> ParseResult:
         return trade_republic_pdf.parse_pdf(data)
     text = statement.decode(data)
     # Bookings copied from the PDF and pasted arrive here as "pasted.csv".
-    if trade_republic_pdf.is_copied(text):
+    # The CSV first, by its header: it describes each trade in the PDF's own
+    # words ("Buy trade US0378331005 ..., quantity: 2"), so every export with
+    # a trade in it read as copied text, and nothing was found in it.
+    if not trade_republic.owns(text) and trade_republic_pdf.is_copied(text):
         return trade_republic_pdf.parse_copied(text)
     return trade_republic.parse_csv(text)
 
@@ -207,8 +210,8 @@ PLATFORMS: tuple[Platform, ...] = (
             "English headers are recognised; symbols map from the Saxo "
             "exchange code (TEF:xmce → TEF.MC), unknown ones import under "
             "the ISIN, which resolves to a symbol on screen (pin another "
-            "listing in watchlist.yaml `aliases:`). Dividends are in the "
-            "account statement, not this report; add them separately."
+            "listing in watchlist.yaml `aliases:`). The Transactions "
+            "report (Transacciones) works too, and brings the dividends."
         ),
         parse=clicktrade.parse,
         domain="clicktrade.es",
