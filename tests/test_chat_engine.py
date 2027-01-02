@@ -1090,6 +1090,21 @@ def test_a_streamed_date_head_never_reaches_the_reader(
     assert next(v for k, v in seen if k == "done").text == shown
 
 
+def test_streamed_narrated_searches_never_reach_the_reader(
+        providers, enc, paths, monkeypatch):
+    from stocks import llm
+
+    narrated = ("Search web for AAPL price Dec 31 2026.Search web query."
+                'Search query: "AAPL stock price".**AAPL** es tu mayor posición.')
+    monkeypatch.setattr(llm, "PROVIDERS", {
+        **providers, "anthropic": Streamer("anthropic", reply=narrated)})
+    seen = list(engine.answer_stream(prefs={**BASE_PREFS, **enc("anthropic")},
+                                     message="AAPL?", **paths))
+    shown = "".join(v for k, v in seen if k == "text")
+    assert shown == "**AAPL** es tu mayor posición."
+    assert next(v for k, v in seen if k == "done").text == shown
+
+
 @pytest.mark.parametrize("text", [
     "2026-11-02 es lunes y el mercado abre.",
     "2025 fue un buen año.",
