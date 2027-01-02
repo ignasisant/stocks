@@ -269,3 +269,49 @@ def test_a_year_nobody_touched_does_not_move_when_both_currencies_are_read(tmp_p
     for effect in planned.effects:
         assert effect.realized_before.get("2023") == effect.realized_after.get("2023")
     assert sum(e.held_after for e in planned.effects) == 7.0
+
+
+def _same_day_remainder(tmp_path):
+    """Bought and sold on one day, a fraction short: the day's rows are the
+    only ones with shares to sell."""
+    path = tmp_path / "same_day.db"
+    ledger.add_many([
+        Transaction("2026-03-02", "ACME", "buy", 50.7300001, 4.0, "EUR", 1, "revolut"),
+        Transaction("2026-03-02", "ACME", "sell", 50, 4.5, "EUR", 1, "revolut"),
+    ], path)
+    return path
+
+
+def _same_day(action, quantity):
+    return {"op": "add", "row": {
+        "date": "2026-03-02", "ticker": "ACME", "action": action,
+        "quantity": quantity, "price": 4.5, "currency": "EUR", "note": "revolut",
+    }}
+
+
+def test_a_sale_added_on_the_day_of_its_buy_replays_after_it(tmp_path):
+    """Refused in prod (2026-12-30) as a sale of shares not held: the new row
+    was replayed before the same day's buy, and after it once written."""
+    path = _same_day_remainder(tmp_path)
+    ops = [_same_day("sell", 50.7300001 - 50)]
+    planned = edits.plan(ops, path)
+    assert planned.problems == []
+    (effect,) = planned.effects
+    assert effect.held_before == pytest.approx(0.73)
+    assert effect.held_after == 0.0
+    edits.commit(ops, planned.token, source="chat", path=path)
+    (state,) = edits._replay(ledger.all_transactions(path)).values()
+    assert not state.broken and state.held == pytest.approx(0.0)
+    assert state.realized["2026"] == pytest.approx(
+        effect.realized_after["2026"], abs=0.01)
+
+
+def test_rows_added_together_on_one_day_replay_in_the_order_given(tmp_path):
+    path = _same_day_remainder(tmp_path)
+    planned = edits.plan([_same_day("buy", 10), _same_day("sell", 10.5)], path)
+    assert planned.problems == []
+
+
+def test_a_same_day_sale_of_more_than_is_left_is_still_refused(tmp_path):
+    planned = edits.plan([_same_day("sell", 1)], _same_day_remainder(tmp_path))
+    assert not planned.ok and "exceeds held" in planned.problems[0]

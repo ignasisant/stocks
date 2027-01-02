@@ -649,6 +649,20 @@ def test_closing_books_the_leftover_as_sold_on_the_emptying_sale(tmp_path):
     assert impact["held"][0]["after"] == 0
 
 
+def test_closing_books_a_leftover_bought_and_sold_the_same_day(tmp_path):
+    """Answered in prod (2026-12-30) with "would break the book"."""
+    db = tmp_path / "book.db"
+    add_many([
+        Transaction("2026-03-02", "ACME", "buy", 50.7300001, 4.0, "EUR", 1, "revolut"),
+        Transaction("2026-03-02", "ACME", "sell", 50, 4.5, "EUR", 1, "revolut"),
+    ], db)
+    drafted = book.draft(Action("close_position", "ACME", {}), db=db,
+                         translate=_translate, resolve=lambda s: s)
+    assert drafted.book is not None, drafted.text
+    assert drafted.book["ops"][0]["row"]["date"] == "2026-03-02"
+    assert drafted.book["impact"]["positions"] == [1, 0]
+
+
 def test_closing_asks_for_a_price_when_no_sale_emptied_it(tmp_path):
     db = tmp_path / "book.db"
     add_many(DUST[:1], db)
