@@ -115,15 +115,47 @@ def echo_state(text: str, heads: tuple[str, ...]) -> str:
 _DATE_HEAD = re.compile(r"\A[\s*#]*\d{4}-\d{2}-\d{2}[ \t*]*(?:\n\s*|\Z)")
 
 
+# A free model asked to answer opened with the searches it would have run, one
+# sentence stuck to the next and the last to the answer ("Search web for AAPL
+# price Dec 31 2026.Search web query.**AAPL** es…", nightly exam 2026-12-31).
+# Only a run with nothing between a full stop and what follows is taken for
+# one: prose about searching has its space.
+_SEARCH_OPENERS = ("Search web", "Search query")
+_SEARCH_OPENS = re.compile(r"Search (?:web|query)\b")
+_SEARCH_SAID = _SEARCH_OPENS.pattern + r'(?:"[^"\n]*"|[^".\n]|\.(?=\d))*\.'
+_SEARCH_SENTENCE = re.compile(_SEARCH_SAID)
+_NARRATED = re.compile(
+    rf"\A\s*(?:{_SEARCH_SAID}(?=\*\*|[#|¿¡-]|[A-ZÁÉÍÓÚÑ][a-záéíóúñ]))+"
+    rf"(?:{_SEARCH_SAID}\s+)?")
+
+
+def _narrating(text: str) -> bool:
+    """Whether an answer's first words could still be narrated searches."""
+    if len(text) > CALL_HOLD_CHARS:
+        return False
+    rest = _NARRATED.sub("", text.lstrip(), count=1)
+    if any(o.startswith(rest) for o in _SEARCH_OPENERS):
+        return True
+    said = _SEARCH_SENTENCE.match(rest)
+    if said is None:
+        return _SEARCH_OPENS.match(rest) is not None and "\n" not in rest
+    # The sentence is whole: two more characters say if the next is stuck to it.
+    after = rest[said.end():]
+    return len(after) < 2 and not after[:1].isspace()
+
+
 def strip_date_head(text: str) -> str:
-    """The answer without a line that is nothing but a date at its top."""
-    return _DATE_HEAD.sub("", text, count=1)
+    """The answer without what a model writes above it: a line that is
+    nothing but a date, or the searches it narrates."""
+    return _NARRATED.sub("", _DATE_HEAD.sub("", text, count=1), count=1)
 
 
 def may_head_with_date(text: str) -> bool:
-    """Whether an answer's first characters could still be a date line."""
+    """Whether an answer's first characters could still be what
+    `strip_date_head` takes off."""
     head = text.lstrip(" \t\n*#")
-    return len(head) <= 10 and re.fullmatch(r"[\d-]*", head) is not None
+    return (len(head) <= 10 and re.fullmatch(r"[\d-]*", head) is not None
+            or _narrating(text))
 
 
 def close_markdown(text: str) -> str:

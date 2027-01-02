@@ -47,16 +47,26 @@ def _known(x) -> bool:
     return x is not None and x == x
 
 
-def _day_move(pct: float, as_of, basis) -> str:
+def _day_move(pct: float, as_of, basis, regular: float | None = None) -> str:
     """A position's day move as the snapshot words it: the session's date,
     and the extended-hours print when that is what it runs to. Bare "today"
     was how the chat read ServiceNow's pre-report session as the reaction to
-    a report that had it 18 % lower after the bell."""
+    a report that had it 18 % lower after the bell.
+
+    `regular` is the regular session's own move (`views.home.enriched`). Asked
+    for the two apart, the model had one figure and said the app did not have
+    them (nightly exam 2026-12-31)."""
     day = clock.session(as_of)
+    if not _known(regular):
+        regular = None
     if basis == "pre":
-        return f"premarket{day} {pct:+.1%}"
+        return f"premarket{day} {pct:+.1%}" + (
+            f" (regular session before it {regular:+.1%})" if regular is not None else "")
     if basis == "post":
-        return f"session{day} incl. after-hours {pct:+.1%}"
+        return f"session{day} incl. after-hours {pct:+.1%}" + (
+            f" (regular session {regular:+.1%}, after-hours alone "
+            f"{(1 + pct) / (1 + regular) - 1:+.1%})"
+            if regular is not None and regular != -1 else "")
     return f"session{day} {pct:+.1%}"
 
 
@@ -86,7 +96,8 @@ def book_snapshot(
                 + (f" | P/L {pnl_pct:+.1%} ({_fmt_money(r['pnl'], currency)})"
                    if _known(pnl_pct) else "")
                 + (f" | weight {wt:.0%}" if _known(wt) else "")
-                + (f" | {_day_move(day_pct, r.get('day_asof'), r.get('day_basis'))}"
+                + (" | " + _day_move(day_pct, r.get("day_asof"), r.get("day_basis"),
+                                     r.get("day_regular"))
                    if _known(day_pct) else "")
             )
         _cost, total, unpriced = priced_totals(tbl)

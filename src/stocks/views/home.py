@@ -264,6 +264,18 @@ def buy_zone(rules: list[dict], closes: list[float]) -> dict | None:
             "rules": len(rules)}
 
 
+def _regular_move(quote: dict) -> float | None:
+    """The regular session's own move behind an extended-hours quote, or None
+    when the quote is the regular session's or does not say."""
+    basis, pct = quote.get("basis"), quote.get("pct")
+    if basis == "pre":
+        return quote.get("prior")
+    price, regular = quote.get("price"), quote.get("regular")
+    if basis != "post" or pct is None or not price or not regular:
+        return None
+    return (1 + float(pct)) * float(regular) / float(price) - 1
+
+
 def enriched(db: str, mtime: float, base: str) -> pd.DataFrame:
     """The positions frame plus weight / day / day_pct / day_asof /
     day_basis, by weight.
@@ -274,7 +286,9 @@ def enriched(db: str, mtime: float, base: str) -> pd.DataFrame:
     belongs to so the card never calls a last-completed-session move "today".
     `day_basis` says which price it runs to ("pre", "post" or "regular",
     `analysis.portfolio.quote_snapshot`): overnight a report's reaction is in the
-    after-hours print, and the chat says so.
+    after-hours print, and the chat says so. `day_regular` is then the regular
+    session's own move: the one an after-hours price was added to, or the one
+    before a premarket (`_regular_move`).
 
     A copy, always: `positions_table` is a cached frame shared by every reader
     of this book, and adding columns to it in place would leak this route's
@@ -287,6 +301,7 @@ def enriched(db: str, mtime: float, base: str) -> pd.DataFrame:
     vals = loaders.basket_values(db, mtime, base).dropna(how="all")
     tbl["day_asof"] = None
     tbl["day_basis"] = "regular"
+    tbl["day_regular"] = float("nan")
     if len(vals) >= 2:
         last, prev = vals.iloc[-1], vals.iloc[-2]
         tbl["day"] = (last - prev).reindex(tbl.index)
@@ -308,6 +323,9 @@ def enriched(db: str, mtime: float, base: str) -> pd.DataFrame:
             tbl.at[ticker, "day_pct"] = pct
             tbl.at[ticker, "day_asof"] = quote.get("as_of")
             tbl.at[ticker, "day_basis"] = quote.get("basis") or "regular"
+            regular = _regular_move(quote)
+            if regular is not None:
+                tbl.at[ticker, "day_regular"] = regular
             value = tbl.at[ticker, "value"]
             tbl.at[ticker, "day"] = (
                 quoted_value(value, quote) * pct / (1 + pct)
